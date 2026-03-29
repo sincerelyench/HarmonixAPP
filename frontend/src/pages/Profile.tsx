@@ -1,0 +1,296 @@
+import React from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+
+import { getUser } from "../api/user";
+import type { UserTraitItem } from "../api/user";
+import { AvatarPlaceholder } from "../components/AvatarPlaceholder";
+import { TraitProgressBar } from "../components/TraitProgressBar";
+import { useAppStore } from "../store/app";
+
+// ── icons ────────────────────────────────────────────────────────────────────
+function IconVerified() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="#8B3A3A" stroke="none">
+      <path d="M12 1L3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5L12 1z" />
+      <polyline points="9 12 11 14 15 10" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </svg>
+  );
+}
+
+function IconHeart() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="#8B3A3A" stroke="none">
+      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+    </svg>
+  );
+}
+
+function IconSparkle() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none">
+      <path d="M12 2l2.09 6.26L20 10l-5.91 1.74L12 18l-2.09-6.26L4 10l5.91-1.74z" />
+    </svg>
+  );
+}
+
+// ── helpers ──────────────────────────────────────────────────────────────────
+const RELATIONSHIP_GOALS = ["寻求婚姻", "认真交往", "慢慢了解", "友谊优先"];
+const PERSONALITY_TAGS = ["ENTJ", "分析型", "外向"];
+
+/** Pick traits that look like numeric scores (0–1) for the progress bars */
+function numericTraits(traits: UserTraitItem[]): { label: string; value: number }[] {
+  return traits
+    .filter((t) => typeof t.trait_value === "number" && t.trait_value >= 0 && t.trait_value <= 1)
+    .slice(0, 4)
+    .map((t) => ({ label: t.trait_key, value: t.trait_value as number }));
+}
+
+/** Pick traits that are text strings for tag display */
+function textTraits(traits: UserTraitItem[]): UserTraitItem[] {
+  return traits.filter((t) => t.trait_text && !t.trait_value).slice(0, 6);
+}
+
+// ── Profile page ─────────────────────────────────────────────────────────────
+export function ProfilePage() {
+  const navigate = useNavigate();
+  const userId = useAppStore((s) => s.currentUserId);
+  const profile = useQuery({ queryKey: ["user", userId], queryFn: () => getUser(userId) });
+  const [selectedGoal, setSelectedGoal] = React.useState(0);
+
+  if (profile.isLoading) {
+    return (
+      <div className="px-4 pt-5 pb-6 space-y-4 animate-pulse">
+        <div className="w-full bg-slate-200 rounded-[20px]" style={{ height: "280px" }} />
+        <div className="h-6 bg-slate-200 rounded w-40" />
+        <div className="h-4 bg-slate-100 rounded w-56" />
+      </div>
+    );
+  }
+
+  if (profile.isError) {
+    return (
+      <div className="mx-4 mt-5 p-4 text-sm text-red-600 rounded-2xl bg-red-50">
+        {(profile.error as Error).message}
+      </div>
+    );
+  }
+
+  const data = profile.data;
+  const age = data?.age ?? 28;
+  const location = data?.location ?? "上海, 中国";
+  const traits = data?.traits ?? [];
+  const progBars = numericTraits(traits);
+  const tags = textTraits(traits);
+
+  return (
+    <div className="pb-6">
+      {/* ── Photo area ──────────────────────────────────────────────────── */}
+      <div className="px-4 pt-5">
+        <div
+          className="w-full overflow-hidden relative"
+          style={{ borderRadius: "20px", height: "280px" }}
+        >
+          <div
+            className="w-full h-full flex items-center justify-center"
+            style={{ background: "linear-gradient(160deg, #d4c5c5 0%, #8B3A3A 60%, #3d1a1a 100%)" }}
+          >
+            <AvatarPlaceholder name={`用户 ${userId}`} size={100} />
+          </div>
+        </div>
+      </div>
+
+      {/* ── Name + info ─────────────────────────────────────────────────── */}
+      <div className="px-4 mt-4 space-y-1">
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-slate-900">
+            #{userId}, {age}
+          </h1>
+          <IconVerified />
+        </div>
+        <p className="text-sm text-slate-500">
+          {["active", "confirmed"].includes(data?.onboarding_stage ?? "") ? "档案已完成" : "建立中..."}
+        </p>
+
+        {/* Pill tags row */}
+        <div className="flex flex-wrap gap-2 pt-2">
+          {location && (
+            <span className="px-3 py-1 rounded-full text-sm text-slate-600 bg-[#F4F6FA]">
+              {location}
+            </span>
+          )}
+          {PERSONALITY_TAGS.map((tag) => (
+            <span key={tag} className="px-3 py-1 rounded-full text-sm text-slate-600 bg-[#F4F6FA]">
+              {tag}
+            </span>
+          ))}
+          {tags.slice(0, 2).map((t) => (
+            <span key={t.trait_key} className="px-3 py-1 rounded-full text-sm text-slate-600 bg-[#F4F6FA]">
+              {t.trait_text}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Relationship Goal card ───────────────────────────────────────── */}
+      <div className="px-4 mt-4">
+        <div
+          className="bg-white p-4 rounded-2xl"
+          style={{ boxShadow: "0 2px 12px rgba(15,23,42,0.07)" }}
+        >
+          <div className="flex items-center gap-2 mb-3">
+            <IconHeart />
+            <p className="text-sm font-semibold text-slate-800">关系目标</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {RELATIONSHIP_GOALS.map((goal, i) => (
+              <button
+                key={goal}
+                type="button"
+                onClick={() => setSelectedGoal(i)}
+                className="px-4 py-2 rounded-full text-sm font-medium transition"
+                style={
+                  selectedGoal === i
+                    ? { border: "1.5px solid #8B3A3A", color: "#8B3A3A", background: "white" }
+                    : { border: "1.5px solid #E2E8F0", color: "#64748b", background: "white" }
+                }
+              >
+                {goal}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* ── Trait progress bars ──────────────────────────────────────────── */}
+      {progBars.length > 0 && (
+        <div className="px-4 mt-4">
+          <div
+            className="bg-white p-4 rounded-2xl"
+            style={{ boxShadow: "0 2px 12px rgba(15,23,42,0.07)" }}
+          >
+            <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-3">性格维度</p>
+            <div className="grid grid-cols-2 gap-4">
+              {progBars.map((pb) => (
+                <TraitProgressBar key={pb.label} label={pb.label} value={pb.value} />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── AI Portrait card ─────────────────────────────────────────────── */}
+      <div className="px-4 mt-4">
+        <div
+          className="bg-white p-4 rounded-2xl"
+          style={{ boxShadow: "0 2px 12px rgba(15,23,42,0.07)" }}
+        >
+          <div className="flex items-center gap-2 mb-3">
+            <div
+              className="flex items-center justify-center rounded-full text-white shrink-0"
+              style={{ width: "36px", height: "36px", background: "linear-gradient(135deg, #C4786B, #8B3A3A)" }}
+            >
+              <IconSparkle />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-slate-800">AI 性格画像</p>
+              <p className="text-[11px] uppercase tracking-wide" style={{ color: "#C4786B" }}>
+                心理性格分析
+              </p>
+            </div>
+          </div>
+          <p className="text-sm italic leading-relaxed text-slate-600">
+            {tags.length > 0
+              ? `基于你的性格特质分析，你展现出${tags.map((t) => t.trait_text).join("、")}等特点。`
+              : "完成档案建立后，AI 将为你生成个性化的性格画像。"}
+          </p>
+        </div>
+      </div>
+
+      {/* ── Verify shortcut ──────────────────────────────────────────────── */}
+      <div className="px-4 mt-4">
+        <button
+          type="button"
+          onClick={() => navigate("/verify")}
+          className="w-full flex items-center justify-between bg-white p-4 rounded-2xl transition active:scale-[0.99]"
+          style={{ boxShadow: "0 2px 12px rgba(15,23,42,0.07)" }}
+        >
+          <div>
+            <p className="text-sm font-semibold text-slate-800">验证状态</p>
+            <p className="text-xs text-slate-400 mt-0.5">管理你的认证资料</p>
+          </div>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </button>
+      </div>
+
+      {/* ── Authenticity Data Management ─────────────────────────────────── */}
+      <div className="px-4 mt-4">
+        <div
+          className="bg-white p-4 rounded-2xl"
+          style={{ boxShadow: "0 2px 12px rgba(15,23,42,0.07)" }}
+        >
+          <div className="flex items-center gap-2 mb-3">
+            <IconVerified />
+            <p className="text-sm font-semibold text-slate-800">真实性资料</p>
+          </div>
+          <p className="text-xs text-slate-400 mb-3 leading-relaxed">
+            提交真实资料可显著提升匹配成功率，对方可申请验证。
+          </p>
+
+          {/* Submitted items */}
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">已提交</p>
+          <div className="space-y-2 mb-4">
+            {[
+              { label: "文字档案", hint: "AI 对话生成", icon: "📝" },
+            ].map((item) => (
+              <div key={item.label} className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="text-base">{item.icon}</span>
+                  <div>
+                    <p className="text-xs font-medium text-slate-700">{item.label}</p>
+                    <p className="text-[10px] text-slate-400">{item.hint}</p>
+                  </div>
+                </div>
+                <span
+                  className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                  style={{ background: "#f0fdf4", color: "#16a34a", border: "1px solid #bbf7d0" }}
+                >
+                  已验证
+                </span>
+              </div>
+            ))}
+          </div>
+
+          {/* Pending items */}
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">待补充</p>
+          <div className="space-y-2">
+            {[
+              { label: "真实照片", hint: "提升匹配率 +35%", icon: "📸", action: "上传" },
+              { label: "虚拟形象", hint: "AI 生成，保护隐私", icon: "🎨", action: "生成" },
+            ].map((item) => (
+              <div key={item.label} className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="text-base">{item.icon}</span>
+                  <div>
+                    <p className="text-xs font-medium text-slate-700">{item.label}</p>
+                    <p className="text-[10px] text-slate-400">{item.hint}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate("/verify")}
+                  className="text-[10px] font-semibold px-3 py-1 rounded-full transition active:scale-95"
+                  style={{ background: "#fff5f5", color: "#8B3A3A", border: "1px solid #fca5a5" }}
+                >
+                  {item.action}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

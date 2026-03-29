@@ -1,0 +1,308 @@
+import json
+from datetime import UTC, datetime
+
+from sqlalchemy import and_, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.redis import cache_delete, cache_get_json, cache_set_json
+from app.models.match import Match
+from app.models.user import User, UserTrait
+from app.schemas.decision import (
+    DecisionAnalysisResponse,
+    DecisionExplanation,
+    HeartbeatConfirmResponse,
+)
+from app.services.event_service import event_service
+from app.services.llm_service import llm_service
+from app.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+_EXPLANATION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "why_compatible": {"type": "string"},
+        "growth_areas": {"type": "array", "items": {"type": "string"}},
+        "risk_flags": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["why_compatible", "growth_areas", "risk_flags"],
+}
+
+# M2: only 'active' and 'confirmed' are eligible; 'traits_extracted' is pre-active.
+_HEARTBEAT_ELIGIBLE_STAGES = {"active", "confirmed"}
+
+
+class DecisionEngineService:
+    async def analyze_match(
+        self, db: AsyncSession, match_id: int
+    ) -> DecisionAnalysisResponse:
+        match = await db.scalar(select(Match).where(Match.id == match_id))
+        if match is None:
+            raise ValueError("Match not found")
+
+        user_low = await db.scalar(select(User).where(User.id == match.user_low))
+        user_high = await db.scalar(select(User).where(User.id == match.user_high))
+        if user_low is None or user_high is None:
+            raise ValueError("Match users not found")
+
+        score_ok = (match.score or 0.0) > 0.8
+        # M2: require 'active' or 'confirmed', not the broader 'traits_extracted'.
+        users_active = (
+            user_low.onboarding_stage in _HEARTBEAT_ELIGIBLE_STAGES
+            and user_high.onboarding_stage in _HEARTBEAT_ELIGIBLE_STAGES
+        )
+        status_ok = match.status in {"mutual", "heartbeat"}
+        eligible = score_ok and users_active and status_ok
+
+        explanation = await self._build_explanation(db=db, match=match)
+        # B3: Pass through raw score data so the frontend can draw real trait bars.
+        breakdown: dict[str, float] | None = None
+        if match.score_breakdown:
+            breakdown = {
+                k: float(v)
+                for k, v in match.score_breakdown.items()
+                if not k.startswith("_") and isinstance(v, (int, float))
+            } or None
+        return DecisionAnalysisResponse(
+            match_id=match.id,
+            status=match.status,
+            eligible_for_heartbeat=eligible,
+            rule_checks={
+                "score_gt_0_80": score_ok,
+                "both_users_active": users_active,
+                "status_allows_heartbeat": status_ok,
+            },
+            score=match.score,
+            score_breakdown=breakdown,
+            explanation=explanation,
+        )
+
+    async def confirm_heartbeat(
+        self, db: AsyncSession, match_id: int, user_id: int
+    ) -> HeartbeatConfirmResponse:
+        # C7: Use SELECT FOR UPDATE to prevent TOCTOU race between two concurrent
+        # confirmations. Both requests will serialize here on the match row lock.
+        match = await db.scalar(
+            select(Match).where(Match.id == match_id).with_for_update()
+        )
+        if match is None:
+            raise ValueError("Match not found")
+        if user_id not in {match.user_low, match.user_high}:
+            raise ValueError("User is not part of this match")
+
+        if match.status == "heartbeat":
+            return HeartbeatConfirmResponse(
+                match_id=match.id,
+                status=match.status,
+                confirmed_user_ids=sorted([match.user_low, match.user_high]),
+            )
+
+        # R-H1: Re-check eligibility inside the FOR UPDATE lock so that the state
+        # cannot change between the pre-check in analyze_match and here.
+        user_low_row = await db.scalar(select(User).where(User.id == match.user_low))
+        user_high_row = await db.scalar(select(User).where(User.id == match.user_high))
+        users_active = (
+            user_low_row is not None
+            and user_high_row is not None
+            and user_low_row.onboarding_stage in _HEARTBEAT_ELIGIBLE_STAGES
+            and user_high_row.onboarding_stage in _HEARTBEAT_ELIGIBLE_STAGES
+        )
+        # R-H2: Only 'mutual' status is eligible; 'pending' is excluded so that a
+        # single user cannot bypass the mutual-interest step.
+        status_ok = match.status == "mutual"
+        score_ok = (match.score or 0.0) > 0.8
+        if not (users_active and status_ok and score_ok):
+            raise ValueError(
+                "Match is not eligible for heartbeat confirmation "
+                f"(status={match.status!r}, score={match.score}, "
+                f"user_low_stage={(user_low_row.onboarding_stage if user_low_row else None)!r}, "
+                f"user_high_stage={(user_high_row.onboarding_stage if user_high_row else None)!r})"
+            )
+
+        # Record this user's confirmation via heartbeat_match_id on the User row.
+        # user_low_row / user_high_row were already fetched above for the eligibility check.
+        confirming_user = user_low_row if user_id == match.user_low else user_high_row
+        if confirming_user is not None:
+            confirming_user.heartbeat_match_id = match_id
+            confirming_user.updated_at = datetime.now(UTC)
+
+        # Re-read the other user inside the same transaction to see fresh state.
+        other_id = match.user_high if user_id == match.user_low else match.user_low
+        other_user = user_high_row if user_id == match.user_low else user_low_row
+
+        both_confirmed = (
+            other_user is not None and other_user.heartbeat_match_id == match_id
+        )
+
+        if both_confirmed:
+            await self._enter_heartbeat(db=db, match=match)
+            await event_service.log(
+                db,
+                "match.heartbeat_activated",
+                user_id=match.user_low,
+                target_user_id=match.user_high,
+                meta={"match_id": match_id},
+            )
+            await db.commit()
+            return HeartbeatConfirmResponse(
+                match_id=match.id,
+                status=match.status,
+                confirmed_user_ids=sorted([match.user_low, match.user_high]),
+            )
+
+        # Only one side confirmed so far — keep status as mutual.
+        match.status = "mutual"
+        match.updated_at = datetime.now(UTC)
+        await event_service.log(
+            db,
+            "match.heartbeat_partial",
+            user_id=user_id,
+            meta={"match_id": match_id},
+        )
+        await db.commit()
+        await cache_delete(f"matches:{match.user_low}", f"matches:{match.user_high}")
+
+        confirmed_so_far = [user_id]
+        if other_user is not None and other_user.heartbeat_match_id == match_id:
+            confirmed_so_far.append(other_id)
+
+        return HeartbeatConfirmResponse(
+            match_id=match.id,
+            status=match.status,
+            confirmed_user_ids=sorted(confirmed_so_far),
+        )
+
+    async def _enter_heartbeat(self, db: AsyncSession, match: Match) -> None:
+        match.status = "heartbeat"
+        match.updated_at = datetime.now(UTC)
+
+        for user_id in (match.user_low, match.user_high):
+            user = await db.scalar(select(User).where(User.id == user_id))
+            if user is not None:
+                # M3: only advance to 'confirmed' if not already in a later stage.
+                if user.onboarding_stage not in {"confirmed"}:
+                    user.onboarding_stage = "confirmed"
+                user.heartbeat_match_id = match.id
+                user.updated_at = datetime.now(UTC)
+
+        # Close all other pending/mutual matches for both users.
+        others = await db.scalars(
+            select(Match).where(
+                and_(
+                    Match.id != match.id,
+                    Match.status.in_(["pending", "mutual"]),
+                    (
+                        (Match.user_low.in_([match.user_low, match.user_high]))
+                        | (Match.user_high.in_([match.user_low, match.user_high]))
+                    ),
+                )
+            )
+        )
+        for row in others:
+            row.status = "closed"
+            row.updated_at = datetime.now(UTC)
+
+        await cache_delete(f"matches:{match.user_low}", f"matches:{match.user_high}")
+
+    async def _build_explanation(
+        self, db: AsyncSession, match: Match
+    ) -> DecisionExplanation:
+        # M14: Cache the LLM explanation to avoid re-calling LLM on every GET.
+        cache_key = f"explanation:{match.id}"
+        cached = await cache_get_json(cache_key)
+        if isinstance(cached, dict):
+            return DecisionExplanation(
+                why_compatible=cached.get("why_compatible", ""),
+                growth_areas=cached.get("growth_areas", []),
+                risk_flags=cached.get("risk_flags", []),
+            )
+
+        low_trait_rows = await db.scalars(
+            select(UserTrait).where(UserTrait.user_id == match.user_low)
+        )
+        high_trait_rows = await db.scalars(
+            select(UserTrait).where(UserTrait.user_id == match.user_high)
+        )
+
+        def _summarise(rows) -> str:
+            parts = []
+            for t in rows:
+                if t.trait_value is not None:
+                    parts.append(f"{t.trait_key}={t.trait_value:.2f}")
+                elif t.trait_text:
+                    parts.append(f"{t.trait_key}={t.trait_text}")
+            return "; ".join(parts) if parts else "unknown"
+
+        low_summary = _summarise(low_trait_rows)
+        high_summary = _summarise(high_trait_rows)
+
+        top = sorted(
+            (
+                (k, v)
+                for k, v in (match.score_breakdown or {}).items()
+                if not k.startswith("_") and isinstance(v, (int, float))
+            ),
+            key=lambda kv: kv[1],
+            reverse=True,
+        )
+        # C1: slice the list first, then join (not the reverse).
+        top_factors = ", ".join(
+            f"{name} ({val:.2f})" for name, val in top[:3] if isinstance(val, float)
+        )
+
+        prompt = (
+            "You are a relationship coach analysing a potential couple match.\n"
+            "Return JSON only — no markdown, no explanation outside the JSON.\n\n"
+            f"Overall compatibility score: {match.score or 0.0:.2f}\n"
+            f"Top scoring factors: {top_factors or 'N/A'}\n"
+            f"Person A traits: {low_summary}\n"
+            f"Person B traits: {high_summary}\n\n"
+            "Produce:\n"
+            '  "why_compatible": 1–2 sentences explaining the key compatibility strengths\n'
+            '  "growth_areas": 2–3 specific, actionable suggestions for the couple\n'
+            '  "risk_flags": 0–2 honest potential friction points (empty list if score >= 0.85)'
+        )
+
+        try:
+            raw = await llm_service.structured_output(
+                prompt=prompt,
+                schema=_EXPLANATION_SCHEMA,
+                max_tokens=500,
+            )
+            result = DecisionExplanation(
+                why_compatible=str(raw.get("why_compatible", "")),
+                growth_areas=list(raw.get("growth_areas", [])),
+                risk_flags=list(raw.get("risk_flags", [])),
+            )
+        except Exception:
+            logger.warning("decision_engine.explanation_failed match_id=%s", match.id)
+            top_names = [name for name, _ in top[:2] if isinstance(_, float)]
+            why = (
+                f"This pair shows strong compatibility score {match.score or 0.0:.2f}, "
+                f"with strongest signals in {', '.join(top_names) if top_names else 'core dimensions'}."
+            )
+            growth = [
+                "Set weekly communication check-ins to maintain alignment.",
+                "Discuss long-term family and financial expectations early.",
+            ]
+            risks = []
+            if (match.score or 0.0) < 0.7:
+                risks.append(
+                    "Overall score is moderate; clarify expectations before exclusivity."
+                )
+            result = DecisionExplanation(
+                why_compatible=why,
+                growth_areas=growth,
+                risk_flags=risks,
+            )
+
+        # M14: Cache for 1 hour to avoid repeated LLM calls.
+        await cache_set_json(
+            cache_key,
+            result.model_dump(),
+            ttl_seconds=60 * 60,
+        )
+        return result
+
+
+decision_engine_service = DecisionEngineService()

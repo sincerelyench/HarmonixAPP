@@ -1,0 +1,173 @@
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE IF NOT EXISTS users (
+  id BIGSERIAL PRIMARY KEY,
+  openid TEXT UNIQUE,                  -- WeChat openid; NULL for demo/seed users
+  nickname TEXT,                       -- display name set on first login
+  gender TEXT,
+  age INT,
+  location TEXT,
+  onboarding_stage TEXT DEFAULT 'init',
+  heartbeat_match_id BIGINT,          -- set when this user has confirmed heartbeat; references matches(id)
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Migration guard: add openid column if table was created before this change.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'users' AND column_name = 'openid'
+  ) THEN
+    ALTER TABLE users ADD COLUMN openid TEXT UNIQUE;
+  END IF;
+END
+$$;
+
+-- Migration guard: add nickname column (P0-6).
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'users' AND column_name = 'nickname'
+  ) THEN
+    ALTER TABLE users ADD COLUMN nickname TEXT;
+  END IF;
+END
+$$;
+
+CREATE TABLE IF NOT EXISTS user_traits (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+  trait_key TEXT NOT NULL,
+  trait_value FLOAT,
+  trait_text TEXT,
+  confidence FLOAT,
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE(user_id, trait_key)
+);
+
+CREATE TABLE IF NOT EXISTS user_embeddings (
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  embedding VECTOR(1024),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS matches (
+  id BIGSERIAL PRIMARY KEY,
+  user_low BIGINT REFERENCES users(id) ON DELETE CASCADE,
+  user_high BIGINT REFERENCES users(id) ON DELETE CASCADE,
+  score FLOAT,
+  status TEXT DEFAULT 'pending',
+  score_breakdown JSONB,
+  ai_reason_text TEXT,
+  -- R-C2: per-user interest confirmation flags (replaces _confirmed_ids in score_breakdown)
+  confirmed_by_low BOOLEAN NOT NULL DEFAULT FALSE,
+  confirmed_by_high BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  CONSTRAINT matches_pair_order CHECK (user_low < user_high),
+  UNIQUE(user_low, user_high)
+);
+
+CREATE TABLE IF NOT EXISTS conversations (
+  id BIGSERIAL PRIMARY KEY,
+  match_id BIGINT REFERENCES matches(id) ON DELETE CASCADE,
+  user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS events (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT REFERENCES users(id),
+  event_type TEXT NOT NULL,
+  target_user_id BIGINT,
+  metadata JSONB,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS user_documents (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
+  doc_type TEXT NOT NULL,
+  file_url TEXT NOT NULL,
+  status TEXT DEFAULT 'pending',
+  reviewer_note TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_traits_user_id ON user_traits(user_id);
+CREATE INDEX IF NOT EXISTS idx_matches_user_low ON matches(user_low);
+CREATE INDEX IF NOT EXISTS idx_matches_user_high ON matches(user_high);
+CREATE INDEX IF NOT EXISTS idx_conversations_match_id ON conversations(match_id);
+CREATE INDEX IF NOT EXISTS idx_events_user_event ON events(user_id, event_type);
+CREATE INDEX IF NOT EXISTS idx_user_documents_user_doc_type ON user_documents(user_id, doc_type);
+CREATE INDEX IF NOT EXISTS idx_user_embeddings_hnsw ON user_embeddings USING hnsw (embedding vector_cosine_ops);
+
+-- R-L4: Add FK from users.heartbeat_match_id → matches(id) after both tables exist.
+-- Use SET NULL on delete so users row is not lost if the match is deleted.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'fk_users_heartbeat_match'
+      AND conrelid = 'users'::regclass
+  ) THEN
+    ALTER TABLE users
+      ADD CONSTRAINT fk_users_heartbeat_match
+      FOREIGN KEY (heartbeat_match_id) REFERENCES matches(id) ON DELETE SET NULL;
+  END IF;
+END
+$$;
+
+-- Migration guard: add interest_priority + wait_deadline columns to matches (P1-5).
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'matches' AND column_name = 'interest_priority'
+  ) THEN
+    ALTER TABLE matches ADD COLUMN interest_priority INT;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'matches' AND column_name = 'wait_deadline'
+  ) THEN
+    ALTER TABLE matches ADD COLUMN wait_deadline TIMESTAMPTZ;
+  END IF;
+END
+$$;
+
+-- Migration guard: ensure all audit timestamps are timezone-aware.
+DO $$
+BEGIN
+  ALTER TABLE users
+    ALTER COLUMN created_at TYPE TIMESTAMPTZ USING created_at AT TIME ZONE 'UTC',
+    ALTER COLUMN updated_at TYPE TIMESTAMPTZ USING updated_at AT TIME ZONE 'UTC';
+
+  ALTER TABLE user_traits
+    ALTER COLUMN updated_at TYPE TIMESTAMPTZ USING updated_at AT TIME ZONE 'UTC';
+
+  ALTER TABLE user_embeddings
+    ALTER COLUMN updated_at TYPE TIMESTAMPTZ USING updated_at AT TIME ZONE 'UTC';
+
+  ALTER TABLE matches
+    ALTER COLUMN created_at TYPE TIMESTAMPTZ USING created_at AT TIME ZONE 'UTC',
+    ALTER COLUMN updated_at TYPE TIMESTAMPTZ USING updated_at AT TIME ZONE 'UTC';
+
+  ALTER TABLE conversations
+    ALTER COLUMN created_at TYPE TIMESTAMPTZ USING created_at AT TIME ZONE 'UTC';
+
+  ALTER TABLE events
+    ALTER COLUMN created_at TYPE TIMESTAMPTZ USING created_at AT TIME ZONE 'UTC';
+
+  ALTER TABLE user_documents
+    ALTER COLUMN created_at TYPE TIMESTAMPTZ USING created_at AT TIME ZONE 'UTC',
+    ALTER COLUMN updated_at TYPE TIMESTAMPTZ USING updated_at AT TIME ZONE 'UTC';
+END
+$$;

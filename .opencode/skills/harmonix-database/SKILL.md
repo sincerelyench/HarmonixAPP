@@ -236,9 +236,9 @@ Cache invalidation rules:
 postgres:
   image: pgvector/pgvector:pg16
   environment:
-    POSTGRES_DB: eros
-    POSTGRES_USER: eros
-    POSTGRES_PASSWORD: eros
+    POSTGRES_DB: harmonix
+    POSTGRES_USER: harmonix
+    POSTGRES_PASSWORD: harmonix
   ports:
     - "5432:5432"
 

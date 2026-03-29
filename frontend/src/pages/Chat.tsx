@@ -17,7 +17,7 @@ type Message = {
 };
 
 function storageKey(userId: number, matchId: number) {
-  return `eros:chat:${userId}:${matchId}`;
+  return `harmonix:chat:${userId}:${matchId}`;
 }
 
 function parseSavedMessages(raw: string | null): Message[] | null {

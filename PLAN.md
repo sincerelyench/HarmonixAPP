@@ -428,7 +428,7 @@ Cache invalidation:
 
 ```env
 # Database
-DATABASE_URL=postgresql+asyncpg://eros:eros@localhost:5432/eros
+DATABASE_URL=postgresql+asyncpg://harmonix:harmonix@localhost:5432/harmonix
 
 # Redis
 REDIS_URL=redis://localhost:6379/0
@@ -444,7 +444,7 @@ AZURE_OPENAI_API_VERSION=2024-02-01
 MINIO_ENDPOINT=localhost:9000
 MINIO_ACCESS_KEY=minioadmin
 MINIO_SECRET_KEY=minioadmin
-MINIO_BUCKET=eros-docs
+MINIO_BUCKET=harmonix-docs
 
 # App
 APP_ENV=development

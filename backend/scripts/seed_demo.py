@@ -24,7 +24,7 @@ import asyncpg
 import os
 
 DATABASE_URL = os.getenv(
-    "DATABASE_URL", "postgresql://eros:eros@localhost:5432/eros"
+    "DATABASE_URL", "postgresql://harmonix:harmonix@localhost:5432/harmonix"
 ).replace("postgresql+asyncpg://", "postgresql://").replace("+asyncpg", "")
 EMBEDDING_VECTOR_DIM = int(os.getenv("EMBEDDING_VECTOR_DIM", "1024"))
 

@@ -55,7 +55,40 @@ If a task conflicts with these docs, update docs first or document exception in 
   - if endpoint is Azure legacy resource root, use Azure client (`azure_endpoint` + `api_version`)
   - always set `LLM_RESPONSE_MODEL` to Azure deployment name
 
-## Change protocol for agents
+### 6) Mistake: editing onboarding flow without updating the full P0 demo quad
+
+- Symptom: Welcome/Onboarding/OnboardingReview pages diverge from seed script, demo guide, and App.tsx quick users.
+- Root cause: P0 introduced four tightly coupled pieces — `Welcome`, `ConsentModal`, `Onboarding` (counsellor-paced), `OnboardingReview` — but agents edited one in isolation.
+- Prevention:
+  - treat `Welcome` → `ConsentModal` → `Onboarding` → `OnboardingReview` as one atomic unit
+  - any change to this flow must be reflected in `seed_demo.py`, `demo_three_users_flow.py`, `onboarding-demo.md`, and `App.tsx` quick users at the same time
+
+### 7) Mistake: adding fixed-step logic back to counsellor-paced onboarding
+
+- Symptom: onboarding reverts to a rigid 5-question script instead of open dialogue with nudge chips.
+- Root cause: old pattern was 5 hard-coded steps; P0 replaced it with open-ended flow.
+- Prevention:
+  - `Onboarding` must never enforce a fixed question sequence
+  - extract button must only appear after ≥ 2 user messages, not after a fixed step count
+  - nudge chips are suggestions only (max 2 per turn); user is never forced to use them
+
+### 8) Mistake: P1 sub-tab "收到的心动" backed by wrong endpoint
+
+- Symptom: received-interests list is empty or returns the wrong user's data.
+- Root cause: reusing the main match list endpoint instead of the dedicated received-interests endpoint.
+- Prevention:
+  - "收到的心动" must call `GET /api/v1/match/{user_id}/received-interests` exclusively
+  - main match list (`GET /api/v1/match/{user_id}`) is for "合拍候选" only
+  - never merge these two data sources into a single query
+
+### 9) Mistake: Decision page mutual banner missing after both sides confirm
+
+- Symptom: Decision page shows no banner even when match `status = mutual`.
+- Root cause: frontend Decision component checked eligibility rules instead of match status directly.
+- Prevention:
+  - mutual banner must trigger on `match.status === 'mutual'`, not on eligibility conditions
+  - heartbeat button copy changes to "确认心动，开始专属旅程" when status is `mutual`
+  - these are purely frontend display rules; no backend change required
 
 - For onboarding/matching/decision changes:
   - check deterministic boundary is preserved

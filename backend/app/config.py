@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
 
-    database_url: str = "postgresql+asyncpg://eros:eros@localhost:5432/eros"
+    database_url: str = "postgresql+asyncpg://harmonix:harmonix@localhost:5432/harmonix"
     redis_url: str = "redis://localhost:6379/0"
 
     llm_response_endpoint: str = Field(
@@ -86,7 +86,7 @@ class Settings(BaseSettings):
     minio_endpoint: str = "localhost:9000"
     minio_access_key: str = "minioadmin"
     minio_secret_key: str = "minioadmin"
-    minio_bucket: str = "eros-docs"
+    minio_bucket: str = "harmonix-docs"
     minio_secure: bool = False
 
     admin_review_key: str = "change-me"

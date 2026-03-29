@@ -1,6 +1,6 @@
-# Onboarding Demo Guide (合拍实验室 Flow)
+# Harmonix Onboarding Demo Guide (合拍实验室 Flow)
 
-This guide is the single source for running a high-quality onboarding demo in 合拍实验室. It covers the revised flow per PM doc (合拍实验室.pdf), live demo steps, and copy-paste answers for five demo personas.
+This guide is the single source for running a high-quality onboarding demo in Harmonix (合拍实验室). It covers the revised flow per PM doc (合拍实验室.pdf), live demo steps, and copy-paste answers for five demo personas.
 
 ## 1) Architecture at a glance
 
@@ -84,8 +84,10 @@ Open `http://localhost:5173`.
   - Confirm the review card, go to Matches
   - Confirm interest from both sides, then complete heartbeat
 - Scripted API demo:
+  - Requires AI service to be available first (check header status indicator shows "AI可用")
   - `source .venv/bin/activate && python backend/scripts/demo_three_users_flow.py`
-  - This script runs 5 users (101~105) and finalizes one heartbeat pair
+  - This script runs all 5 users (101~105) through onboarding and finalizes one heartbeat pair
+  - Note: file is named `demo_three_users_flow.py` for historical reasons but covers all 5 demo users
 
 ### 3.3 UI walkthrough (manual)
 
@@ -101,6 +103,29 @@ Open `http://localhost:5173`.
 10. Confirm interest from both sides (switch users in header).
 11. Enter Decision, heartbeat confirm from both sides.
 12. Success: match status becomes `heartbeat`; nav switches to 心动 tab.
+
+### 3.4 P1 feature walkthrough (after basic flow)
+
+**合拍 dual sub-tabs:**
+
+13. Go to 合拍 tab for user `101` — verify two sub-tabs: "合拍候选" and "收到的心动".
+14. Switch to user `102`. Confirm interest in user `101` from Matches.
+15. Switch back to `101` — "收到的心动" sub-tab now shows `102`'s pending interest.
+16. Use ▲▼ priority buttons on a candidate card in "合拍候选" to reorder by `interest_priority`.
+
+**Profile authenticity section:**
+
+17. Go to 我的 tab for any user — scroll to the authenticity data section.
+18. Verify "已提交" group shows verified docs; "待补充" group shows pending/missing items.
+19. Tap an upload slot (photo/avatar) to confirm upload flow is accessible.
+
+**Decision mutual banner:**
+
+20. Create a match where only one side has confirmed (user `103` confirms interest in `104`, but `104` has not yet).
+21. Open Decision page as user `104` — confirm no mutual banner shown.
+22. Switch to `104`, confirm interest in `103`.
+23. Open Decision page again as either user — green "对方已回应心动" banner should appear.
+24. Heartbeat button now reads "确认心动，开始专属旅程".
 
 ## 4) Demo persona answers (open-conversation format)
 
@@ -148,9 +173,12 @@ These answers are for the counsellor-paced onboarding. Paste them as individual 
 
 ## 5) Troubleshooting during demo
 
-- `503 USER_ONBOARD_AI_UNAVAILABLE`:
+- `503 USER_ONBOARD_AI_UNAVAILABLE` in UI:
   - Cause: AI service busy/unavailable.
-  - Action: retry in UI or rerun step after 10-30s.
+  - Action: retry in UI after 10-30s; check header AI status indicator.
+- Scripted API demo fails with 5xx:
+  - Cause: AI service unavailable or backend not ready.
+  - Action: check header status indicator shows "AI可用" before running the script; verify backend health with `make backend-smoke`.
 - No match list:
   - Ensure user has completed onboarding (`onboarding_stage=active`) or seed demo data.
 - Heartbeat not eligible:

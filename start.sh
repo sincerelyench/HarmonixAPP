@@ -79,12 +79,48 @@ source .venv/bin/activate
 # Use a stamp file so we only reinstall when requirements.txt changes.
 STAMP=".venv/.pip_installed"
 REQ="backend/requirements.txt"
+PIP_TIMEOUT="${PIP_TIMEOUT:-30}"
+PIP_RETRIES="${PIP_RETRIES:-2}"
 if [[ -f "$STAMP" ]] && [[ "$REQ" -ot "$STAMP" ]]; then
   skip "Python dependencies already installed"
 else
-  info "Installing Python dependencies..."
-  pip install --quiet --upgrade pip
-  pip install --quiet -r "$REQ"
+  info "Installing Python dependencies (first run may take a few minutes)..."
+
+  if [[ -n "${PIP_INDEX_URL:-}" ]]; then
+    PIP_INDEX_CANDIDATES=("$PIP_INDEX_URL")
+  else
+    PIP_INDEX_CANDIDATES=(
+      ""
+      "https://pypi.tuna.tsinghua.edu.cn/simple"
+      "https://mirrors.aliyun.com/pypi/simple"
+    )
+  fi
+
+  PIP_DONE=false
+  for idx in "${PIP_INDEX_CANDIDATES[@]}"; do
+    if [[ -n "$idx" ]]; then
+      info "Using pip mirror: $idx"
+      if python -m pip install --disable-pip-version-check --timeout "$PIP_TIMEOUT" --retries "$PIP_RETRIES" --index-url "$idx" --upgrade pip \
+        && python -m pip install --disable-pip-version-check --timeout "$PIP_TIMEOUT" --retries "$PIP_RETRIES" --index-url "$idx" -r "$REQ"; then
+        PIP_DONE=true
+        break
+      fi
+    else
+      info "Using default PyPI index"
+      if python -m pip install --disable-pip-version-check --timeout "$PIP_TIMEOUT" --retries "$PIP_RETRIES" --upgrade pip \
+        && python -m pip install --disable-pip-version-check --timeout "$PIP_TIMEOUT" --retries "$PIP_RETRIES" -r "$REQ"; then
+        PIP_DONE=true
+        break
+      fi
+    fi
+
+    info "Install attempt failed on this index, trying next..."
+  done
+
+  if ! $PIP_DONE; then
+    die "Failed to install Python dependencies. You can set PIP_INDEX_URL manually and retry."
+  fi
+
   touch "$STAMP"
   ok "Python dependencies installed"
 fi

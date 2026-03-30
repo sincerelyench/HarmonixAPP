@@ -203,16 +203,68 @@ cp .env.example .env
 - 建议配置 Azure OpenAI，确保 onboarding trait extraction 为真实 AI 分析
 - `ADMIN_REVIEW_KEY` 需要和你请求审核接口时的 header 一致
 
-### 5.3 启动基础服务 + 后端
+### 5.3 一键启动（推荐）
 
 ```bash
-make up
+./start.sh
+```
+
+脚本会自动完成以下所有步骤，**已完成的步骤会自动跳过**：
+
+1. 检查 Docker 是否运行
+2. 启动 Docker 服务（postgres / redis / minio），等待健康检查通过
+3. 创建 Python venv（`.venv`）
+4. 安装 Python 依赖（`requirements.txt` 未变动时跳过）
+5. 安装 Node 依赖（`package.json` 未变动时跳过）
+6. 注入 demo 数据（users 101-105 已存在时跳过）
+7. 启动后端（uvicorn，日志写入 `/tmp/harmonix-backend.log`）
+8. 启动前端（vite dev，日志写入 `/tmp/harmonix-frontend.log`）
+
+启动完成后输出：
+
+```
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Harmonix is ready
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Frontend  →  http://localhost:5173
+  Backend   →  http://localhost:8000/api/v1/health
+  API docs  →  http://localhost:8000/docs
+```
+
+停止所有服务：
+
+```bash
+./stop.sh
+```
+
+---
+
+### 5.4 手动分步启动
+
+如需单独控制各步骤：
+
+```bash
+# 1. 启动基础服务
+docker compose up -d postgres redis minio
+
+# 2. 安装依赖
+make backend-install
+make frontend-install
+
+# 3. 注入演示数据
+make backend-seed
+
+# 4. 启动后端
+make backend-run
+
+# 5. 启动前端（另开终端）
+make frontend-dev
 ```
 
 健康检查：
 
 ```bash
-curl http://localhost:8000/healthz
+curl http://localhost:8000/api/v1/health
 ```
 
 期望返回：
@@ -221,28 +273,7 @@ curl http://localhost:8000/healthz
 {"status":"ok"}
 ```
 
-### 5.4 安装并启动前端
-
-```bash
-make frontend-install
-make frontend-dev
-```
-
-访问：`http://localhost:5173`
-
-### 5.5 初始化演示数据
-
-先准备 Python 虚拟环境和依赖：
-
-```bash
-make backend-install
-```
-
-再注入 demo 用户和匹配数据：
-
-```bash
-make backend-seed
-```
+访问前端：`http://localhost:5173`
 
 脚本会写入 6 个 persona（101~106）、全量 pair match、以及一段预置对话。
 
@@ -351,7 +382,10 @@ curl "http://localhost:8000/api/v1/chat/stream?match_id=<match_id>&user_id=301&p
 ## 8. 常用命令
 
 ```bash
-make up                # 启动 docker 服务（含 backend）
+./start.sh             # 一键启动（幂等，已完成步骤自动跳过）
+./stop.sh              # 停止所有服务
+
+make up                # 仅启动 docker 服务（含 backend 容器）
 make down              # 停止服务
 make logs              # 查看容器日志
 
@@ -377,11 +411,10 @@ make check             # 前后端 lint/test/build/typecheck
 
 ---
 
-如果你要做对外演示，建议先执行：
+如果你要做对外演示，建议直接执行：
 
-1. `make up`
-2. `make backend-install && make backend-seed`
-3. `make frontend-install && make frontend-dev`
-4. `ADMIN_REVIEW_KEY=<你的key> make backend-smoke`
+```bash
+./start.sh
+```
 
-这样前端页面和 API 流程会同时处于可演示状态。
+脚本会自动完成所有准备工作，完成后前端页面和 API 流程均处于可演示状态。

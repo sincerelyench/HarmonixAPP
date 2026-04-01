@@ -1,0 +1,81 @@
+<scroll-view class="page-scroll" scroll-y>
+  <!-- Loading skeleton -->
+  <view wx:if="{{loading}}" class="skeleton-wrap">
+    <skeleton-block width="40%" height="48rpx" radius="12rpx" />
+    <skeleton-block width="100%" height="240rpx" radius="24rpx" />
+    <skeleton-block width="100%" height="240rpx" radius="24rpx" />
+  </view>
+
+  <!-- Content -->
+  <view wx:else>
+    <!-- Header -->
+    <view class="page-header">
+      <text class="page-title">你的特质档案 ✨</text>
+      <text class="page-subtitle">AI 已提炼出以下洞察，你可以长按编辑或删除</text>
+    </view>
+
+    <!-- Section cards -->
+    <view class="sections-list">
+      <view
+        wx:for="{{sections}}"
+        wx:key="key"
+        class="section-card"
+        data-section-idx="{{index}}"
+      >
+        <view class="section-header-row">
+          <view class="section-title-group">
+            <text class="section-emoji">{{item.emoji}}</text>
+            <text class="section-title">{{item.label}}</text>
+          </view>
+          <view
+            class="add-btn"
+            style="color: {{item.color}}; background: {{item.bg}}; border-color: {{item.color}}44;"
+            data-section-idx="{{index}}"
+            bindtap="onAddTag"
+          >
+            <text>+ 添加</text>
+          </view>
+        </view>
+
+        <!-- Tags -->
+        <view class="tags-wrap">
+          <view wx:if="{{item.tags.length === 0}}" class="empty-hint">
+            <text>暂无数据</text>
+          </view>
+          <block wx:else>
+            <view
+              wx:for="{{item.tags}}"
+              wx:key="index"
+              wx:for-item="tag"
+              wx:for-index="tagIdx"
+              class="tag"
+              style="background: {{item.bg}}; color: {{item.color}}; border-color: {{item.color}}33;"
+              data-section-idx="{{index}}"
+              data-tag-idx="{{tagIdx}}"
+              bindtap="onTagEdit"
+            >
+              <text class="tag-text">{{tag}}</text>
+              <view
+                class="tag-remove"
+                data-section-idx="{{index}}"
+                data-tag-idx="{{tagIdx}}"
+                catchtap="onTagRemove"
+              >
+                <text>×</text>
+              </view>
+            </view>
+          </block>
+        </view>
+      </view>
+    </view>
+
+    <!-- Notice -->
+    <text class="notice-text">这些内容只用于内部匹配计算，不会直接展示给对方</text>
+
+    <!-- CTAs -->
+    <view class="cta-section">
+      <button class="btn-primary" bindtap="onConfirm">确认并查看合拍对象 →</button>
+      <button class="btn-ghost" bindtap="onGoProfile">先去完善档案</button>
+    </view>
+  </view>
+</scroll-view>

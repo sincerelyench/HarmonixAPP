@@ -1,0 +1,9 @@
+<view class="bar-root">
+  <view class="bar-label-row">
+    <text class="bar-label">{{label}}</text>
+    <text class="bar-pct" style="color: {{color}};">{{pct}}%</text>
+  </view>
+  <view class="bar-track">
+    <view class="bar-fill" style="width: {{pct}}%; background: {{color}};"></view>
+  </view>
+</view>

@@ -1,0 +1,174 @@
+// pages/profile/profile.ts
+import { store } from '../../store/store'
+import { getUser } from '../../api/user'
+import type { UserProfile, UserTraitItem } from '../../api/user'
+import { apiRequest } from '../../api/client'
+import { logger } from '../../utils/logger'
+import { getDisplayName } from '../../utils/format'
+
+interface VerifyDoc { doc_type: string; status: string; reviewer_note?: string | null }
+
+interface TraitBar { label: string; value: number }
+interface PersonalityTag { text: string }
+interface DocEntry {
+  icon: string
+  label: string
+  hint: string
+  doc_type: string
+  status: string   // 'approved' | 'pending' | 'none'
+}
+
+const TRAIT_LABEL_MAP: Record<string, Record<string, string>> = {
+  attachment_style: { secure: '安全型依恋', anxious: '焦虑型依恋', avoidant: '回避型依恋', disorganized: '混乱型依恋' },
+  communication_style: { direct: '直接沟通', indirect: '含蓄表达', expressive: '表达型', reserved: '内敛型' },
+  love_language: { words: '言语肯定', acts: '服务行为', gifts: '礼物', time: '陪伴时光', touch: '身体接触' },
+  conflict_style: { collaborative: '协作解决', avoidant: '回避冲突', competitive: '竞争型', accommodating: '顺应型' },
+  lifestyle: { adventurous: '探险型', homebody: '居家型', balanced: '平衡型', social: '社交型' },
+}
+
+const DOC_META: Record<string, { label: string; icon: string; hint: string }> = {
+  photo:   { label: '真实照片', icon: '📸', hint: '提升匹配率 +35%' },
+  degree:  { label: '学历证书', icon: '🎓', hint: '学历认证' },
+  salary:  { label: '收入证明', icon: '💼', hint: '财务透明' },
+  video:   { label: '视频验证', icon: '🎥', hint: '真实身份' },
+  id_card: { label: '身份证',   icon: '🪪', hint: '实名认证' },
+}
+
+const DOC_TYPE_ORDER = ['photo', 'degree', 'salary', 'video', 'id_card'] as const
+
+const RELATIONSHIP_GOALS = ['寻求婚姻', '认真交往', '慢慢了解', '友谊优先']
+
+function buildPersonalityTags(traits: UserTraitItem[]): PersonalityTag[] {
+  const out: PersonalityTag[] = []
+  for (const t of traits) {
+    const map = TRAIT_LABEL_MAP[t.trait_key]
+    if (map && t.trait_text && map[t.trait_text]) out.push({ text: map[t.trait_text] })
+    if (out.length >= 3) break
+  }
+  return out
+}
+
+function buildTraitBars(traits: UserTraitItem[]): TraitBar[] {
+  return traits
+    .filter((t) => typeof t.trait_value === 'number' && (t.trait_value as number) >= 0 && (t.trait_value as number) <= 1)
+    .slice(0, 4)
+    .map((t) => ({ label: t.trait_key, value: t.trait_value as number }))
+}
+
+function buildTextTags(traits: UserTraitItem[]): string[] {
+  return traits
+    .filter((t) => t.trait_text && !t.trait_value)
+    .slice(0, 6)
+    .map((t) => t.trait_text as string)
+}
+
+function buildDocEntries(docs: VerifyDoc[]): DocEntry[] {
+  const byType: Record<string, VerifyDoc> = {}
+  for (const d of docs) byType[d.doc_type] = d
+
+  return DOC_TYPE_ORDER.map((t) => {
+    const meta = DOC_META[t]
+    const existing = byType[t]
+    return {
+      icon: meta.icon,
+      label: meta.label,
+      hint: meta.hint,
+      doc_type: t,
+      status: existing ? existing.status : 'none',
+    }
+  })
+}
+
+Page({
+  data: {
+    loading: true,
+    error: '',
+    userId: 101,
+    displayName: '',
+    age: 28,
+    location: '上海, 中国',
+    onboardingStage: '',
+    traitBars: [] as TraitBar[],
+    personalityTags: [] as PersonalityTag[],
+    textTags: [] as string[],
+    aiPortraitText: '',
+    selectedGoal: 0,
+    goals: RELATIONSHIP_GOALS,
+    docEntries: [] as DocEntry[],
+    approvedCount: 0,
+    pendingCount: 0,
+  },
+
+  onLoad() {
+    const userId = store.get('currentUserId')
+    this.setData({ userId, displayName: getDisplayName(userId) })
+    this._loadAll()
+  },
+
+  onShow() {
+    this.getTabBar().init(2)
+    this._loadAll()
+  },
+
+  onPullDownRefresh() {
+    this._loadAll()
+  },
+
+  _loadAll() {
+    this.setData({ loading: true, error: '' })
+    const userId = this.data.userId
+    Promise.all([
+      getUser(userId),
+      apiRequest<{ user_id: number; documents: VerifyDoc[] }>('/verify/status'),
+    ])
+      .then(([profile, verifyData]: [UserProfile, { user_id: number; documents: VerifyDoc[] }]) => {
+        const traits = profile.traits ?? []
+        const traitBars = buildTraitBars(traits)
+        const personalityTags = buildPersonalityTags(traits)
+        const textTags = buildTextTags(traits)
+        const aiPortraitText = textTags.length > 0
+          ? `基于你的性格特质分析，你展现出${textTags.slice(0, 3).join('、')}等特点。`
+          : '完成档案建立后，AI 将为你生成个性化的性格画像。'
+
+        const docs = verifyData.documents ?? []
+        const docEntries = buildDocEntries(docs)
+        const approvedCount = docs.filter((d) => d.status === 'approved').length
+        const pendingCount  = docs.filter((d) => d.status === 'pending').length
+
+        this.setData({
+          loading: false,
+          age: profile.age ?? 28,
+          location: profile.location ?? '上海, 中国',
+          onboardingStage: profile.onboarding_stage,
+          traitBars,
+          personalityTags,
+          textTags,
+          aiPortraitText,
+          docEntries,
+          approvedCount,
+          pendingCount,
+        })
+      })
+      .catch((err) => {
+        logger.error('profile', `load failed: ${String(err)}`)
+        this.setData({ loading: false, error: (err as Error).message || '加载失败' })
+      })
+      .finally(() => {
+        wx.stopPullDownRefresh()
+      })
+  },
+
+  onGoalTap(e: WechatMiniprogram.TouchEvent) {
+    const idx = e.currentTarget.dataset.index as number
+    this.setData({ selectedGoal: idx })
+  },
+
+  onVerifyTap() {
+    wx.navigateTo({ url: '/pages/verify/verify' })
+  },
+
+  onUploadTap(e: WechatMiniprogram.TouchEvent) {
+    const docType = e.currentTarget.dataset.doctype as string
+    wx.navigateTo({ url: `/pages/verify/verify?docType=${docType}` })
+  },
+})

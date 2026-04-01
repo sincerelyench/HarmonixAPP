@@ -20,13 +20,18 @@ class MatchListResponse(BaseModel):
     matches: list[MatchItem]
 
 
-class MatchConfirmRequest(BaseModel):
-    user_id: int
-
-
 class MatchConfirmResponse(BaseModel):
     match_id: int
     status: str
+
+
+class MatchPriorityRequest(BaseModel):
+    priority: int
+
+
+class MatchPriorityResponse(BaseModel):
+    match_id: int
+    interest_priority: int
 
 
 # P1-6: Response for received-interests endpoint

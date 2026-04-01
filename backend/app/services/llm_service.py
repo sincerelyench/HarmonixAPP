@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator
 from typing import Any
 
 import openai
-from openai import AsyncAzureOpenAI, AsyncOpenAI
+from openai import AsyncOpenAI
 
 from app.config import get_settings
 from app.utils.logging import get_logger
@@ -14,52 +14,27 @@ logger = get_logger(__name__)
 
 def _normalize_openai_base(endpoint: str) -> str:
     normalized = endpoint.rstrip("/")
-    if "/openai/v1" in normalized:
-        return normalized.split("/openai/v1", 1)[0] + "/openai/v1/"
-    return normalized + "/openai/v1/"
-
-
-def _should_use_openai_compatible_client(endpoint: str) -> bool:
-    normalized = endpoint.rstrip("/").lower()
-    return "/openai/v1" in normalized or (
-        "services.ai.azure.com" in normalized and "/api/projects/" in normalized
-    )
+    if "/v1" in normalized:
+        return normalized + "/"
+    return normalized + "/v1/"
 
 
 class LLMService:
     def __init__(self) -> None:
-        if (
-            not settings.llm_response_endpoint
-            or not settings.llm_response_api_key
-        ):
-            raise ValueError(
-                "Response endpoint/api key are required"
-            )
+        if not settings.llm_endpoint or not settings.llm_api_key:
+            raise ValueError("LLM endpoint/api key are required")
 
-        endpoint = settings.llm_response_endpoint.rstrip("/")
-        if _should_use_openai_compatible_client(endpoint):
-            base = _normalize_openai_base(endpoint)
-            self._client = AsyncOpenAI(
-                base_url=base,
-                api_key=settings.llm_response_api_key,
-            )
-            logger.info("llm.client initialized mode=openai_compatible")
-        else:
-            self._client = AsyncAzureOpenAI(
-                azure_endpoint=endpoint,
-                api_key=settings.llm_response_api_key,
-                api_version=settings.azure_openai_api_version,
-            )
-            logger.info("llm.client initialized mode=azure_openai_legacy")
-        self._chat_model = settings.llm_response_model
-        if not self._chat_model:
-            logger.warning(
-                "llm.client initialized without explicit model; Azure endpoints usually require a deployment name"
-            )
+        base = _normalize_openai_base(settings.llm_endpoint)
+        self._client = AsyncOpenAI(
+            base_url=base,
+            api_key=settings.llm_api_key,
+        )
+        self._chat_model = settings.llm_model
+        logger.info("llm.client initialized provider=qwen endpoint=%s", base)
 
     def _require_model(self) -> str:
         if not self._chat_model:
-            raise ValueError("LLM response model/deployment is required")
+            raise ValueError("LLM model is required")
         return self._chat_model
 
     @staticmethod
@@ -132,14 +107,10 @@ class LLMService:
     @staticmethod
     def _enforce_token_budget(max_tokens: int, budget: int, purpose: str) -> None:
         if max_tokens > budget:
-            raise ValueError(
-                f"{purpose} max_tokens {max_tokens} exceeds budget {budget}"
-            )
+            raise ValueError(f"{purpose} max_tokens {max_tokens} exceeds budget {budget}")
 
     async def generate(self, prompt: str, max_tokens: int = 300) -> str:
-        self._enforce_token_budget(
-            max_tokens=max_tokens, budget=1000, purpose="generate"
-        )
+        self._enforce_token_budget(max_tokens=max_tokens, budget=1000, purpose="generate")
 
         logger.info("llm.generate start max_tokens=%s", max_tokens)
         system_prompt = (
@@ -168,18 +139,13 @@ class LLMService:
         logger.info("llm.generate done via=chat_completions")
         return text
 
-    async def structured_output(
-        self, prompt: str, schema: dict[str, Any], max_tokens: int = 1000
-    ) -> dict[str, Any]:
-        self._enforce_token_budget(
-            max_tokens=max_tokens, budget=1000, purpose="structured_output"
-        )
+    async def structured_output(self, prompt: str, schema: dict[str, Any], max_tokens: int = 1000) -> dict[str, Any]:
+        self._enforce_token_budget(max_tokens=max_tokens, budget=1000, purpose="structured_output")
 
         logger.info("llm.structured_output start max_tokens=%s", max_tokens)
         schema_str = json.dumps(schema, ensure_ascii=True)
         base_user_content = f"Schema: {schema_str}\n\nPrompt: {prompt}"
 
-        # base_messages is used by the chat-completions fallback path (multi-turn).
         base_messages: list[dict[str, str]] = [
             {
                 "role": "system",
@@ -188,15 +154,10 @@ class LLMService:
             {"role": "user", "content": base_user_content},
         ]
 
-        # responses_user_prompt tracks the prompt sent to the Responses API; on retry
-        # it is augmented with the correction hint so both paths get the same context.
         responses_user_prompt = base_user_content
         prev_bad_text: str | None = None
 
         for attempt in range(2):
-            # On retry, augment the Responses API prompt with the correction context
-            # (the Responses API is single-turn, so we embed the prior bad output
-            # and correction instruction directly into the user message).
             if attempt == 1 and prev_bad_text is not None:
                 responses_user_prompt = (
                     f"{base_user_content}\n\n"
@@ -219,14 +180,13 @@ class LLMService:
                     attempt + 1,
                     resp_exc,
                 )
-                request_kwargs: dict[str, Any] = {
-                    "messages": base_messages,
-                    "max_tokens": max_tokens,
-                    "temperature": 0.2,
-                    "top_p": 0.8,
-                    "model": self._require_model(),
-                }
-                response = await self._client.chat.completions.create(**request_kwargs)
+                response = await self._client.chat.completions.create(
+                    model=self._require_model(),
+                    messages=base_messages,
+                    max_tokens=max_tokens,
+                    temperature=0.2,
+                    top_p=0.8,
+                )
                 text = response.choices[0].message.content or "{}"
 
             try:
@@ -236,14 +196,9 @@ class LLMService:
                 logger.info("llm.structured_output done attempt=%s", attempt + 1)
                 return payload
             except Exception:
-                logger.warning(
-                    "llm.structured_output parse_failed attempt=%s", attempt + 1
-                )
+                logger.warning("llm.structured_output parse_failed attempt=%s", attempt + 1)
                 if attempt == 0:
                     prev_bad_text = text
-                    # M1: Insert the assistant's bad response before the correction
-                    # turn so the message sequence is system→user→assistant→user,
-                    # which is the valid chat protocol format.
                     base_messages.append({"role": "assistant", "content": text})
                     base_messages.append(
                         {
@@ -254,22 +209,52 @@ class LLMService:
                     continue
                 raise ValueError("Failed to parse structured output after retry")
 
-    async def stream(
-        self, prompt: str, max_tokens: int = 300
-    ) -> AsyncGenerator[str, None]:
+    async def stream(self, prompt: str, max_tokens: int = 300) -> AsyncGenerator[str, None]:
         self._enforce_token_budget(max_tokens=max_tokens, budget=500, purpose="stream")
 
         logger.info("llm.stream start max_tokens=%s", max_tokens)
+        system_prompt = (
+            "You are a concise relationship assistant. Keep replies grounded, "
+            "practical, and under 3 short paragraphs."
+        )
+        try:
+            stream_response = await self._client.chat.completions.create(
+                model=self._require_model(),
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": prompt},
+                ],
+                max_tokens=max_tokens,
+                temperature=0.2,
+                top_p=0.8,
+                stream=True,
+            )
+            async for chunk in stream_response:
+                delta = chunk.choices[0].delta if chunk.choices else None
+                if delta and delta.content:
+                    yield delta.content
+            logger.info("llm.stream done via=chat_completions")
+            return
+        except Exception as exc:
+            logger.warning("llm.stream chat_stream_failed error=%s", exc)
+
         text = await self.generate(prompt=prompt, max_tokens=max_tokens)
-        chunk_size = 24
-        for index in range(0, len(text), chunk_size):
-            yield text[index : index + chunk_size]
+        for chunk in self._chunk_text(text, size=12):
+            yield chunk
+        logger.info("llm.stream done via=generate_chunk_fallback")
+
+    @staticmethod
+    def _chunk_text(text: str, size: int = 12) -> list[str]:
+        if size <= 0:
+            return [text]
+        return [text[i : i + size] for i in range(0, len(text), size)]
 
     async def health_probe(self) -> dict[str, Any]:
         model = self._require_model()
-        endpoint = settings.llm_response_endpoint.rstrip("/")
+        endpoint = settings.llm_endpoint.rstrip("/")
         result: dict[str, Any] = {
             "ok": False,
+            "provider": "qwen",
             "endpoint": endpoint,
             "model": model,
             "sdk_version": openai.__version__,

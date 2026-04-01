@@ -1,0 +1,187 @@
+.card-wrap {
+  background: #ffffff;
+  border-radius: 32rpx;
+  overflow: hidden;
+  box-shadow: 0 4rpx 24rpx rgba(15, 23, 42, 0.09);
+}
+
+.hero-area {
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  padding: 32rpx;
+  position: relative;
+}
+
+.hero-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.hero-name {
+  font-size: 36rpx;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.score-badge {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255,255,255,0.2);
+  border-radius: 100rpx;
+  padding: 4rpx 16rpx;
+}
+
+.score-text {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.status-pill {
+  position: absolute;
+  top: 20rpx;
+  right: 20rpx;
+  padding: 6rpx 18rpx;
+  border-radius: 100rpx;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+
+.status-heartbeat {
+  background: rgba(255,255,255,0.25);
+  color: #ffffff;
+}
+
+.status-mutual {
+  background: #f0fdf4;
+  color: #16a34a;
+}
+
+/* Body */
+.card-body {
+  padding: 28rpx 32rpx 32rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.deadline-pill {
+  display: inline-flex;
+  align-self: flex-start;
+  padding: 6rpx 16rpx;
+  border-radius: 100rpx;
+  font-size: 20rpx;
+  font-weight: 600;
+  border-width: 1rpx;
+  border-style: solid;
+}
+
+.deadline-pill.normal {
+  background: #f0fdf4;
+  color: #16a34a;
+  border-color: #bbf7d0;
+}
+
+.deadline-pill.urgent {
+  background: #fef2f2;
+  color: #dc2626;
+  border-color: #fca5a5;
+}
+
+.reasons-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+
+.section-label {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.reason-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8rpx;
+}
+
+.reason-dot {
+  color: #C4786B;
+  font-size: 24rpx;
+  margin-top: 2rpx;
+}
+
+.reason-text {
+  font-size: 26rpx;
+  color: #475569;
+  line-height: 1.5;
+  flex: 1;
+}
+
+.reasons-placeholder {
+  font-size: 24rpx;
+  color: #cbd5e1;
+  font-style: italic;
+}
+
+/* Buttons */
+.btn-row {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 4rpx;
+}
+
+.btn-detail {
+  flex: 1;
+  height: 80rpx;
+  border-radius: 20rpx;
+  background: #F4F6FA;
+  color: #64748b;
+  font-size: 26rpx;
+  font-weight: 600;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-confirm {
+  flex: 1;
+  height: 80rpx;
+  border-radius: 20rpx;
+  background: linear-gradient(135deg, #C4786B, #8B3A3A);
+  color: #ffffff;
+  font-size: 26rpx;
+  font-weight: 600;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.btn-confirm[disabled] {
+  opacity: 0.55;
+}
+
+.btn-mutual {
+  flex: 1;
+  height: 80rpx;
+  border-radius: 20rpx;
+  background: #f0fdf4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1rpx solid #bbf7d0;
+}
+
+.btn-mutual-text {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #16a34a;
+}

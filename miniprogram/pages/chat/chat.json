@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "消息",
+  "usingComponents": {
+    "avatar-placeholder": "/components/avatar-placeholder/avatar-placeholder",
+    "chat-bubble": "/components/chat-bubble/chat-bubble",
+    "streaming-text": "/components/streaming-text/streaming-text"
+  }
+}

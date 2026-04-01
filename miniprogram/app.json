@@ -1,0 +1,55 @@
+{
+  "pages": [
+    "pages/discover/discover",
+    "pages/welcome/welcome",
+    "pages/onboarding/onboarding",
+    "pages/onboarding-review/onboarding-review",
+    "pages/matches/matches",
+    "pages/decision/decision",
+    "pages/chat/chat",
+    "pages/profile/profile",
+    "pages/verify/verify"
+  ],
+  "window": {
+    "backgroundTextStyle": "light",
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTitleText": "合拍实验室",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#F4F6FA"
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#94a3b8",
+    "selectedColor": "#8B3A3A",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/discover/discover",
+        "text": "AI"
+      },
+      {
+        "pagePath": "pages/matches/matches",
+        "text": "合拍"
+      },
+      {
+        "pagePath": "pages/chat/chat",
+        "text": "心动"
+      },
+      {
+        "pagePath": "pages/profile/profile",
+        "text": "我的"
+      }
+    ]
+  },
+  "usingComponents": {
+    "avatar-placeholder": "/components/avatar-placeholder/avatar-placeholder",
+    "trait-badge": "/components/trait-badge/trait-badge",
+    "trait-progress-bar": "/components/trait-progress-bar/trait-progress-bar",
+    "skeleton-block": "/components/skeleton-block/skeleton-block",
+    "match-card": "/components/match-card/match-card"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

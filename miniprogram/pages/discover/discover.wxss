@@ -1,0 +1,215 @@
+.hero-card {
+  margin: 32rpx 32rpx 0;
+  border-radius: 40rpx;
+  background: linear-gradient(135deg, #C4786B 0%, #8B3A3A 100%);
+  box-shadow: 0 16rpx 64rpx rgba(139,58,58,0.30);
+  padding: 48rpx 40rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.hero-icon-wrap {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 48rpx;
+  background: rgba(255,255,255,0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hero-icon { font-size: 44rpx; }
+
+.hero-text { display: flex; flex-direction: column; gap: 8rpx; }
+
+.hero-title {
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.hero-desc {
+  font-size: 26rpx;
+  color: rgba(255,255,255,0.75);
+  line-height: 1.5;
+}
+
+.hero-cta {
+  align-self: flex-start;
+  padding: 16rpx 40rpx;
+  border-radius: 100rpx;
+  background: #ffffff;
+  color: #8B3A3A;
+  font-size: 26rpx;
+  font-weight: 700;
+  border: none;
+  margin-top: 8rpx;
+}
+
+/* Status bar */
+.status-bar {
+  margin: 20rpx 32rpx 0;
+  background: rgba(255,255,255,0.9);
+  border-radius: 24rpx;
+  border: 1rpx solid #e2e8f0;
+  padding: 16rpx 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.status-label {
+  font-size: 20rpx;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-weight: 600;
+}
+
+.status-badge {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  background: #ffffff;
+  border: 1rpx solid #e2e8f0;
+  border-radius: 100rpx;
+  padding: 6rpx 16rpx;
+}
+
+.status-dot {
+  width: 12rpx;
+  height: 12rpx;
+  border-radius: 100rpx;
+  flex-shrink: 0;
+}
+
+.status-text {
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #475569;
+}
+
+/* Section */
+.section-header { padding: 32rpx 32rpx 8rpx; }
+
+.section-label-text {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+}
+
+/* Tips */
+.tips-list {
+  padding: 0 32rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.tip-item {
+  background: #ffffff;
+  border-radius: 28rpx;
+  box-shadow: 0 4rpx 24rpx rgba(15,23,42,0.07);
+  padding: 28rpx 28rpx;
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+}
+
+.tip-icon { font-size: 44rpx; flex-shrink: 0; }
+
+.tip-body { flex: 1; display: flex; flex-direction: column; gap: 6rpx; min-width: 0; }
+
+.tip-title { font-size: 28rpx; font-weight: 700; color: #1e293b; }
+
+.tip-desc { font-size: 22rpx; color: #94a3b8; line-height: 1.4; }
+
+.tip-action {
+  background: #F4F6FA;
+  border-radius: 100rpx;
+  padding: 10rpx 24rpx;
+  flex-shrink: 0;
+}
+
+.tip-action-text { font-size: 22rpx; font-weight: 700; color: #8B3A3A; }
+
+/* Dev section */
+.dev-section {
+  margin: 32rpx 32rpx 0;
+  background: #ffffff;
+  border-radius: 24rpx;
+  padding: 24rpx;
+  box-shadow: 0 4rpx 24rpx rgba(15,23,42,0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.dev-label {
+  font-size: 20rpx;
+  color: #94a3b8;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+}
+
+.quick-users {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.quick-user-btn {
+  padding: 8rpx 24rpx;
+  border-radius: 100rpx;
+  border: 1rpx solid #e2e8f0;
+  background: #ffffff;
+}
+
+.quick-user-btn text { font-size: 22rpx; color: #64748b; font-weight: 600; }
+
+.quick-user-btn--active {
+  background: #8B3A3A;
+  border-color: #8B3A3A;
+}
+
+.quick-user-btn--active text { color: #ffffff; }
+
+.custom-user-row {
+  display: flex;
+  gap: 12rpx;
+  align-items: center;
+}
+
+.custom-user-input {
+  flex: 1;
+  height: 64rpx;
+  border: 1rpx solid #e2e8f0;
+  border-radius: 100rpx;
+  background: #f8fafc;
+  padding: 0 24rpx;
+  font-size: 24rpx;
+  color: #334155;
+}
+
+.custom-user-switch {
+  height: 64rpx;
+  padding: 0 32rpx;
+  border-radius: 100rpx;
+  background: #0f172a;
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 700;
+  border: none;
+}
+
+.custom-user-switch[disabled] { opacity: 0.5; }
+
+.user-id-hint {
+  font-size: 22rpx;
+  color: #cbd5e1;
+  text-align: center;
+}

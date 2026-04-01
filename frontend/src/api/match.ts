@@ -21,21 +21,29 @@ export type ReceivedInterestItem = {
   wait_deadline?: string | null;
 };
 
-export async function getMatches(userId: number) {
-  return apiRequest<{ user_id: number; matches: MatchItem[] }>(`/match/${userId}`);
+export async function getMatches() {
+  return apiRequest<{ user_id: number; matches: MatchItem[] }>("/match/");
 }
 
 // P1-6: Fetch matches where the other party has already confirmed interest.
-export async function getReceivedInterests(userId: number) {
+export async function getReceivedInterests() {
   return apiRequest<{ user_id: number; received: ReceivedInterestItem[] }>(
-    `/match/${userId}/received-interests`
+    "/match/received-interests"
   );
 }
 
-// B2: Backend MatchConfirmRequest requires user_id in the POST body.
-export async function confirmMatch(matchId: number, userId: number) {
+export async function confirmMatch(matchId: number) {
   return apiRequest<{ match_id: number; status: string }>(`/match/${matchId}/confirm`, {
     method: "POST",
-    body: JSON.stringify({ user_id: userId }),
   });
+}
+
+export async function updateMatchPriority(matchId: number, priority: number) {
+  return apiRequest<{ match_id: number; interest_priority: number }>(
+    `/match/${matchId}/priority`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ priority }),
+    }
+  );
 }

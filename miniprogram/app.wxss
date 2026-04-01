@@ -1,0 +1,142 @@
+/* app.wxss — Global styles for Harmonix Mini Program */
+
+/* Reset */
+page {
+  font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
+  font-size: 28rpx;
+  color: #1e293b;
+  background-color: #F4F6FA;
+  box-sizing: border-box;
+}
+
+/* ── Layout helpers ───────────────────────────────────────────────── */
+.page-scroll {
+  padding-bottom: 120rpx; /* clear the tab bar */
+}
+
+/* ── Typography ───────────────────────────────────────────────────── */
+.text-xs    { font-size: 20rpx; }
+.text-sm    { font-size: 24rpx; }
+.text-base  { font-size: 28rpx; }
+.text-lg    { font-size: 32rpx; }
+.text-xl    { font-size: 36rpx; }
+.text-2xl   { font-size: 44rpx; }
+.text-3xl   { font-size: 56rpx; }
+
+.font-medium   { font-weight: 500; }
+.font-semibold { font-weight: 600; }
+.font-bold     { font-weight: 700; }
+
+.text-white      { color: #ffffff; }
+.text-slate-400  { color: #94a3b8; }
+.text-slate-500  { color: #64748b; }
+.text-slate-600  { color: #475569; }
+.text-slate-700  { color: #334155; }
+.text-slate-800  { color: #1e293b; }
+.text-slate-900  { color: #0f172a; }
+.text-red-600    { color: #dc2626; }
+.text-brand      { color: #8B3A3A; }
+.text-brand-light { color: #C4786B; }
+
+/* ── Spacing ──────────────────────────────────────────────────────── */
+.px-4  { padding-left: 32rpx; padding-right: 32rpx; }
+.py-3  { padding-top: 24rpx;  padding-bottom: 24rpx; }
+.mt-4  { margin-top: 32rpx; }
+.mb-4  { margin-bottom: 32rpx; }
+
+/* ── Cards ────────────────────────────────────────────────────────── */
+.card {
+  background: #ffffff;
+  border-radius: 24rpx;
+  box-shadow: 0 4rpx 24rpx rgba(15, 23, 42, 0.07);
+  overflow: hidden;
+}
+
+/* ── Brand gradient ───────────────────────────────────────────────── */
+.brand-gradient {
+  background: linear-gradient(135deg, #C4786B 0%, #8B3A3A 100%);
+}
+
+/* ── Primary button ───────────────────────────────────────────────── */
+.btn-primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 96rpx;
+  border-radius: 24rpx;
+  background: linear-gradient(135deg, #C4786B, #8B3A3A);
+  color: #ffffff;
+  font-size: 28rpx;
+  font-weight: 600;
+  box-shadow: 0 12rpx 40rpx rgba(139, 58, 58, 0.35);
+  border: none;
+}
+
+.btn-primary[disabled] {
+  opacity: 0.5;
+}
+
+.btn-secondary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 88rpx;
+  border-radius: 24rpx;
+  background: #ffffff;
+  color: #8B3A3A;
+  font-size: 28rpx;
+  font-weight: 600;
+  border: 1rpx solid #C4786B;
+  box-shadow: 0 4rpx 24rpx rgba(15, 23, 42, 0.07);
+}
+
+.btn-ghost {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 80rpx;
+  border-radius: 24rpx;
+  background: transparent;
+  color: #64748b;
+  font-size: 28rpx;
+  border: none;
+}
+
+/* ── Skeleton animation ───────────────────────────────────────────── */
+@keyframes shimmer {
+  0%   { background-position: -468rpx 0; }
+  100% { background-position: 468rpx 0; }
+}
+
+.skeleton {
+  background: linear-gradient(to right, #f1f5f9 8%, #e2e8f0 18%, #f1f5f9 33%);
+  background-size: 936rpx 100rpx;
+  animation: shimmer 1.4s linear infinite;
+  border-radius: 12rpx;
+}
+
+/* ── Bounce animation (for typing dots) ──────────────────────────── */
+@keyframes dot-bounce {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-8rpx); }
+}
+
+.dot-bounce-0 { animation: dot-bounce 1.2s ease-in-out 0s infinite; }
+.dot-bounce-1 { animation: dot-bounce 1.2s ease-in-out 0.2s infinite; }
+.dot-bounce-2 { animation: dot-bounce 1.2s ease-in-out 0.4s infinite; }
+
+/* ── Float-up hearts (celebration) ───────────────────────────────── */
+@keyframes float-up {
+  0%   { transform: translateY(0) rotate(-10deg); opacity: 0; }
+  10%  { opacity: 0.7; }
+  90%  { opacity: 0.3; }
+  100% { transform: translateY(-100vh) rotate(15deg); opacity: 0; }
+}
+
+@keyframes heart-pulse {
+  0%, 100% { transform: scale(1); }
+  50%       { transform: scale(1.18); }
+}

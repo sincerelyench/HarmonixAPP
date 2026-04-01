@@ -73,11 +73,56 @@ Purpose: compact but actionable architecture and implementation notes for agents
 - Profile page includes authenticity data management section (submitted vs pending items)
 - Decision page shows `mutual` state banner when both sides confirmed interest
 
+## 6.1 WeChat Mini Program parity notes
+
+- Native mini program implementation lives under `miniprogram/` (TypeScript, custom tab bar).
+- Core page parity exists for:
+  - `Discover`, `Welcome`, `Onboarding`, `OnboardingReview`
+  - `Matches` (with `收到的心动` sub-tab)
+  - `Decision`, `Chat`, `Profile`, `Verify`
+- Mini program tab mode is also mutually exclusive:
+  - no heartbeat: `AI | 合拍 | 我的`
+  - heartbeat active: `AI | 心动 | 我的`
+- Onboarding in mini program uses the same live LLM flow as React frontend:
+  - `GET /user/onboard-session` → `getOnboardSession()` in `miniprogram/api/user.ts`
+  - `POST /user/onboard-chat` → `streamOnboardChat()` using `wx.request({ enableChunked: true, method: 'POST' })`
+  - No static `OPENING_MESSAGE` or `NUDGE_POOL` — all responses are real LLM output
+- General streaming suggestion in mini program uses `wx.request({ enableChunked: true })` via `miniprogram/api/client.ts` and `streamRequest`.
+- Received interests remain endpoint-separated in mini program:
+  - candidates: `GET /api/v1/match/`
+  - received interests: `GET /api/v1/match/received-interests`
+
 ## 7. Scripts and demo operations
 
 - Seed personas and initial matches: `make backend-seed`
 - Smoke flow: `make backend-smoke`
 - Five-user onboarding/match flow: `python backend/scripts/demo_three_users_flow.py`
+
+## 7.1 Running backend tests
+
+Run all backend tests (no docker/DB required):
+
+```bash
+make backend-test
+# or directly:
+PYTHONPATH=backend .venv/bin/pytest backend/tests
+```
+
+The `.venv` is at the repo root (created by `make backend-install`). Tests do **not** need any running service — they import the app module directly via `PYTHONPATH=backend`.
+
+### Test file: `backend/tests/test_scoring.py`
+
+Covers the deterministic scoring algorithm in `backend/app/utils/scoring.py`. No DB, no Redis, no LLM needed.
+
+| Group | Count | What is verified |
+|-------|-------|-----------------|
+| A. Basics | 2 | score in [0,1]; compute_score(A,B) == compute_score(B,A) |
+| B. Edge cases | 8 | empty traits, unknown attachment fallback, None values, missing single trait, extreme numerics |
+| C. Exact values | 37 | all 16 attachment matrix cells; key style-compatibility entries; weights sum to 1.0; weighted sum == score |
+| D. Monotonicity | 14 | ceteris-paribus: changing one dimension in the expected direction must move score accordingly |
+| E. Large-scale random | 2500 | 500 pairs (seed=42) × 5 assertions: bounds, breakdown bounds, weighted sum, symmetry, key completeness |
+
+**Total: 2563 tests, ~2.5 s on a laptop.**
 
 ## 8. Safe change checklist (agent)
 

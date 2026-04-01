@@ -26,14 +26,14 @@ export function VerifyPage() {
 
   const statusQuery = useQuery({
     queryKey: ["verify", userId],
-    queryFn: () => getVerifyStatus(userId)
+    queryFn: () => getVerifyStatus()
   });
 
   const uploadMutation = useMutation({
     mutationFn: async (docType: string) => {
       const file = fileRef.current?.files?.[0];
       if (!file) throw new Error("未选择文件");
-      return uploadVerifyDocument(userId, docType, file);
+      return uploadVerifyDocument(docType, file);
     },
     onSuccess: async () => {
       pushToast("success", "文件上传成功");

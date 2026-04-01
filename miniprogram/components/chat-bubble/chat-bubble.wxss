@@ -1,0 +1,65 @@
+.bubble-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12rpx;
+}
+
+.bubble-row--user {
+  flex-direction: row-reverse;
+}
+
+/* AI avatar circle */
+.ai-avatar {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 32rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ai-icon { font-size: 28rpx; }
+
+/* Bubble column */
+.bubble-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  max-width: 78%;
+}
+
+.bubble-row--user .bubble-col { align-items: flex-end; }
+
+.bubble {
+  padding: 24rpx 28rpx;
+  border-radius: 28rpx;
+}
+
+.bubble--assistant {
+  background: #ffffff;
+  border-bottom-left-radius: 8rpx;
+  box-shadow: 0 4rpx 16rpx rgba(15,23,42,0.08);
+}
+
+.bubble--user {
+  background: linear-gradient(135deg, #C4786B, #8B3A3A);
+  border-bottom-right-radius: 8rpx;
+}
+
+.bubble-text {
+  font-size: 28rpx;
+  color: #334155;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.bubble-text--user { color: #ffffff; }
+
+.bubble-time {
+  font-size: 20rpx;
+  color: #94a3b8;
+  padding: 0 4rpx;
+}
+
+.bubble-time--user { text-align: right; }

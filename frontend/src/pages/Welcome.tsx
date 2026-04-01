@@ -34,21 +34,25 @@ export function WelcomePage() {
 
   const canProceed = nickname.trim().length > 0 && age.trim().length > 0 && gender !== "";
 
-  const saveAndNavigate = async (destination: "/onboarding" | "/matches") => {
-    if (!canProceed) return;
-    setSaving(true);
-    try {
-      await patchUser(userId, {
-        nickname: nickname.trim(),
-        gender,
-        age: Number.parseInt(age, 10),
-      });
-    } catch {
-      // Non-fatal — proceed anyway; name is local-only for now
-    } finally {
-      setSaving(false);
-    }
+  const saveAndNavigate = (destination: "/onboarding" | "/matches") => {
+    if (!canProceed || saving) return;
+    // Navigate immediately — profile save happens in the background.
+    // The onboarding page only needs the profile when it calls /onboard-session,
+    // which happens after navigation. The PATCH completes well before then.
     navigate(destination);
+    // Fire-and-forget: save profile without blocking navigation
+    setSaving(true);
+    patchUser({
+      nickname: nickname.trim(),
+      gender,
+      age: Number.parseInt(age, 10),
+    })
+      .catch(() => {
+        // Non-fatal — name/age/gender are best-effort on this page
+      })
+      .finally(() => {
+        setSaving(false);
+      });
   };
 
   return (

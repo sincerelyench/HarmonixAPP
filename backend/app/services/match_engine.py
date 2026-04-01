@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -19,6 +19,63 @@ settings = get_settings()
 
 # Statuses that are considered "settled" — score/reason must not be overwritten.
 _FROZEN_STATUSES = {"heartbeat", "closed"}
+
+# Marker prefix used by _build_deterministic_reason; used to detect stale reasons.
+_DETERMINISTIC_PREFIX = "Overall compatibility"
+
+_REASON_TTL_SECONDS = 3600  # 1 hour
+
+
+def _is_deterministic_reason(text: str | None) -> bool:
+    return text is None or text.startswith(_DETERMINISTIC_PREFIX)
+
+
+async def _generate_ai_reason(
+    match_id: int,
+    score: float,
+    breakdown: dict[str, float],
+    a_traits: list[UserTraitItem],
+    b_traits: list[UserTraitItem],
+) -> str:
+    """Generate a Chinese LLM explanation for a match. Falls back to deterministic if LLM fails."""
+    cache_key = f"reason:{match_id}"
+    cached = await cache_get_json(cache_key)
+    if isinstance(cached, str):
+        return cached
+
+    try:
+        from app.services.llm_service import llm_service  # lazy import to avoid circular
+
+        def _trait_summary(traits: list[UserTraitItem]) -> str:
+            parts = []
+            for t in traits:
+                if t.trait_text:
+                    parts.append(f"{t.trait_key}={t.trait_text}")
+                elif t.trait_value is not None:
+                    parts.append(f"{t.trait_key}={t.trait_value:.2f}")
+            return "; ".join(parts) if parts else "unknown"
+
+        top_dims = sorted(
+            ((k, v) for k, v in breakdown.items() if not k.startswith("_")),
+            key=lambda kv: kv[1],
+            reverse=True,
+        )[:3]
+        top_str = ", ".join(f"{k}({v:.2f})" for k, v in top_dims)
+
+        prompt = (
+            f"请用两到三句中文解释为什么这两位用户非常合拍（契合度得分 {score:.2f}/1.0）。"
+            f"主要契合维度：{top_str}。"
+            f"用户A特质：{_trait_summary(a_traits)}。"
+            f"用户B特质：{_trait_summary(b_traits)}。"
+            "语气真诚自然，不要用列举词，不要提及具体数字。"
+        )
+
+        text = await llm_service.generate(prompt, max_tokens=120)
+        await cache_set_json(cache_key, text, ttl_seconds=_REASON_TTL_SECONDS)
+        return text
+    except Exception as exc:
+        logger.warning("match_engine.ai_reason_failed match_id=%s error=%s", match_id, exc)
+        return _build_deterministic_reason(score=score, breakdown=breakdown)
 
 
 class MatchEngineService:
@@ -78,6 +135,22 @@ class MatchEngineService:
                 b_traits=candidate_traits,
                 existing_matches=existing_matches,
             )
+
+            # B3: Generate LLM reason if the stored text is null or still deterministic.
+            ai_reason = match.ai_reason_text
+            if _is_deterministic_reason(ai_reason) and match.status not in _FROZEN_STATUSES:
+                ai_reason = await _generate_ai_reason(
+                    match_id=match.id,
+                    score=score,
+                    breakdown=breakdown,
+                    a_traits=my_traits,
+                    b_traits=candidate_traits,
+                )
+                # Persist back to DB so future loads serve it directly.
+                if not _is_deterministic_reason(ai_reason):
+                    match.ai_reason_text = ai_reason
+                    await db.flush()
+
             results.append(
                 MatchItem(
                     id=match.id,
@@ -85,7 +158,7 @@ class MatchEngineService:
                     score=score,
                     status=match.status,
                     score_breakdown=breakdown,
-                    ai_reason_text=match.ai_reason_text,
+                    ai_reason_text=ai_reason,
                     interest_priority=match.interest_priority,
                     wait_deadline=match.wait_deadline,
                 )
@@ -126,6 +199,9 @@ class MatchEngineService:
         both = match.confirmed_by_low and match.confirmed_by_high
         new_status = "mutual" if both else match.status
         match.status = new_status
+        # B2: set wait_deadline to 7 days from now on first mutual confirmation.
+        if new_status == "mutual" and match.wait_deadline is None:
+            match.wait_deadline = datetime.now(UTC) + timedelta(days=7)
         match.updated_at = datetime.now(UTC)
         await event_service.log(
             db,
@@ -292,17 +368,22 @@ class MatchEngineService:
         await db.flush()
         return existing
 
+    async def update_priority(
+        self, db: AsyncSession, match_id: int, user_id: int, priority: int
+    ) -> int:
+        """Persist interest_priority for a match. Only the match participant may call this."""
+        match = await db.scalar(select(Match).where(Match.id == match_id))
+        if match is None:
+            raise ValueError("Match not found")
+        if user_id not in {match.user_low, match.user_high}:
+            raise ValueError("User is not part of this match")
 
-def _build_deterministic_reason(score: float, breakdown: dict[str, float]) -> str:
-    """Build a match reason string without calling the LLM (keeps hot path fast)."""
-    top = sorted(
-        ((k, v) for k, v in breakdown.items() if not k.startswith("_")),
-        key=lambda kv: kv[1],
-        reverse=True,
-    )[:3]
-    factors = ", ".join(f"{name} ({val:.2f})" for name, val in top)
-    return f"Overall compatibility {score:.2f}; strongest alignment in {factors}."
-
+        match.interest_priority = priority
+        match.updated_at = datetime.now(UTC)
+        await db.commit()
+        # Invalidate the cached match list for this user so priority is reflected.
+        await cache_delete(f"matches:{user_id}")
+        return priority
 
     async def get_received_interests(
         self, db: AsyncSession, user_id: int
@@ -346,6 +427,17 @@ def _build_deterministic_reason(score: float, breakdown: dict[str, float]) -> st
                 )
             )
         return items
+
+
+def _build_deterministic_reason(score: float, breakdown: dict[str, float]) -> str:
+    """Build a match reason string without calling the LLM (keeps hot path fast)."""
+    top = sorted(
+        ((k, v) for k, v in breakdown.items() if not k.startswith("_")),
+        key=lambda kv: kv[1],
+        reverse=True,
+    )[:3]
+    factors = ", ".join(f"{name} ({val:.2f})" for name, val in top)
+    return f"Overall compatibility {score:.2f}; strongest alignment in {factors}."
 
 
 match_engine_service = MatchEngineService()

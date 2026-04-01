@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "合拍",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "match-card": "/components/match-card/match-card",
+    "skeleton-block": "/components/skeleton-block/skeleton-block",
+    "avatar-placeholder": "/components/avatar-placeholder/avatar-placeholder"
+  }
+}

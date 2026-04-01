@@ -1,0 +1,86 @@
+<view class="page-root">
+  <!-- Header -->
+  <view class="chat-header">
+    <view class="ai-avatar brand-gradient">
+      <text class="ai-avatar-icon">✨</text>
+    </view>
+    <view class="header-info">
+      <text class="header-name">Harmonix AI 咨询师</text>
+      <text class="header-sub" style="color: #C4786B;">
+        {{sessionLoading ? '正在准备...' : messageCount === 0 ? '随时可以开始' : '已聊 ' + messageCount + ' 条 · ' + (canExtract ? '可以提炼了' : '继续聊聊吧')}}
+      </text>
+    </view>
+    <text class="skip-btn" bindtap="onSkip">跳过</text>
+  </view>
+
+  <!-- Message list -->
+  <scroll-view class="msg-scroll" scroll-y scroll-into-view="msg-bottom">
+    <view class="msg-list">
+      <!-- Loading indicator (before first message) -->
+      <view wx:if="{{sessionLoading && messages.length === 0}}" class="msg-row msg-row--ai">
+        <view class="ai-bubble-avatar brand-gradient">
+          <text class="ai-avatar-icon-sm">✨</text>
+        </view>
+        <view class="bubble bubble--ai typing-bubble">
+          <view class="dot dot-bounce-0"></view>
+          <view class="dot dot-bounce-1"></view>
+          <view class="dot dot-bounce-2"></view>
+        </view>
+      </view>
+
+      <!-- Messages -->
+      <block wx:for="{{messages}}" wx:key="id">
+        <!-- AI message -->
+        <view wx:if="{{item.from === 'ai'}}" class="msg-row msg-row--ai">
+          <view class="ai-bubble-avatar brand-gradient">
+            <text class="ai-avatar-icon-sm">✨</text>
+          </view>
+          <view class="bubble bubble--ai">
+            <text class="bubble-text">{{item.text}}</text>
+            <!-- Streaming cursor -->
+            <text wx:if="{{item.streaming}}" class="stream-cursor {{cursorVisible ? 'cursor-visible' : 'cursor-hidden'}}">|</text>
+          </view>
+        </view>
+        <!-- User message -->
+        <view wx:else class="msg-row msg-row--user">
+          <view class="bubble bubble--user">
+            <text class="bubble-text bubble-text--user">{{item.text}}</text>
+          </view>
+        </view>
+      </block>
+
+      <!-- Scroll anchor -->
+      <view id="msg-bottom" style="height: 1rpx;"></view>
+    </view>
+  </scroll-view>
+
+  <!-- Extract CTA — appears once backend signals canExtract -->
+  <view wx:if="{{canExtract && !sessionLoading}}" class="extract-bar">
+    <button
+      class="btn-primary"
+      disabled="{{extracting || isStreaming}}"
+      bindtap="onExtract"
+    >{{extracting ? '正在提取性格特质...' : '✨ 提炼我的特质，开始匹配'}}</button>
+    <text wx:if="{{extracting}}" class="extract-hint">AI 正在分析你的性格特质...</text>
+  </view>
+
+  <!-- Input bar -->
+  <view class="input-bar">
+    <input
+      class="chat-input"
+      placeholder="{{isStreaming ? 'AI 正在回复...' : '随便说点什么...'}}"
+      placeholder-class="chat-input-placeholder"
+      value="{{draft}}"
+      disabled="{{isStreaming || extracting || sessionLoading}}"
+      confirm-type="send"
+      bindinput="onDraftInput"
+      bindconfirm="onSend"
+    />
+    <view
+      class="send-btn {{draft && !isStreaming && !extracting && !sessionLoading ? 'send-btn--active' : 'send-btn--inactive'}}"
+      bindtap="onSend"
+    >
+      <text class="send-icon">➤</text>
+    </view>
+  </view>
+</view>

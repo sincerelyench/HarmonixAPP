@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 
 import { getUser } from "../api/user";
 import type { UserTraitItem } from "../api/user";
+import { getVerifyStatus } from "../api/verification";
 import { AvatarPlaceholder } from "../components/AvatarPlaceholder";
 import { TraitProgressBar } from "../components/TraitProgressBar";
 import { useAppStore } from "../store/app";
@@ -36,7 +37,54 @@ function IconSparkle() {
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 const RELATIONSHIP_GOALS = ["寻求婚姻", "认真交往", "慢慢了解", "友谊优先"];
-const PERSONALITY_TAGS = ["ENTJ", "分析型", "外向"];
+
+/** Map trait key+value to a concise Chinese label for pill display. */
+const TRAIT_LABEL_MAP: Record<string, Record<string, string>> = {
+  attachment_style: {
+    secure: "安全型依恋",
+    anxious: "焦虑型依恋",
+    avoidant: "回避型依恋",
+    disorganized: "混乱型依恋",
+  },
+  communication_style: {
+    direct: "直接沟通",
+    indirect: "含蓄表达",
+    expressive: "表达型",
+    reserved: "内敛型",
+  },
+  love_language: {
+    words: "言语肯定",
+    acts: "服务行为",
+    gifts: "礼物",
+    time: "陪伴时光",
+    touch: "身体接触",
+  },
+  conflict_style: {
+    collaborative: "协作解决",
+    avoidant: "回避冲突",
+    competitive: "竞争型",
+    accommodating: "顺应型",
+  },
+  lifestyle: {
+    adventurous: "探险型",
+    homebody: "居家型",
+    balanced: "平衡型",
+    social: "社交型",
+  },
+};
+
+/** Pick up to 3 personality label pills from text traits. */
+function personalityTags(traits: UserTraitItem[]): string[] {
+  const labels: string[] = [];
+  for (const t of traits) {
+    const map = TRAIT_LABEL_MAP[t.trait_key];
+    if (map && t.trait_text && map[t.trait_text]) {
+      labels.push(map[t.trait_text]);
+    }
+    if (labels.length >= 3) break;
+  }
+  return labels;
+}
 
 /** Pick traits that look like numeric scores (0–1) for the progress bars */
 function numericTraits(traits: UserTraitItem[]): { label: string; value: number }[] {
@@ -51,11 +99,20 @@ function textTraits(traits: UserTraitItem[]): UserTraitItem[] {
   return traits.filter((t) => t.trait_text && !t.trait_value).slice(0, 6);
 }
 
+const DOC_TYPE_LABELS: Record<string, { label: string; icon: string; hint: string }> = {
+  photo: { label: "真实照片", icon: "📸", hint: "提升匹配率 +35%" },
+  degree: { label: "学历证书", icon: "🎓", hint: "学历认证" },
+  salary: { label: "收入证明", icon: "💼", hint: "财务透明" },
+  video: { label: "视频验证", icon: "🎥", hint: "真实身份" },
+  id_card: { label: "身份证", icon: "🪪", hint: "实名认证" },
+};
+
 // ── Profile page ─────────────────────────────────────────────────────────────
 export function ProfilePage() {
   const navigate = useNavigate();
   const userId = useAppStore((s) => s.currentUserId);
   const profile = useQuery({ queryKey: ["user", userId], queryFn: () => getUser(userId) });
+  const verifyQuery = useQuery({ queryKey: ["verify-status", userId], queryFn: () => getVerifyStatus() });
   const [selectedGoal, setSelectedGoal] = React.useState(0);
 
   if (profile.isLoading) {
@@ -82,6 +139,16 @@ export function ProfilePage() {
   const traits = data?.traits ?? [];
   const progBars = numericTraits(traits);
   const tags = textTraits(traits);
+  const personalityPills = personalityTags(traits);
+
+  const verifyDocs = verifyQuery.data?.documents ?? [];
+  const approvedDocs = verifyDocs.filter((d) => d.status === "approved");
+  const pendingDocs = verifyDocs.filter((d) => d.status === "pending");
+  // Doc types not yet submitted at all
+  const submittedTypes = new Set(verifyDocs.map((d) => d.doc_type));
+  const unsubmittedTypes = (["photo", "degree", "salary", "video", "id_card"] as const).filter(
+    (t) => !submittedTypes.has(t)
+  );
 
   return (
     <div className="pb-6">
@@ -119,11 +186,13 @@ export function ProfilePage() {
               {location}
             </span>
           )}
-          {PERSONALITY_TAGS.map((tag) => (
-            <span key={tag} className="px-3 py-1 rounded-full text-sm text-slate-600 bg-[#F4F6FA]">
-              {tag}
-            </span>
-          ))}
+          {personalityPills.length > 0
+            ? personalityPills.map((tag) => (
+                <span key={tag} className="px-3 py-1 rounded-full text-sm text-slate-600 bg-[#F4F6FA]">
+                  {tag}
+                </span>
+              ))
+            : null}
           {tags.slice(0, 2).map((t) => (
             <span key={t.trait_key} className="px-3 py-1 rounded-full text-sm text-slate-600 bg-[#F4F6FA]">
               {t.trait_text}
@@ -239,56 +308,91 @@ export function ProfilePage() {
             提交真实资料可显著提升匹配成功率，对方可申请验证。
           </p>
 
-          {/* Submitted items */}
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">已提交</p>
-          <div className="space-y-2 mb-4">
-            {[
-              { label: "文字档案", hint: "AI 对话生成", icon: "📝" },
-            ].map((item) => (
-              <div key={item.label} className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-base">{item.icon}</span>
-                  <div>
-                    <p className="text-xs font-medium text-slate-700">{item.label}</p>
-                    <p className="text-[10px] text-slate-400">{item.hint}</p>
-                  </div>
-                </div>
-                <span
-                  className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
-                  style={{ background: "#f0fdf4", color: "#16a34a", border: "1px solid #bbf7d0" }}
-                >
-                  已验证
-                </span>
+          {/* Approved documents */}
+          {approvedDocs.length > 0 && (
+            <>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">已验证</p>
+              <div className="space-y-2 mb-4">
+                {approvedDocs.map((doc) => {
+                  const meta = DOC_TYPE_LABELS[doc.doc_type] ?? { label: doc.doc_type, icon: "📄", hint: "" };
+                  return (
+                    <div key={doc.doc_type} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">{meta.icon}</span>
+                        <div>
+                          <p className="text-xs font-medium text-slate-700">{meta.label}</p>
+                          <p className="text-[10px] text-slate-400">{meta.hint}</p>
+                        </div>
+                      </div>
+                      <span
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                        style={{ background: "#f0fdf4", color: "#16a34a", border: "1px solid #bbf7d0" }}
+                      >
+                        已验证
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
-            ))}
-          </div>
+            </>
+          )}
 
-          {/* Pending items */}
-          <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">待补充</p>
-          <div className="space-y-2">
-            {[
-              { label: "真实照片", hint: "提升匹配率 +35%", icon: "📸", action: "上传" },
-              { label: "虚拟形象", hint: "AI 生成，保护隐私", icon: "🎨", action: "生成" },
-            ].map((item) => (
-              <div key={item.label} className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-base">{item.icon}</span>
-                  <div>
-                    <p className="text-xs font-medium text-slate-700">{item.label}</p>
-                    <p className="text-[10px] text-slate-400">{item.hint}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate("/verify")}
-                  className="text-[10px] font-semibold px-3 py-1 rounded-full transition active:scale-95"
-                  style={{ background: "#fff5f5", color: "#8B3A3A", border: "1px solid #fca5a5" }}
-                >
-                  {item.action}
-                </button>
+          {/* Pending review documents */}
+          {pendingDocs.length > 0 && (
+            <>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">审核中</p>
+              <div className="space-y-2 mb-4">
+                {pendingDocs.map((doc) => {
+                  const meta = DOC_TYPE_LABELS[doc.doc_type] ?? { label: doc.doc_type, icon: "📄", hint: "" };
+                  return (
+                    <div key={doc.doc_type} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">{meta.icon}</span>
+                        <p className="text-xs font-medium text-slate-700">{meta.label}</p>
+                      </div>
+                      <span
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                        style={{ background: "#fffbeb", color: "#d97706", border: "1px solid #fcd34d" }}
+                      >
+                        审核中
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
-            ))}
-          </div>
+            </>
+          )}
+
+          {/* Unsubmitted doc types — prompt to upload */}
+          {unsubmittedTypes.length > 0 && (
+            <>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">待补充</p>
+              <div className="space-y-2">
+                {unsubmittedTypes.slice(0, 3).map((t) => {
+                  const meta = DOC_TYPE_LABELS[t];
+                  return (
+                    <div key={t} className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-base">{meta.icon}</span>
+                        <div>
+                          <p className="text-xs font-medium text-slate-700">{meta.label}</p>
+                          <p className="text-[10px] text-slate-400">{meta.hint}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => navigate("/verify")}
+                        className="text-[10px] font-semibold px-3 py-1 rounded-full transition active:scale-95"
+                        style={{ background: "#fff5f5", color: "#8B3A3A", border: "1px solid #fca5a5" }}
+                      >
+                        上传
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>

@@ -46,14 +46,14 @@ If a task conflicts with these docs, update docs first or document exception in 
   - maintain concise L1/L2 docs
   - require read order at task start
 
-### 5) Mistake: Azure endpoint/client mode mismatch causes 404
+### 5) Mistake: LLM endpoint/model mismatch causes 404/401
 
-- Symptom: onboarding fails with `404 Resource not found`, UI shows AI unavailable.
-- Root cause: using `/openai/v1` endpoint with Azure client mode, or wrong deployment name.
+- Symptom: onboarding fails with `404 Resource not found` or `401 invalid api key`, UI shows AI unavailable.
+- Root cause: endpoint not using Qwen-compatible OpenAI path, wrong model id, or wrong API key.
 - Prevention:
-  - if endpoint contains `/openai/v1`, use OpenAI-compatible client (`base_url`)
-  - if endpoint is Azure legacy resource root, use Azure client (`azure_endpoint` + `api_version`)
-  - always set `LLM_RESPONSE_MODEL` to Azure deployment name
+  - use Qwen OpenAI-compatible endpoint via `LLM_ENDPOINT` (e.g. DashScope compatible-mode `/v1`)
+  - always set `LLM_MODEL` to a valid Qwen model name (e.g. `qwen-plus`)
+  - ensure `LLM_API_KEY` and embedding key are from the same provider account scope
 
 ### 6) Mistake: editing onboarding flow without updating the full P0 demo quad
 
@@ -89,6 +89,20 @@ If a task conflicts with these docs, update docs first or document exception in 
   - mutual banner must trigger on `match.status === 'mutual'`, not on eligibility conditions
   - heartbeat button copy changes to "确认心动，开始专属旅程" when status is `mutual`
   - these are purely frontend display rules; no backend change required
+
+### 10) Mistake: mini program template expressions used unsupported filters
+
+- Symptom: page renders fail or display raw expression (e.g., `| toFixed(0)` in WXML).
+- Root cause: WXML does not support Vue-style pipe filters.
+- Prevention:
+  - format display values in page/component TS first (e.g., `scoreText`), bind preformatted text in WXML.
+
+### 11) Mistake: custom tab bar switched to page not present in `tabBar.list`
+
+- Symptom: `wx.switchTab` fails silently or cannot navigate to the intended tab page.
+- Root cause: dynamic custom tab bar included a page (e.g., `pages/chat/chat`) missing from `app.json` `tabBar.list`.
+- Prevention:
+  - all pages used by `wx.switchTab` must be declared in `app.json` `tabBar.list`, even if hidden by custom rendering logic.
 
 - For onboarding/matching/decision changes:
   - check deterministic boundary is preserved

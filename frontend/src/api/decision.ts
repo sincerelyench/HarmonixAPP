@@ -19,9 +19,9 @@ export async function getDecision(matchId: number) {
   return apiRequest<DecisionResponse>(`/decision/${matchId}`);
 }
 
-export async function confirmHeartbeat(matchId: number, userId: number) {
-  return apiRequest<{ match_id: number; status: string; confirmed_user_ids: number[] }>(`/decision/${matchId}/heartbeat`, {
-    method: "POST",
-    body: JSON.stringify({ user_id: userId })
-  });
+export async function confirmHeartbeat(matchId: number) {
+  return apiRequest<{ match_id: number; status: string; confirmed_user_ids: number[] }>(
+    `/decision/${matchId}/heartbeat`,
+    { method: "POST" }
+  );
 }

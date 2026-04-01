@@ -11,8 +11,37 @@ class UserProfilePatch(BaseModel):
 
 
 class UserOnboardRequest(BaseModel):
-    user_id: int
-    chat_history: str = Field(min_length=20)
+    # user_id is ignored server-side (JWT overrides); kept optional for
+    # backward-compat with any existing clients that still send it.
+    user_id: int | None = None
+    # min_length relaxed: when a live session exists in Redis the backend uses
+    # its history; the submitted string may be a short placeholder.
+    chat_history: str = Field(default="", min_length=0)
+    # Optional: if session_id provided, backend builds history from Redis session
+    session_id: str | None = None
+
+
+# ── Onboard Chat (live counsellor-paced session) ──────────────────────────────
+
+class OnboardChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    session_id: str | None = None
+
+
+class OnboardSessionResponse(BaseModel):
+    session_id: str
+    opening_message: str
+    covered_topics: list[str]
+    can_extract: bool
+    phase: str
+    message_count: int
+
+
+class OnboardChatMeta(BaseModel):
+    covered_topics: list[str]
+    can_extract: bool
+    phase: str
+    message_count: int
 
 
 class TraitExtractionResult(BaseModel):

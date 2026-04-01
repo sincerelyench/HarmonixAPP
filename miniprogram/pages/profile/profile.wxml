@@ -1,0 +1,164 @@
+<view class="page-root">
+  <!-- Loading -->
+  <view wx:if="{{loading}}" class="skeleton-wrap">
+    <skeleton-block width="100%" height="280rpx" radius="24rpx" />
+    <skeleton-block width="240rpx" height="48rpx" radius="12rpx" />
+    <skeleton-block width="100%" height="180rpx" radius="24rpx" />
+  </view>
+
+  <!-- Error -->
+  <view wx:elif="{{error}}" class="error-card">
+    <text class="error-text">{{error}}</text>
+  </view>
+
+  <!-- Content -->
+  <scroll-view wx:else scroll-y class="page-scroll">
+
+    <!-- ── Photo / Hero area ── -->
+    <view class="hero-wrap">
+      <view class="hero-gradient">
+        <avatar-placeholder name="{{displayName}} {{userId}}" size="100" />
+      </view>
+    </view>
+
+    <!-- ── Name + info ── -->
+    <view class="info-section">
+      <view class="name-row">
+        <text class="name-text">#{{userId}}, {{age}}</text>
+        <text class="verified-badge">✓</text>
+      </view>
+      <text class="stage-text">{{(onboardingStage === 'active' || onboardingStage === 'confirmed') ? '档案已完成' : '建立中...'}}</text>
+
+      <!-- Pill tags row -->
+      <view class="pill-row">
+        <view wx:if="{{location}}" class="pill">
+          <text>{{location}}</text>
+        </view>
+        <view wx:for="{{personalityTags}}" wx:key="text" class="pill">
+          <text>{{item.text}}</text>
+        </view>
+        <view wx:for="{{textTags}}" wx:key="index" wx:if="{{index < 2}}" class="pill">
+          <text>{{item}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ── Relationship Goal card ── -->
+    <view class="card">
+      <view class="card-header-row">
+        <text class="card-icon">♥</text>
+        <text class="card-title">关系目标</text>
+      </view>
+      <view class="goal-chips">
+        <view
+          wx:for="{{goals}}"
+          wx:key="index"
+          class="goal-chip {{selectedGoal === index ? 'goal-chip--active' : ''}}"
+          bindtap="onGoalTap"
+          data-index="{{index}}"
+        >
+          <text>{{item}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ── Trait progress bars ── -->
+    <view wx:if="{{traitBars.length > 0}}" class="card">
+      <text class="section-label">性格维度</text>
+      <view class="trait-grid">
+        <trait-progress-bar
+          wx:for="{{traitBars}}"
+          wx:key="label"
+          label="{{item.label}}"
+          value="{{item.value}}"
+        />
+      </view>
+    </view>
+
+    <!-- ── AI Portrait card ── -->
+    <view class="card">
+      <view class="card-header-row">
+        <view class="ai-icon-circle brand-gradient">
+          <text class="ai-icon-text">✨</text>
+        </view>
+        <view>
+          <text class="card-title">AI 性格画像</text>
+          <text class="card-sub">心理性格分析</text>
+        </view>
+      </view>
+      <text class="ai-portrait-text">{{aiPortraitText}}</text>
+    </view>
+
+    <!-- ── Verify shortcut ── -->
+    <view class="card card--row" bindtap="onVerifyTap">
+      <view>
+        <text class="card-title">验证状态</text>
+        <text class="card-sub-text">管理你的认证资料</text>
+      </view>
+      <text class="arrow-icon">›</text>
+    </view>
+
+    <!-- ── Authenticity docs ── -->
+    <view class="card auth-card">
+      <view class="card-header-row">
+        <text class="verified-badge-lg">✓</text>
+        <text class="card-title">真实性资料</text>
+      </view>
+      <text class="auth-hint">提交真实资料可显著提升匹配成功率，对方可申请验证。</text>
+
+      <!-- Approved -->
+      <view wx:if="{{approvedCount > 0}}">
+        <text class="doc-section-label">已验证</text>
+        <view wx:for="{{docEntries}}" wx:key="doc_type" wx:if="{{item.status === 'approved'}}">
+          <view class="doc-row">
+            <view class="doc-left">
+              <text class="doc-icon">{{item.icon}}</text>
+              <view>
+                <text class="doc-label">{{item.label}}</text>
+                <text class="doc-hint">{{item.hint}}</text>
+              </view>
+            </view>
+            <view class="status-pill status-pill--approved"><text>已验证</text></view>
+          </view>
+        </view>
+      </view>
+
+      <!-- Pending -->
+      <view wx:if="{{pendingCount > 0}}">
+        <text class="doc-section-label">审核中</text>
+        <view wx:for="{{docEntries}}" wx:key="doc_type" wx:if="{{item.status === 'pending'}}">
+          <view class="doc-row">
+            <view class="doc-left">
+              <text class="doc-icon">{{item.icon}}</text>
+              <text class="doc-label">{{item.label}}</text>
+            </view>
+            <view class="status-pill status-pill--pending"><text>审核中</text></view>
+          </view>
+        </view>
+      </view>
+
+      <!-- Not submitted -->
+      <text class="doc-section-label">待补充</text>
+      <view wx:for="{{docEntries}}" wx:key="doc_type" wx:if="{{item.status === 'none'}}">
+        <view class="doc-row">
+          <view class="doc-left">
+            <text class="doc-icon">{{item.icon}}</text>
+            <view>
+              <text class="doc-label">{{item.label}}</text>
+              <text class="doc-hint">{{item.hint}}</text>
+            </view>
+          </view>
+          <view
+            class="upload-btn"
+            bindtap="onUploadTap"
+            data-doctype="{{item.doc_type}}"
+          >
+            <text>上传</text>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <view style="height: 40rpx;"></view>
+  </scroll-view>
+</view>

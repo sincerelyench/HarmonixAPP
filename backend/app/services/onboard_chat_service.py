@@ -1,0 +1,595 @@
+"""
+Onboard Chat Service — Counsellor-paced live conversation engine.
+
+Architecture:
+  - Each user gets a Redis-persisted session (TTL 24h) keyed by onboard_session:{user_id}
+  - Every user message triggers:
+      1. (Every 10 turns) Steering check: meta-evaluation LLM call (non-streaming, ~200ms)
+      2. Main chat response: streaming LLM call using full system prompt + covered topics
+      3. (After stream) Topic detection: lightweight LLM side-call (max_tokens=100)
+      4. Session state update: covered_topics, phase, can_extract
+  - Opening message: generated once from user profile (nickname/age/gender)
+  - History is maintained server-side in Redis; frontend sends only the new message
+
+LLM boundary: this service uses LLM for:
+  - Chat response generation (counsellor role)
+  - Topic coverage detection
+  - Steering guidance (internal only)
+LLM does NOT make scoring/matching/state-transition decisions.
+"""
+
+from __future__ import annotations
+
+import json
+import uuid
+from collections.abc import AsyncGenerator
+from time import perf_counter, time
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.redis import cache_get_json, cache_set_json
+from app.models.user import User
+from app.services.llm_service import llm_service
+from app.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+# ── Constants ─────────────────────────────────────────────────────────────────
+
+SESSION_TTL_SECONDS = 86_400  # 24 hours
+SESSION_KEY_PREFIX = "onboard_session"
+
+# The 6 domains we must cover for a high-quality trait extraction
+ALL_TOPICS = [
+    "work_identity",
+    "relationship_vision",
+    "conflict_approach",
+    "lifestyle_values",
+    "family_timeline",
+    "self_awareness",
+]
+
+TOPIC_LABELS_ZH = {
+    "work_identity": "工作与日常",
+    "relationship_vision": "理想关系",
+    "conflict_approach": "处理矛盾",
+    "lifestyle_values": "生活方式与价值观",
+    "family_timeline": "家庭与婚姻期待",
+    "self_awareness": "自我认识",
+}
+
+# Phase thresholds
+PHASE_RAPPORT_MAX = 3       # message_count 0-3
+PHASE_EXPLORATION_MAX = 10  # message_count 4-10, covered < 4
+PHASE_DEEPENING_MAX = 20    # message_count 11-20 OR covered >= 4
+
+# Extraction gate: covered >= 4 topics OR message_count >= 8
+CAN_EXTRACT_TOPICS = 4
+CAN_EXTRACT_MESSAGES = 8
+
+# Steering: run meta-evaluation every N user messages
+STEERING_INTERVAL = 10
+
+
+# ── Session Data Class ────────────────────────────────────────────────────────
+
+class OnboardSession:
+    """Serializable session state stored in Redis."""
+
+    __slots__ = (
+        "session_id",
+        "user_id",
+        "phase",
+        "message_count",
+        "last_steering_at",
+        "covered_topics",
+        "history",
+        "can_extract",
+        "created_at",
+        "updated_at",
+    )
+
+    def __init__(
+        self,
+        session_id: str,
+        user_id: int,
+        phase: str = "rapport",
+        message_count: int = 0,
+        last_steering_at: int = 0,
+        covered_topics: list[str] | None = None,
+        history: list[dict[str, str]] | None = None,
+        can_extract: bool = False,
+        created_at: float | None = None,
+        updated_at: float | None = None,
+    ) -> None:
+        now = time()
+        self.session_id = session_id
+        self.user_id = user_id
+        self.phase = phase
+        self.message_count = message_count
+        self.last_steering_at = last_steering_at
+        self.covered_topics: list[str] = covered_topics or []
+        self.history: list[dict[str, str]] = history or []
+        self.can_extract = can_extract
+        self.created_at = created_at or now
+        self.updated_at = updated_at or now
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "session_id": self.session_id,
+            "user_id": self.user_id,
+            "phase": self.phase,
+            "message_count": self.message_count,
+            "last_steering_at": self.last_steering_at,
+            "covered_topics": self.covered_topics,
+            "history": self.history,
+            "can_extract": self.can_extract,
+            "created_at": self.created_at,
+            "updated_at": self.updated_at,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "OnboardSession":
+        return cls(**data)
+
+    def format_history_for_extraction(self) -> str:
+        """Format full history as plain text for the trait extraction prompt."""
+        lines = []
+        for msg in self.history:
+            role = "AI" if msg["role"] == "assistant" else "用户"
+            lines.append(f"{role}: {msg['content']}")
+        return "\n\n".join(lines)
+
+
+# ── Redis helpers ─────────────────────────────────────────────────────────────
+
+def _session_key(user_id: int) -> str:
+    return f"{SESSION_KEY_PREFIX}:{user_id}"
+
+
+async def _load_session(user_id: int) -> OnboardSession | None:
+    data = await cache_get_json(_session_key(user_id))
+    if data is None:
+        return None
+    try:
+        return OnboardSession.from_dict(data)
+    except Exception as exc:
+        logger.warning("onboard_chat.session_load_failed user_id=%s error=%s", user_id, exc)
+        return None
+
+
+async def _save_session(session: OnboardSession) -> None:
+    session.updated_at = time()
+    await cache_set_json(_session_key(session.user_id), session.to_dict(), SESSION_TTL_SECONDS)
+
+
+# ── Phase calculation ─────────────────────────────────────────────────────────
+
+def _calculate_phase(message_count: int, covered_count: int) -> str:
+    if message_count <= PHASE_RAPPORT_MAX:
+        return "rapport"
+    if message_count <= PHASE_EXPLORATION_MAX and covered_count < 4:
+        return "exploration"
+    if message_count <= PHASE_DEEPENING_MAX or covered_count >= 4:
+        return "deepening"
+    return "closing"
+
+
+def _calculate_can_extract(message_count: int, covered_count: int) -> bool:
+    return covered_count >= CAN_EXTRACT_TOPICS or message_count >= CAN_EXTRACT_MESSAGES
+
+
+# ── Prompt builders ───────────────────────────────────────────────────────────
+
+def _build_opening_prompt(nickname: str | None, age: int | None, gender: str | None) -> str:
+    profile_parts = []
+    if nickname:
+        profile_parts.append(f"昵称：{nickname}")
+    if age:
+        profile_parts.append(f"年龄：{age}岁")
+    if gender:
+        gender_zh = {"male": "男", "female": "女", "男": "男", "女": "女"}.get(gender, gender)
+        profile_parts.append(f"性别：{gender_zh}")
+    profile_str = "，".join(profile_parts) if profile_parts else "（信息未填写）"
+
+    return f"""你是Harmonix的关系咨询师助手"和姐"。一位新用户刚进入了深度了解对话。
+用户信息：{profile_str}
+
+请用温暖自然的中文生成一条开场白（不超过2句话）：
+- 如果知道昵称，可以用昵称打招呼，让用户感到被看见
+- 提一个轻松的第一个问题，让用户愿意开口分享
+- 语气像朋友，不像填表，不要提"AI"或"系统"
+- 不要加emoji，不要过度热情
+
+只输出开场白本身，不要加任何前缀说明。"""
+
+
+def _build_system_prompt(session: OnboardSession, steering_instruction: str | None) -> str:
+    covered = session.covered_topics
+    pending = [t for t in ALL_TOPICS if t not in covered]
+
+    covered_zh = "、".join(TOPIC_LABELS_ZH[t] for t in covered) if covered else "尚未覆盖任何领域"
+    pending_zh = "、".join(TOPIC_LABELS_ZH[t] for t in pending) if pending else "已覆盖全部领域"
+
+    phase_desc = {
+        "rapport": "破冰阶段 — 温暖自然，不要问得太深",
+        "exploration": "探索阶段 — 自然引导未覆盖领域",
+        "deepening": "深化阶段 — 追问细节，探索深层想法",
+        "closing": "收尾阶段 — 用户已分享充分，可暗示可以提炼了",
+    }.get(session.phase, "探索阶段")
+
+    steering_block = ""
+    if steering_instruction:
+        steering_block = f"\n【本轮内部指引（仅供你参考，不要念出来）】\n{steering_instruction}\n"
+
+    return f"""你是Harmonix的关系咨询师助手"和姐"。你正在帮助了解用户，为之后的精准匹配做准备。
+
+【信息大纲（绝对不要念出来，只是你的内部参考）】
+你需要在对话中自然地了解以下6个领域：
+1. work_identity    — 工作、日常生活、节奏
+2. relationship_vision — 理想关系的样子和期待
+3. conflict_approach   — 处理矛盾和分歧的方式
+4. lifestyle_values    — 生活方式与核心价值观
+5. family_timeline     — 家庭、婚姻的具体期待
+6. self_awareness      — 对自己性格或弱点的认识
+
+【当前对话状态】
+已了解的领域：{covered_zh}
+尚未了解：{pending_zh}
+当前阶段：{phase_desc}
+{steering_block}
+【对话规则】
+- 每次只问一个问题，回复不超过3句话
+- 不要连问多个问题，不要像发问卷
+- 如果用户自然提到了某个领域，顺着深挖，不要生硬跳题
+- 已了解的领域不要重复问
+- 对话要像朋友聊天，不像心理测试
+- 如果用户说得很少，温和追问一句让话题展开
+- 如果covering ≥ 4个领域，可以说"我已经对你有了不少了解，随时可以帮你提炼"之类的"""
+
+
+def _build_steering_prompt(history_str: str, covered: list[str], pending: list[str]) -> str:
+    covered_zh = "、".join(TOPIC_LABELS_ZH.get(t, t) for t in covered) if covered else "无"
+    pending_zh = "、".join(TOPIC_LABELS_ZH.get(t, t) for t in pending) if pending else "无"
+
+    return f"""以下是一段onboarding对话摘要。
+已覆盖领域：{covered_zh}
+未覆盖领域：{pending_zh}
+
+对话内容：
+{history_str}
+
+请评估并返回JSON（字段名必须完全一致）：
+{{
+  "off_track_score": 0.0到1.0之间的数字（0=完全在正轨，1=严重跑题）,
+  "quality_score": 0.0到1.0之间的数字（对话质量和信息密度）,
+  "next_priority_topic": "最需要了解的下一个领域（从未覆盖列表选）",
+  "steering_instruction": "给咨询师的内部指令，1句话中文，帮助自然引导下一个领域"
+}}
+
+只返回JSON，不要任何前缀或解释。"""
+
+
+def _build_topic_detection_prompt(user_message: str, ai_reply: str, pending: list[str]) -> str:
+    pending_str = ", ".join(pending)
+    pending_zh = "、".join(f"{t}({TOPIC_LABELS_ZH.get(t, t)})" for t in pending)
+
+    return f"""判断以下对话片段中，用户是否覆盖了某个信息领域。
+
+用户：{user_message}
+AI：{ai_reply}
+
+待覆盖领域：{pending_zh}
+
+返回JSON（字段名必须完全一致）：
+{{"newly_covered": ["work_identity"]}}
+
+规则：
+- 只从待覆盖领域 [{pending_str}] 中选
+- 只有用户的消息明确提到了该领域的具体内容才算覆盖
+- 如果没有覆盖任何新领域，返回：{{"newly_covered": []}}
+- 只返回JSON，不要前缀或解释"""
+
+
+# ── Steering evaluation ───────────────────────────────────────────────────────
+
+async def _run_steering_check(session: OnboardSession) -> str | None:
+    """Run meta-evaluation every STEERING_INTERVAL messages. Returns steering instruction or None."""
+    if session.message_count == 0 or session.message_count % STEERING_INTERVAL != 0:
+        return None
+    if session.message_count == session.last_steering_at:
+        return None  # already ran for this count
+
+    pending = [t for t in ALL_TOPICS if t not in session.covered_topics]
+    if not pending:
+        return None  # all topics covered, no steering needed
+
+    # Use last 20 messages max for steering context (to keep prompt short)
+    recent = session.history[-20:] if len(session.history) > 20 else session.history
+    history_str = "\n".join(
+        f"{'AI' if m['role'] == 'assistant' else '用户'}：{m['content']}"
+        for m in recent
+    )
+
+    prompt = _build_steering_prompt(history_str, session.covered_topics, pending)
+    started = perf_counter()
+    try:
+        result = await llm_service.structured_output(
+            prompt=prompt,
+            schema={
+                "type": "object",
+                "properties": {
+                    "off_track_score": {"type": "number"},
+                    "quality_score": {"type": "number"},
+                    "next_priority_topic": {"type": "string"},
+                    "steering_instruction": {"type": "string"},
+                },
+                "required": ["off_track_score", "quality_score", "next_priority_topic", "steering_instruction"],
+            },
+            max_tokens=200,
+        )
+        elapsed = int((perf_counter() - started) * 1000)
+        logger.info(
+            "onboard_chat.steering_check user_id=%s msg=%s off_track=%.2f quality=%.2f latency_ms=%s",
+            session.user_id,
+            session.message_count,
+            result.get("off_track_score", 0),
+            result.get("quality_score", 0),
+            elapsed,
+        )
+        session.last_steering_at = session.message_count
+        return str(result.get("steering_instruction", ""))
+    except Exception as exc:
+        logger.warning("onboard_chat.steering_check_failed user_id=%s error=%s", session.user_id, exc)
+        return None
+
+
+# ── Topic detection ───────────────────────────────────────────────────────────
+
+async def _detect_topics(user_message: str, ai_reply: str, session: OnboardSession) -> list[str]:
+    """Detect newly covered topics from the latest exchange."""
+    pending = [t for t in ALL_TOPICS if t not in session.covered_topics]
+    if not pending:
+        return []
+
+    prompt = _build_topic_detection_prompt(user_message, ai_reply, pending)
+    started = perf_counter()
+    try:
+        result = await llm_service.structured_output(
+            prompt=prompt,
+            schema={
+                "type": "object",
+                "properties": {
+                    "newly_covered": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                    }
+                },
+                "required": ["newly_covered"],
+            },
+            max_tokens=100,
+        )
+        elapsed = int((perf_counter() - started) * 1000)
+        newly = [t for t in (result.get("newly_covered") or []) if t in pending]
+        if newly:
+            logger.info(
+                "onboard_chat.topics_detected user_id=%s new=%s latency_ms=%s",
+                session.user_id,
+                newly,
+                elapsed,
+            )
+        return newly
+    except Exception as exc:
+        logger.warning("onboard_chat.topic_detection_failed user_id=%s error=%s", session.user_id, exc)
+        return []
+
+
+# ── Main service class ────────────────────────────────────────────────────────
+
+class OnboardChatService:
+
+    async def get_or_create_session(
+        self, user_id: int, db: AsyncSession
+    ) -> tuple[OnboardSession, str]:
+        """
+        Load existing session from Redis, or create a new one.
+        Returns (session, opening_message).
+        opening_message is non-empty only for brand-new sessions.
+        """
+        session = await _load_session(user_id)
+        if session is not None:
+            logger.info(
+                "onboard_chat.session_resumed user_id=%s msg_count=%s covered=%s",
+                user_id,
+                session.message_count,
+                session.covered_topics,
+            )
+            # Return last AI message as "opening" so frontend can restore context
+            last_ai = next(
+                (m["content"] for m in reversed(session.history) if m["role"] == "assistant"),
+                None,
+            )
+            return session, last_ai or ""
+
+        # Create new session
+        user = await db.scalar(select(User).where(User.id == user_id))
+        opening_message = await self._generate_opening(user)
+
+        session = OnboardSession(
+            session_id=str(uuid.uuid4()),
+            user_id=user_id,
+        )
+        # Record opening message in history so it's part of extraction context
+        session.history.append({"role": "assistant", "content": opening_message})
+        await _save_session(session)
+
+        logger.info("onboard_chat.session_created user_id=%s session_id=%s", user_id, session.session_id)
+        return session, opening_message
+
+    async def _generate_opening(self, user: User | None) -> str:
+        """Generate a personalized opening message from user profile."""
+        nickname = user.nickname if user else None
+        age = user.age if user else None
+        gender = user.gender if user else None
+
+        prompt = _build_opening_prompt(nickname, age, gender)
+        started = perf_counter()
+        try:
+            text = await llm_service.generate(prompt=prompt, max_tokens=150)
+            elapsed = int((perf_counter() - started) * 1000)
+            logger.info("onboard_chat.opening_generated latency_ms=%s", elapsed)
+            return text.strip()
+        except Exception as exc:
+            logger.warning("onboard_chat.opening_generation_failed error=%s", exc)
+            # Graceful fallback — static but personalised with name if available
+            name_part = f"{nickname}，" if nickname else ""
+            return f"你好{name_part}很高兴认识你！随便聊聊就好，你可以和我说说你自己，或者你在感情上的想法。"
+
+    async def stream_chat_turn(
+        self,
+        user_id: int,
+        user_message: str,
+        session_id: str | None,
+        db: AsyncSession,
+    ) -> AsyncGenerator[str, None]:
+        """
+        Main entry point: process one user message, stream AI response.
+        Returns an async generator that yields SSE-formatted strings.
+        Protocol:
+          - Multiple  {"type": "delta", "text": "..."}  events
+          - One       {"type": "meta", ...}              event at end
+          - One       {"type": "done"}                   event
+        """
+        return self._stream_impl(user_id, user_message, session_id, db)
+
+    async def _stream_impl(
+        self,
+        user_id: int,
+        user_message: str,
+        session_id: str | None,
+        db: AsyncSession,
+    ) -> AsyncGenerator[str, None]:
+        # Load session (create if missing)
+        session = await _load_session(user_id)
+        if session is None or (session_id and session.session_id != session_id):
+            # Session expired or ID mismatch — create fresh
+            _, _ = await self.get_or_create_session(user_id, db)
+            session = await _load_session(user_id)
+
+        if session is None:
+            yield f"data: {json.dumps({'error': 'session_not_found'})}\n\n"
+            return
+
+        # Append user message to history
+        session.history.append({"role": "user", "content": user_message})
+        session.message_count += 1
+
+        # Run steering check (every STEERING_INTERVAL turns, non-streaming)
+        steering_instruction = await _run_steering_check(session)
+
+        # Build system prompt
+        system_prompt = _build_system_prompt(session, steering_instruction)
+
+        # Build messages list for LLM (system + full history)
+        messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+        messages.extend(session.history)
+
+        # Stream AI response
+        full_ai_reply = ""
+        started = perf_counter()
+        try:
+            async for chunk in self._stream_with_messages(messages):
+                full_ai_reply += chunk
+                yield f"data: {json.dumps({'type': 'delta', 'text': chunk})}\n\n"
+        except Exception as exc:
+            logger.error("onboard_chat.stream_failed user_id=%s error=%s", user_id, exc)
+            yield f"data: {json.dumps({'type': 'error', 'message': 'AI 暂时不可用，请稍后再试'})}\n\n"
+            # Don't save broken state
+            return
+
+        elapsed = int((perf_counter() - started) * 1000)
+        logger.info(
+            "onboard_chat.turn_streamed user_id=%s msg=%s latency_ms=%s",
+            user_id,
+            session.message_count,
+            elapsed,
+        )
+
+        # Append AI reply to history
+        session.history.append({"role": "assistant", "content": full_ai_reply})
+
+        # Detect newly covered topics (post-stream, non-blocking best-effort)
+        newly_covered = await _detect_topics(user_message, full_ai_reply, session)
+        for topic in newly_covered:
+            if topic not in session.covered_topics:
+                session.covered_topics.append(topic)
+
+        # Recalculate phase and can_extract
+        session.phase = _calculate_phase(session.message_count, len(session.covered_topics))
+        session.can_extract = _calculate_can_extract(session.message_count, len(session.covered_topics))
+
+        # Persist updated session
+        await _save_session(session)
+
+        # Send meta event with updated session state
+        meta = {
+            "type": "meta",
+            "covered_topics": session.covered_topics,
+            "can_extract": session.can_extract,
+            "phase": session.phase,
+            "message_count": session.message_count,
+        }
+        yield f"data: {json.dumps(meta, ensure_ascii=False)}\n\n"
+        yield "data: {\"type\": \"done\"}\n\n"
+
+    async def _stream_with_messages(
+        self, messages: list[dict[str, str]]
+    ) -> AsyncGenerator[str, None]:
+        """Stream from LLM using the full messages list (system + history)."""
+        try:
+            stream_response = await llm_service._client.chat.completions.create(
+                model=llm_service._require_model(),
+                messages=messages,  # type: ignore[arg-type]
+                max_tokens=400,
+                temperature=0.75,
+                top_p=0.9,
+                stream=True,
+            )
+            async for chunk in stream_response:
+                delta = chunk.choices[0].delta if chunk.choices else None
+                if delta and delta.content:
+                    yield delta.content
+        except Exception as exc:
+            logger.warning("onboard_chat.stream_chat_failed error=%s — falling back", exc)
+            # Fallback: non-streaming via generate
+            system_content = next(
+                (m["content"] for m in messages if m["role"] == "system"), ""
+            )
+            history_str = "\n".join(
+                f"{'AI' if m['role'] == 'assistant' else '用户'}：{m['content']}"
+                for m in messages
+                if m["role"] != "system"
+            )
+            combined_prompt = f"{system_content}\n\n对话历史：\n{history_str}"
+            text = await llm_service.generate(prompt=combined_prompt, max_tokens=400)
+            for chunk in llm_service._chunk_text(text, size=8):
+                yield chunk
+
+    def get_session_history_for_extraction(self, session: OnboardSession) -> str:
+        """Format session history as plain text for the existing trait extraction endpoint."""
+        return session.format_history_for_extraction()
+
+    async def load_session(self, user_id: int) -> OnboardSession | None:
+        """Public accessor for loading a session (used by the onboard endpoint)."""
+        return await _load_session(user_id)
+
+    async def delete_session(self, user_id: int) -> None:
+        """Clean up session after successful trait extraction."""
+        from app.db.redis import cache_delete
+        await cache_delete(_session_key(user_id))
+        logger.info("onboard_chat.session_deleted user_id=%s", user_id)
+
+
+onboard_chat_service = OnboardChatService()

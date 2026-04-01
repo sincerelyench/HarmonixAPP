@@ -256,7 +256,7 @@ export function DecisionPage() {
   });
 
   const heartbeat = useMutation({
-    mutationFn: () => confirmHeartbeat(matchId, userId),
+    mutationFn: () => confirmHeartbeat(matchId),
     onSuccess: async (data) => {
       if (data.status === "heartbeat") {
         // Both sides confirmed — trigger the wow moment

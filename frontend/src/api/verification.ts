@@ -1,19 +1,29 @@
 import { apiRequest, ApiError, API_BASE_URL, type ApiErrorPayload } from "./client";
+import { useAppStore } from "../store/app";
 
-export async function getVerifyStatus(userId: number) {
+export async function getVerifyStatus() {
+  return apiRequest<{ user_id: number; documents: { doc_type: string; status: string; reviewer_note?: string | null }[] }>(
+    "/verify/status"
+  );
+}
+
+export async function getVerifyStatusByUser(userId: number) {
   return apiRequest<{ user_id: number; documents: { doc_type: string; status: string; reviewer_note?: string | null }[] }>(
     `/verify/status/${userId}`
   );
 }
 
-export async function uploadVerifyDocument(userId: number, docType: string, file: File) {
+export async function uploadVerifyDocument(docType: string, file: File) {
+  const token = useAppStore.getState().token;
   const formData = new FormData();
   formData.append("file", file);
-  const url = `${API_BASE_URL}/verify/upload?user_id=${encodeURIComponent(String(userId))}&doc_type=${encodeURIComponent(docType)}`;
+  const url = `${API_BASE_URL}/verify/upload?doc_type=${encodeURIComponent(docType)}`;
+  const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
   // multipart/form-data upload — cannot use apiRequest (which forces JSON Content-Type),
   // but we replicate its error-handling so callers always receive ApiError.
   const response = await fetch(url, {
     method: "POST",
+    headers,
     body: formData,
   });
   if (!response.ok) {

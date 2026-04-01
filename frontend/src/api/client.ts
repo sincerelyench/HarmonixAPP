@@ -1,3 +1,5 @@
+import { useAppStore } from "../store/app";
+
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
 export type ApiErrorPayload = {
@@ -26,12 +28,18 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = useAppStore.getState().token;
+  const authHeader: Record<string, string> = token
+    ? { Authorization: `Bearer ${token}` }
+    : {};
+
   const response = await fetch(`${API_BASE_URL}${path}`, {
     headers: {
       "Content-Type": "application/json",
-      ...(init?.headers ?? {})
+      ...authHeader,
+      ...(init?.headers ?? {}),
     },
-    ...init
+    ...init,
   });
 
   if (!response.ok) {
@@ -59,4 +67,14 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
   }
 
   return (await response.json()) as T;
+}
+
+/** Build a URL for EventSource (GET /chat/stream) with the JWT token as query param. */
+export function buildStreamUrl(path: string, params: Record<string, string | number>): string {
+  const token = useAppStore.getState().token ?? "";
+  const qs = new URLSearchParams({
+    ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])),
+    token,
+  });
+  return `${API_BASE_URL}${path}?${qs.toString()}`;
 }

@@ -1,0 +1,4 @@
+<view
+  class="skeleton"
+  style="width: {{width}}; height: {{height}}; border-radius: {{radius}};"
+></view>

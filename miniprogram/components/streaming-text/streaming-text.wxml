@@ -1,0 +1,4 @@
+<view wx:if="{{visible && text}}" class="streaming-wrap">
+  <text class="streaming-text">{{text}}</text>
+  <view class="cursor"></view>
+</view>

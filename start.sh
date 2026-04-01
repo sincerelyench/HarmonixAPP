@@ -150,7 +150,7 @@ fi
 
 # ── 7. Backend (uvicorn) ──────────────────────────────────────────────────────
 BACKEND_UP=false
-if curl -sf http://localhost:8000/api/v1/health &>/dev/null; then
+if curl -sf http://localhost:8000/healthz &>/dev/null; then
   BACKEND_UP=true
 fi
 
@@ -170,7 +170,7 @@ else
   # Wait up to 15s for it to respond
   for i in $(seq 1 15); do
     sleep 1
-    if curl -sf http://localhost:8000/api/v1/health &>/dev/null; then
+    if curl -sf http://localhost:8000/healthz &>/dev/null; then
       break
     fi
     if [[ $i -eq 15 ]]; then
@@ -214,7 +214,7 @@ echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━
 echo -e "${GREEN}  Harmonix is ready${NC}"
 echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 echo -e "  Frontend  →  ${CYAN}http://localhost:5173${NC}"
-echo -e "  Backend   →  ${CYAN}http://localhost:8000/api/v1/health${NC}"
+echo -e "  Backend   →  ${CYAN}http://localhost:8000/healthz${NC}"
 echo -e "  API docs  →  ${CYAN}http://localhost:8000/docs${NC}"
 echo ""
 echo -e "  Logs:"

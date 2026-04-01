@@ -1,0 +1,190 @@
+<view class="page-root">
+  <!-- Loading skeleton -->
+  <view wx:if="{{loading}}" class="skeleton-wrap">
+    <skeleton-block width="100%" height="240rpx" radius="24rpx" />
+    <skeleton-block width="240rpx" height="48rpx" radius="12rpx" />
+    <skeleton-block width="100%" height="200rpx" radius="24rpx" />
+    <skeleton-block width="100%" height="96rpx" radius="24rpx" />
+  </view>
+
+  <!-- Error -->
+  <view wx:elif="{{error}}" class="error-card">
+    <text class="error-text">{{error}}</text>
+  </view>
+
+  <!-- No data -->
+  <view wx:elif="{{!decision}}" class="empty-card">
+    <text>暂无匹配数据</text>
+  </view>
+
+  <!-- Content -->
+  <scroll-view wx:else class="page-scroll" scroll-y>
+    <!-- Heartbeat banner (already in heartbeat mode) -->
+    <view wx:if="{{isHeartbeat}}" class="heartbeat-banner">
+      <text class="banner-icon">❤️</text>
+      <view>
+        <text class="banner-title">专属心动模式</text>
+        <text class="banner-subtitle">你们已进入彼此专属的关系旅程</text>
+      </view>
+    </view>
+
+    <!-- Mutual banner (both confirmed, ready for heartbeat) -->
+    <view wx:elif="{{isMutual}}" class="mutual-banner">
+      <text class="mutual-check">✓</text>
+      <view>
+        <text class="mutual-title">对方已回应心动</text>
+        <text class="mutual-subtitle">双方均感兴趣，现在可以发送专属心动</text>
+      </view>
+    </view>
+
+    <!-- AI portrait card -->
+    <view class="ai-portrait-card card">
+      <view class="portrait-header">
+        <view class="ai-icon-circle brand-gradient">
+          <text class="ai-icon-text">✨</text>
+        </view>
+        <view>
+          <text class="portrait-title">关于 {{name}} 的 AI 画像</text>
+          <text class="portrait-sub">心理性格分析</text>
+        </view>
+      </view>
+
+      <text class="why-compatible">"{{decision.explanation.why_compatible}}"</text>
+
+      <!-- Trait progress bars -->
+      <view wx:if="{{traitBars.length > 0}}" class="trait-bars">
+        <trait-progress-bar
+          wx:for="{{traitBars}}"
+          wx:key="label"
+          label="{{item.label}}"
+          value="{{item.value}}"
+        />
+      </view>
+    </view>
+
+    <!-- Match mini profile -->
+    <view class="profile-card card">
+      <avatar-placeholder name="{{name}} {{candidateUserId || matchId}}" size="48" />
+      <view class="profile-info">
+        <text class="profile-name">{{name}}</text>
+        <text class="profile-match-id">匹配 #{{matchId}}</text>
+        <text wx:if="{{decision.score != null}}" class="profile-score">契合度 {{scoreText}}</text>
+        <text class="profile-status {{decision.eligible_for_heartbeat ? 'green' : 'gray'}}">
+          {{isHeartbeat
+            ? '❤️ 专属心动伴侣'
+            : isMutual
+            ? '✓ 双方互感兴趣，可发心动'
+            : decision.eligible_for_heartbeat
+            ? '✓ 可以发送心动'
+            : '尚未满足发心动条件'}}
+        </text>
+      </view>
+    </view>
+
+    <!-- Growth areas -->
+    <view wx:if="{{decision.explanation.growth_areas.length > 0}}" class="growth-card card">
+      <text class="card-section-label">成长空间</text>
+      <view class="list-items">
+        <view
+          wx:for="{{decision.explanation.growth_areas}}"
+          wx:key="index"
+          class="list-item"
+        >
+          <text class="list-dot">•</text>
+          <text class="list-text">{{item}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- Risk flags -->
+    <view wx:if="{{decision.explanation.risk_flags.length > 0}}" class="risk-card">
+      <text class="risk-label">注意事项</text>
+      <view class="list-items">
+        <view
+          wx:for="{{decision.explanation.risk_flags}}"
+          wx:key="index"
+          class="list-item"
+        >
+          <text class="risk-dot">⚠</text>
+          <text class="risk-text">{{item}}</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- Heartbeat button -->
+    <view wx:if="{{!isHeartbeat}}" class="heartbeat-section">
+      <button
+        class="heartbeat-btn {{decision.eligible_for_heartbeat ? 'heartbeat-btn--active' : 'heartbeat-btn--disabled'}}"
+        disabled="{{heartbeatPending || !decision.eligible_for_heartbeat}}"
+        bindtap="onHeartbeatTap"
+      >
+        {{heartbeatPending
+          ? '发送中...'
+          : decision.eligible_for_heartbeat
+          ? (isMutual ? '确认心动，开始专属旅程 💌' : '发送心动 💌')
+          : '条件未满足，暂不可发送'}}
+      </button>
+
+      <text wx:if="{{!decision.eligible_for_heartbeat}}" class="ineligible-hint">
+        {{decision.rule_checks.score_gt_0_80 === false ? '契合度需超过 80%' : ''}}
+        {{decision.rule_checks.status_allows_heartbeat === false ? ' · 需要双方先确认感兴趣' : ''}}
+      </text>
+    </view>
+  </scroll-view>
+
+  <!-- ── Heartbeat Celebration Overlay ── -->
+  <view
+    wx:if="{{showCelebration}}"
+    class="celebration-overlay"
+    style="opacity: {{celebrationVisible ? 1 : 0}};"
+  >
+    <!-- Floating hearts -->
+    <view class="float-heart fh-1"><text>♥</text></view>
+    <view class="float-heart fh-2"><text>♥</text></view>
+    <view class="float-heart fh-3"><text>♥</text></view>
+    <view class="float-heart fh-4"><text>♥</text></view>
+    <view class="float-heart fh-5"><text>♥</text></view>
+
+    <!-- Central content -->
+    <view class="celeb-content">
+      <view class="celeb-heart-circle">
+        <text class="celeb-heart-icon">❤️</text>
+      </view>
+
+      <text class="celeb-headline">心动成功！</text>
+      <text class="celeb-subtitle">你们彼此确认了心动，即将进入专属模式</text>
+
+      <!-- Two avatars -->
+      <view class="celeb-avatars">
+        <view class="celeb-avatar-col">
+          <avatar-placeholder name="{{myName}} {{userId}}" size="52" />
+          <text class="celeb-name">{{myName}}</text>
+        </view>
+        <view class="celeb-connector">
+          <view class="celeb-line"></view>
+          <text class="celeb-connector-heart">❤️</text>
+          <view class="celeb-line"></view>
+        </view>
+        <view class="celeb-avatar-col">
+          <avatar-placeholder name="{{partnerName}} {{candidateUserId || matchId}}" size="52" />
+          <text class="celeb-name">{{partnerName}}</text>
+        </view>
+      </view>
+
+      <!-- Score -->
+      <view wx:if="{{celebScore}}" class="celeb-score-badge">
+        <text>契合度 {{celebScore}}</text>
+      </view>
+
+      <!-- Mode notice -->
+      <view class="celeb-notice">
+        <text class="celeb-notice-title">专属模式已开启</text>
+        <text class="celeb-notice-item">✦ 你们将进入专属频道，其他匹配暂时暂停</text>
+        <text class="celeb-notice-item">✦ AI 将为你们提供专属的关系成长建议</text>
+        <text class="celeb-notice-item">✦ 你们的对话将得到优先级最高的 AI 辅助</text>
+      </view>
+
+      <button class="celeb-cta" bindtap="onDismissCelebration">开始专属对话 →</button>
+    </view>
+  </view>
+</view>

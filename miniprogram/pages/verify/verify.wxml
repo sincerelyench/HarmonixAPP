@@ -1,0 +1,73 @@
+<view class="page-root">
+  <!-- Loading -->
+  <view wx:if="{{loading}}" class="skeleton-wrap">
+    <skeleton-block width="100%" height="120rpx" radius="20rpx" />
+    <skeleton-block width="100%" height="300rpx" radius="20rpx" />
+    <skeleton-block width="100%" height="200rpx" radius="20rpx" />
+  </view>
+
+  <!-- Error -->
+  <view wx:elif="{{error}}" class="error-card">
+    <text class="error-text">{{error}}</text>
+  </view>
+
+  <!-- Content -->
+  <scroll-view wx:else scroll-y class="page-scroll">
+    <text class="page-title">认证中心</text>
+
+    <!-- Upload selector card -->
+    <view class="card">
+      <text class="selected-label">已选类型：{{selectedLabel}}</text>
+
+      <!-- Doc type grid -->
+      <view class="type-grid">
+        <view
+          wx:for="{{rows}}"
+          wx:key="doc_type"
+          class="type-btn {{selectedDocType === item.doc_type ? 'type-btn--active' : ''}}"
+          bindtap="onSelectType"
+          data-doctype="{{item.doc_type}}"
+        >
+          <text class="type-icon">{{item.icon}}</text>
+          <text class="type-label">{{item.label}}</text>
+        </view>
+      </view>
+
+      <!-- Upload button -->
+      <view
+        class="upload-btn {{uploading ? 'upload-btn--loading' : ''}}"
+        bindtap="onUploadTap"
+      >
+        <text>{{uploading ? '上传中...' : '上传所选文件'}}</text>
+      </view>
+    </view>
+
+    <!-- Status list -->
+    <view class="card">
+      <text class="section-label">认证状态</text>
+      <view wx:for="{{rows}}" wx:key="doc_type" class="status-row">
+        <view class="status-left">
+          <text class="status-icon">{{item.icon}}</text>
+          <view>
+            <text class="status-doc-label">{{item.label}}</text>
+            <text class="status-hint">{{item.hint}}</text>
+          </view>
+        </view>
+        <view wx:if="{{item.uploading}}" class="status-pill status-pill--loading">
+          <text>上传中</text>
+        </view>
+        <view wx:elif="{{item.status === 'approved'}}" class="status-pill status-pill--approved">
+          <text>已验证</text>
+        </view>
+        <view wx:elif="{{item.status === 'pending'}}" class="status-pill status-pill--pending">
+          <text>审核中</text>
+        </view>
+        <view wx:else class="upload-pill" bindtap="onUploadTap" data-doctype="{{item.doc_type}}">
+          <text>上传</text>
+        </view>
+      </view>
+    </view>
+
+    <view style="height: 40rpx;"></view>
+  </scroll-view>
+</view>

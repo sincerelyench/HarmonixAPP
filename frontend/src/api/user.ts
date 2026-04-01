@@ -1,4 +1,5 @@
-import { apiRequest } from "./client";
+import { API_BASE_URL, apiRequest } from "./client";
+import { useAppStore } from "../store/app";
 
 export type UserTraitItem = {
   trait_key: string;
@@ -17,19 +18,132 @@ export type UserProfile = {
   traits: UserTraitItem[];
 };
 
-export async function onboardUser(user_id: number, chat_history: string) {
+export type OnboardSessionInfo = {
+  session_id: string;
+  opening_message: string;
+  covered_topics: string[];
+  can_extract: boolean;
+  phase: string;
+  message_count: number;
+};
+
+export type OnboardChatMeta = {
+  covered_topics: string[];
+  can_extract: boolean;
+  phase: string;
+  message_count: number;
+};
+
+export async function onboardUser(chat_history: string) {
   return apiRequest<{ user_id: number; onboarding_stage: string; traits: UserTraitItem[] }>("/user/onboard", {
     method: "POST",
-    body: JSON.stringify({ user_id, chat_history })
+    body: JSON.stringify({ chat_history })
   });
 }
 
-export async function getUser(userId: number) {
-  return apiRequest<UserProfile>(`/user/${userId}`);
+export async function getOnboardSession(): Promise<OnboardSessionInfo> {
+  return apiRequest<OnboardSessionInfo>("/user/onboard-session");
 }
 
-export async function patchUser(userId: number, payload: Partial<Pick<UserProfile, "nickname" | "gender" | "age" | "location">>) {
-  return apiRequest<UserProfile>(`/user/${userId}`, {
+/**
+ * Send a message to the onboarding chat and consume the SSE stream.
+ * Calls onDelta for each text chunk, onMeta when the meta event arrives, onDone when done.
+ * Returns a controller so the caller can abort the stream.
+ */
+export function streamOnboardChat(
+  message: string,
+  sessionId: string | null,
+  onDelta: (text: string) => void,
+  onMeta: (meta: OnboardChatMeta) => void,
+  onDone: () => void,
+  onError: (msg: string) => void,
+): AbortController {
+  const controller = new AbortController();
+  const token = useAppStore.getState().token;
+
+  const body = JSON.stringify({ message, session_id: sessionId });
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  fetch(`${API_BASE_URL}/user/onboard-chat`, {
+    method: "POST",
+    headers,
+    body,
+    signal: controller.signal,
+  })
+    .then(async (res) => {
+      if (!res.ok) {
+        onError(`请求失败 (${res.status})`);
+        return;
+      }
+      const reader = res.body?.getReader();
+      if (!reader) { onError("无法读取响应流"); return; }
+
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        // Process complete SSE lines
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          const raw = line.slice(6).trim();
+          if (!raw) continue;
+          try {
+            const event = JSON.parse(raw) as {
+              type: string;
+              text?: string;
+              message?: string;
+              covered_topics?: string[];
+              can_extract?: boolean;
+              phase?: string;
+              message_count?: number;
+            };
+            if (event.type === "delta" && event.text) {
+              onDelta(event.text);
+            } else if (event.type === "meta") {
+              onMeta({
+                covered_topics: event.covered_topics ?? [],
+                can_extract: event.can_extract ?? false,
+                phase: event.phase ?? "rapport",
+                message_count: event.message_count ?? 0,
+              });
+            } else if (event.type === "done") {
+              onDone();
+            } else if (event.type === "error") {
+              onError(event.message ?? "未知错误");
+            }
+          } catch {
+            // Ignore malformed SSE lines
+          }
+        }
+      }
+      onDone();
+    })
+    .catch((err) => {
+      if ((err as Error).name !== "AbortError") {
+        onError("网络连接失败，请稍后再试");
+      }
+    });
+
+  return controller;
+}
+
+export async function getUser(userId?: number) {
+  const path = userId != null ? `/user/${userId}` : "/user/me";
+  return apiRequest<UserProfile>(path);
+}
+
+export async function patchUser(payload: Partial<Pick<UserProfile, "nickname" | "gender" | "age" | "location">>) {
+  return apiRequest<UserProfile>("/user/me", {
     method: "PATCH",
     body: JSON.stringify(payload)
   });

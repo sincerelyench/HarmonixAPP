@@ -1,0 +1,73 @@
+<scroll-view class="page-scroll" scroll-y>
+  <!-- Hero card -->
+  <view class="hero-card">
+    <view class="hero-icon-wrap">
+      <text class="hero-icon">✨</text>
+    </view>
+    <view class="hero-text">
+      <text class="hero-title">你好，我是 Harmonix AI</text>
+      <text class="hero-desc">我会陪你梳理自己，找到真正契合的另一半</text>
+    </view>
+    <button class="hero-cta" bindtap="onStartTap">继续对话 →</button>
+  </view>
+
+  <!-- AI status bar -->
+  <view class="status-bar" title="{{llmStatusHint}}">
+    <text class="status-label">AI 状态</text>
+    <view class="status-badge">
+      <view class="status-dot" style="background: {{llmStatusColor}}; box-shadow: 0 0 0 6rpx {{llmStatusColor}}22;"></view>
+      <text class="status-text">{{llmStatus}}</text>
+    </view>
+  </view>
+
+  <!-- Coach tips -->
+  <view class="section-header">
+    <text class="section-label-text">接下来可以做</text>
+  </view>
+
+  <view class="tips-list">
+    <view
+      wx:for="{{coachTips}}"
+      wx:key="title"
+      class="tip-item"
+      data-route="{{item.route}}"
+      bindtap="onCoachTipTap"
+    >
+      <text class="tip-icon">{{item.icon}}</text>
+      <view class="tip-body">
+        <text class="tip-title">{{item.title}}</text>
+        <text class="tip-desc">{{item.desc}}</text>
+      </view>
+      <view class="tip-action">
+        <text class="tip-action-text">{{item.action}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- Dev quick-user switcher -->
+  <view class="dev-section">
+    <text class="dev-label">测试用户</text>
+    <view class="quick-users">
+      <view
+        wx:for="{{quickUsers}}"
+        wx:key="id"
+        class="quick-user-btn {{item.id === userId ? 'quick-user-btn--active' : ''}}"
+        data-id="{{item.id}}"
+        bindtap="onQuickUserTap"
+      >
+        <text>{{item.label}}</text>
+      </view>
+    </view>
+    <view class="custom-user-row">
+      <input
+        class="custom-user-input"
+        type="number"
+        placeholder="自定义用户 ID"
+        value="{{customUserId}}"
+        bindinput="onCustomUserInput"
+      />
+      <button class="custom-user-switch" bindtap="onCustomUserSwitch" disabled="{{!customUserId}}">切换</button>
+    </view>
+    <text class="user-id-hint">当前演示用户 #{{userId}}</text>
+  </view>
+</scroll-view>

@@ -1,0 +1,31 @@
+.bar-root { display: flex; flex-direction: column; gap: 6rpx; }
+
+.bar-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.bar-label {
+  font-size: 20rpx;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.bar-pct {
+  font-size: 20rpx;
+  font-weight: 700;
+}
+
+.bar-track {
+  height: 8rpx;
+  background: #f1f5f9;
+  border-radius: 8rpx;
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: 8rpx;
+  transition: width 0.6s ease;
+}

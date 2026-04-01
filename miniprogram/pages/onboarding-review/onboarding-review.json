@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "特质档案",
+  "usingComponents": {
+    "skeleton-block": "/components/skeleton-block/skeleton-block"
+  }
+}

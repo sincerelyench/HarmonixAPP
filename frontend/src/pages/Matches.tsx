@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 
-import { confirmMatch, getMatches, getReceivedInterests } from "../api/match";
+import { confirmMatch, getMatches, getReceivedInterests, updateMatchPriority } from "../api/match";
 import type { MatchItem } from "../api/match";
 import { MatchCard } from "../components/MatchCard";
 import { SectionLabel } from "../components/SectionLabel";
@@ -77,10 +77,11 @@ function PriorityBadge({
 }
 
 // ── Wait deadline countdown ────────────────────────────────────────────────────
-// Shows days remaining. For demo we use a static 7-day window from match creation.
-function WaitDeadlinePill({ matchId }: { matchId: number }) {
-  // Deterministic demo: assume each match was created 1–3 days ago based on id
-  const daysRemaining = 7 - (matchId % 3) - 1;
+// Shows days remaining from the real wait_deadline value returned by the backend.
+function WaitDeadlinePill({ waitDeadline }: { waitDeadline?: string | null }) {
+  if (!waitDeadline) return null;
+  const ms = new Date(waitDeadline).getTime() - Date.now();
+  const daysRemaining = Math.ceil(ms / (1000 * 60 * 60 * 24));
   const urgent = daysRemaining <= 2;
   return (
     <span
@@ -102,9 +103,9 @@ export function MatchesPage() {
   const pushToast = useToastStore((s) => s.push);
   const userId = useAppStore((s) => s.currentUserId);
   const setSelectedMatch = useAppStore((s) => s.setSelectedMatchId);
-  const result = useQuery({ queryKey: ["matches", userId], queryFn: () => getMatches(userId) });
+  const result = useQuery({ queryKey: ["matches", userId], queryFn: () => getMatches() });
   const confirmMutation = useMutation({
-    mutationFn: (matchId: number) => confirmMatch(matchId, userId),
+    mutationFn: (matchId: number) => confirmMatch(matchId),
     onSuccess: async () => {
       pushToast("success", "已确认感兴趣");
       await queryClient.invalidateQueries({ queryKey: ["matches", userId] });
@@ -138,6 +139,8 @@ export function MatchesPage() {
     if (idx <= 0) return;
     [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
     setPriorityOrder(arr);
+    // Persist new rank (1-based) for the moved match.
+    updateMatchPriority(matchId, idx).catch(() => {/* fire-and-forget; cache already invalidated on next GET */});
   };
 
   const moveDown = (matchId: number) => {
@@ -146,12 +149,14 @@ export function MatchesPage() {
     if (idx < 0 || idx >= arr.length - 1) return;
     [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
     setPriorityOrder(arr);
+    // Persist new rank (1-based) for the moved match.
+    updateMatchPriority(matchId, idx + 2).catch(() => {/* fire-and-forget */});
   };
 
   // Count received interests for badge — use dedicated query
   const receivedQuery = useQuery({
     queryKey: ["received-interests", userId],
-    queryFn: () => getReceivedInterests(userId),
+    queryFn: () => getReceivedInterests(),
   });
   const receivedCount = receivedQuery.data?.received.length ?? 0;
 
@@ -245,7 +250,7 @@ export function MatchesPage() {
                   onMoveUp={() => moveUp(item.id)}
                   onMoveDown={() => moveDown(item.id)}
                 />
-                <WaitDeadlinePill matchId={item.id} />
+                <WaitDeadlinePill waitDeadline={item.wait_deadline} />
               </div>
             )}
             <MatchCard

@@ -1,6 +1,6 @@
 import logging
 
-from openai import AsyncAzureOpenAI, AsyncOpenAI
+from openai import AsyncOpenAI
 
 from app.config import get_settings
 from app.db.redis import cache_get_json, cache_set_json
@@ -11,20 +11,20 @@ logger = logging.getLogger(__name__)
 
 def _normalize_openai_base(endpoint: str) -> str:
     normalized = endpoint.rstrip("/")
-    if "/openai/v1" in normalized:
-        return normalized.split("/openai/v1", 1)[0] + "/openai/v1"
-    return normalized + "/openai/v1"
+    if "/v1" in normalized:
+        return normalized
+    return normalized + "/v1"
 
 
 class EmbeddingService:
     def __init__(self) -> None:
         endpoint_raw = (
             settings.embedding_endpoint
-            or settings.llm_response_endpoint
+            or settings.llm_endpoint
         )
         api_key = (
             settings.embedding_api_key
-            or settings.llm_response_api_key
+            or settings.llm_api_key
         )
 
         if not endpoint_raw or not api_key:
@@ -33,18 +33,11 @@ class EmbeddingService:
             )
 
         endpoint = endpoint_raw.rstrip("/")
-        if "services.ai.azure.com" in endpoint and "/api/projects/" in endpoint:
-            base = _normalize_openai_base(endpoint)
-            self._client = AsyncOpenAI(
-                base_url=f"{base}/",
-                api_key=api_key,
-            )
-        else:
-            self._client = AsyncAzureOpenAI(
-                azure_endpoint=endpoint,
-                api_key=api_key,
-                api_version=settings.azure_openai_api_version,
-            )
+        base = _normalize_openai_base(endpoint)
+        self._client = AsyncOpenAI(
+            base_url=f"{base}/",
+            api_key=api_key,
+        )
         self._model = settings.embedding_model
 
     async def get_embedding(

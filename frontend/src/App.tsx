@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { NavLink, Route, Routes } from "react-router-dom";
 
+import { wxLogin } from "./api/auth";
 import { getMatches } from "./api/match";
 import { getLlmHealth } from "./api/system";
 import { ToastHost } from "./components/ToastHost";
@@ -63,10 +64,42 @@ export function App() {
   const setHasHeartbeat = useAppStore((s) => s.setHasHeartbeat);
   const customUserInput = useAppStore((s) => s.customUserInput);
   const setCurrentUserId = useAppStore((s) => s.setCurrentUserId);
+  const setToken = useAppStore((s) => s.setToken);
   const setCustomUserInput = useAppStore((s) => s.setCustomUserInput);
   const setSelectedMatchId = useAppStore((s) => s.setSelectedMatchId);
 
-  const matchQuery = useQuery({ queryKey: ["matches", userId], queryFn: () => getMatches(userId) });
+  /**
+   * Dev-mode login: POST /auth/wx_login with the numeric id as the "code".
+   * The backend treats this as a raw openid in dev mode (no WECHAT_APP_ID set).
+   * The returned JWT is stored in the Zustand store and injected into all
+   * subsequent API requests via client.ts.
+   */
+  const loginAsUser = useCallback(
+    async (id: number) => {
+      try {
+        const resp = await wxLogin(String(id));
+        setCurrentUserId(resp.user_id);
+        setToken(resp.access_token);
+        setSelectedMatchId(null);
+      } catch (err) {
+        // Fallback: set user_id without token so the UI still navigates.
+        // This can happen if the backend is not running yet.
+        console.warn("wx_login failed, falling back to unauthenticated mode", err);
+        setCurrentUserId(id);
+        setToken(null);
+        setSelectedMatchId(null);
+      }
+    },
+    [setCurrentUserId, setToken, setSelectedMatchId]
+  );
+
+  // Auto-login as the default user on mount
+  useEffect(() => {
+    loginAsUser(userId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const matchQuery = useQuery({ queryKey: ["matches", userId], queryFn: () => getMatches() });
   const llmHealthQuery = useQuery({
     queryKey: ["llm-health"],
     queryFn: getLlmHealth,
@@ -206,8 +239,7 @@ export function App() {
                   key={id}
                   type="button"
                   onClick={() => {
-                    setCurrentUserId(id);
-                    setSelectedMatchId(null);
+                    loginAsUser(id);
                   }}
                   className="rounded-full px-3 py-1 text-xs font-semibold transition"
                   style={{
@@ -236,8 +268,7 @@ export function App() {
               onClick={() => {
                 const parsed = Number.parseInt(customUserInput, 10);
                 if (!Number.isFinite(parsed) || parsed <= 0) return;
-                setCurrentUserId(parsed);
-                setSelectedMatchId(null);
+                loginAsUser(parsed);
                 setCustomUserInput("");
               }}
               className="h-8 rounded-full bg-slate-900 px-3 text-xs font-semibold text-white disabled:opacity-50"

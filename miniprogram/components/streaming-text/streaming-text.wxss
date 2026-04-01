@@ -1,0 +1,30 @@
+.streaming-wrap {
+  padding: 24rpx 28rpx;
+  background: #F9F0EF;
+  border-radius: 20rpx;
+  display: flex;
+  align-items: flex-end;
+  gap: 6rpx;
+}
+
+.streaming-text {
+  font-size: 26rpx;
+  color: #475569;
+  line-height: 1.7;
+  font-style: italic;
+  flex: 1;
+}
+
+.cursor {
+  width: 4rpx;
+  height: 32rpx;
+  background: #8B3A3A;
+  border-radius: 2rpx;
+  flex-shrink: 0;
+  animation: blink 0.9s step-end infinite;
+}
+
+@keyframes blink {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0; }
+}

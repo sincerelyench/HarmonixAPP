@@ -13,18 +13,18 @@ class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    openid: Mapped[str | None] = mapped_column(Text, nullable=True, unique=True, index=True)
-    nickname: Mapped[str | None] = mapped_column(Text, nullable=True)
-    gender: Mapped[str | None] = mapped_column(Text, nullable=True)
-    age: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    location: Mapped[str | None] = mapped_column(Text, nullable=True)
+    openid: Mapped[str] = mapped_column(Text, nullable=True, unique=True, index=True)
+    nickname: Mapped[str] = mapped_column(Text, nullable=True)
+    gender: Mapped[str] = mapped_column(Text, nullable=True)
+    age: Mapped[int] = mapped_column(Integer, nullable=True)
+    location: Mapped[str] = mapped_column(Text, nullable=True)
     onboarding_stage: Mapped[str] = mapped_column(Text, default="init")
     # Set when a user has confirmed heartbeat; uses BigInteger to match BIGSERIAL PKs.
-    heartbeat_match_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    created_at: Mapped[datetime | None] = mapped_column(
+    heartbeat_match_id: Mapped[int] = mapped_column(BigInteger, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )
-    updated_at: Mapped[datetime | None] = mapped_column(
+    updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )
 
@@ -37,10 +37,10 @@ class UserTrait(Base):
         BigInteger, ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     trait_key: Mapped[str] = mapped_column(String, nullable=False)
-    trait_value: Mapped[float | None] = mapped_column(Float, nullable=True)
-    trait_text: Mapped[str | None] = mapped_column(Text, nullable=True)
-    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
-    updated_at: Mapped[datetime | None] = mapped_column(
+    trait_value: Mapped[float] = mapped_column(Float, nullable=True)
+    trait_text: Mapped[str] = mapped_column(Text, nullable=True)
+    confidence: Mapped[float] = mapped_column(Float, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )
 
@@ -52,6 +52,6 @@ class UserEmbedding(Base):
         BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     embedding: Mapped[list] = mapped_column(Vector(1024), nullable=False)
-    updated_at: Mapped[datetime | None] = mapped_column(
+    updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )

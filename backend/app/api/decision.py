@@ -1,10 +1,12 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import get_current_user
 from app.db.database import get_db_session
 from app.schemas.decision import (
     DecisionAnalysisResponse,
-    HeartbeatConfirmRequest,
     HeartbeatConfirmResponse,
 )
 from app.services.decision_engine import decision_engine_service
@@ -15,7 +17,9 @@ router = APIRouter(prefix="/decision", tags=["decision"])
 
 @router.get("/{match_id}", response_model=DecisionAnalysisResponse)
 async def get_decision_analysis(
-    match_id: int, db: AsyncSession = Depends(get_db_session)
+    match_id: int,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
 ) -> DecisionAnalysisResponse:
     try:
         return await decision_engine_service.analyze_match(db=db, match_id=match_id)
@@ -30,7 +34,7 @@ async def get_decision_analysis(
 @router.post("/{match_id}/heartbeat", response_model=HeartbeatConfirmResponse)
 async def confirm_heartbeat(
     match_id: int,
-    payload: HeartbeatConfirmRequest,
+    current_user_id: Annotated[int, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db_session),
 ) -> HeartbeatConfirmResponse:
     # H11: Verify the match is eligible before allowing the transition.
@@ -55,7 +59,7 @@ async def confirm_heartbeat(
         return await decision_engine_service.confirm_heartbeat(
             db=db,
             match_id=match_id,
-            user_id=payload.user_id,
+            user_id=current_user_id,
         )
     except ValueError as exc:
         raise_http_error(

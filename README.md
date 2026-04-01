@@ -39,7 +39,7 @@ Harmonix 的设计核心是把 LLM 放在“擅长语义理解与表达”的位
 - Cache：Redis 7（traits/embedding/matches/conversation）
 - Storage：MinIO（S3 协议）
 - Frontend：React + TypeScript + Vite + Tailwind
-- LLM：Azure OpenAI（核心演示链路建议使用真实配置）
+- LLM：Qwen（DashScope OpenAI-compatible，核心演示链路建议使用真实配置）
 
 ### 1.3 当前仓库关键目录
 
@@ -66,7 +66,7 @@ backend/scripts/
 1. 用户提交 onboarding 文本到 `/api/v1/user/onboard`
 2. `user_modeling` 调用 LLM 提取 10 个 traits，并写入 `user_traits`
 3. 生成 embedding，写入 `user_embeddings`
-4. `/api/v1/match/{user_id}` 先向量召回 top-50，再确定性打分，返回 top-10
+4. `/api/v1/match/` 先向量召回 top-50，再确定性打分，返回 top-10
 5. 双方通过 `/api/v1/match/{id}/confirm` 标记意向，达成 mutual
 6. `/api/v1/decision/{id}` 分析是否可 heartbeat（规则判定）
 7. 双方通过 `/api/v1/decision/{id}/heartbeat` 确认后进入排他模式
@@ -200,7 +200,7 @@ cp .env.example .env
 
 说明：
 
-- 建议配置 Azure OpenAI，确保 onboarding trait extraction 为真实 AI 分析
+- 建议配置 Qwen，确保 onboarding trait extraction 为真实 AI 分析
 - `ADMIN_REVIEW_KEY` 需要和你请求审核接口时的 header 一致
 
 ### 5.3 一键启动（推荐）
@@ -227,7 +227,7 @@ cp .env.example .env
   Harmonix is ready
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   Frontend  →  http://localhost:5173
-  Backend   →  http://localhost:8000/api/v1/health
+  Backend   →  http://localhost:8000/healthz
   API docs  →  http://localhost:8000/docs
 ```
 
@@ -264,7 +264,7 @@ make frontend-dev
 健康检查：
 
 ```bash
-curl http://localhost:8000/api/v1/health
+curl http://localhost:8000/healthz
 ```
 
 期望返回：
@@ -307,15 +307,22 @@ ADMIN_REVIEW_KEY=<你的ADMIN_REVIEW_KEY> make backend-smoke
 1) Onboarding
 
 ```bash
+# 先登录拿 token
+TOKEN=$(curl -s -X POST http://localhost:8000/api/v1/auth/wx_login \
+  -H "Content-Type: application/json" \
+  -d '{"code":"301"}' | jq -r '.access_token')
+
 curl -X POST http://localhost:8000/api/v1/user/onboard \
   -H "Content-Type: application/json" \
-  -d '{"user_id":301,"chat_history":"我重视长期关系，喜欢直接沟通，希望两年内结婚。"}'
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"chat_history":"我重视长期关系，喜欢直接沟通，希望两年内结婚。"}'
 ```
 
 2) 取匹配
 
 ```bash
-curl http://localhost:8000/api/v1/match/301
+curl http://localhost:8000/api/v1/match/ \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 重点观察返回中的：
@@ -328,14 +335,14 @@ curl http://localhost:8000/api/v1/match/301
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/match/<match_id>/confirm \
-  -H "Content-Type: application/json" \
-  -d '{"user_id":301}'
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 4) 决策分析
 
 ```bash
-curl http://localhost:8000/api/v1/decision/<match_id>
+curl http://localhost:8000/api/v1/decision/<match_id> \
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 重点观察：`eligible_for_heartbeat` 与 `rule_checks`。
@@ -344,8 +351,7 @@ curl http://localhost:8000/api/v1/decision/<match_id>
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/decision/<match_id>/heartbeat \
-  -H "Content-Type: application/json" \
-  -d '{"user_id":301}'
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 双方都确认后，状态会变成 `heartbeat`。
@@ -355,13 +361,14 @@ curl -X POST http://localhost:8000/api/v1/decision/<match_id>/heartbeat \
 ```bash
 curl -X POST http://localhost:8000/api/v1/chat/suggest \
   -H "Content-Type: application/json" \
-  -d '{"match_id":<match_id>,"user_id":301,"user_message":"我想邀请对方周末见面。"}'
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"match_id":<match_id>,"user_message":"我想邀请对方周末见面。"}'
 ```
 
 7) 流式辅导（SSE）
 
 ```bash
-curl "http://localhost:8000/api/v1/chat/stream?match_id=<match_id>&user_id=301&prompt=给我一个开场建议"
+curl "http://localhost:8000/api/v1/chat/stream?match_id=<match_id>&token=$TOKEN&prompt=给我一个开场建议"
 ```
 
 8) 材料上传与审核
@@ -405,7 +412,7 @@ make check             # 前后端 lint/test/build/typecheck
 ## 9. 已知约束与扩展建议
 
 - 当前 `admin review` 用 `X-Admin-Key`，适合 MVP，不适合生产
-- 若 LLM 不可用会影响 onboarding 真实分析，演示前请确认 Azure OpenAI 配置可用
+- 若 LLM 不可用会影响 onboarding 真实分析，演示前请确认 Qwen 配置可用
 - 目前是单体服务架构，后续可按流量把匹配、聊天、审核拆分
 - 可继续增强：权重在线配置、A/B 实验、行为反馈闭环训练
 

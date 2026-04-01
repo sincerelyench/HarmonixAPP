@@ -22,6 +22,7 @@ Purpose: ultra-compact context for agents before coding.
 - Backend: FastAPI async (`backend/app`)
 - Data: PostgreSQL + pgvector, Redis, MinIO
 - Frontend: React + TypeScript (`frontend/src`)
+- Mini Program: native WeChat + TypeScript (`miniprogram/`)
 
 ## Critical Services
 

@@ -7,21 +7,75 @@ This guide is the single source for running a high-quality onboarding demo in Ha
 Harmonix onboarding and matching follow a strict split:
 
 - LLM responsibilities:
-  - Extract structured traits from onboarding dialogue (`/api/v1/user/onboard`)
+  - Generate personalized opening message from user profile (`GET /api/v1/user/onboard-session`)
+  - Real-time counsellor-paced chat response per turn (`POST /api/v1/user/onboard-chat` → SSE)
+  - Topic coverage detection after each turn (side call, max_tokens=100)
+  - Steering evaluation every 10 turns (internal only, not shown to user)
+  - Extract structured traits from full session history (`/api/v1/user/onboard`)
   - Generate explanations/suggestions (non-decision outputs)
 - Deterministic responsibilities:
   - Candidate recall, score calculation, ranking
   - Match status transitions (`pending -> mutual -> heartbeat`)
+  - `can_extract` gate: covered_topics >= 4 OR message_count >= 8 (rule-based, not LLM)
 - Data path:
-  - `user_traits` stores trait output
+  - `onboard_session:{user_id}` Redis key (TTL 24h) — live chat history, covered topics, phase
+  - `user_traits` stores trait output after extraction
   - `user_embeddings` stores vectorized trait summary
   - `matches` stores score and status
   - Redis caches read-heavy payloads (`traits:*`, `embedding:*`, `matches:*`)
 
 Important: onboarding trait extraction is real AI-only in runtime flow. If AI is temporarily unavailable, API returns `503 USER_ONBOARD_AI_UNAVAILABLE`.
 
+## 1.1) Live Chat Session Protocol
+
+```
+Frontend mount  →  GET /user/onboard-session
+                   ← { session_id, opening_message (LLM), covered_topics, can_extract, phase }
+
+User sends msg  →  POST /user/onboard-chat { message, session_id }
+                   ← SSE stream:
+                       data: {"type": "delta", "text": "今天"}    (multiple, streaming text)
+                       data: {"type": "meta", "covered_topics": [...], "can_extract": false,
+                              "phase": "exploration", "message_count": 3}
+                       data: {"type": "done"}
+
+Extract button  →  POST /user/onboard { chat_history: "(placeholder)" }
+                   ← backend loads Redis session history → LLM extraction → traits
+                   ← session deleted from Redis after successful extraction
+```
+
+Topic domains (6 total):
+`work_identity` | `relationship_vision` | `conflict_approach` | `lifestyle_values` | `family_timeline` | `self_awareness`
+
+Phase transitions: `rapport` (0–3 msgs) → `exploration` (4–10, covered<4) → `deepening` (11–20 or covered≥4) → `closing`
+
+Steering check (every 10 turns): backend evaluates off_track_score + quality_score, injects
+steering_instruction into next system prompt. Completely internal — user never sees it.
+
 ## 2) New UI flow (合拍实验室.pdf alignment)
 
+```
+首页 (Discover/AI tab)
+  → [继续对话 →] → Welcome 页（首登前置）
+      → ConsentModal（分级隐私同意）
+      → 填写昵称/年龄/性别 → 三个按钮:
+          [✨ 开始讲我的故事]  → Onboarding（实时AI咨询师对话）→ OnboardingReview
+          [先看看有谁合拍]     → Matches
+          [先跳过，稍后再说]   → Discover
+
+Onboarding（实时AI咨询师，LLM每轮回复）:
+  - 挂载时：GET /onboard-session → LLM生成个性化开场白（基于昵称/年龄/性别）
+  - 每条用户消息：POST /onboard-chat → 流式AI回复（streaming SSE）
+  - 后端内部：每10轮 steering check，调整引导方向（对用户透明）
+  - 后端追踪：6个话题领域覆盖情况（不展示进度条给用户）
+  - 提炼按钮：covered_topics >= 4 或 message_count >= 8 时出现
+  - [跳过] 按钮随时可用 → 回到首页
+  - 刷新可恢复对话（Redis 24h持久化）
+
+OnboardingReview（提炼-确认-可编辑）:
+  - 4个板块：优势 / 需要留意 / 理想画像 / 关系优先级
+  - 每个标签可点击编辑或删除
+  - [确认并查看合拍对象 →] → Matches
 ```
 首页 (Discover/AI tab)
   → [继续对话 →] → Welcome 页（首登前置）
@@ -96,13 +150,15 @@ Open `http://localhost:5173`.
 3. Consent modal appears — choose your privacy tiers, confirm.
 4. Fill in nickname (e.g. 苏菲亚), age (28), gender (女).
 5. Click "✨ 开始讲我的故事" — enters Onboarding.
-6. Share 2+ messages. Use nudge chips to add context. Click "✨ 提炼我的特质".
-7. Review card appears — edit/delete any tags, then confirm → Matches.
-8. Repeat for `102`, `103`, `104`, `105` (can use seed data shortcut).
-9. Go to Matches for user `101`, pick top candidate.
-10. Confirm interest from both sides (switch users in header).
-11. Enter Decision, heartbeat confirm from both sides.
-12. Success: match status becomes `heartbeat`; nav switches to 心动 tab.
+6. AI generates a personalized opening message (LLM call, ~1–2s).
+7. Chat naturally — each AI reply streams in real-time word by word.
+8. Continue until extract button appears (≥4 topics covered OR ≥8 messages sent).
+9. Click "✨ 提炼我的特质，开始匹配". Review card appears — edit/delete any tags, then confirm → Matches.
+10. Repeat for `102`, `103`, `104`, `105` (can use seed data shortcut).
+11. Go to Matches for user `101`, pick top candidate.
+12. Confirm interest from both sides (switch users in header).
+13. Enter Decision, heartbeat confirm from both sides.
+14. Success: match status becomes `heartbeat`; nav switches to 心动 tab.
 
 ### 3.4 P1 feature walkthrough (after basic flow)
 
@@ -174,8 +230,17 @@ These answers are for the counsellor-paced onboarding. Paste them as individual 
 ## 5) Troubleshooting during demo
 
 - `503 USER_ONBOARD_AI_UNAVAILABLE` in UI:
-  - Cause: AI service busy/unavailable.
+  - Cause: AI service busy/unavailable during trait extraction.
   - Action: retry in UI after 10-30s; check header AI status indicator.
+- `503 ONBOARD_SESSION_UNAVAILABLE`:
+  - Cause: Redis unavailable or LLM failed to generate opening message.
+  - Action: check Redis connection; page will show a static fallback opening.
+- AI reply shows "AI 暂时不可用" in chat bubble:
+  - Cause: streaming LLM call failed mid-response.
+  - Action: retry by sending another message; session history is preserved.
+- Extract button never appears:
+  - Need covered_topics >= 4 OR message_count >= 8.
+  - Share more details about: work, relationship vision, conflict style, lifestyle, family, or self-awareness.
 - Scripted API demo fails with 5xx:
   - Cause: AI service unavailable or backend not ready.
   - Action: check header status indicator shows "AI可用" before running the script; verify backend health with `make backend-smoke`.

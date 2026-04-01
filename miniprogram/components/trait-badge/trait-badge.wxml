@@ -1,0 +1,3 @@
+<view class="badge" style="background: {{bg}}; color: {{color}}; border-color: {{color}}33;">
+  <text>{{label}}</text>
+</view>

@@ -1,0 +1,13 @@
+.avatar-root {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.avatar-text {
+  color: #ffffff;
+  font-weight: 700;
+  line-height: 1;
+}

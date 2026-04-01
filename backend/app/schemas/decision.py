@@ -19,10 +19,6 @@ class DecisionAnalysisResponse(BaseModel):
     explanation: DecisionExplanation
 
 
-class HeartbeatConfirmRequest(BaseModel):
-    user_id: int
-
-
 class HeartbeatConfirmResponse(BaseModel):
     match_id: int
     status: str

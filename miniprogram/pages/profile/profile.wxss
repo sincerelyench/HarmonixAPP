@@ -1,0 +1,244 @@
+.page-root { background: #F4F6FA; min-height: 100vh; }
+
+.page-scroll { height: 100vh; }
+
+/* Skeleton */
+.skeleton-wrap {
+  padding: 32rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+/* Error */
+.error-card {
+  margin: 32rpx;
+  padding: 48rpx 32rpx;
+  background: #fff;
+  border-radius: 28rpx;
+  text-align: center;
+}
+.error-text { font-size: 28rpx; color: #ef4444; }
+
+/* Hero */
+.hero-wrap { padding: 32rpx 32rpx 0; }
+
+.hero-gradient {
+  width: 100%;
+  height: 280rpx;
+  border-radius: 28rpx;
+  background: linear-gradient(160deg, #d4c5c5 0%, #8B3A3A 60%, #3d1a1a 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* Name info */
+.info-section {
+  padding: 28rpx 32rpx 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+
+.name-text { font-size: 44rpx; font-weight: 800; color: #0f172a; }
+
+.verified-badge {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #8B3A3A;
+  background: #fff5f5;
+  padding: 4rpx 12rpx;
+  border-radius: 100rpx;
+}
+
+.stage-text { font-size: 24rpx; color: #94a3b8; }
+
+.pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-top: 12rpx;
+}
+
+.pill {
+  padding: 8rpx 24rpx;
+  border-radius: 100rpx;
+  background: #F4F6FA;
+  border: 1rpx solid #e2e8f0;
+}
+
+.pill text { font-size: 24rpx; color: #64748b; }
+
+/* Card */
+.card {
+  margin: 24rpx 32rpx 0;
+  padding: 32rpx;
+  background: #ffffff;
+  border-radius: 28rpx;
+  box-shadow: 0 4rpx 24rpx rgba(15,23,42,0.07);
+}
+
+.card--row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.card-header-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  margin-bottom: 24rpx;
+}
+
+.card-icon {
+  font-size: 32rpx;
+  color: #8B3A3A;
+}
+
+.card-title { font-size: 28rpx; font-weight: 700; color: #0f172a; }
+
+.card-sub {
+  font-size: 20rpx;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #C4786B;
+  display: block;
+  margin-top: 4rpx;
+}
+
+.card-sub-text { font-size: 22rpx; color: #94a3b8; display: block; margin-top: 4rpx; }
+
+.arrow-icon { font-size: 40rpx; color: #cbd5e1; }
+
+/* AI icon */
+.ai-icon-circle {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 32rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ai-icon-text { font-size: 28rpx; }
+
+.ai-portrait-text {
+  font-size: 26rpx;
+  color: #475569;
+  line-height: 1.7;
+  font-style: italic;
+}
+
+/* Goals */
+.goal-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+}
+
+.goal-chip {
+  padding: 12rpx 28rpx;
+  border-radius: 100rpx;
+  border: 2rpx solid #e2e8f0;
+}
+
+.goal-chip text { font-size: 26rpx; color: #64748b; font-weight: 500; }
+
+.goal-chip--active { border-color: #8B3A3A; background: #fff5f5; }
+.goal-chip--active text { color: #8B3A3A; }
+
+/* Trait grid */
+.trait-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+
+.section-label {
+  font-size: 20rpx;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  color: #94a3b8;
+  display: block;
+  margin-bottom: 20rpx;
+}
+
+/* Auth card */
+.auth-hint {
+  font-size: 22rpx;
+  color: #94a3b8;
+  line-height: 1.5;
+  display: block;
+  margin-bottom: 24rpx;
+}
+
+.doc-section-label {
+  font-size: 18rpx;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  color: #94a3b8;
+  display: block;
+  margin-bottom: 16rpx;
+  margin-top: 8rpx;
+}
+
+.doc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20rpx;
+}
+
+.doc-left {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.doc-icon { font-size: 36rpx; }
+
+.doc-label { font-size: 24rpx; font-weight: 600; color: #334155; display: block; }
+.doc-hint  { font-size: 20rpx; color: #94a3b8; display: block; margin-top: 2rpx; }
+
+.status-pill {
+  padding: 6rpx 16rpx;
+  border-radius: 100rpx;
+  border-width: 1rpx;
+  border-style: solid;
+}
+
+.status-pill text { font-size: 20rpx; font-weight: 600; }
+
+.status-pill--approved { background: #f0fdf4; border-color: #bbf7d0; }
+.status-pill--approved text { color: #16a34a; }
+
+.status-pill--pending { background: #fffbeb; border-color: #fcd34d; }
+.status-pill--pending text { color: #d97706; }
+
+.upload-btn {
+  padding: 8rpx 24rpx;
+  border-radius: 100rpx;
+  background: #fff5f5;
+  border: 1rpx solid #fca5a5;
+}
+
+.upload-btn text { font-size: 20rpx; font-weight: 600; color: #8B3A3A; }
+
+.verified-badge-lg {
+  font-size: 32rpx;
+  font-weight: 700;
+  color: #8B3A3A;
+}

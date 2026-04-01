@@ -10,7 +10,6 @@ class ChatMessageItem(BaseModel):
 
 class ChatSuggestRequest(BaseModel):
     match_id: int
-    user_id: int
     user_message: str = Field(min_length=1, max_length=2000)
 
 
@@ -21,5 +20,4 @@ class ChatSuggestResponse(BaseModel):
 
 class ChatStreamRequest(BaseModel):
     match_id: int
-    user_id: int
     prompt: str = Field(min_length=1, max_length=2000)

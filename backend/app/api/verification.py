@@ -1,8 +1,10 @@
 import hmac
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Header, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import get_current_user
 from app.config import get_settings
 from app.db.database import get_db_session
 from app.schemas.verification import (
@@ -23,8 +25,8 @@ _MAX_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
 
 @router.post("/upload", response_model=VerificationUploadResponse)
 async def upload_document(
-    user_id: int,
     doc_type: DocType,
+    current_user_id: Annotated[int, Depends(get_current_user)],
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db_session),
 ) -> VerificationUploadResponse:
@@ -46,7 +48,7 @@ async def upload_document(
     try:
         doc = await verification_service.upload_document(
             db=db,
-            user_id=user_id,
+            user_id=current_user_id,
             doc_type=doc_type,
             filename=file.filename or "document.bin",
             content_type=file.content_type or "application/octet-stream",
@@ -68,11 +70,30 @@ async def upload_document(
     )
 
 
-@router.get("/status/{user_id}", response_model=VerificationStatusResponse)
+@router.get("/status", response_model=VerificationStatusResponse)
 async def get_status(
-    user_id: int,
+    current_user_id: Annotated[int, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db_session),
 ) -> VerificationStatusResponse:
+    try:
+        documents = await verification_service.get_status(db=db, user_id=current_user_id)
+    except ValueError as exc:
+        raise_http_error(
+            status_code=404,
+            code="VERIFY_STATUS_NOT_FOUND",
+            message=str(exc),
+        )
+
+    return VerificationStatusResponse(user_id=current_user_id, documents=documents)
+
+
+@router.get("/status/{user_id}", response_model=VerificationStatusResponse)
+async def get_status_by_user(
+    user_id: int,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> VerificationStatusResponse:
+    """Get verification status for a specific user (own profile or admin view)."""
     try:
         documents = await verification_service.get_status(db=db, user_id=user_id)
     except ValueError as exc:

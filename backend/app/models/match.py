@@ -17,10 +17,10 @@ class Match(Base):
     user_high: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("users.id"), index=True
     )
-    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    score: Mapped[float] = mapped_column(Float, nullable=True)
     status: Mapped[str] = mapped_column(String, default="pending")
-    score_breakdown: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
-    ai_reason_text: Mapped[str | None] = mapped_column(String, nullable=True)
+    score_breakdown: Mapped[dict] = mapped_column(JSONB, nullable=True)
+    ai_reason_text: Mapped[str] = mapped_column(String, nullable=True)
     # R-C2: Track per-user interest confirmations in dedicated boolean columns
     # instead of embedding them in score_breakdown (which is typed dict[str,float]).
     confirmed_by_low: Mapped[bool] = mapped_column(
@@ -30,14 +30,14 @@ class Match(Base):
         Boolean, default=False, nullable=False
     )
     # P1-5: Priority ordering set by the requesting user; NULL = unset.
-    interest_priority: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    interest_priority: Mapped[int] = mapped_column(Integer, nullable=True)
     # P1-5: Deadline for the other party to respond; NULL = no deadline.
-    wait_deadline: Mapped[datetime | None] = mapped_column(
+    wait_deadline: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )
-    created_at: Mapped[datetime | None] = mapped_column(
+    created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )
-    updated_at: Mapped[datetime | None] = mapped_column(
+    updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )

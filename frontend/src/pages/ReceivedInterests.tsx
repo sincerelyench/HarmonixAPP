@@ -109,7 +109,7 @@ export function ReceivedInterestsPage({ embedded = false }: { embedded?: boolean
   const userId = useAppStore((s) => s.currentUserId);
   const result = useQuery({
     queryKey: ["received-interests", userId],
-    queryFn: () => getReceivedInterests(userId),
+    queryFn: () => getReceivedInterests(),
   });
 
   const received: ReceivedInterestItem[] = result.data?.received ?? [];

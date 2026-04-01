@@ -1,0 +1,6 @@
+<view
+  class="avatar-root"
+  style="width: {{size * 2}}rpx; height: {{size * 2}}rpx; background: {{bgColor}}; border-radius: {{size}}rpx; font-size: {{textSize * 2}}rpx;"
+>
+  <text class="avatar-text">{{initials}}</text>
+</view>

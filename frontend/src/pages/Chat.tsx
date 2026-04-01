@@ -96,7 +96,7 @@ export function ChatPage() {
   // B4: Load live match list instead of hard-coded mock conversations.
   const matchesQuery = useQuery({
     queryKey: ["matches", userId],
-    queryFn: () => getMatches(userId),
+    queryFn: () => getMatches(),
   });
   const conversations = matchesQuery.data?.matches ?? [];
 
@@ -109,7 +109,7 @@ export function ChatPage() {
   });
 
   const suggestMutation = useMutation({
-    mutationFn: () => suggestChat(matchId, userId, draft),
+    mutationFn: () => suggestChat(matchId, draft),
     onSuccess: (data) => {
       const now = Date.now();
       setMessages((prev) => [
@@ -122,7 +122,7 @@ export function ChatPage() {
     onError: (error) => pushToast("error", (error as Error).message),
   });
 
-  const streamLink = useMemo(() => chatStreamUrl(matchId, userId, streamPrompt), [matchId, userId, streamPrompt]);
+  const streamLink = useMemo(() => chatStreamUrl(matchId, streamPrompt), [matchId, streamPrompt]);
 
   // Persist messages only after the current conversation has been restored.
   useEffect(() => {

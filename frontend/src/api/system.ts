@@ -2,6 +2,7 @@ import { apiRequest } from "./client";
 
 export type LlmHealth = {
   ok: boolean;
+  provider?: string;
   endpoint: string;
   model: string;
   sdk_version: string;

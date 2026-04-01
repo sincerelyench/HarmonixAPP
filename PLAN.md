@@ -53,7 +53,7 @@ All matching, scoring, and decision logic uses deterministic algorithms — no L
 | Database | PostgreSQL 16 + pgvector |
 | Cache | Redis 7 |
 | File storage | MinIO (S3-compatible) |
-| LLM provider | Azure OpenAI (GPT-4o + text-embedding-3-small) |
+| LLM provider | Qwen (DashScope OpenAI-compatible API) |
 | Frontend | React 18 + TypeScript + Vite + Tailwind CSS |
 | UI style | Mobile-first, iOS/WeChat Mini Program aesthetic |
 | Container | Docker Compose |
@@ -76,7 +76,7 @@ Harmonix/
 │   │   │   ├── decision.py            # GET /decision/{match_id}, POST /decision/{match_id}/heartbeat
 │   │   │   └── verification.py        # POST /verify/upload, GET /verify/status/{user_id}
 │   │   ├── services/
-│   │   │   ├── llm_service.py         # Azure OpenAI wrapper: generate, structured_output, stream
+│   │   │   ├── llm_service.py         # Qwen wrapper: generate, structured_output, stream
 │   │   │   ├── user_modeling.py       # Trait extraction pipeline + trait storage
 │   │   │   ├── match_engine.py        # ANN recall (pgvector) + deterministic scoring
 │   │   │   ├── decision_engine.py     # Rule-based stage transitions + LLM explanations
@@ -98,7 +98,7 @@ Harmonix/
 │   │   │   ├── redis.py               # Redis client + cache decorator
 │   │   │   └── schema.sql             # Full DDL
 │   │   └── utils/
-│   │       ├── embedding.py           # Azure embedding calls + Redis caching
+│   │       ├── embedding.py           # Qwen embedding calls + Redis caching
 │   │       ├── scoring.py             # Pure-Python trait scoring functions
 │   │       └── logging.py             # Structured JSON logging
 │   ├── requirements.txt
@@ -145,13 +145,16 @@ Harmonix/
 ```sql
 -- Core user profiles
 CREATE TABLE users (
-  id          BIGSERIAL PRIMARY KEY,
-  gender      TEXT,
-  age         INT,
-  location    TEXT,
-  onboarding_stage  TEXT DEFAULT 'init',   -- init | traits_extracted | confirmed | active
-  created_at  TIMESTAMP DEFAULT NOW(),
-  updated_at  TIMESTAMP DEFAULT NOW()
+  id                  BIGSERIAL PRIMARY KEY,
+  openid              TEXT UNIQUE,          -- WeChat openid (null in dev)
+  nickname            TEXT,
+  gender              TEXT,
+  age                 INT,
+  location            TEXT,
+  onboarding_stage    TEXT DEFAULT 'init',  -- init | traits_extracted | confirmed | active
+  heartbeat_match_id  BIGINT,               -- the active exclusive match (if any)
+  created_at          TIMESTAMPTZ DEFAULT NOW(),
+  updated_at          TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Extracted personality traits (LLM output, normalized floats or text)
@@ -169,21 +172,25 @@ CREATE TABLE user_traits (
 -- Dense embedding vectors for ANN candidate recall
 CREATE TABLE user_embeddings (
   user_id     BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  embedding   VECTOR(1536),     -- text-embedding-3-small dimension
+  embedding   VECTOR(1024),     -- text-embedding-3-small dimension (actual: 1024)
   updated_at  TIMESTAMP DEFAULT NOW()
 );
 
 -- Match records with lifecycle status
 CREATE TABLE matches (
-  id          BIGSERIAL PRIMARY KEY,
-  user_low    BIGINT REFERENCES users(id),
-  user_high   BIGINT REFERENCES users(id),
-  score       FLOAT,
-  status      TEXT DEFAULT 'pending',   -- pending | mutual | heartbeat | closed
-  score_breakdown JSONB,       -- deterministic per-factor scoring result
-  ai_reason_text  TEXT,        -- LLM-generated human explanation based on score_breakdown
-  created_at  TIMESTAMP DEFAULT NOW(),
-  updated_at  TIMESTAMP DEFAULT NOW(),
+  id                  BIGSERIAL PRIMARY KEY,
+  user_low            BIGINT REFERENCES users(id),
+  user_high           BIGINT REFERENCES users(id),
+  score               FLOAT,
+  status              TEXT DEFAULT 'pending',   -- pending | mutual | heartbeat | closed
+  score_breakdown     JSONB,       -- deterministic per-factor scoring result
+  ai_reason_text      TEXT,        -- LLM-generated human explanation (cached in Redis reason:{id})
+  confirmed_by_low    BOOLEAN DEFAULT FALSE,
+  confirmed_by_high   BOOLEAN DEFAULT FALSE,
+  interest_priority   INT,         -- user-defined priority rank (lower = higher priority)
+  wait_deadline       TIMESTAMPTZ, -- set to NOW()+7d when status transitions to 'mutual'
+  created_at          TIMESTAMPTZ DEFAULT NOW(),
+  updated_at          TIMESTAMPTZ DEFAULT NOW(),
   CONSTRAINT matches_pair_order CHECK (user_low < user_high),
   UNIQUE(user_low, user_high)
 );
@@ -253,7 +260,7 @@ CREATE INDEX ON user_embeddings USING hnsw (embedding vector_cosine_ops);
 
 ### LLM Service (`llm_service.py`)
 
-- Client: `openai` SDK with `AzureOpenAI` configuration
+- Client: `openai` SDK with OpenAI-compatible configuration (Qwen endpoint)
 - Methods:
   - `generate(prompt, max_tokens)` → `str`
   - `structured_output(prompt, schema)` → `dict` (JSON schema validation + JSON retry fallback)
@@ -332,6 +339,7 @@ user_id
 | `embedding:{user_id}` | Serialized vector | 24 hours |
 | `matches:{user_id}` | Ranked match list (JSON) | 15 minutes |
 | `conv:{match_id}` | Last 20 messages (JSON) | 30 minutes |
+| `reason:{match_id}` | LLM-generated ai_reason_text (str) | 1 hour |
 
 Cache invalidation:
 - Trait/embedding cache invalidated on each `user_modeling` run
@@ -344,33 +352,38 @@ Cache invalidation:
 ### User
 | Method | Path | Description |
 |---|---|---|
-| POST | `/user/onboard` | Submit onboarding chat, extract traits |
-| GET | `/user/{id}` | Get user profile + trait summary |
-| PATCH | `/user/{id}` | Update basic profile fields |
+| POST | `/auth/wx_login` | WeChat login (or dev bypass: code = user id string) → JWT |
+| POST | `/user/onboard` | Submit onboarding chat, extract traits (JWT required) |
+| GET | `/user/me` | Get own profile + trait summary (JWT) |
+| GET | `/user/{id}` | Get any user's profile (JWT) |
+| PATCH | `/user/me` | Update basic profile fields (JWT) |
 
 ### Match
 | Method | Path | Description |
 |---|---|---|
-| GET | `/match/{user_id}` | Get ranked matches with AI reasons |
-| POST | `/match/{id}/confirm` | User confirms interest in a match |
+| GET | `/match/` | Get ranked matches with AI reasons (JWT) |
+| GET | `/match/received-interests` | Get matches where the other side confirmed interest (JWT) |
+| POST | `/match/{id}/confirm` | Confirm interest in a match (JWT) |
+| PATCH | `/match/{id}/priority` | Persist interest_priority rank (JWT) |
 
 ### Chat
 | Method | Path | Description |
 |---|---|---|
-| POST | `/chat/suggest` | Get AI reply suggestion for current conversation |
-| GET | `/chat/stream` | SSE stream of AI coaching message |
+| POST | `/chat/suggest` | Get AI reply suggestion for current conversation (JWT) |
+| GET | `/chat/stream` | SSE stream of AI coaching message (`?token=` for EventSource) |
 
 ### Decision
 | Method | Path | Description |
 |---|---|---|
-| GET | `/decision/{match_id}` | Get relationship stage analysis |
-| POST | `/decision/{match_id}/heartbeat` | Confirm mutual heartbeat |
+| GET | `/decision/{match_id}` | Get relationship stage analysis (JWT) |
+| POST | `/decision/{match_id}/heartbeat` | Confirm mutual heartbeat (JWT) |
 
 ### Verification
 | Method | Path | Description |
 |---|---|---|
-| POST | `/verify/upload` | Upload a verification document |
-| GET | `/verify/status/{user_id}` | Get verification status per doc type |
+| POST | `/verify/upload` | Upload a verification document (JWT) |
+| GET | `/verify/status` | Get own verification status per doc type (JWT) |
+| GET | `/verify/status/{user_id}` | Get any user's verification status (JWT) |
 | PATCH | `/verify/{doc_id}/review` | Admin: approve/reject document (requires `X-Admin-Key`) |
 
 ---
@@ -386,7 +399,7 @@ Cache invalidation:
 - [ ] `.env.example`: all required env vars documented
 
 ### Phase 2 — LLM Service
-- [ ] `llm_service.py`: Azure OpenAI wrapper
+- [ ] `llm_service.py`: Qwen wrapper
   - `generate()`, `structured_output()`, `stream()`
   - JSON parse retry fallback
   - Token budget enforcement
@@ -433,18 +446,29 @@ DATABASE_URL=postgresql+asyncpg://harmonix:harmonix@localhost:5432/harmonix
 # Redis
 REDIS_URL=redis://localhost:6379/0
 
-# Azure OpenAI
-AZURE_OPENAI_ENDPOINT=https://<resource>.openai.azure.com/
-AZURE_OPENAI_API_KEY=<key>
-AZURE_OPENAI_DEPLOYMENT=gpt-4o
-AZURE_OPENAI_EMBEDDING_DEPLOYMENT=text-embedding-3-small
-AZURE_OPENAI_API_VERSION=2024-02-01
+# Qwen (DashScope OpenAI-compatible)
+LLM_ENDPOINT=https://dashscope.aliyuncs.com/compatible-mode/v1
+LLM_API_KEY=<dashscope-api-key>
+LLM_MODEL=qwen-plus
+EMBEDDING_ENDPOINT=https://dashscope.aliyuncs.com/compatible-mode/v1
+EMBEDDING_API_KEY=<dashscope-api-key>
+EMBEDDING_MODEL=text-embedding-v4
+EMBEDDING_VECTOR_DIM=1024
 
 # MinIO
 MINIO_ENDPOINT=localhost:9000
 MINIO_ACCESS_KEY=minioadmin
 MINIO_SECRET_KEY=minioadmin
 MINIO_BUCKET=harmonix-docs
+
+# JWT / Auth
+JWT_SECRET=<strong-random-secret>
+JWT_ALGORITHM=HS256
+JWT_EXPIRE_MINUTES=10080    # 7 days
+
+# WeChat (leave blank in dev to use dev bypass mode)
+WECHAT_APP_ID=
+WECHAT_APP_SECRET=
 
 # App
 APP_ENV=development

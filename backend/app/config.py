@@ -18,71 +18,55 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://harmonix:harmonix@localhost:5432/harmonix"
     redis_url: str = "redis://localhost:6379/0"
 
-    llm_response_endpoint: str = Field(
+    llm_endpoint: str = Field(
         validation_alias=AliasChoices(
-            "LLM_RESPONSE_ENDPOINT",
-            "AZURE_OPENAI_RESPONSE_ENDPOINT",
-            "AZURE_RESPONSES_ENDPOINT",
-            "AZURE_OPENAI_ENDPOINT",
-            "AZURE_COGNITIVE_ENDPOINT",
-            "AZURE_AI_ENDPOINT",
+            "LLM_ENDPOINT",
+            "QWEN_ENDPOINT",
+            "DASHSCOPE_ENDPOINT",
         )
     )
-    llm_response_api_key: str = Field(
+    llm_api_key: str = Field(
         validation_alias=AliasChoices(
-            "LLM_RESPONSE_API_KEY",
-            "AZURE_OPENAI_RESPONSE_API_KEY",
-            "AZURE_RESPONSES_API_KEY",
-            "AZURE_OPENAI_API_KEY",
-            "AZURE_COGNITIVE_API_KEY",
-            "AZURE_AI_API_KEY",
+            "LLM_API_KEY",
+            "QWEN_API_KEY",
+            "DASHSCOPE_API_KEY",
         )
     )
-    llm_response_model: str | None = Field(
-        default=None,
+    llm_model: str = Field(
+        default="qwen-plus",
         validation_alias=AliasChoices(
-            "LLM_RESPONSE_MODEL",
-            "AZURE_OPENAI_RESPONSE_MODEL",
-            "AZURE_RESPONSES_MODEL",
-            "AZURE_OPENAI_CHAT_MODEL",
-            "AZURE_OPENAI_MODEL",
-            "AZURE_OPENAI_DEPLOYMENT",
-            "AZURE_COGNITIVE_CHAT_MODEL",
-            "AZURE_AI_CHAT_MODEL",
+            "LLM_MODEL",
+            "QWEN_MODEL",
         )
     )
     embedding_endpoint: str | None = Field(
         default=None,
         validation_alias=AliasChoices(
             "EMBEDDING_ENDPOINT",
-            "AZURE_OPENAI_EMBEDDING_ENDPOINT",
-            "AZURE_EMBEDDING_ENDPOINT",
+            "QWEN_EMBEDDING_ENDPOINT",
+            "DASHSCOPE_EMBEDDING_ENDPOINT",
         ),
     )
     embedding_api_key: str | None = Field(
         default=None,
         validation_alias=AliasChoices(
             "EMBEDDING_API_KEY",
-            "AZURE_OPENAI_EMBEDDING_API_KEY",
-            "AZURE_EMBEDDING_API_KEY",
+            "QWEN_EMBEDDING_API_KEY",
+            "DASHSCOPE_EMBEDDING_API_KEY",
         ),
     )
     embedding_model: str | None = Field(
         default=None,
         validation_alias=AliasChoices(
             "EMBEDDING_MODEL",
-            "AZURE_OPENAI_EMBEDDING_MODEL",
-            "AZURE_OPENAI_EMBEDDING_DEPLOYMENT",
-            "AZURE_COGNITIVE_EMBEDDING_MODEL",
-            "AZURE_AI_EMBEDDING_MODEL",
+            "QWEN_EMBEDDING_MODEL",
+            "DASHSCOPE_EMBEDDING_MODEL",
         )
     )
     embedding_vector_dim: int = Field(
         default=1024,
         validation_alias=AliasChoices("EMBEDDING_VECTOR_DIM"),
     )
-    azure_openai_api_version: str = "2024-02-01"
-
     minio_endpoint: str = "localhost:9000"
     minio_access_key: str = "minioadmin"
     minio_secret_key: str = "minioadmin"

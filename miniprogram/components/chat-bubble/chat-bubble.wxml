@@ -1,0 +1,13 @@
+<view class="bubble-row {{role === 'user' ? 'bubble-row--user' : ''}}">
+  <!-- AI avatar (only for assistant role) -->
+  <view wx:if="{{role !== 'user'}}" class="ai-avatar brand-gradient">
+    <text class="ai-icon">✨</text>
+  </view>
+
+  <view class="bubble-col">
+    <view class="bubble {{role === 'user' ? 'bubble--user' : 'bubble--assistant'}}">
+      <text class="bubble-text {{role === 'user' ? 'bubble-text--user' : ''}}">{{text}}</text>
+    </view>
+    <text wx:if="{{timestamp}}" class="bubble-time {{role === 'user' ? 'bubble-time--user' : ''}}">{{timestamp}}</text>
+  </view>
+</view>

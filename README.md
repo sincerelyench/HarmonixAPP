@@ -277,6 +277,22 @@ curl http://localhost:8000/healthz
 
 脚本会写入 6 个 persona（101~106）、全量 pair match、以及一段预置对话。
 
+### 5.5 微信小程序本地配置（首次必做）
+
+`miniprogram/project.config.json` 里的 `appid` 已改为占位符：
+
+```json
+"appid": "__LOCAL_WECHAT_APPID__"
+```
+
+每位开发者首次在微信开发者工具打开 `miniprogram/` 前，请先改成自己小程序的 `appid`，否则无法正常预览/调试。
+
+建议：
+
+- 仅在本地修改 `miniprogram/project.config.json`
+- 不要把个人 `appid` 提交到仓库
+- 提交前可执行 `git diff miniprogram/project.config.json` 自检
+
 ---
 
 ## 6. Demo 演示步骤（推荐照着走）

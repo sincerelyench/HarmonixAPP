@@ -1,5 +1,5 @@
 {
-  "appid": "wxb6ea5c3ccc7b8f62",
+  "appid": "__LOCAL_WECHAT_APPID__",
   "projectname": "harmonix-miniprogram",
   "compileType": "miniprogram",
   "libVersion": "3.4.3",

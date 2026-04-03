@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 
 import { confirmHeartbeat, getDecision } from "../api/decision";
 import { AvatarPlaceholder } from "../components/AvatarPlaceholder";
+import { scoreKeyLabel } from "../utils/scoreKeyLabels";
 import { SectionLabel } from "../components/SectionLabel";
 import { TraitProgressBar } from "../components/TraitProgressBar";
 import { useAppStore } from "../store/app";
@@ -27,7 +29,7 @@ function breakdownToTraits(
     .filter(([, v]) => typeof v === "number" && v >= 0 && v <= 1)
     .sort(([, a], [, b]) => b - a)
     .slice(0, 4)
-    .map(([k, v]) => ({ label: k.replace(/_/g, " ").toUpperCase(), value: v }));
+    .map(([k, v]) => ({ label: scoreKeyLabel(k), value: v }));
 }
 
 // ── Heartbeat celebration overlay ─────────────────────────────────────────────
@@ -242,6 +244,7 @@ function IconHeart({ filled = false }: { filled?: boolean }) {
 
 export function DecisionPage() {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const pushToast = useToastStore((s) => s.push);
   const userId = useAppStore((s) => s.currentUserId);
   const matchId = useAppStore((s) => s.selectedMatchId) ?? 1;
@@ -323,6 +326,17 @@ export function DecisionPage() {
       )}
 
       <div className="pb-6">
+        {/* ── Matchmaker intro card ─────────────────────────────────────── */}
+        <div
+          className="mx-4 mt-4 px-4 py-3 rounded-2xl flex items-center gap-3"
+          style={{ background: "#fdf4ff", border: "1px solid #e9d5ff" }}
+        >
+          <span className="text-xl leading-none">💑</span>
+          <p className="text-xs leading-relaxed" style={{ color: "#7c3aed" }}>
+            AI 会陪着你们走 · 每对合适的人都需要时间了解，不要轻易放弃
+          </p>
+        </div>
+
         {/* ── Heartbeat banner (already in heartbeat mode) ─────────────── */}
         {isHeartbeat && (
           <div
@@ -480,7 +494,7 @@ export function DecisionPage() {
                 ? data.status === "mutual"
                   ? "确认心动，开始专属旅程 💌"
                   : "发送心动 💌"
-                : "条件未满足，暂不可发送"}
+                : "继续深入了解，心动条件尚未满足"}
             </button>
 
             {!data.eligible_for_heartbeat && (
@@ -495,6 +509,22 @@ export function DecisionPage() {
             )}
           </div>
         )}
+        {/* ── AI chat entry ─────────────────────────────────────────────── */}
+        <div className="px-4 mt-4">
+          <button
+            type="button"
+            onClick={() => navigate("/")}
+            className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl text-sm transition active:scale-[0.98]"
+            style={{
+              background: "#f5f3ff",
+              border: "1px solid #ddd6fe",
+              color: "#7c3aed",
+            }}
+          >
+            <span>🤝</span>
+            <span>相处遇到困惑？和 AI 聊聊 →</span>
+          </button>
+        </div>
       </div>
     </>
   );

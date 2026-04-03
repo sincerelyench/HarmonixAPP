@@ -5,7 +5,4 @@ Component({
     text:      { type: String, value: '' },
     timestamp: { type: String, value: '' },
   },
-  computed: {
-    isUser() { return this.properties.role === 'user' },
-  },
 })

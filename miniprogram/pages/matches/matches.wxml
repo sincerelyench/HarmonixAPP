@@ -1,125 +1,137 @@
-<scroll-view class="page-scroll" scroll-y>
-  <!-- Sub-tab switcher -->
-  <view class="subtab-row">
-    <view
-      class="subtab-btn {{subTab === 'candidates' ? 'subtab-btn--active' : ''}}"
-      data-tab="candidates"
-      bindtap="onSubTabTap"
-    >
-      <text>合拍候选</text>
-    </view>
-    <view
-      class="subtab-btn {{subTab === 'received' ? 'subtab-btn--active' : ''}}"
-      data-tab="received"
-      bindtap="onSubTabTap"
-    >
-      <text>收到的心动</text>
-      <view wx:if="{{receivedCount > 0}}" class="subtab-badge">
-        <text>{{receivedCount}}</text>
+<view class="page-root">
+  <scroll-view class="page-scroll" scroll-y>
+    <!-- Sub-tab switcher -->
+    <view class="subtab-row">
+      <view
+        class="subtab-btn {{subTab === 'candidates' ? 'subtab-btn--active' : ''}}"
+        data-tab="candidates"
+        bindtap="onSubTabTap"
+      >
+        <text>发现</text>
+      </view>
+      <view
+        class="subtab-btn {{subTab === 'received' ? 'subtab-btn--active' : ''}}"
+        data-tab="received"
+        bindtap="onSubTabTap"
+      >
+        <text>心动的</text>
+        <view wx:if="{{receivedCount > 0}}" class="subtab-badge">
+          <text>{{receivedCount}}</text>
+        </view>
       </view>
     </view>
-  </view>
 
-  <!-- ── CANDIDATES TAB ── -->
-  <view wx:if="{{subTab === 'candidates'}}">
-    <view class="section-header">
-      <text class="section-label-text">每日精选</text>
-      <text class="section-title">合拍候选人</text>
-      <text wx:if="{{matches.length > 1}}" class="section-hint">点击 ▲▼ 调整心动顺序 · 排在前面的会优先展示给对方</text>
-    </view>
+    <!-- CANDIDATES TAB -->
+    <view wx:if="{{subTab === 'candidates'}}">
+      <view class="section-header">
+        <text class="section-title">发现</text>
+      </view>
 
-    <!-- Loading skeleton -->
-    <view wx:if="{{loading}}" class="skeleton-section">
-      <skeleton-block width="100%" height="680rpx" radius="32rpx" />
-    </view>
+      <!-- Loading skeleton -->
+      <view wx:if="{{loading}}" class="skeleton-section">
+        <skeleton-block width="100%" height="800rpx" radius="48rpx" />
+      </view>
 
-    <!-- Error / empty -->
-    <view wx:elif="{{matches.length === 0}}" class="empty-card">
-      <text class="empty-text">暂无匹配。请先完成 AI 档案建立。</text>
-    </view>
-
-    <!-- Match cards list -->
-    <view wx:else class="match-list">
-      <view
-        wx:for="{{orderedMatches}}"
-        wx:key="id"
-        class="match-list-item"
-      >
-        <!-- Priority + deadline row -->
-        <view class="priority-row">
-          <view class="priority-controls">
-            <view
-              class="priority-btn {{index === 0 ? 'priority-btn--disabled' : ''}}"
-              data-match-id="{{item.id}}"
-              bindtap="onMoveUp"
-            >
-              <text>▲</text>
-            </view>
-            <view class="priority-badge">
-              <text class="priority-num">#{{index + 1}}</text>
-            </view>
-            <view
-              class="priority-btn {{index === orderedMatches.length - 1 ? 'priority-btn--disabled' : ''}}"
-              data-match-id="{{item.id}}"
-              bindtap="onMoveDown"
-            >
-              <text>▼</text>
-            </view>
-          </view>
-
-          <!-- Deadline pill -->
-          <view wx:if="{{item.wait_deadline}}" class="deadline-pill {{item.wait_deadline ? 'show' : ''}}">
-            <text>⏱ {{item.wait_deadline}}</text>
-          </view>
+      <!-- Error / empty -->
+      <view wx:elif="{{matches.length === 0}}" class="empty-card">
+        <view wx:if="{{computingMatches}}">
+          <text class="empty-icon">⏳</text>
+          <text class="empty-text">AI 正在为你计算匹配，稍等片刻…</text>
+          <text class="empty-sub">（通常需要 10–30 秒）</text>
         </view>
+        <view wx:else>
+          <text class="empty-text">暂无匹配。请先完成 AI 档案建立。</text>
+        </view>
+      </view>
 
+      <!-- Match cards list - Tinder style -->
+      <view wx:else class="match-list">
         <match-card
+          wx:for="{{matches}}"
+          wx:key="id"
           item="{{item}}"
           confirmPending="{{confirmPending}}"
           data-match-id="{{item.id}}"
-          bind:confirm="onConfirm"
-          bind:select="onSelectMatch"
+          bind:like="onLikeTap"
+          bind:pass="onPassTap"
+          bind:select="onSelectTap"
+          bind:feedback="onFeedbackTap"
+          bind:heartbeat="onHeartbeatTap"
         />
       </view>
     </view>
-  </view>
 
-  <!-- ── RECEIVED TAB ── -->
-  <view wx:if="{{subTab === 'received'}}">
-    <view class="section-header">
-      <text class="section-title">收到的心动</text>
-    </view>
+    <!-- RECEIVED TAB -->
+    <view wx:if="{{subTab === 'received'}}">
+      <view class="section-header">
+        <text class="section-title">心动的</text>
+      </view>
 
-    <view wx:if="{{receivedLoading}}" class="skeleton-section">
-      <skeleton-block width="100%" height="200rpx" radius="28rpx" />
-      <skeleton-block width="100%" height="200rpx" radius="28rpx" />
-    </view>
+      <view wx:if="{{received.length === 0}}" class="empty-card">
+        <text class="empty-text">还没有人对你心动</text>
+      </view>
 
-    <view wx:elif="{{receivedItems.length === 0}}" class="empty-card">
-      <text class="empty-text">还没有人对你确认感兴趣哦</text>
-    </view>
-
-    <view wx:else class="received-list">
-      <view
-        wx:for="{{receivedItems}}"
-        wx:key="matchId"
-        class="received-item"
-        data-match-id="{{item.matchId}}"
-        bindtap="onSelectReceived"
-      >
-        <avatar-placeholder name="{{item.name}} {{item.requesterId}}" size="40" />
-        <view class="received-info">
-          <view class="received-name-row">
-            <text class="received-name">{{item.name}}</text>
-            <text class="received-score" style="color: #8B3A3A;">{{item.scorePct}}</text>
+      <view wx:else class="received-list">
+        <view
+          wx:for="{{received}}"
+          wx:key="id"
+          class="received-item"
+          data-match-id="{{item.id}}"
+          bindtap="onSelectTap"
+        >
+          <avatar-placeholder name="{{item.candidate_user_id}}" size="96" />
+          <view class="received-info">
+            <view class="received-name-row">
+              <text class="received-name">用户 {{item.candidate_user_id}}</text>
+              <text class="received-score">{{item.score * 100}}%</text>
+            </view>
+            <text class="received-reason">{{item.ai_reason_text}}</text>
           </view>
-          <text class="received-reason">{{item.aiReasonText || 'AI 暂无分析'}}</text>
-          <view wx:if="{{item.deadlineDays !== null}}" class="received-deadline {{item.deadlineUrgent ? 'urgent' : 'normal'}}">
-            <text>⏱ {{item.deadlineDays > 0 ? item.deadlineDays + '天后截止' : '今天截止'}}</text>
-          </view>
+          <text class="received-arrow">›</text>
         </view>
-        <text class="received-arrow">›</text>
+      </view>
+    </view>
+  </scroll-view>
+
+  <!-- Feedback bottom sheet -->
+  <view wx:if="{{feedbackSheetVisible}}" class="feedback-mask" bindtap="onFeedbackMaskTap">
+    <view class="feedback-sheet" catchtap="">
+      <view class="feedback-sheet-handle"></view>
+      <text class="feedback-sheet-title">告诉 AI 你的想法</text>
+      <text class="feedback-sheet-sub">你的反馈帮助 AI 更了解你的偏好</text>
+
+      <view class="feedback-tags-row">
+        <view
+          wx:for="{{feedbackTagOptions}}"
+          wx:key="index"
+          class="feedback-tag {{feedbackSelectedTags.indexOf(item) !== -1 ? 'feedback-tag--active' : ''}}"
+          data-tag="{{item}}"
+          bindtap="onFeedbackTagTap"
+        >
+          <text>{{item}}</text>
+        </view>
+      </view>
+
+      <textarea
+        class="feedback-textarea"
+        placeholder="补充说明（选填）"
+        value="{{feedbackText}}"
+        bindinput="onFeedbackTextInput"
+        maxlength="200"
+        auto-height
+      />
+
+      <view class="feedback-actions">
+        <view class="feedback-btn feedback-btn--cancel" bindtap="onFeedbackCancel">
+          <text>取消</text>
+        </view>
+        <view
+          class="feedback-btn feedback-btn--submit {{feedbackSubmitting ? 'feedback-btn--disabled' : ''}}"
+          bindtap="onFeedbackSubmit"
+        >
+          <text>{{feedbackSubmitting ? '提交中...' : '提交反馈'}}</text>
+        </view>
       </view>
     </view>
   </view>
-</scroll-view>
+</view>

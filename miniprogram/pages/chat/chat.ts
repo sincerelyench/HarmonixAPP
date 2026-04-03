@@ -1,7 +1,7 @@
 // pages/chat/chat.ts
 import { store } from '../../store/store'
 import { getMatches } from '../../api/match'
-import { suggestChat, streamChat } from '../../api/chat'
+import { sendDemoChat, streamChat } from '../../api/chat'
 import type { MatchItem } from '../../api/match'
 import { showError } from '../../utils/toast'
 import { getDisplayName } from '../../utils/format'
@@ -42,7 +42,7 @@ function storageKey(userId: number, matchId: number): string {
 
 function loadMessages(userId: number, matchId: number): Message[] {
   const fallback: Message[] = [
-    { id: 1, role: 'assistant', text: '你好，我可以帮你润色想发给对方的消息。', timestamp: formatTime(Date.now()) },
+    { id: 1, role: 'assistant', text: '你好，我是对方的模拟扮演者。试着给我发条消息吧！', timestamp: formatTime(Date.now()) },
   ]
   const raw = wx.getStorageSync(storageKey(userId, matchId)) as string | undefined
   if (!raw) return fallback
@@ -86,7 +86,9 @@ Page({
   },
 
   onShow() {
-    this.getTabBar().init(1)
+    // Chat tab is index 2 in the fixed 4-tab bar: AI(0) | 合拍(1) | 心动(2) | 我的(3)
+    const tabBar = this.getTabBar() as unknown as { init: (i: number) => void } | null
+    tabBar?.init?.(2)
     // Reload conversations in case a new heartbeat match was added
     this._loadConversations()
   },
@@ -178,12 +180,12 @@ Page({
     this.setData({ messages: msgs })
     this._scrollToBottom()
 
-    suggestChat(this.data.matchId, draft)
+    sendDemoChat(this.data.matchId, draft)
       .then((resp) => {
         const assistantMsg: Message = {
           id: now + 1,
           role: 'assistant',
-          text: resp.suggestion,
+          text: resp.text,
           timestamp: formatTime(Date.now()),
         }
         const updated = this.data.messages.map((m) => (m.id === now + 1 ? assistantMsg : m))
@@ -192,7 +194,7 @@ Page({
         this._scrollToBottom()
       })
       .catch((err) => {
-        showError((err as Error).message || '获取建议失败')
+        showError((err as Error).message || '获取回复失败')
         // Remove pending message
         const updated = this.data.messages.filter((m) => m.id !== now + 1)
         this.setData({ messages: updated })
@@ -205,6 +207,16 @@ Page({
   onChipTap(e: WechatMiniprogram.TouchEvent) {
     const text = e.currentTarget.dataset.text as string
     this.setData({ draft: text })
+  },
+
+  // ── Empty-state CTAs ──────────────────────────────────────────────────────
+
+  onGoImprove() {
+    wx.navigateTo({ url: '/pages/onboarding/onboarding' })
+  },
+
+  onGoMatches() {
+    wx.switchTab({ url: '/pages/matches/matches' })
   },
 
   // ── Streaming AI suggestion ───────────────────────────────────────────────

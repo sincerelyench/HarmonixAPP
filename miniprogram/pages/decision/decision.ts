@@ -22,6 +22,8 @@ Page({
     isHeartbeat: false,
     isMutual: false,
     scoreText: '',
+    statusText: '',
+    heartbeatBtnText: '继续深入了解，心动条件尚未满足',
     heartbeatPending: false,
     // Celebration overlay
     showCelebration: false,
@@ -68,6 +70,17 @@ Page({
         const fallbackId = this.data.candidateUserId ?? this.data.matchId
         const name = this.data.name || getDisplayName(fallbackId)
 
+        let statusText: string
+        if (isHeartbeat) {
+          statusText = '❤️ 专属心动伴侣'
+        } else if (isMutual) {
+          statusText = '✓ 双方互感兴趣，可发心动'
+        } else if (data.eligible_for_heartbeat) {
+          statusText = '✓ 可以发送心动'
+        } else {
+          statusText = '尚未满足发心动条件'
+        }
+
         this.setData({
           decision: data,
           loading: false,
@@ -76,6 +89,10 @@ Page({
           isMutual,
           name,
           scoreText: formatScore(data.score),
+          statusText,
+          heartbeatBtnText: data.eligible_for_heartbeat
+            ? (isMutual ? '确认心动，开始专属旅程 💌' : '发送心动 💌')
+            : '继续深入了解，心动条件尚未满足',
         })
       })
       .catch((err) => {
@@ -95,7 +112,7 @@ Page({
 
   onHeartbeatTap() {
     if (this.data.heartbeatPending || !this.data.decision?.eligible_for_heartbeat) return
-    this.setData({ heartbeatPending: true })
+    this.setData({ heartbeatPending: true, heartbeatBtnText: '发送中...' })
 
     confirmHeartbeat(this.data.matchId)
       .then((resp) => {
@@ -131,5 +148,9 @@ Page({
   onDismissCelebration() {
     this.setData({ showCelebration: false, celebrationVisible: false })
     wx.navigateBack({ delta: 1 })
+  },
+
+  onAiChatTap() {
+    wx.switchTab({ url: '/pages/discover/discover' })
   },
 })

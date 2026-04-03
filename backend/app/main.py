@@ -8,8 +8,10 @@ from fastapi.responses import JSONResponse
 from starlette.requests import Request
 
 from app.api import (
+    ai_router,
     auth_router,
     chat_router,
+    companion_router,
     decision_router,
     match_router,
     system_router,
@@ -55,6 +57,8 @@ app.include_router(match_router, prefix=settings.api_prefix)
 app.include_router(decision_router, prefix=settings.api_prefix)
 app.include_router(chat_router, prefix=settings.api_prefix)
 app.include_router(verification_router, prefix=settings.api_prefix)
+app.include_router(ai_router, prefix=settings.api_prefix)
+app.include_router(companion_router, prefix=settings.api_prefix)
 
 
 @app.middleware("http")

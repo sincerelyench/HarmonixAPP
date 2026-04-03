@@ -29,7 +29,7 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_#ffe2d8,_#f4f7fb_45%,_#eef3f8_100%)] p-6">
           <div className="mx-auto max-w-[420px] rounded-3xl bg-white p-6 shadow-lg">
-            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Harmonix</p>
+            <p className="text-xs uppercase tracking-[0.2em] text-slate-400">合拍实验室</p>
             <h1 className="mt-2 text-lg font-semibold text-slate-900">页面出现异常</h1>
             <p className="mt-2 text-sm text-slate-600">{this.state.message || "发生了未预期的渲染错误。"}</p>
             <button

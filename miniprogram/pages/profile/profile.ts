@@ -5,6 +5,7 @@ import type { UserProfile, UserTraitItem } from '../../api/user'
 import { apiRequest } from '../../api/client'
 import { logger } from '../../utils/logger'
 import { getDisplayName } from '../../utils/format'
+import { showError, showSuccess } from '../../utils/toast'
 
 interface VerifyDoc { doc_type: string; status: string; reviewer_note?: string | null }
 
@@ -101,12 +102,17 @@ Page({
 
   onLoad() {
     const userId = store.get('currentUserId')
-    this.setData({ userId, displayName: getDisplayName(userId) })
+    const rawName = getDisplayName(userId)
+    // getDisplayName returns the raw userId as a string when no nickname is stored.
+    // Show a friendly placeholder instead of a bare number.
+    const displayName = rawName && !/^\d+$/.test(rawName) ? rawName : '我的主页'
+    this.setData({ userId, displayName })
     this._loadAll()
   },
 
   onShow() {
-    this.getTabBar().init(2)
+    const tabBar = this.getTabBar() as unknown as { init: (i: number) => void } | null
+    tabBar?.init?.(3)
     this._loadAll()
   },
 
@@ -137,6 +143,7 @@ Page({
 
         this.setData({
           loading: false,
+          displayName: profile.nickname || this.data.displayName,
           age: profile.age ?? 28,
           location: profile.location ?? '上海, 中国',
           onboardingStage: profile.onboarding_stage,
@@ -161,6 +168,11 @@ Page({
   onGoalTap(e: WechatMiniprogram.TouchEvent) {
     const idx = e.currentTarget.dataset.index as number
     this.setData({ selectedGoal: idx })
+    const goalText = RELATIONSHIP_GOALS[idx]
+    if (!goalText) return
+    showSuccess(`已选择：${goalText}`)
+    // TODO: persist goal to backend when PATCH /user/me gains a relationship_goal field.
+    logger.info('profile', `goal selected: ${goalText}`)
   },
 
   onVerifyTap() {

@@ -75,6 +75,30 @@ class Settings(BaseSettings):
 
     admin_review_key: str = "change-me"
 
+    # ASR (Automatic Speech Recognition) — optional; used by POST /ai/speech-to-text
+    # If asr_api_key is empty the endpoint returns 503 with a user-friendly message.
+    asr_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "ASR_API_KEY",
+            "WHISPER_API_KEY",
+        ),
+    )
+    asr_endpoint: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "ASR_ENDPOINT",
+            "WHISPER_ENDPOINT",
+        ),
+    )
+    asr_model: str = Field(
+        default="whisper-1",
+        validation_alias=AliasChoices(
+            "ASR_MODEL",
+            "WHISPER_MODEL",
+        ),
+    )
+
     # WeChat Mini Program credentials
     wechat_app_id: str = ""
     wechat_app_secret: str = ""

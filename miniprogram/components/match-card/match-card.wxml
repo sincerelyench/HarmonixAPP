@@ -1,59 +1,54 @@
+<!-- match-card.wxml - Tinder style -->
 <view class="card-wrap" bindtap="onSelectTap">
-  <!-- Avatar hero area -->
-  <view class="hero-area brand-gradient">
-    <avatar-placeholder name="{{name}} {{item.candidate_user_id}}" size="56" />
+  <!-- Hero Image Area -->
+  <view class="hero-area">
+    <view class="hero-image">
+      <avatar-placeholder name="{{name}} {{item.candidate_user_id}}" size="200" />
+    </view>
+    
+    <!-- Gradient Overlay -->
+    <view class="hero-overlay"></view>
+    
+    <!-- Info Overlay -->
     <view class="hero-info">
-      <text class="hero-name">{{name}}</text>
-      <view class="score-badge">
-        <text class="score-text">契合度 {{scorePct}}</text>
+      <view>
+        <text class="hero-name">{{name}}, <text class="age">{{age}}</text></text>
+        <view class="hero-location">
+          <text class="location-text">{{location}}</text>
+        </view>
       </view>
-    </view>
-
-    <!-- Status badges -->
-    <view wx:if="{{isHeartbeat}}" class="status-pill status-heartbeat">
-      <text>❤️ 专属心动</text>
-    </view>
-    <view wx:elif="{{isMutual}}" class="status-pill status-mutual">
-      <text>✓ 双方互感兴趣</text>
+      
+      <view class="score-badge">
+        <text class="score-text">{{scorePct}}%</text>
+      </view>
     </view>
   </view>
 
-  <!-- Body -->
-  <view class="card-body">
-    <!-- Deadline pill -->
-    <view wx:if="{{deadlineDays !== null}}" class="deadline-pill {{deadlineUrgent ? 'urgent' : 'normal'}}">
-      <text>⏱ {{deadlineDays > 0 ? deadlineDays + '天后截止' : '今天截止'}}</text>
+  <!-- AI Insight - Minimal inline -->
+  <view wx:if="{{aiReason}}" class="insight-row">
+    <view class="insight-icon">
+      <text style="color: white; font-size: 24rpx;">✨</text>
     </view>
+    <text class="insight-text">{{aiReason}}</text>
+  </view>
 
-    <!-- AI reasons -->
-    <view wx:if="{{reasons.length > 0}}" class="reasons-section">
-      <text class="section-label">AI 为什么觉得你们契合</text>
-      <view wx:for="{{reasons}}" wx:key="index" class="reason-item">
-        <text class="reason-dot">•</text>
-        <text class="reason-text">{{item}}</text>
-      </view>
+  <!-- Action Buttons -->
+  <view class="action-row">
+    <view class="btn-pass" catchtap="onPassTap" bindtap="onPassTap">
+      <text style="font-size: 40rpx; color: #8e8e93;">✕</text>
     </view>
-    <view wx:else class="reasons-placeholder">
-      <text>暂无 AI 分析</text>
+    
+    <view class="btn-like" catchtap="onLikeTap" bindtap="onLikeTap">
+      <text style="font-size: 44rpx; color: white;">♥</text>
     </view>
+    
+    <view wx:if="{{isMutual || isHeartbeat}}" class="btn-super" catchtap="onHeartbeatTap" bindtap="onHeartbeatTap">
+      <text style="font-size: 32rpx; color: #8e8e93;">💬</text>
+    </view>
+  </view>
 
-    <!-- Confirm button -->
-    <view class="btn-row">
-      <button
-        class="btn-detail"
-        catchtap="onSelectTap"
-        bindtap="onSelectTap"
-      >查看详情</button>
-      <button
-        wx:if="{{!isMutual && !isHeartbeat}}"
-        class="btn-confirm"
-        disabled="{{confirmPending}}"
-        bindtap="onConfirmTap"
-        catchtap="onConfirmTap"
-      >{{confirmPending ? '处理中...' : '确认感兴趣'}}</button>
-      <view wx:elif="{{isMutual}}" class="btn-mutual">
-        <text class="btn-mutual-text">💌 发送心动</text>
-      </view>
-    </view>
+  <!-- Feedback button -->
+  <view class="btn-feedback" catchtap="onFeedbackTap" bindtap="onFeedbackTap">
+    <text>不太合适？</text>
   </view>
 </view>

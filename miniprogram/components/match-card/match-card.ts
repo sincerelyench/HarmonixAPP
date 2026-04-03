@@ -2,6 +2,17 @@
 import { getDisplayName, formatScore, daysRemaining } from '../../utils/format'
 import type { MatchItem } from '../../api/match'
 
+const candidateNames = ['晓雨', '俊杰', '思琪', '浩然', '雨涵', '子轩', '梦婷', '嘉辉', '诗涵', '宇航']
+const locations = ['上海', '北京', '广州', '深圳', '杭州']
+
+function getLocation(id: number): string {
+  return locations[id % locations.length]
+}
+
+function getAge(id: number): number {
+  return 25 + (id % 12)
+}
+
 Component({
   properties: {
     item: { type: Object, value: null as unknown as MatchItem },
@@ -9,53 +20,51 @@ Component({
   },
   data: {
     name: '',
+    age: 0,
+    location: '',
     scorePct: '--',
-    isPending: false,
     isMutual: false,
     isHeartbeat: false,
-    deadlineDays: null as number | null,
-    deadlineUrgent: false,
-    reasons: [] as string[],
+    aiReason: '',
   },
   observers: {
     item(item: MatchItem) {
       if (!item) return
       const name = getDisplayName(item.candidate_user_id)
+      const age = getAge(item.candidate_user_id)
+      const location = getLocation(item.candidate_user_id)
       const scorePct = formatScore(item.score)
-      const isPending = item.status === 'pending'
       const isMutual = item.status === 'mutual'
       const isHeartbeat = item.status === 'heartbeat'
-      const days = daysRemaining(item.wait_deadline)
-      const deadlineUrgent = days != null && days <= 2
-
-      // Parse AI reason text into bullet points
-      const reasons: string[] = item.ai_reason_text
-        ? item.ai_reason_text
-            .split(/[。；\n]/)
-            .map((s) => s.trim())
-            .filter((s) => s.length > 0)
-            .slice(0, 3)
-        : []
+      const aiReason = item.ai_reason_text || ''
 
       this.setData({
         name,
+        age,
+        location,
         scorePct,
-        isPending,
         isMutual,
         isHeartbeat,
-        deadlineDays: days,
-        deadlineUrgent,
-        reasons,
+        aiReason,
       })
     },
   },
   methods: {
-    onConfirmTap() {
-      if (this.data.confirmPending) return
-      this.triggerEvent('confirm')
+    onLikeTap() {
+      this.triggerEvent('like', { matchId: this.data.item?.id })
+    },
+    onPassTap() {
+      this.triggerEvent('pass', { matchId: this.data.item?.id })
     },
     onSelectTap() {
       this.triggerEvent('select')
+    },
+    onFeedbackTap() {
+      this.triggerEvent('feedback', { matchId: this.data.item?.id })
+    },
+    onHeartbeatTap() {
+      if (!this.data.isMutual && !this.data.isHeartbeat) return
+      this.triggerEvent('heartbeat', { matchId: this.data.item?.id })
     },
   },
 })

@@ -1,6 +1,6 @@
 # Harmonix Onboarding Demo Guide (合拍实验室 Flow)
 
-This guide is the single source for running a high-quality onboarding demo in Harmonix (合拍实验室). It covers the revised flow per PM doc (合拍实验室.pdf), live demo steps, and copy-paste answers for five demo personas.
+This guide is the single source for running a high-quality onboarding demo in Harmonix (合拍实验室). It covers the revised flow per PM doc (合拍实验室.pdf), live demo steps, and copy-paste answers for 15 demo personas.
 
 ## 1) Architecture at a glance
 
@@ -52,50 +52,39 @@ Phase transitions: `rapport` (0–3 msgs) → `exploration` (4–10, covered<4) 
 Steering check (every 10 turns): backend evaluates off_track_score + quality_score, injects
 steering_instruction into next system prompt. Completely internal — user never sees it.
 
-## 2) New UI flow (合拍实验室.pdf alignment)
+## 2) Current UI flow (P3 — as of Week 4)
 
 ```
-首页 (Discover/AI tab)
-  → [继续对话 →] → Welcome 页（首登前置）
-      → ConsentModal（分级隐私同意）
-      → 填写昵称/年龄/性别 → 三个按钮:
-          [✨ 开始讲我的故事]  → Onboarding（实时AI咨询师对话）→ OnboardingReview
-          [先看看有谁合拍]     → Matches
-          [先跳过，稍后再说]   → Discover
+App launch
+  → IntroGate checks localStorage["harmonix_intro_seen"]
+      Not set → /intro (forced, no skip)
+      Set     → DiscoverPage (AI tab)
 
-Onboarding（实时AI咨询师，LLM每轮回复）:
-  - 挂载时：GET /onboard-session → LLM生成个性化开场白（基于昵称/年龄/性别）
-  - 每条用户消息：POST /onboard-chat → 流式AI回复（streaming SSE）
-  - 后端内部：每10轮 steering check，调整引导方向（对用户透明）
-  - 后端追踪：6个话题领域覆盖情况（不展示进度条给用户）
-  - 提炼按钮：covered_topics >= 4 或 message_count >= 8 时出现
-  - [跳过] 按钮随时可用 → 回到首页
-  - 刷新可恢复对话（Redis 24h持久化）
+/intro — 4-step Intro (NO skip buttons):
+  Steps 1–3: philosophy slides (婚恋痛点 / 预期管理 / 承诺陪伴)
+  Step 4: profile form (昵称 required, 年龄/性别 optional)
+    → "开始我的故事 →" → ConsentModal（分级隐私同意）
+        → confirm → writes harmonix_intro_seen=1 → /onboarding
 
-OnboardingReview（提炼-确认-可编辑）:
-  - 4个板块：优势 / 需要留意 / 理想画像 / 关系优先级
-  - 每个标签可点击编辑或删除
-  - [确认并查看合拍对象 →] → Matches
-```
-首页 (Discover/AI tab)
-  → [继续对话 →] → Welcome 页（首登前置）
-      → ConsentModal（分级隐私同意）
-      → 填写昵称/年龄/性别 → 三个按钮:
-          [✨ 开始讲我的故事]  → Onboarding（咨询师节奏）→ OnboardingReview
-          [先看看有谁合拍]     → Matches
-          [先跳过，稍后再说]   → Discover
+/onboarding (counsellor-paced, open-ended):
+  - Guidance banner at top
+  - Each AI reply streams in real-time (SSE)
+  - Nudge chips (max 2) after each user message
+  - [跳过] always available → back to Discover
+  - Extract button appears: covered_topics >= 4 OR message_count >= 8
+  - On successful extraction → /onboarding-review
 
-Onboarding（咨询师节奏）:
-  - 开放式对话，不强制5步
-  - 用户每条消息后出现 Nudge chips（最多2个可选追问）
-  - [跳过] 按钮随时可用
-  - 用户分享 ≥ 2 条后，提炼按钮出现
-  - 提炼成功后进入 OnboardingReview
+/onboarding-review (提炼-确认-可编辑):
+  4 panels: 优势 / 需要留意 / 理想画像 / 关系优先级
+  Each tag editable/deletable
+  "确认并查看合拍对象 →" → /matches
 
-OnboardingReview（提炼-确认-可编辑）:
-  - 4个板块：优势 / 需要留意 / 理想画像 / 关系优先级
-  - 每个标签可点击编辑或删除
-  - [确认并查看合拍对象 →] → Matches
+DiscoverPage (AI tab, after intro seen):
+  - Gradient hero greeting
+  - Fake input bar → tapping opens fullscreen companion chat overlay
+  - 3 topic cards (from GET /ai/discover-topics) → each tappable, opens chat with topic pre-filled
+  - Session history panel (right-slide)
+  - Quick-jump buttons: 建立AI档案 → /onboarding | 查看合拍对象 → /matches
 ```
 
 导航结构（3-tab互斥）:
@@ -114,6 +103,23 @@ Decision 页改进（P1）:
 - 心动按钮在 mutual 状态显示"确认心动，开始专属旅程"
 - 未满足条件时 hint 以 · 分隔多条原因
 
+## 2.1) P2 UI additions (Week 3) — superseded in Discover tab by P3
+
+Note: the Discover tab P2 layout (婚恋进度卡 / 今日一题 / AI陪伴入口 / 情绪疏导卡) was **replaced** in P3 by the companion chat overlay + topic cards design. The P2 backend endpoints (`/ai/daily-question`, `/ai/daily-question/answer`) still exist but are no longer surfaced in the Discover UI.
+
+- `/intro` 哲学欢迎页 was a lightweight pre-Onboarding page in P2; in P3 it was rebuilt as the 4-step forced Intro gate (replaces Welcome entirely).
+- Onboarding improvements (still active):
+  - 顶部引导横幅："AI 会根据你的回答，智能理解你的性格与期望…"
+  - Nudge chips（最多2个）：基于 `covered_topics` 差距动态计算；点击自动发送
+  - 语音输入：mini program 使用真实 `wx.getRecorderManager()` + `POST /api/v1/ai/speech-to-text` 转录；React 显示 placeholder 提示
+- 合拍 tab 改进（still active）：
+  - AI 语境横幅（候选列表顶部）
+  - 每张 match 卡片底部增加"告诉 AI 我的想法"反馈按钮 → 底部弹窗（8个预设 tag + 自由文本）
+- 心动 tab 改进（still active）：
+  - 顶部 matchmaker 引导卡
+  - 未满足心动条件时按钮文案改为："继续深入了解，心动条件尚未满足"
+  - 底部 AI 入口按钮 → 跳转 AI tab
+
 ## 3) How to run the demo
 
 ### 3.1 Start services
@@ -130,35 +136,45 @@ Open `http://localhost:5173`.
 
 ### 3.2 Demo modes
 
-- Manual UI demo (recommended for presentation):
-  - Use header quick users `101~105`
-  - Click "继续对话" on the Discover page to enter Welcome
-  - Complete consent → fill nickname/age/gender → start onboarding
-  - Share a few messages, pick nudge chips, then extract traits
+- **Recommended preparation for major presentations:**
+  - **1. Reset NPCs:** Run `make backend-seed` to reset the 15 NPCs in the database.
+  - **2. Clear Storage:** Click "Compile/Reload" (编译) in WeChat DevTools to clear the local storage and start as a completely fresh user.
+  - *Why?* This sequence ensures the best experience for showing off the dynamic matching without leftover state.
+- Manual UI demo (general usage):
+  - Use header quick users `101~115`
+  - On first load, `IntroGate` redirects to `/intro` (4-step intro, no skip)
+  - Complete consent on Step 4 → enters `/onboarding`
+  - Chat naturally, use nudge chips, then extract traits
   - Confirm the review card, go to Matches
   - Confirm interest from both sides, then complete heartbeat
+  - On subsequent loads, `/` shows DiscoverPage directly (localStorage flag set)
 - Scripted API demo:
   - Requires AI service to be available first (check header status indicator shows "AI可用")
   - `source .venv/bin/activate && python backend/scripts/demo_three_users_flow.py`
-  - This script runs all 5 users (101~105) through onboarding and finalizes one heartbeat pair
-  - Note: file is named `demo_three_users_flow.py` for historical reasons but covers all 5 demo users
+  - This script runs all 15 users (101~115) through onboarding and finalizes one heartbeat pair
+  - Note: file is named `demo_three_users_flow.py` for historical reasons but covers all 15 demo users
 
 ### 3.3 UI walkthrough (manual)
 
-1. Switch to user `101` in the dev toolbar.
-2. Click "继续对话 →" on the AI tab — lands on Welcome page.
-3. Consent modal appears — choose your privacy tiers, confirm.
-4. Fill in nickname (e.g. 苏菲亚), age (28), gender (女).
-5. Click "✨ 开始讲我的故事" — enters Onboarding.
-6. AI generates a personalized opening message (LLM call, ~1–2s).
-7. Chat naturally — each AI reply streams in real-time word by word.
-8. Continue until extract button appears (≥4 topics covered OR ≥8 messages sent).
-9. Click "✨ 提炼我的特质，开始匹配". Review card appears — edit/delete any tags, then confirm → Matches.
-10. Repeat for `102`, `103`, `104`, `105` (can use seed data shortcut).
-11. Go to Matches for user `101`, pick top candidate.
-12. Confirm interest from both sides (switch users in header).
-13. Enter Decision, heartbeat confirm from both sides.
-14. Success: match status becomes `heartbeat`; nav switches to 心动 tab.
+1. Open `http://localhost:5173` — `IntroGate` detects missing `harmonix_intro_seen` flag, redirects to `/intro`.
+2. Step through the 4 Intro slides (no skip). On Step 4, fill in nickname (e.g. 苏菲亚), age (28), gender (女).
+3. Tap "开始我的故事 →" — `ConsentModal` appears. Choose privacy tiers and confirm.
+4. App writes `harmonix_intro_seen=1` to localStorage, navigates to `/onboarding`.
+5. AI generates a personalized opening message (LLM call, ~1–2s).
+6. Chat naturally — each AI reply streams in real-time word by word. Nudge chips appear after each turn.
+7. Continue until extract button appears (≥4 topics covered OR ≥8 messages sent).
+8. Click "✨ 提炼我的特质，开始匹配". Review card appears — edit/delete any tags, then confirm → Matches.
+9. Repeat for the other 14 users (`102` to `115`) (can use seed data shortcut; or clear localStorage to re-run Intro).
+10. Go to Matches for user `101`, pick top candidate.
+11. Confirm interest from both sides (switch users in header).
+12. Enter Decision, heartbeat confirm from both sides.
+13. Success: match status becomes `heartbeat`; nav switches to 心动 tab.
+
+To demo the Discover companion chat:
+- Return to AI tab (`/`) — DiscoverPage now shows because `harmonix_intro_seen` is set
+- Tap the fake input bar or any topic card — fullscreen chat overlay opens
+- Chat with the companion AI (streams via `/companion/chat`)
+- Tap the history panel (right side) to view previous sessions
 
 ### 3.4 P1 feature walkthrough (after basic flow)
 
@@ -185,7 +201,7 @@ Open `http://localhost:5173`.
 
 ## 4) Demo persona answers (open-conversation format)
 
-These answers are for the counsellor-paced onboarding. Paste them as individual messages in the chat.
+These answers are for the counsellor-paced onboarding. Paste them as individual messages in the chat. You can also use the scripts in section 4.1 for a more comprehensive demo.
 
 ### User 101 - 苏菲亚
 
@@ -227,6 +243,34 @@ These answers are for the counsellor-paced onboarding. Paste them as individual 
 - 我的日常比较平衡，喜欢做饭、散步、看展，也会安排运动和短旅行，不追求极端节奏。
 - 我希望两到三年内考虑结婚，前提是价值观一致、沟通顺畅，并且能一起面对现实问题。
 
+## 4.1) Multi-Persona Demo Scripts
+
+These three scripts provide detailed narratives covering different relationship styles. The presenter can copy-paste them in sequence as the AI asks questions, simulating a realistic 3-4 turn onboarding conversation. 
+
+### Script A: Career-focused / Avoidant (事业导向 / 回避型)
+
+我叫Alex，今年30岁，在一家互联网大厂带团队。我平时的生活几乎被工作填满了，虽然很忙，但我也很享受这种有挑战性的状态和打拼带来的成就感。我希望未来的另一半也能理解我的事业心，甚至我们可以在工作和认知上互相启发。
+
+我其实比较需要自己的独立空间。周末如果有半天可以一个人安静地待着，看看书或者整理一下思绪，对我来说就是最好的充电。我不希望谈恋爱就意味着两个人必须24小时黏在一起，那种状态会让我觉得很有压迫感，我更倾向于高质量的陪伴，而不是数量上的叠加。
+
+如果两个人有分歧或者矛盾，我习惯先冷静下来，把情绪和问题剥离开。我觉得很多时候吵架解决不了问题，反而会恶化关系。我会希望大家各自想清楚了，再坐下来理智地分析问题出在哪里，然后找到一个可执行的解决方案。对于婚姻，我目前的态度是顺其自然，觉得如果两个人状态好，结不结婚只是一种形式。
+
+### Script B: Homebody / Anxious (居家型 / 焦虑型)
+
+我叫Bella，在一家国企做行政工作，性格比较温和内向。相比起外面的喧嚣，我更喜欢待在家里。周末的时候，我会花时间做一顿好吃的，或者把家里打扫得干干净净，然后窝在沙发上看剧。我非常渴望拥有一段稳定、温暖的关系，能有一个人陪我分享这些日常的细碎和美好。
+
+在感情里，我其实比较容易缺乏安全感。我希望另一半能经常给我一些正面反馈，比如每天的一句早安晚安，或者随时报备一下行踪，这些小小的举动都会让我觉得很踏实。我希望他能事事有回应，让我感觉到我是在被他在乎着的。
+
+遇到矛盾的时候，我通常会比较敏感，情绪容易有波动。如果对方表现出冷淡或者想要回避，我会觉得很不安，甚至会不停地想确认他是不是不爱我了。我希望他能先安抚我的情绪，告诉我他还在，然后再一起慢慢解决问题。对于未来，我很希望能尽快建立一个小家庭，觉得有爱有家才算圆满。
+
+### Script C: Adventurous / Secure (探索型 / 安全型)
+
+我是Chris，是个自由摄影师。我非常热爱尝试新鲜事物，喜欢去不同的地方旅行，体验不一样的文化和生活方式。我觉得生命在于折腾和探索，所以我希望能找到一个愿意和我一起去冒险、对世界充满好奇心的人，两个人像战友一样，一起去经历这个世界的丰富多彩。
+
+对于亲密关系，我觉得最重要的是彼此信任和相互支持。我们是一个团队，也是各自独立的个体。我不会去查对方的手机，也不会限制对方的交友圈。我们有各自的热爱，但当我们在一起的时候，又能产生1+1大于2的快乐。我能坦然地表达我的爱意，也能大方地接受对方的好。
+
+如果在相处中产生摩擦，我觉得这很正常，毕竟每个人都有自己的想法。我会直接但温和地表达我的感受和需求，同时也愿意倾听对方的想法。我相信只要两个人是相爱的，并且愿意沟通，就没有什么是解决不了的。我不害怕冲突，反而觉得良性的冲突能让我们更了解彼此。我对婚姻持开放态度，觉得只要两个人感情到了，这就是水到渠成的事。
+
 ## 5) Troubleshooting during demo
 
 - `503 USER_ONBOARD_AI_UNAVAILABLE` in UI:
@@ -250,6 +294,26 @@ These answers are for the counsellor-paced onboarding. Paste them as individual 
   - Check: `score > 0.80`, both users active, match status is `mutual`.
 - Consent modal reappears:
   - Normal: modal only dismisses per session (no persistence in demo mode).
+- Daily question doesn't load (P2):
+  - Check Redis is running; `GET /api/v1/ai/daily-question` requires Redis for caching.
+- Voice transcription unavailable (P2):
+  - Mini program ASR calls `POST /api/v1/ai/speech-to-text`; requires `asr_api_key` in backend config.
+  - If not configured, endpoint returns `503`; mini program falls back gracefully.
+- Match feedback doesn't save (P2):
+  - Requires `matches.feedback_text` and `matches.feedback_tags` columns to exist.
+  - If database migration hasn't been applied, `POST /api/v1/match/{id}/feedback` will fail with 500.
+- Intro page doesn't appear on fresh load (P3):
+  - Check `localStorage["harmonix_intro_seen"]` is absent. Open DevTools → Application → Local Storage → delete the key to reset.
+  - If key is present, `IntroGate` correctly skips Intro and shows Discover.
+- Companion chat overlay doesn't open (P3):
+  - Ensure `POST /api/v1/companion/chat` is reachable — check backend logs for 404 (companion router may not be registered).
+  - SSE protocol is identical to onboarding chat; same `delta`/`meta`/`done`/`error` event types.
+- Topic cards show empty or error (P3):
+  - `GET /api/v1/ai/discover-topics` is a static random sample — no AI key required.
+  - If cards are missing, check the backend is running and the `ai_router` is registered.
+- Companion session history empty after chat (P3):
+  - Sessions are stored in Redis (`companion_session:{uuid}`). Check Redis is running.
+  - `GET /api/v1/companion/sessions?user_id=101` should list session UUIDs.
 
 ## 6) Demo user registry
 
@@ -261,6 +325,15 @@ These answers are for the counsellor-paced onboarding. Paste them as individual 
 | 104 | 凯文   | 男   | 32   | Shenzhen, CN |
 | 105 | 莉莉   | 女   | 29   | Chengdu, CN  |
 | 106 | Eric   | 男   | 27   | Hangzhou, CN (非主要demo) |
+| 107 | 迈克尔 | 男   | 31   | Nanjing, CN  |
+| 108 | 莎拉   | 女   | 25   | Wuhan, CN    |
+| 109 | 大卫   | 男   | 34   | Xi'an, CN    |
+| 110 | 克洛伊 | 女   | 27   | Chongqing, CN|
+| 111 | 丹尼尔 | 男   | 29   | Suzhou, CN   |
+| 112 | 杰西卡 | 女   | 30   | Tianjin, CN  |
+| 113 | 马修   | 男   | 28   | Changsha, CN |
+| 114 | 瑞秋   | 女   | 26   | Dongguan, CN |
+| 115 | 威廉   | 男   | 33   | Shenyang, CN |
 
 ## 7) Related docs
 

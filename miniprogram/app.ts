@@ -2,41 +2,55 @@
 
 import { store } from './store/store'
 import { wxLogin } from './api/auth'
+import { flushLoginQueue } from './api/client'
 import { logger } from './utils/logger'
+import { IS_DEV } from './config'
 
 App<IAppOption>({
   globalData: store.data,
 
   onLaunch() {
     logger.info('app', 'onLaunch')
+    store.reset()
     // Auto-login: wx.login → backend JWT
     this._doLogin()
   },
 
   _doLogin() {
-    wx.login({
-      success: (res) => {
-        if (!res.code) {
-          logger.warn('app', 'wx.login returned no code')
-          return
+    const doAuth = (codeOrOpenId: string, isDemo: boolean) => {
+      wxLogin(codeOrOpenId)
+        .then((resp) => {
+          store.set('currentUserId', resp.user_id)
+          store.set('token', resp.access_token)
+          logger.info('app', `logged in as user ${resp.user_id} with ${isDemo ? 'demo openid' : 'code'} ${codeOrOpenId}`)
+          // Unblock any API calls that were queued before login completed
+          flushLoginQueue()
+          // Notify any waiting pages
+          this._emitLoginDone()
+        })
+        .catch((err) => {
+          logger.warn('app', `wx_login failed: ${String(err)}`)
+          // Leave token null — pages will handle unauthenticated state
+        })
+    }
+
+    if (IS_DEV) {
+      const demoOpenId = 'demo_' + Math.random().toString(36).slice(-8)
+      doAuth(demoOpenId, true)
+    } else {
+      wx.login({
+        success: (res) => {
+          if (res.code) {
+            doAuth(res.code, false)
+          } else {
+            logger.warn('app', `wx.login failed to get code: ${res.errMsg || 'unknown error'}`)
+          }
+        },
+        fail: (err) => {
+          logger.warn('app', `wx.login failed: ${err.errMsg || 'unknown error'}`)
         }
-        wxLogin(res.code)
-          .then((resp) => {
-            store.set('currentUserId', resp.user_id)
-            store.set('token', resp.access_token)
-            logger.info('app', `logged in as user ${resp.user_id}`)
-            // Notify any waiting pages
-            this._emitLoginDone()
-          })
-          .catch((err) => {
-            logger.warn('app', `wx_login failed: ${String(err)}`)
-            // Leave token null — pages will handle unauthenticated state
-          })
-      },
-      fail: (err) => {
-        logger.warn('app', `wx.login failed: ${JSON.stringify(err)}`)
-      },
-    })
+      })
+    }
   },
 
   _emitLoginDone() {

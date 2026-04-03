@@ -8,6 +8,7 @@ import { getVerifyStatus } from "../api/verification";
 import { AvatarPlaceholder } from "../components/AvatarPlaceholder";
 import { TraitProgressBar } from "../components/TraitProgressBar";
 import { useAppStore } from "../store/app";
+import { scoreKeyLabel } from "../utils/scoreKeyLabels";
 
 // ── icons ────────────────────────────────────────────────────────────────────
 function IconVerified() {
@@ -91,7 +92,7 @@ function numericTraits(traits: UserTraitItem[]): { label: string; value: number 
   return traits
     .filter((t) => typeof t.trait_value === "number" && t.trait_value >= 0 && t.trait_value <= 1)
     .slice(0, 4)
-    .map((t) => ({ label: t.trait_key, value: t.trait_value as number }));
+    .map((t) => ({ label: scoreKeyLabel(t.trait_key), value: t.trait_value as number }));
 }
 
 /** Pick traits that are text strings for tag display */
@@ -152,64 +153,79 @@ export function ProfilePage() {
 
   return (
     <div className="pb-6">
-      {/* ── Photo area ──────────────────────────────────────────────────── */}
+      {/* Photo area - Tinder style large card */}
       <div className="px-4 pt-5">
         <div
           className="w-full overflow-hidden relative"
-          style={{ borderRadius: "20px", height: "280px" }}
+          style={{ borderRadius: "var(--radius-xl)", height: "320px" }}
         >
           <div
             className="w-full h-full flex items-center justify-center"
-            style={{ background: "linear-gradient(160deg, #d4c5c5 0%, #8B3A3A 60%, #3d1a1a 100%)" }}
+            style={{ background: "linear-gradient(180deg, #f5f5f5 0%, #e8e8e8 100%)" }}
           >
-            <AvatarPlaceholder name={`用户 ${userId}`} size={100} />
+            <AvatarPlaceholder name={`用户 ${userId}`} size={120} />
           </div>
         </div>
       </div>
 
-      {/* ── Name + info ─────────────────────────────────────────────────── */}
-      <div className="px-4 mt-4 space-y-1">
+      {/* Name + info */}
+      <div className="px-4 mt-4">
         <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-bold text-slate-900">
-            #{userId}, {age}
+          <h1 className="text-2xl font-bold" style={{ color: "var(--color-text-primary)" }}>
+            用户 {userId}, {age}
           </h1>
           <IconVerified />
         </div>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm" style={{ color: "var(--color-text-secondary)" }}>
           {["active", "confirmed"].includes(data?.onboarding_stage ?? "") ? "档案已完成" : "建立中..."}
         </p>
 
         {/* Pill tags row */}
-        <div className="flex flex-wrap gap-2 pt-2">
+        <div className="flex flex-wrap gap-2 pt-3">
           {location && (
-            <span className="px-3 py-1 rounded-full text-sm text-slate-600 bg-[#F4F6FA]">
+            <span 
+              className="px-3 py-1.5 rounded-full text-sm" 
+              style={{ background: "var(--color-bg-muted)", color: "var(--color-text-secondary)" }}
+            >
               {location}
             </span>
           )}
           {personalityPills.length > 0
             ? personalityPills.map((tag) => (
-                <span key={tag} className="px-3 py-1 rounded-full text-sm text-slate-600 bg-[#F4F6FA]">
+                <span 
+                  key={tag} 
+                  className="px-3 py-1.5 rounded-full text-sm"
+                  style={{ background: "var(--color-bg-muted)", color: "var(--color-text-secondary)" }}
+                >
                   {tag}
                 </span>
               ))
             : null}
           {tags.slice(0, 2).map((t) => (
-            <span key={t.trait_key} className="px-3 py-1 rounded-full text-sm text-slate-600 bg-[#F4F6FA]">
+            <span 
+              key={t.trait_key} 
+              className="px-3 py-1.5 rounded-full text-sm"
+              style={{ background: "var(--color-bg-muted)", color: "var(--color-text-secondary)" }}
+            >
               {t.trait_text}
             </span>
           ))}
         </div>
       </div>
 
-      {/* ── Relationship Goal card ───────────────────────────────────────── */}
+      {/* Relationship Goal card */}
       <div className="px-4 mt-4">
         <div
-          className="bg-white p-4 rounded-2xl"
-          style={{ boxShadow: "0 2px 12px rgba(15,23,42,0.07)" }}
+          className="p-4"
+          style={{ 
+            borderRadius: "var(--radius-lg)", 
+            background: "var(--color-bg-page)",
+            boxShadow: "var(--shadow-sm)"
+          }}
         >
           <div className="flex items-center gap-2 mb-3">
             <IconHeart />
-            <p className="text-sm font-semibold text-slate-800">关系目标</p>
+            <p className="text-sm font-semibold" style={{ color: "var(--color-text-primary)" }}>关系目标</p>
           </div>
           <div className="flex flex-wrap gap-2">
             {RELATIONSHIP_GOALS.map((goal, i) => (
@@ -220,8 +236,8 @@ export function ProfilePage() {
                 className="px-4 py-2 rounded-full text-sm font-medium transition"
                 style={
                   selectedGoal === i
-                    ? { border: "1.5px solid #8B3A3A", color: "#8B3A3A", background: "white" }
-                    : { border: "1.5px solid #E2E8F0", color: "#64748b", background: "white" }
+                    ? { border: "1.5px solid var(--color-primary)", color: "var(--color-primary)", background: "white" }
+                    : { border: "1.5px solid var(--color-border)", color: "var(--color-text-secondary)", background: "white" }
                 }
               >
                 {goal}
@@ -231,14 +247,20 @@ export function ProfilePage() {
         </div>
       </div>
 
-      {/* ── Trait progress bars ──────────────────────────────────────────── */}
+      {/* Trait progress bars */}
       {progBars.length > 0 && (
         <div className="px-4 mt-4">
           <div
-            className="bg-white p-4 rounded-2xl"
-            style={{ boxShadow: "0 2px 12px rgba(15,23,42,0.07)" }}
+            className="p-4"
+            style={{ 
+              borderRadius: "var(--radius-lg)", 
+              background: "var(--color-bg-page)",
+              boxShadow: "var(--shadow-sm)"
+            }}
           >
-            <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-3">性格维度</p>
+            <p className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: "var(--color-text-tertiary)" }}>
+              性格维度
+            </p>
             <div className="grid grid-cols-2 gap-4">
               {progBars.map((pb) => (
                 <TraitProgressBar key={pb.label} label={pb.label} value={pb.value} />
@@ -248,27 +270,31 @@ export function ProfilePage() {
         </div>
       )}
 
-      {/* ── AI Portrait card ─────────────────────────────────────────────── */}
+      {/* AI Portrait card */}
       <div className="px-4 mt-4">
         <div
-          className="bg-white p-4 rounded-2xl"
-          style={{ boxShadow: "0 2px 12px rgba(15,23,42,0.07)" }}
+          className="p-4"
+          style={{ 
+            borderRadius: "var(--radius-lg)", 
+            background: "var(--color-bg-page)",
+            boxShadow: "var(--shadow-sm)"
+          }}
         >
           <div className="flex items-center gap-2 mb-3">
             <div
               className="flex items-center justify-center rounded-full text-white shrink-0"
-              style={{ width: "36px", height: "36px", background: "linear-gradient(135deg, #C4786B, #8B3A3A)" }}
+              style={{ width: "36px", height: "36px", background: "linear-gradient(135deg, var(--color-primary), var(--color-primary-dark))" }}
             >
               <IconSparkle />
             </div>
             <div>
-              <p className="text-sm font-semibold text-slate-800">AI 性格画像</p>
-              <p className="text-[11px] uppercase tracking-wide" style={{ color: "#C4786B" }}>
+              <p className="text-sm font-semibold" style={{ color: "var(--color-text-primary)" }}>AI 性格画像</p>
+              <p className="text-[11px] uppercase tracking-wide" style={{ color: "var(--color-primary)" }}>
                 心理性格分析
               </p>
             </div>
           </div>
-          <p className="text-sm italic leading-relaxed text-slate-600">
+          <p className="text-sm leading-relaxed" style={{ color: "var(--color-text-secondary)" }}>
             {tags.length > 0
               ? `基于你的性格特质分析，你展现出${tags.map((t) => t.trait_text).join("、")}等特点。`
               : "完成档案建立后，AI 将为你生成个性化的性格画像。"}
@@ -276,42 +302,50 @@ export function ProfilePage() {
         </div>
       </div>
 
-      {/* ── Verify shortcut ──────────────────────────────────────────────── */}
+      {/* Verify shortcut */}
       <div className="px-4 mt-4">
         <button
           type="button"
           onClick={() => navigate("/verify")}
-          className="w-full flex items-center justify-between bg-white p-4 rounded-2xl transition active:scale-[0.99]"
-          style={{ boxShadow: "0 2px 12px rgba(15,23,42,0.07)" }}
+          className="w-full flex items-center justify-between p-4 transition active:scale-[0.99]"
+          style={{ 
+            borderRadius: "var(--radius-lg)", 
+            background: "var(--color-bg-page)",
+            boxShadow: "var(--shadow-sm)"
+          }}
         >
           <div>
-            <p className="text-sm font-semibold text-slate-800">验证状态</p>
-            <p className="text-xs text-slate-400 mt-0.5">管理你的认证资料</p>
+            <p className="text-sm font-semibold" style={{ color: "var(--color-text-primary)" }}>验证状态</p>
+            <p className="text-xs mt-0.5" style={{ color: "var(--color-text-tertiary)" }}>管理你的认证资料</p>
           </div>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--color-text-tertiary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <polyline points="9 18 15 12 9 6" />
           </svg>
         </button>
       </div>
 
-      {/* ── Authenticity Data Management ─────────────────────────────────── */}
+      {/* Authenticity Data Management */}
       <div className="px-4 mt-4">
         <div
-          className="bg-white p-4 rounded-2xl"
-          style={{ boxShadow: "0 2px 12px rgba(15,23,42,0.07)" }}
+          className="p-4"
+          style={{ 
+            borderRadius: "var(--radius-lg)", 
+            background: "var(--color-bg-page)",
+            boxShadow: "var(--shadow-sm)"
+          }}
         >
           <div className="flex items-center gap-2 mb-3">
             <IconVerified />
-            <p className="text-sm font-semibold text-slate-800">真实性资料</p>
+            <p className="text-sm font-semibold" style={{ color: "var(--color-text-primary)" }}>真实性资料</p>
           </div>
-          <p className="text-xs text-slate-400 mb-3 leading-relaxed">
+          <p className="text-xs mb-3 leading-relaxed" style={{ color: "var(--color-text-tertiary)" }}>
             提交真实资料可显著提升匹配成功率，对方可申请验证。
           </p>
 
           {/* Approved documents */}
           {approvedDocs.length > 0 && (
             <>
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">已验证</p>
+              <p className="text-[10px] font-semibold uppercase tracking-widest mb-2" style={{ color: "var(--color-text-tertiary)" }}>已验证</p>
               <div className="space-y-2 mb-4">
                 {approvedDocs.map((doc) => {
                   const meta = DOC_TYPE_LABELS[doc.doc_type] ?? { label: doc.doc_type, icon: "📄", hint: "" };
@@ -320,13 +354,13 @@ export function ProfilePage() {
                       <div className="flex items-center gap-2">
                         <span className="text-base">{meta.icon}</span>
                         <div>
-                          <p className="text-xs font-medium text-slate-700">{meta.label}</p>
-                          <p className="text-[10px] text-slate-400">{meta.hint}</p>
+                          <p className="text-xs font-medium" style={{ color: "var(--color-text-primary)" }}>{meta.label}</p>
+                          <p className="text-[10px]" style={{ color: "var(--color-text-tertiary)" }}>{meta.hint}</p>
                         </div>
                       </div>
                       <span
                         className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
-                        style={{ background: "#f0fdf4", color: "#16a34a", border: "1px solid #bbf7d0" }}
+                        style={{ background: "var(--color-success)", color: "white" }}
                       >
                         已验证
                       </span>
@@ -340,7 +374,7 @@ export function ProfilePage() {
           {/* Pending review documents */}
           {pendingDocs.length > 0 && (
             <>
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">审核中</p>
+              <p className="text-[10px] font-semibold uppercase tracking-widest mb-2" style={{ color: "var(--color-text-tertiary)" }}>审核中</p>
               <div className="space-y-2 mb-4">
                 {pendingDocs.map((doc) => {
                   const meta = DOC_TYPE_LABELS[doc.doc_type] ?? { label: doc.doc_type, icon: "📄", hint: "" };
@@ -348,11 +382,11 @@ export function ProfilePage() {
                     <div key={doc.doc_type} className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <span className="text-base">{meta.icon}</span>
-                        <p className="text-xs font-medium text-slate-700">{meta.label}</p>
+                        <p className="text-xs font-medium" style={{ color: "var(--color-text-primary)" }}>{meta.label}</p>
                       </div>
                       <span
                         className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
-                        style={{ background: "#fffbeb", color: "#d97706", border: "1px solid #fcd34d" }}
+                        style={{ background: "var(--color-warning)", color: "white" }}
                       >
                         审核中
                       </span>
@@ -366,7 +400,7 @@ export function ProfilePage() {
           {/* Unsubmitted doc types — prompt to upload */}
           {unsubmittedTypes.length > 0 && (
             <>
-              <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-400 mb-2">待补充</p>
+              <p className="text-[10px] font-semibold uppercase tracking-widest mb-2" style={{ color: "var(--color-text-tertiary)" }}>待补充</p>
               <div className="space-y-2">
                 {unsubmittedTypes.slice(0, 3).map((t) => {
                   const meta = DOC_TYPE_LABELS[t];
@@ -375,15 +409,15 @@ export function ProfilePage() {
                       <div className="flex items-center gap-2">
                         <span className="text-base">{meta.icon}</span>
                         <div>
-                          <p className="text-xs font-medium text-slate-700">{meta.label}</p>
-                          <p className="text-[10px] text-slate-400">{meta.hint}</p>
+                          <p className="text-xs font-medium" style={{ color: "var(--color-text-primary)" }}>{meta.label}</p>
+                          <p className="text-[10px]" style={{ color: "var(--color-text-tertiary)" }}>{meta.hint}</p>
                         </div>
                       </div>
                       <button
                         type="button"
                         onClick={() => navigate("/verify")}
                         className="text-[10px] font-semibold px-3 py-1 rounded-full transition active:scale-95"
-                        style={{ background: "#fff5f5", color: "#8B3A3A", border: "1px solid #fca5a5" }}
+                        style={{ background: "var(--color-bg-elevated)", color: "var(--color-primary)", border: "1px solid var(--color-border)" }}
                       >
                         上传
                       </button>

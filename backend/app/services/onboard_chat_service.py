@@ -65,9 +65,9 @@ PHASE_RAPPORT_MAX = 3       # message_count 0-3
 PHASE_EXPLORATION_MAX = 10  # message_count 4-10, covered < 4
 PHASE_DEEPENING_MAX = 20    # message_count 11-20 OR covered >= 4
 
-# Extraction gate: covered >= 4 topics OR message_count >= 8
-CAN_EXTRACT_TOPICS = 4
-CAN_EXTRACT_MESSAGES = 8
+# Extraction gate: covered >= 5 topics OR message_count >= 12
+CAN_EXTRACT_TOPICS = 5
+CAN_EXTRACT_MESSAGES = 12
 
 # Steering: run meta-evaluation every N user messages
 STEERING_INTERVAL = 10

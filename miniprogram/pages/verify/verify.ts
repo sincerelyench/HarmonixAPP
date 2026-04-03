@@ -89,7 +89,7 @@ Page({
   _pickAndUpload(docType: string) {
     wx.chooseMedia({
       count: 1,
-      mediaType: ['image'],
+      mediaType: ['image', 'video'],
       sourceType: ['album', 'camera'],
       success: (res) => {
         const tempPath = res.tempFiles[0]?.tempFilePath

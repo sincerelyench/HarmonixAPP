@@ -14,6 +14,54 @@ from app.services.llm_service import llm_service
 
 
 class ChatService:
+    async def send_demo_message(
+        self,
+        db: AsyncSession,
+        match_id: int,
+        user_id: int,
+        message: str,
+    ) -> str:
+        match = await db.scalar(select(Match).where(Match.id == match_id))
+        if match is None:
+            raise ValueError("Match not found")
+        if user_id not in {match.user_low, match.user_high}:
+            raise ValueError("User not in this match")
+
+        candidate_id = match.user_high if user_id == match.user_low else match.user_low
+        candidate = await db.scalar(select(User).where(User.id == candidate_id))
+        if candidate is None:
+            raise ValueError("Candidate not found")
+
+        # Save user's message
+        await self._append_message(
+            db=db, match_id=match_id, user_id=user_id, role="user", content=message
+        )
+        await db.commit()
+        await cache_delete(f"conv:{match_id}")
+
+        trait_text = await self._load_user_trait_summary(db=db, user_id=candidate_id)
+        name = candidate.nickname or f"User {candidate_id}"
+
+        # Get context to make reply more natural
+        context = await self._load_context(db=db, match_id=match_id)
+
+        prompt = (
+            f"You are {name}. Your traits:\n{trait_text}\n\n"
+            "Respond naturally to the user based on your personality. Keep it short.\n\n"
+            f"Recent context:\n{self._render_context(context)}"
+        )
+        reply = await llm_service.generate(prompt=prompt, max_tokens=300)
+        reply = reply.strip()
+
+        # Save candidate's reply
+        await self._append_message(
+            db=db, match_id=match_id, user_id=candidate_id, role="assistant", content=reply
+        )
+        await db.commit()
+        await cache_delete(f"conv:{match_id}")
+
+        return reply
+
     async def suggest_reply(
         self,
         db: AsyncSession,

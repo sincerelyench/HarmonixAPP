@@ -17,5 +17,6 @@ export function wxLogin(code: string): Promise<WxLoginResponse> {
   return apiRequest<WxLoginResponse>('/auth/wx_login', {
     method: 'POST',
     data: { code } as unknown as Record<string, unknown>,
+    skipLoginQueue: true,   // this IS the login call — must not wait for itself
   })
 }

@@ -208,7 +208,8 @@ class DecisionEngineService:
         self, db: AsyncSession, match: Match
     ) -> DecisionExplanation:
         # M14: Cache the LLM explanation to avoid re-calling LLM on every GET.
-        cache_key = f"explanation:{match.id}"
+        # v2: key prefix bumped to invalidate cached English explanations.
+        cache_key = f"explanation:v2:{match.id}"
         cached = await cache_get_json(cache_key)
         if isinstance(cached, dict):
             return DecisionExplanation(
@@ -251,16 +252,16 @@ class DecisionEngineService:
         )
 
         prompt = (
-            "You are a relationship coach analysing a potential couple match.\n"
-            "Return JSON only — no markdown, no explanation outside the JSON.\n\n"
-            f"Overall compatibility score: {match.score or 0.0:.2f}\n"
-            f"Top scoring factors: {top_factors or 'N/A'}\n"
-            f"Person A traits: {low_summary}\n"
-            f"Person B traits: {high_summary}\n\n"
-            "Produce:\n"
-            '  "why_compatible": 1–2 sentences explaining the key compatibility strengths\n'
-            '  "growth_areas": 2–3 specific, actionable suggestions for the couple\n'
-            '  "risk_flags": 0–2 honest potential friction points (empty list if score >= 0.85)'
+            "你是一位关系顾问，正在分析两位用户的匹配情况。\n"
+            "只返回 JSON，不要添加任何 markdown 或 JSON 之外的文字。\n\n"
+            f"总体契合度评分：{match.score or 0.0:.2f}\n"
+            f"得分最高的维度：{top_factors or '暂无'}\n"
+            f"用户A特质：{low_summary}\n"
+            f"用户B特质：{high_summary}\n\n"
+            "请生成：\n"
+            '  "why_compatible"：1–2句中文，解释两人主要的契合之处\n'
+            '  "growth_areas"：2–3条具体、可操作的中文建议，帮助这对用户更好地相处\n'
+            '  "risk_flags"：0–2条中文，诚实指出潜在的摩擦点（如果评分 >= 0.85 则返回空列表）'
         )
 
         try:
@@ -278,17 +279,17 @@ class DecisionEngineService:
             logger.warning("decision_engine.explanation_failed match_id=%s", match.id)
             top_names = [name for name, _ in top[:2] if isinstance(_, float)]
             why = (
-                f"This pair shows strong compatibility score {match.score or 0.0:.2f}, "
-                f"with strongest signals in {', '.join(top_names) if top_names else 'core dimensions'}."
+                f"两人契合度评分为 {match.score or 0.0:.2f}，"
+                f"在{'、'.join(top_names) if top_names else '核心维度'}上表现出较强的匹配信号。"
             )
             growth = [
-                "Set weekly communication check-ins to maintain alignment.",
-                "Discuss long-term family and financial expectations early.",
+                "建议定期进行一对一的沟通，保持彼此的了解与同步。",
+                "尽早坦诚讨论对未来家庭和财务规划的期待。",
             ]
             risks = []
             if (match.score or 0.0) < 0.7:
                 risks.append(
-                    "Overall score is moderate; clarify expectations before exclusivity."
+                    "整体契合度偏低，建议在确定关系之前先充分了解彼此的期待。"
                 )
             result = DecisionExplanation(
                 why_compatible=why,

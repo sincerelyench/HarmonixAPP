@@ -1,6 +1,6 @@
 // api/user.ts
 
-import { apiRequest, API_BASE_URL } from './client'
+import { apiRequest, API_BASE_URL, arrayBufferToString } from './client'
 import { store } from '../store/store'
 import { logger } from '../utils/logger'
 
@@ -21,6 +21,11 @@ export interface UserProfile {
   traits: UserTraitItem[]
 }
 
+export interface OnboardSessionHistoryItem {
+  role: 'assistant' | 'user'
+  content: string
+}
+
 export interface OnboardSessionInfo {
   session_id: string
   opening_message: string
@@ -28,6 +33,7 @@ export interface OnboardSessionInfo {
   can_extract: boolean
   phase: string
   message_count: number
+  history: OnboardSessionHistoryItem[]
 }
 
 export interface OnboardChatMeta {
@@ -144,18 +150,6 @@ export function streamOnboardChat(
   })
 
   return task
-}
-
-function arrayBufferToString(buffer: ArrayBuffer): string {
-  if (typeof TextDecoder !== 'undefined') {
-    return new TextDecoder('utf-8').decode(buffer)
-  }
-  const bytes = new Uint8Array(buffer)
-  let str = ''
-  for (let i = 0; i < bytes.length; i++) {
-    str += String.fromCharCode(bytes[i])
-  }
-  return str
 }
 
 export function getUser(userId?: number): Promise<UserProfile> {

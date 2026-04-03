@@ -1,36 +1,30 @@
+import { useState } from "react";
 import type { MatchItem } from "../api/match";
 import { AvatarPlaceholder } from "./AvatarPlaceholder";
+import { FeedbackModal } from "./FeedbackModal";
 
-function IconSparkle() {
+function IconHeart({ filled = false }: { filled?: boolean }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="none">
-      <path d="M12 2l2.09 6.26L20 10l-5.91 1.74L12 18l-2.09-6.26L4 10l5.91-1.74z" />
+    <svg width="24" height="24" viewBox="0 0 24 24" fill={filled ? "#FF3B5C" : "none"} stroke={filled ? "#FF3B5C" : "white"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
     </svg>
   );
 }
 
-function IconHeart() {
+function IconX() {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="white" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="18" y1="6" x2="6" y2="18" />
+      <line x1="6" y1="6" x2="18" y2="18" />
     </svg>
   );
 }
 
 function IconPin() {
   return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
       <circle cx="12" cy="10" r="3" />
-    </svg>
-  );
-}
-
-function IconShield() {
-  return (
-    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 2l9 4v6c0 5-3.8 9.7-9 11C6.8 21.7 3 17 3 12V6l9-4z" />
-      <polyline points="9 12 11 14 15 10" />
     </svg>
   );
 }
@@ -45,150 +39,197 @@ function candidateAge(id: number) {
 }
 
 function candidateLocation(id: number) {
-  const locs = ["上海, 中国", "北京, 中国", "广州, 中国", "深圳, 中国", "杭州, 中国"];
+  const locs = ["上海", "北京", "广州", "深圳", "杭州"];
   return locs[id % locs.length];
-}
-
-function HighlightedReason({ text }: { text: string }) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return (
-    <p className="text-sm leading-relaxed text-slate-700">
-      {parts.map((part, i) =>
-        part.startsWith("**") && part.endsWith("**") ? (
-          <strong key={i} style={{ color: "#8B3A3A", fontWeight: 600 }}>
-            {part.slice(2, -2)}
-          </strong>
-        ) : (
-          <span key={i}>{part}</span>
-        )
-      )}
-    </p>
-  );
 }
 
 type Props = {
   item: MatchItem;
   onSelect?: () => void;
   onLike?: () => void;
+  onPass?: () => void;
   onConfirm?: () => void;
   confirmPending?: boolean;
 };
 
-export function MatchCard({ item, onSelect, onLike, onConfirm, confirmPending = false }: Props) {
+export function MatchCard({ item, onSelect, onLike, onPass, onConfirm, confirmPending = false }: Props) {
   const name = candidateName(item.candidate_user_id);
   const age = candidateAge(item.candidate_user_id);
   const location = candidateLocation(item.candidate_user_id);
   const pct = Math.round(item.score * 100);
-  const reason = item.ai_reason_text ?? "检测到高度契合。";
-  const tagKeys = item.score_breakdown ? Object.keys(item.score_breakdown).slice(0, 2) : ["compatibility", "values"];
+
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [imageError, setImageError] = useState(false);
 
   return (
-    <div className="space-y-3">
-      {/* Photo card */}
-      <div className="relative overflow-hidden" style={{ borderRadius: "20px" }}>
+    <div className="w-full">
+      {/* Main Card - Tinder Style */}
+      <div
+        className="relative overflow-hidden cursor-pointer"
+        style={{
+          borderRadius: "var(--radius-xl)",
+          boxShadow: "var(--shadow-md)",
+          background: "var(--color-bg-card)",
+        }}
+        onClick={onSelect}
+      >
+        {/* Image Area - 70% of card */}
         <div
-          className="w-full flex items-center justify-center"
-          style={{
-            height: "340px",
-            background: "linear-gradient(160deg, #d4c5c5 0%, #8B3A3A 60%, #3d1a1a 100%)",
-          }}
+          className="relative w-full"
+          style={{ height: "400px" }}
         >
-          <AvatarPlaceholder name={`${name} ${item.candidate_user_id}`} size={120} />
-        </div>
-
-        {/* Top badge */}
-        <div className="absolute top-3 left-3 flex gap-2">
-          <span
-            className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold text-white"
-            style={{ background: "rgba(0,0,0,0.50)", backdropFilter: "blur(6px)" }}
-          >
-            <IconShield /> 已认证
-          </span>
-        </div>
-
-        {/* Bottom overlay */}
-        <div
-          className="absolute bottom-0 left-0 right-0 px-4 pb-4 pt-10"
-          style={{ background: "linear-gradient(to top, rgba(0,0,0,0.68) 0%, transparent 100%)" }}
-        >
-          <div className="flex items-end justify-between">
-            <div>
-              <p className="text-[26px] font-bold text-white leading-tight">
-                {name}, {age}
-              </p>
-              <p className="flex items-center gap-1 text-sm text-white/80 mt-0.5">
-                <IconPin />
-                {location}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onLike?.(); }}
-              className="flex items-center justify-center rounded-full transition active:scale-95"
+          {/* Avatar as placeholder image */}
+          {!imageError ? (
+            <div
+              className="w-full h-full flex items-center justify-center"
               style={{
-                width: "48px",
-                height: "48px",
-                background: "#8B3A3A",
-                boxShadow: "0 4px 12px rgba(139,58,58,0.45)",
+                background: "linear-gradient(180deg, #a8a8a8 0%, #e8e8e8 50%, #d4d4d4 100%)",
               }}
             >
-              <IconHeart />
-            </button>
+              <AvatarPlaceholder name={`${name} ${item.candidate_user_id}`} size={160} />
+            </div>
+          ) : (
+            <div
+              className="w-full h-full flex items-center justify-center"
+              style={{ background: "linear-gradient(180deg, #f0f0f0, #e0e0e0)" }}
+            >
+              <AvatarPlaceholder name={`${name} ${item.candidate_user_id}`} size={140} />
+            </div>
+          )}
+
+          {/* Gradient Overlay */}
+          <div
+            className="absolute inset-x-0 bottom-0"
+            style={{
+              height: "50%",
+              background: "linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.2) 40%, transparent 100%)",
+            }}
+          />
+
+          {/* Info Overlay */}
+          <div className="absolute bottom-0 left-0 right-0 px-5 pb-5">
+            <div className="flex items-end justify-between">
+              <div className="flex-1 min-w-0">
+                <h2 className="text-[28px] font-bold text-white leading-tight">
+                  {name}, <span className="font-medium">{age}</span>
+                </h2>
+                <div className="flex items-center gap-1 mt-1">
+                  <IconPin />
+                  <span className="text-sm text-white/80">{location}</span>
+                </div>
+              </div>
+              
+              {/* Match Score Badge */}
+              <div
+                className="shrink-0 px-3 py-1.5 rounded-full"
+                style={{ background: "rgba(255,255,255,0.25)", backdropFilter: "blur(8px)" }}
+              >
+                <span className="text-sm font-bold text-white">{pct}%</span>
+              </div>
+            </div>
           </div>
         </div>
+
+        {/* AI Insight - Minimal inline badge */}
+        {item.ai_reason_text && (
+          <div 
+            className="px-4 py-3 border-t"
+            style={{ borderColor: "var(--color-border-light)", background: "var(--color-bg-page)" }}
+          >
+            <div className="flex items-center gap-2">
+              <div
+                className="w-6 h-6 rounded-full flex items-center justify-center"
+                style={{ background: "linear-gradient(135deg, var(--color-primary), var(--color-primary-dark))" }}
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="white">
+                  <path d="M12 2l2.09 6.26L20 10l-5.91 1.74L12 18l-2.09-6.26L4 10l5.91-1.74z" />
+                </svg>
+              </div>
+              <p className="text-sm text-gray-600 truncate flex-1">
+                {item.ai_reason_text.length > 60 
+                  ? item.ai_reason_text.slice(0, 60) + "..." 
+                  : item.ai_reason_text}
+              </p>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* AI Insight card */}
-      <button
-        type="button"
-        onClick={onSelect}
-        className="w-full text-left bg-white p-4 transition-transform active:scale-[0.99]"
-        style={{ borderRadius: "20px", boxShadow: "0 2px 12px rgba(15,23,42,0.07)" }}
-      >
-        <div className="flex items-center gap-3 mb-3">
-          <div
-            className="flex items-center justify-center rounded-full text-white shrink-0"
-            style={{ width: "40px", height: "40px", background: "linear-gradient(135deg, #C4786B, #8B3A3A)" }}
-          >
-            <IconSparkle />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-slate-800">Harmonix AI 洞察</p>
-            <p className="text-xs font-semibold" style={{ color: "#C4786B" }}>
-              {pct}% 价值观契合
-            </p>
-          </div>
-        </div>
+      {/* Action Buttons - Tinder style */}
+      <div className="flex items-center justify-center gap-6 mt-4">
+        {/* Pass Button */}
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onPass?.(); }}
+          className="flex items-center justify-center transition active:scale-95"
+          style={{
+            width: "64px",
+            height: "64px",
+            borderRadius: "50%",
+            background: "white",
+            boxShadow: "var(--shadow-md)",
+            border: "2px solid var(--color-border)",
+          }}
+        >
+          <IconX />
+        </button>
 
-        <HighlightedReason text={reason} />
+        {/* Super Like Button */}
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onLike?.(); }}
+          className="flex items-center justify-center transition active:scale-95"
+          style={{
+            width: "56px",
+            height: "56px",
+            borderRadius: "50%",
+            background: "linear-gradient(135deg, var(--color-primary), var(--color-primary-dark))",
+            boxShadow: "var(--shadow-lg)",
+          }}
+        >
+          <IconHeart filled />
+        </button>
 
-        <div className="flex flex-wrap gap-2 mt-3">
-          {tagKeys.map((key) => (
-            <span
-              key={key}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold text-slate-500"
-              style={{ background: "#F4F6FA" }}
-            >
-              {key.toUpperCase().replace(/_/g, " ")}
-            </span>
-          ))}
-        </div>
-
+        {/* Confirm Button (optional) */}
         {onConfirm && (
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onConfirm();
-            }}
+            onClick={(e) => { e.stopPropagation(); onConfirm(); }}
             disabled={confirmPending}
-            className="mt-3 w-full rounded-xl px-3 py-2 text-xs font-semibold text-white disabled:opacity-60"
-            style={{ background: "#8B3A3A" }}
+            className="flex items-center justify-center transition active:scale-95 disabled:opacity-50"
+            style={{
+              width: "48px",
+              height: "48px",
+              borderRadius: "50%",
+              background: "var(--color-bg-page)",
+              boxShadow: "var(--shadow-sm)",
+              border: "1px solid var(--color-border)",
+            }}
           >
-            {confirmPending ? "确认中..." : "快速确认感兴趣"}
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--color-text-secondary)" strokeWidth="2">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
           </button>
         )}
+      </div>
+
+      {/* Feedback button */}
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); setShowFeedback(true); }}
+        className="w-full mt-3 py-2 text-xs font-medium text-gray-400 transition hover:text-gray-500"
+      >
+        不太合适？
       </button>
+
+      {/* Feedback modal */}
+      {showFeedback && (
+        <FeedbackModal
+          matchId={item.id}
+          onClose={() => setShowFeedback(false)}
+          onSubmitted={() => setShowFeedback(false)}
+        />
+      )}
     </div>
   );
 }

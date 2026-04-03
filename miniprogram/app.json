@@ -1,7 +1,7 @@
 {
   "pages": [
     "pages/discover/discover",
-    "pages/welcome/welcome",
+    "pages/intro/intro",
     "pages/onboarding/onboarding",
     "pages/onboarding-review/onboarding-review",
     "pages/matches/matches",
@@ -20,7 +20,7 @@
   "tabBar": {
     "custom": true,
     "color": "#94a3b8",
-    "selectedColor": "#8B3A3A",
+    "selectedColor": "#FF6B6B",
     "backgroundColor": "#ffffff",
     "borderStyle": "white",
     "list": [

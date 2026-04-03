@@ -19,6 +19,12 @@
 
   <!-- Content -->
   <scroll-view wx:else class="page-scroll" scroll-y>
+    <!-- Matchmaker intro card -->
+    <view class="matchmaker-card">
+      <text class="matchmaker-icon">💑</text>
+      <text class="matchmaker-text">AI 会陪着你们走 · 每对合适的人都需要时间了解，不要轻易放弃</text>
+    </view>
+
     <!-- Heartbeat banner (already in heartbeat mode) -->
     <view wx:if="{{isHeartbeat}}" class="heartbeat-banner">
       <text class="banner-icon">❤️</text>
@@ -69,15 +75,7 @@
         <text class="profile-name">{{name}}</text>
         <text class="profile-match-id">匹配 #{{matchId}}</text>
         <text wx:if="{{decision.score != null}}" class="profile-score">契合度 {{scoreText}}</text>
-        <text class="profile-status {{decision.eligible_for_heartbeat ? 'green' : 'gray'}}">
-          {{isHeartbeat
-            ? '❤️ 专属心动伴侣'
-            : isMutual
-            ? '✓ 双方互感兴趣，可发心动'
-            : decision.eligible_for_heartbeat
-            ? '✓ 可以发送心动'
-            : '尚未满足发心动条件'}}
-        </text>
+        <text class="profile-status {{decision.eligible_for_heartbeat ? 'green' : 'gray'}}">{{statusText}}</text>
       </view>
     </view>
 
@@ -117,18 +115,18 @@
         class="heartbeat-btn {{decision.eligible_for_heartbeat ? 'heartbeat-btn--active' : 'heartbeat-btn--disabled'}}"
         disabled="{{heartbeatPending || !decision.eligible_for_heartbeat}}"
         bindtap="onHeartbeatTap"
-      >
-        {{heartbeatPending
-          ? '发送中...'
-          : decision.eligible_for_heartbeat
-          ? (isMutual ? '确认心动，开始专属旅程 💌' : '发送心动 💌')
-          : '条件未满足，暂不可发送'}}
-      </button>
+      >{{heartbeatBtnText}}</button>
 
       <text wx:if="{{!decision.eligible_for_heartbeat}}" class="ineligible-hint">
         {{decision.rule_checks.score_gt_0_80 === false ? '契合度需超过 80%' : ''}}
         {{decision.rule_checks.status_allows_heartbeat === false ? ' · 需要双方先确认感兴趣' : ''}}
       </text>
+    </view>
+
+    <!-- AI chat entry -->
+    <view class="ai-chat-entry" bindtap="onAiChatTap">
+      <text class="ai-chat-icon">🤝</text>
+      <text class="ai-chat-text">相处遇到困惑？和 AI 聊聊 →</text>
     </view>
   </scroll-view>
 

@@ -2,12 +2,61 @@
 import { store } from '../../store/store'
 import { getUser } from '../../api/user'
 import type { UserTraitItem } from '../../api/user'
+import { showSuccess } from '../../utils/toast'
 import { logger } from '../../utils/logger'
 
+// ── Enum value → Chinese label ────────────────────────────────────────────────
+const ENUM_ZH: Record<string, string> = {
+  // attachment_style
+  secure:        '安全型依恋',
+  anxious:       '焦虑型依恋',
+  avoidant:      '回避型依恋',
+  disorganized:  '混乱型依恋',
+  // communication_style
+  direct:        '直接表达',
+  indirect:      '含蓄表达',
+  expressive:    '情感外露',
+  reserved:      '内敛克制',
+  // love_language
+  words:         '言语肯定',
+  acts:          '行动服务',
+  gifts:         '礼物',
+  time:          '共度时光',
+  touch:         '肢体接触',
+  // conflict_style
+  collaborative: '合作解决',
+  accommodating: '顺应包容',
+  competitive:   '据理力争',
+  // financial_attitude
+  saver:         '储蓄型',
+  spender:       '消费型',
+  balanced:      '均衡型',
+  risk_taker:    '冒险型',
+  // lifestyle
+  adventurous:   '喜欢冒险',
+  homebody:      '宅家舒适',
+  social:        '社交活跃',
+}
+
+// ── Trait key → human-readable Chinese label for numeric traits ───────────────
+// These replace the raw "60%" display for float-valued traits.
+const NUMERIC_TRAIT_ZH: Record<string, (v: number) => string> = {
+  extroversion: (v) => {
+    if (v >= 0.7) return '外向开朗'
+    if (v >= 0.4) return '内外向均衡'
+    return '内向安静'
+  },
+  marriage_priority: (v) => {
+    if (v >= 0.7) return '结婚意愿强烈'
+    if (v >= 0.4) return '对婚姻持开放态度'
+    return '不急于结婚'
+  },
+}
+
 // ── Section classification (mirrors frontend logic) ──────────────────────────
-const STRENGTH_KEYWORDS  = ['open', 'stable', 'empathy', 'warm', 'flexible', 'curious', 'honest', 'secure', 'trust', 'calm', 'adaptab']
-const CHALLENGE_KEYWORDS = ['anxious', 'avoidant', 'conflict', 'fearful', 'insecure', 'dismissive', 'dependent', 'impulsive']
-const IDEAL_KEYWORDS     = ['ideal', 'partner', 'want', 'seek', 'prefer', '希望', '期待', '想要']
+const STRENGTH_KEYWORDS  = ['open', 'stable', 'empathy', 'warm', 'flexible', 'curious', 'honest', 'secure', 'trust', 'calm', 'adaptab', 'extroversion', 'communication', 'love_language', 'lifestyle', 'attachment']
+const CHALLENGE_KEYWORDS = ['anxious', 'avoidant', 'conflict', 'fearful', 'insecure', 'dismissive', 'dependent', 'impulsive', 'conflict_style', 'financial']
+const IDEAL_KEYWORDS     = ['ideal', 'partner', 'want', 'seek', 'prefer', '希望', '期待', '想要', 'family_vision', 'values']
 
 type SectionKey = 'strength' | 'challenge' | 'ideal' | 'priority'
 
@@ -15,15 +64,41 @@ function classifyTrait(key: string): SectionKey {
   const k = key.toLowerCase()
   if (CHALLENGE_KEYWORDS.some((kw) => k.includes(kw))) return 'challenge'
   if (IDEAL_KEYWORDS.some((kw) => k.includes(kw))) return 'ideal'
-  if (k.includes('goal') || k.includes('priority') || k.includes('timeline') || k.includes('目标') || k.includes('优先')) return 'priority'
+  if (k.includes('goal') || k.includes('priority') || k.includes('timeline') || k.includes('目标') || k.includes('优先') || k === 'marriage_priority') return 'priority'
   if (STRENGTH_KEYWORDS.some((kw) => k.includes(kw))) return 'strength'
   return 'strength'
 }
 
 function getTraitDisplay(t: UserTraitItem): string {
+  // 1. Prefer trait_text if available (already Chinese from LLM)
   if (t.trait_text) return t.trait_text
-  if (typeof t.trait_value === 'number') return `${Math.round(t.trait_value * 100)}%`
+
+  // 2. Numeric traits: map to descriptive Chinese label instead of raw %
+  if (typeof t.trait_value === 'number') {
+    const numericFn = NUMERIC_TRAIT_ZH[t.trait_key]
+    if (numericFn) return numericFn(t.trait_value)
+    // Unknown numeric trait — skip rather than show confusing %
+    return ''
+  }
+
   return ''
+}
+
+// Translate a display string: if it matches a known English enum value, return Chinese.
+// Also handles comma-separated values lists (e.g. trait_text = "trust, honest, growth").
+function translateDisplay(display: string): string {
+  // Try direct enum lookup first
+  const direct = ENUM_ZH[display.trim().toLowerCase()]
+  if (direct) return direct
+
+  // Check if it looks like a comma-separated list of values
+  if (display.includes(',')) {
+    const parts = display.split(',').map((p) => p.trim())
+    const translated = parts.map((p) => ENUM_ZH[p.toLowerCase()] ?? p)
+    return translated.join('，')
+  }
+
+  return display
 }
 
 interface SectionItem {
@@ -59,7 +134,7 @@ Page({
           const display = getTraitDisplay(t)
           if (!display) continue
           const section = classifyTrait(t.trait_key)
-          grouped[section].push(display)
+          grouped[section].push(translateDisplay(display))
         }
 
         // Ensure at least one placeholder per section
@@ -136,6 +211,11 @@ Page({
   },
 
   onConfirm() {
+    // TODO: persist trait edits to backend when a dedicated PATCH /user/traits
+    // endpoint is available. The current patchUser() only accepts profile fields
+    // (nickname/gender/age/location), not structured trait data.
+    // This matches the React frontend behaviour (OnboardingReview.tsx also only navigates).
+    showSuccess('档案已确认 ✨')
     wx.switchTab({ url: '/pages/matches/matches' })
   },
 

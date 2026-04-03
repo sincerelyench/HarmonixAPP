@@ -1,4 +1,4 @@
-.page-root { background: #F4F6FA; min-height: 100vh; }
+.page-root { background: var(--color-bg-muted); min-height: 100vh; }
 
 .page-scroll { height: 100vh; }
 
@@ -62,13 +62,13 @@
 }
 
 .type-btn--active {
-  border-color: #8B3A3A;
+  border-color: var(--color-primary-dark);
   background: #fdf2f2;
 }
 
 .type-icon { font-size: 36rpx; }
 .type-label { font-size: 22rpx; color: #64748b; font-weight: 500; }
-.type-btn--active .type-label { color: #8B3A3A; }
+.type-btn--active .type-label { color: var(--color-primary-dark); }
 
 /* Upload button */
 .upload-btn {
@@ -141,4 +141,4 @@
   border: 1rpx solid #fca5a5;
 }
 
-.upload-pill text { font-size: 20rpx; font-weight: 600; color: #8B3A3A; }
+.upload-pill text { font-size: 20rpx; font-weight: 600; color: var(--color-primary-dark); }

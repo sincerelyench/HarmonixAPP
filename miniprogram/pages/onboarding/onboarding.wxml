@@ -5,7 +5,7 @@
       <text class="ai-avatar-icon">✨</text>
     </view>
     <view class="header-info">
-      <text class="header-name">Harmonix AI 咨询师</text>
+      <text class="header-name">合拍 AI 婚恋顾问</text>
       <text class="header-sub" style="color: #C4786B;">
         {{sessionLoading ? '正在准备...' : messageCount === 0 ? '随时可以开始' : '已聊 ' + messageCount + ' 条 · ' + (canExtract ? '可以提炼了' : '继续聊聊吧')}}
       </text>
@@ -14,10 +14,17 @@
   </view>
 
   <!-- Message list -->
-  <scroll-view class="msg-scroll" scroll-y scroll-into-view="msg-bottom">
+  <scroll-view class="msg-scroll" scroll-y scroll-into-view="{{scrollAnchor}}">
     <view class="msg-list">
-      <!-- Loading indicator (before first message) -->
-      <view wx:if="{{sessionLoading && messages.length === 0}}" class="msg-row msg-row--ai">
+
+      <!-- Guidance banner — shown before first user message -->
+      <view wx:if="{{!sessionLoading && messages.length <= 1}}" class="guidance-banner">
+        <text class="guidance-icon">💡</text>
+        <text class="guidance-text"><text class="guidance-bold">真实最重要</text> · 我们不需要过度推销你，只给你合适的人。说越准确，匹配越精准。</text>
+      </view>
+
+      <!-- Subtle loading indicator while session initialises in background -->
+      <view wx:if="{{sessionLoading}}" class="msg-row msg-row--ai">
         <view class="ai-bubble-avatar brand-gradient">
           <text class="ai-avatar-icon-sm">✨</text>
         </view>
@@ -49,12 +56,25 @@
         </view>
       </block>
 
+      <!-- Nudge chips — shown after AI reply, max 2 -->
+      <view wx:if="{{nudgeChips.length > 0 && !isStreaming}}" class="nudge-chips-row">
+        <view
+          wx:for="{{nudgeChips}}"
+          wx:key="index"
+          class="nudge-chip"
+          data-text="{{item}}"
+          bindtap="onChipTap"
+        >
+          <text>{{item}} →</text>
+        </view>
+      </view>
+
       <!-- Scroll anchor -->
       <view id="msg-bottom" style="height: 1rpx;"></view>
     </view>
   </scroll-view>
 
-  <!-- Extract CTA — appears once backend signals canExtract -->
+  <!-- Extract CTA -->
   <view wx:if="{{canExtract && !sessionLoading}}" class="extract-bar">
     <button
       class="btn-primary"
@@ -76,11 +96,28 @@
       bindinput="onDraftInput"
       bindconfirm="onSend"
     />
+    <!-- Voice button (press-and-hold) -->
+    <view
+      class="voice-btn {{isRecording ? 'voice-btn--active' : ''}}"
+      bindtouchstart="onVoiceStart"
+      bindtouchend="onVoiceEnd"
+      bindtouchcancel="onVoiceCancel"
+    >
+      <text class="voice-icon">🎤</text>
+    </view>
     <view
       class="send-btn {{draft && !isStreaming && !extracting && !sessionLoading ? 'send-btn--active' : 'send-btn--inactive'}}"
       bindtap="onSend"
     >
       <text class="send-icon">➤</text>
+    </view>
+  </view>
+
+  <!-- Voice recording overlay -->
+  <view wx:if="{{isRecording}}" class="voice-overlay">
+    <view class="voice-overlay-inner">
+      <text class="voice-overlay-icon">🎤</text>
+      <text class="voice-overlay-text">松开结束录音</text>
     </view>
   </view>
 </view>

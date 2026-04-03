@@ -2,6 +2,14 @@
 
 This file defines mandatory operating rules for coding agents in this repository.
 
+## ⚠️ CURRENT FOCUS: WeChat Mini Program ONLY
+
+**All active development is in `miniprogram/`. Do NOT touch `frontend/` unless explicitly requested.**
+
+- `frontend/` is frozen — ignore it entirely for all tasks
+- Every fix, feature, and review must target `miniprogram/` source files
+- If a task description mentions both frontend and mini program, clarify with the user before touching `frontend/`
+
 ## 0) Mandatory Read Order
 
 Before any code change, read in this exact order:

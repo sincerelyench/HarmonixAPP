@@ -29,9 +29,30 @@ export function daysRemaining(deadline: string | null | undefined): number | nul
   return Math.ceil(ms / (1000 * 60 * 60 * 24))
 }
 
-/** Convert a trait_key like "open_communication" → "OPEN COMMUNICATION" */
+const TRAIT_KEY_LABELS: Record<string, string> = {
+  // Score breakdown keys from match engine
+  attachment:          '依恋风格',
+  conflict:            '冲突处理',
+  financial:           '财务观念',
+  extroversion:        '外向程度',
+  love_language:       '爱的语言',
+  lifestyle:           '生活方式',
+  values:              '价值观',
+  communication:       '沟通方式',
+  // Legacy / alternate keys
+  attachment_style:    '依恋风格',
+  communication_style: '沟通方式',
+  lifestyle_values:    '生活方式',
+  family_timeline:     '家庭规划',
+  conflict_approach:   '冲突处理',
+  openness:            '开放程度',
+  emotional_availability: '情感投入',
+  relationship_goals:  '关系目标',
+}
+
+/** Convert a trait_key like "attachment_style" → "依恋风格" */
 export function formatTraitKey(key: string): string {
-  return key.replace(/_/g, ' ').toUpperCase()
+  return TRAIT_KEY_LABELS[key] ?? key
 }
 
 /**

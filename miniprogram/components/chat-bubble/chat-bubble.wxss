@@ -43,7 +43,7 @@
 }
 
 .bubble--user {
-  background: linear-gradient(135deg, #C4786B, #8B3A3A);
+  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark));
   border-bottom-right-radius: 8rpx;
 }
 

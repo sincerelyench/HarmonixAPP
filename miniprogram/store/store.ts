@@ -9,17 +9,15 @@ export interface StoreData {
   token: string | null
   selectedMatchId: number | null
   hasHeartbeat: boolean
-  customUserInput: string
 }
 
 const STORAGE_KEY = 'harmonix:store'
 
 const DEFAULTS: StoreData = {
-  currentUserId: 101,
+  currentUserId: 0,
   token: null,
   selectedMatchId: null,
   hasHeartbeat: false,
-  customUserInput: '',
 }
 
 function load(): StoreData {
@@ -84,6 +82,20 @@ class Store {
   /** Clear token on logout */
   clearToken() {
     this.set('token', null)
+  }
+
+  /** Reset store to defaults and clear storage */
+  reset() {
+    this.data = { ...DEFAULTS }
+    const app = getApp<IAppOption>()
+    if (app?.globalData) {
+      Object.assign(app.globalData as StoreData, this.data)
+    }
+    try {
+      wx.clearStorageSync()
+    } catch {
+      // Non-fatal
+    }
   }
 }
 

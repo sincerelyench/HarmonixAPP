@@ -21,3 +21,12 @@ class ChatSuggestResponse(BaseModel):
 class ChatStreamRequest(BaseModel):
     match_id: int
     prompt: str = Field(min_length=1, max_length=2000)
+
+
+class ChatDemoRequest(BaseModel):
+    match_id: int
+    message: str = Field(min_length=1, max_length=2000)
+
+
+class ChatDemoResponse(BaseModel):
+    text: str

@@ -1,0 +1,133 @@
+<view class="page-root">
+  <!-- Progress dots: totalSteps dots, active = wider -->
+  <view class="dots-row">
+    <view
+      wx:for="{{totalSteps}}"
+      wx:key="index"
+      class="dot {{index === step ? 'dot--active' : index < step ? 'dot--done' : ''}}"
+    />
+  </view>
+
+  <!-- ── Info slides (steps 0-2) ───────────────────────────────────────────── -->
+  <view class="card-wrap" wx:if="{{!isFormStep}}">
+    <view class="intro-card">
+      <!-- Icon + tag -->
+      <view class="card-top">
+        <view class="card-icon-wrap">
+          <text class="card-icon">{{current.icon}}</text>
+        </view>
+        <text class="card-tag">{{current.tag}}</text>
+      </view>
+
+      <!-- Title -->
+      <text class="card-title">{{current.title}}</text>
+
+      <!-- Bullets -->
+      <view class="bullets">
+        <view
+          wx:for="{{current.bullets}}"
+          wx:key="index"
+          class="bullet-item"
+        >
+          <view class="bullet-dot {{item[0] === '✗' ? 'bullet-dot--muted' : ''}}" />
+          <text class="bullet-text {{item[0] === '✗' ? 'bullet-text--muted' : ''}}">{{item}}</text>
+        </view>
+      </view>
+
+      <!-- Hint -->
+      <text class="card-hint">{{current.hint}}</text>
+    </view>
+  </view>
+
+  <!-- ── Step 4: profile form ──────────────────────────────────────────────── -->
+  <scroll-view class="card-wrap form-scroll" scroll-y wx:else>
+    <view class="intro-card">
+      <!-- Header -->
+      <view class="card-top">
+        <view class="card-icon-wrap">
+          <text class="card-icon">✨</text>
+        </view>
+        <text class="card-tag">04 · 开始你的故事</text>
+      </view>
+      <text class="card-title">简单认识一下你</text>
+      <text class="card-subtitle">AI 会用这些信息为你生成专属开场白，你可以之后随时修改</text>
+
+      <!-- Nickname -->
+      <view class="field-group">
+        <text class="field-label">你的昵称</text>
+        <input
+          class="text-input"
+          type="text"
+          maxlength="20"
+          placeholder="填一个你喜欢的名字"
+          placeholder-class="input-placeholder"
+          value="{{nickname}}"
+          bindinput="onNicknameInput"
+        />
+      </view>
+
+      <!-- Age -->
+      <view class="field-group">
+        <text class="field-label">年龄（选填）</text>
+        <input
+          class="text-input"
+          type="number"
+          placeholder="你的年龄"
+          placeholder-class="input-placeholder"
+          value="{{age}}"
+          bindinput="onAgeInput"
+        />
+      </view>
+
+      <!-- Gender -->
+      <view class="field-group">
+        <text class="field-label">性别（选填）</text>
+        <view class="gender-row">
+          <view
+            wx:for="{{genderOptions}}"
+            wx:key="key"
+            class="gender-btn {{gender === item.key ? 'gender-btn--active' : ''}}"
+            data-key="{{item.key}}"
+            bindtap="onGenderTap"
+          >
+            <text>{{item.label}}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </scroll-view>
+
+  <!-- ── Bottom actions (NO skip on any step) ──────────────────────────────── -->
+  <view class="bottom-actions">
+    <!-- Info steps: plain 下一步 -->
+    <button
+      wx:if="{{!isFormStep}}"
+      class="btn-primary"
+      bindtap="onNext"
+    >下一步</button>
+
+    <!-- Form step: CTA disabled until nickname filled -->
+    <button
+      wx:else
+      class="btn-primary {{!nickname ? 'btn-disabled' : ''}}"
+      disabled="{{!nickname}}"
+      bindtap="onStartStory"
+    >开始我的故事 →</button>
+  </view>
+
+  <!-- ── Consent modal ─────────────────────────────────────────────────────── -->
+  <view wx:if="{{showConsent}}" class="modal-overlay" catchtap="onConsentCancel">
+    <view class="consent-modal" catchtap="">
+      <text class="consent-title">在开始之前 🔒</text>
+      <text class="consent-desc">合拍实验室将使用你的对话内容来提取性格特质，用于匹配计算。原始对话不会被存储或展示给他人。</text>
+      <view class="consent-items">
+        <text class="consent-item">✅ 数据仅用于匹配，不做广告推送</text>
+        <text class="consent-item">✅ 你可以随时删除全部数据</text>
+        <text class="consent-item">✅ 照片和虚拟画像在你主动开启前不对外展示</text>
+        <text class="consent-item">✅ AI 不会评判你，只提取特质</text>
+      </view>
+      <button class="consent-confirm-btn" bindtap="onConsentConfirm">我了解，继续</button>
+      <button class="consent-cancel-btn" bindtap="onConsentCancel">稍后再说</button>
+    </view>
+  </view>
+</view>

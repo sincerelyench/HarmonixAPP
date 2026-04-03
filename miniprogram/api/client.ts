@@ -1,13 +1,14 @@
 // api/client.ts — wx.request wrapper (mirrors frontend/src/api/client.ts)
 //
-// In dev mode (WeChat DevTools with "不校验合法域名" checked):
-//   BASE_URL = 'http://127.0.0.1:8000/api/v1'
-// In production, swap to your HTTPS domain.
+// API_BASE_URL is driven by config.ts (dev / trial / release).
+// All authenticated requests are queued behind waitForLogin so that pages
+// that fire API calls before wx.login completes don't silently get 401s.
 
 import { store } from '../store/store'
 import { logger } from '../utils/logger'
+import { API_BASE_URL as _CONFIGURED_BASE } from '../config'
 
-export const API_BASE_URL = 'http://127.0.0.1:8000/api/v1'
+export { API_BASE_URL } from '../config'
 
 // ── Error type ────────────────────────────────────────────────────────────────
 
@@ -35,6 +36,32 @@ export class ApiError extends Error {
   }
 }
 
+// ── Login queue ───────────────────────────────────────────────────────────────
+// Calls made before wx_login completes are held here and flushed once the token
+// is available (app._emitLoginDone → flushLoginQueue).
+
+type QueuedFn = () => void
+const _loginQueue: QueuedFn[] = []
+let _loginReady = false
+
+/** Called by app.ts after wx_login succeeds. */
+export function flushLoginQueue() {
+  _loginReady = true
+  while (_loginQueue.length > 0) {
+    const fn = _loginQueue.shift()
+    fn?.()
+  }
+}
+
+/** Wrap a function so it only executes once login is ready. */
+function whenLoggedIn(fn: QueuedFn) {
+  if (_loginReady) {
+    fn()
+  } else {
+    _loginQueue.push(fn)
+  }
+}
+
 // ── Core request ──────────────────────────────────────────────────────────────
 
 export function apiRequest<T>(
@@ -43,61 +70,70 @@ export function apiRequest<T>(
     method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
     data?: Record<string, unknown> | string
     headers?: Record<string, string>
+    skipLoginQueue?: boolean   // set true for auth endpoints (wx_login itself)
   } = {}
 ): Promise<T> {
-  const token = store.get('token')
-  const authHeader: Record<string, string> = token
-    ? { Authorization: `Bearer ${token}` }
-    : {}
-
-  const url = `${API_BASE_URL}${path}`
-  const method = options.method ?? 'GET'
-
-  logger.debug('api', `${method} ${path}`)
-
   return new Promise((resolve, reject) => {
-    wx.request({
-      url,
-      method,
-      data: options.data,
-      header: {
-        'Content-Type': 'application/json',
-        ...authHeader,
-        ...(options.headers ?? {}),
-      },
-      success(res) {
-        if (res.statusCode === 204) {
-          resolve({} as T)
-          return
-        }
+    const execute = () => {
+      const token = store.get('token')
+      const authHeader: Record<string, string> = token
+        ? { Authorization: `Bearer ${token}` }
+        : {}
 
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          resolve(res.data as T)
-          return
-        }
+      const url = `${_CONFIGURED_BASE}${path}`
+      const method = options.method ?? 'GET'
 
-        // Error path: try to extract structured error payload
-        let payload: ApiErrorPayload | null = null
-        try {
-          const body = res.data as { detail?: ApiErrorPayload | string }
-          if (typeof body?.detail === 'string') {
-            payload = { message: body.detail }
-          } else if (body?.detail && typeof body.detail === 'object') {
-            payload = body.detail as ApiErrorPayload
+      logger.debug('api', `${method} ${path}`)
+
+      wx.request({
+        url,
+        method,
+        data: options.data,
+        header: {
+          'Content-Type': 'application/json',
+          ...authHeader,
+          ...(options.headers ?? {}),
+        },
+        success(res) {
+          if (res.statusCode === 204) {
+            resolve({} as T)
+            return
           }
-        } catch {
-          payload = null
-        }
 
-        const err = new ApiError(res.statusCode, payload, String(res.data))
-        logger.warn('api', `${method} ${path} → ${res.statusCode}: ${err.message}`)
-        reject(err)
-      },
-      fail(err) {
-        logger.error('api', `${method} ${path} network error: ${JSON.stringify(err)}`)
-        reject(new ApiError(0, { message: `网络错误，请检查连接 (${API_BASE_URL})` }, err.errMsg))
-      },
-    })
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            resolve(res.data as T)
+            return
+          }
+
+          // Error path: try to extract structured error payload
+          let payload: ApiErrorPayload | null = null
+          try {
+            const body = res.data as { detail?: ApiErrorPayload | string }
+            if (typeof body?.detail === 'string') {
+              payload = { message: body.detail }
+            } else if (body?.detail && typeof body.detail === 'object') {
+              payload = body.detail as ApiErrorPayload
+            }
+          } catch {
+            payload = null
+          }
+
+          const err = new ApiError(res.statusCode, payload, String(res.data))
+          logger.warn('api', `${method} ${path} → ${res.statusCode}: ${err.message}`)
+          reject(err)
+        },
+        fail(err) {
+          logger.error('api', `${method} ${path} network error: ${JSON.stringify(err)}`)
+          reject(new ApiError(0, { message: `网络错误，请检查连接 (${_CONFIGURED_BASE})` }, err.errMsg))
+        },
+      })
+    }
+
+    if (options.skipLoginQueue) {
+      execute()
+    } else {
+      whenLoggedIn(execute)
+    }
   })
 }
 
@@ -125,7 +161,7 @@ export function streamRequest(
   const qs = Object.entries(queryParams)
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
     .join('&')
-  const url = `${API_BASE_URL}${path}?${qs}`
+  const url = `${_CONFIGURED_BASE}${path}?${qs}`
 
   logger.debug('api', `STREAM GET ${path}`)
 
@@ -148,7 +184,6 @@ export function streamRequest(
     })
 
     requestTask.onChunkReceived((res) => {
-      // res.data is an ArrayBuffer; decode to string
       const chunk = arrayBufferToString(res.data)
       buffer += chunk
 
@@ -169,12 +204,12 @@ export function streamRequest(
   })
 }
 
-function arrayBufferToString(buffer: ArrayBuffer): string {
-  // Use TextDecoder when available (DevTools supports it)
+// ── Shared buffer util ────────────────────────────────────────────────────────
+
+export function arrayBufferToString(buffer: ArrayBuffer): string {
   if (typeof TextDecoder !== 'undefined') {
     return new TextDecoder('utf-8').decode(buffer)
   }
-  // Fallback: manual UTF-8 decode
   const bytes = new Uint8Array(buffer)
   let str = ''
   for (let i = 0; i < bytes.length; i++) {

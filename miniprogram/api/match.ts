@@ -44,3 +44,14 @@ export function updateMatchPriority(
     data: { priority } as unknown as Record<string, unknown>,
   })
 }
+
+export function submitMatchFeedback(
+  matchId: number,
+  feedbackText: string | null,
+  feedbackTags: string[] | null
+): Promise<{ match_id: number; feedback_saved: boolean }> {
+  return apiRequest(`/match/${matchId}/feedback`, {
+    method: 'POST',
+    data: { feedback_text: feedbackText, feedback_tags: feedbackTags } as unknown as Record<string, unknown>,
+  })
+}

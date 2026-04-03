@@ -1,6 +1,6 @@
 .streaming-wrap {
   padding: 24rpx 28rpx;
-  background: #F9F0EF;
+  background: var(--color-bg-elevated);
   border-radius: 20rpx;
   display: flex;
   align-items: flex-end;
@@ -18,7 +18,7 @@
 .cursor {
   width: 4rpx;
   height: 32rpx;
-  background: #8B3A3A;
+  background: var(--color-primary-dark);
   border-radius: 2rpx;
   flex-shrink: 0;
   animation: blink 0.9s step-end infinite;

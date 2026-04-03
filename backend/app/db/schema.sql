@@ -143,6 +143,24 @@ BEGIN
 END
 $$;
 
+-- Migration guard: add feedback_text + feedback_tags columns to matches (M5).
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'matches' AND column_name = 'feedback_text'
+  ) THEN
+    ALTER TABLE matches ADD COLUMN feedback_text TEXT;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'matches' AND column_name = 'feedback_tags'
+  ) THEN
+    ALTER TABLE matches ADD COLUMN feedback_tags TEXT[];
+  END IF;
+END
+$$;
+
 -- Migration guard: ensure all audit timestamps are timezone-aware.
 DO $$
 BEGIN

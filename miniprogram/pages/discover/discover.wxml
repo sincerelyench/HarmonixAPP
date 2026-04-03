@@ -1,73 +1,233 @@
-<scroll-view class="page-scroll" scroll-y>
-  <!-- Hero card -->
-  <view class="hero-card">
-    <view class="hero-icon-wrap">
-      <text class="hero-icon">✨</text>
+<view class="page-root">
+
+  <!-- ── Main page (non-chat state) ──────────────────────────────────────────── -->
+  <view class="main-bg" wx:if="{{!chatOpen}}">
+
+    <!-- Top nav bar — status-bar-aware -->
+    <view class="top-nav" style="padding-top: {{statusBarHeight}}px">
+      <view class="top-nav-inner">
+        <view class="top-nav-titles">
+          <text class="top-nav-title">合拍 AI</text>
+          <text class="top-nav-subtitle">今天想聊点什么？</text>
+        </view>
+        <view class="top-nav-actions">
+          <view class="top-icon-btn" bindtap="onHistoryOpen">
+            <text class="top-icon">⏱</text>
+          </view>
+        </view>
+      </view>
     </view>
-    <view class="hero-text">
-      <text class="hero-title">你好，我是 Harmonix AI</text>
-      <text class="hero-desc">我会陪你梳理自己，找到真正契合的另一半</text>
+
+    <!-- Scrollable content -->
+    <scroll-view class="page-scroll" scroll-y>
+
+      <!-- Greeting hero -->
+      <view class="greeting-hero">
+        <text class="greeting-text">{{greeting}}～</text>
+        <text class="greeting-sub">合拍 AI 随时陪你聊感情</text>
+      </view>
+
+      <!-- AI status pill -->
+      <view class="status-pill-row">
+        <view class="status-pill">
+          <view class="status-dot" style="background: {{llmStatusColor}};"></view>
+          <text class="status-pill-text">{{llmStatus}}</text>
+        </view>
+      </view>
+
+      <!-- Topic card -->
+      <view class="topic-card">
+        <view class="topic-card-header">
+          <text class="topic-card-label">今天可以聊</text>
+          <text class="topic-card-date">{{todayLabel}}</text>
+        </view>
+
+        <!-- Loading skeleton -->
+        <view wx:if="{{topicsLoading}}" class="topics-skeleton">
+          <view class="skeleton-row" />
+          <view class="skeleton-row" />
+          <view class="skeleton-row" />
+        </view>
+
+        <!-- Topic list -->
+        <view wx:else class="topics-list">
+          <view
+            wx:for="{{topics}}"
+            wx:key="id"
+            class="topic-row"
+            data-prompt="{{item.prompt}}"
+            bindtap="onTopicTap"
+          >
+            <text class="topic-hash">#</text>
+            <text class="topic-text">{{item.text}}</text>
+            <text class="topic-chevron">›</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- Quick-jump card -->
+      <view class="quick-card">
+        <text class="quick-card-label">快速入口</text>
+        <view class="jump-row">
+          <view class="jump-btn jump-btn--primary" bindtap="onGoOnboarding">
+            <text>建立 AI 档案</text>
+          </view>
+          <view class="jump-btn jump-btn--secondary" bindtap="onGoMatches">
+            <text>查看合拍对象</text>
+          </view>
+        </view>
+      </view>
+
+      <!-- Bottom spacer handled by scroll padding-bottom -->
+    </scroll-view>
+
+    <!-- Floating bottom input bar -->
+    <view class="float-input-bar" bindtap="onHeroBarTap">
+      <view class="float-input-inner">
+        <text class="float-input-placeholder">有什么想聊的...</text>
+        <view class="float-input-send">
+          <text class="float-send-icon">➤</text>
+        </view>
+      </view>
     </view>
-    <button class="hero-cta" bindtap="onStartTap">继续对话 →</button>
+
   </view>
 
-  <!-- AI status bar -->
-  <view class="status-bar" title="{{llmStatusHint}}">
-    <text class="status-label">AI 状态</text>
-    <view class="status-badge">
-      <view class="status-dot" style="background: {{llmStatusColor}}; box-shadow: 0 0 0 6rpx {{llmStatusColor}}22;"></view>
-      <text class="status-text">{{llmStatus}}</text>
+  <!-- ── Fullscreen chat overlay ─────────────────────────────────────────────── -->
+  <view class="chat-overlay" wx:if="{{chatOpen}}">
+
+    <!-- Top bar -->
+    <view class="chat-topbar" style="padding-top: {{statusBarHeight}}px">
+      <view class="chat-back" bindtap="onChatClose">
+        <text class="chat-back-icon">‹</text>
+      </view>
+      <view class="chat-title-row">
+        <view class="chat-ai-avatar">
+          <text>✨</text>
+        </view>
+        <text class="chat-title">合拍 AI</text>
+      </view>
+      <view class="chat-history-btn" bindtap="onHistoryOpen">
+        <text class="chat-history-icon">⏱</text>
+      </view>
     </view>
-  </view>
 
-  <!-- Coach tips -->
-  <view class="section-header">
-    <text class="section-label-text">接下来可以做</text>
-  </view>
-
-  <view class="tips-list">
-    <view
-      wx:for="{{coachTips}}"
-      wx:key="title"
-      class="tip-item"
-      data-route="{{item.route}}"
-      bindtap="onCoachTipTap"
+    <!-- Messages -->
+    <scroll-view
+      class="chat-messages"
+      scroll-y
+      scroll-into-view="{{chatScrollAnchor}}"
+      scroll-with-animation
     >
-      <text class="tip-icon">{{item.icon}}</text>
-      <view class="tip-body">
-        <text class="tip-title">{{item.title}}</text>
-        <text class="tip-desc">{{item.desc}}</text>
+      <!-- Empty state -->
+      <view wx:if="{{chatMessages.length === 0}}" class="chat-empty">
+        <view class="chat-empty-avatar">
+          <text>✨</text>
+        </view>
+        <text class="chat-empty-hint">有什么想聊的？我在这里</text>
       </view>
-      <view class="tip-action">
-        <text class="tip-action-text">{{item.action}}</text>
+
+      <view
+        wx:for="{{chatMessages}}"
+        wx:key="id"
+        class="msg-row {{item.from === 'user' ? 'msg-row--user' : 'msg-row--ai'}}"
+      >
+        <view wx:if="{{item.from === 'ai'}}" class="msg-ai-avatar">
+          <text>✨</text>
+        </view>
+        <view class="msg-bubble {{item.from === 'user' ? 'msg-bubble--user' : 'msg-bubble--ai'}}">
+          <text>{{item.text}}</text>
+          <!-- Typing indicator for empty streaming bubble -->
+          <view wx:if="{{item.streaming && !item.text}}" class="typing-dots">
+            <view class="typing-dot" />
+            <view class="typing-dot" />
+            <view class="typing-dot" />
+          </view>
+        </view>
       </view>
+
+      <!-- Scroll anchor -->
+      <view id="chat-bottom" style="height: 1rpx;" />
+    </scroll-view>
+
+    <!-- Bottom bar -->
+    <view class="chat-bottom">
+      <button
+        wx:if="{{chatHasHistory}}"
+        class="new-session-btn"
+        bindtap="onNewSession"
+      >+ 开始新对话</button>
+      <view class="chat-input-row">
+        <input
+          class="chat-input"
+          type="text"
+          value="{{chatDraft}}"
+          placeholder="有什么想聊的..."
+          placeholder-class="chat-input-placeholder"
+          bindinput="onChatDraftInput"
+          bindconfirm="onChatSend"
+          confirm-type="send"
+          disabled="{{chatStreaming}}"
+        />
+        <view
+          class="chat-send-btn {{(!chatDraft || chatStreaming) ? 'chat-send-btn--disabled' : ''}}"
+          bindtap="onChatSend"
+        >
+          <text class="chat-send-icon">➤</text>
+        </view>
+      </view>
+    </view>
+
+    <!-- ── History panel (right-slide) ──────────────────────────────────────── -->
+    <view wx:if="{{historyOpen}}" class="history-overlay" catchtap="onHistoryClose">
+      <view class="history-panel" catchtap="">
+        <view class="history-header">
+          <text class="history-title">历史对话</text>
+          <text class="history-subtitle">点击继续之前的话题</text>
+        </view>
+        <scroll-view class="history-list" scroll-y>
+          <view wx:if="{{sessions.length === 0}}" class="history-empty">
+            <text>暂无历史对话</text>
+          </view>
+          <view
+            wx:for="{{sessions}}"
+            wx:key="session_id"
+            class="history-item {{item.session_id === chatSessionId ? 'history-item--active' : ''}}"
+            data-sid="{{item.session_id}}"
+            bindtap="onSessionSelect"
+          >
+            <text class="history-item-title">{{item.title || '新对话'}}</text>
+            <text class="history-item-preview">{{item.preview || '—'}}</text>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
+
+  </view>
+
+  <!-- ── History panel accessible from main page (non-chat) ─────────────────── -->
+  <view wx:if="{{historyOpen && !chatOpen}}" class="history-overlay" catchtap="onHistoryClose">
+    <view class="history-panel" catchtap="">
+      <view class="history-header">
+        <text class="history-title">历史对话</text>
+        <text class="history-subtitle">点击继续之前的话题</text>
+      </view>
+      <scroll-view class="history-list" scroll-y>
+        <view wx:if="{{sessions.length === 0}}" class="history-empty">
+          <text>暂无历史对话</text>
+        </view>
+        <view
+          wx:for="{{sessions}}"
+          wx:key="session_id"
+          class="history-item {{item.session_id === chatSessionId ? 'history-item--active' : ''}}"
+          data-sid="{{item.session_id}}"
+          bindtap="onSessionSelect"
+        >
+          <text class="history-item-title">{{item.title || '新对话'}}</text>
+          <text class="history-item-preview">{{item.preview || '—'}}</text>
+        </view>
+      </scroll-view>
     </view>
   </view>
 
-  <!-- Dev quick-user switcher -->
-  <view class="dev-section">
-    <text class="dev-label">测试用户</text>
-    <view class="quick-users">
-      <view
-        wx:for="{{quickUsers}}"
-        wx:key="id"
-        class="quick-user-btn {{item.id === userId ? 'quick-user-btn--active' : ''}}"
-        data-id="{{item.id}}"
-        bindtap="onQuickUserTap"
-      >
-        <text>{{item.label}}</text>
-      </view>
-    </view>
-    <view class="custom-user-row">
-      <input
-        class="custom-user-input"
-        type="number"
-        placeholder="自定义用户 ID"
-        value="{{customUserId}}"
-        bindinput="onCustomUserInput"
-      />
-      <button class="custom-user-switch" bindtap="onCustomUserSwitch" disabled="{{!customUserId}}">切换</button>
-    </view>
-    <text class="user-id-hint">当前演示用户 #{{userId}}</text>
-  </view>
-</scroll-view>
+</view>

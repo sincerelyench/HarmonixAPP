@@ -47,3 +47,17 @@ export async function updateMatchPriority(matchId: number, priority: number) {
     }
   );
 }
+
+export async function submitMatchFeedback(
+  matchId: number,
+  feedbackText: string | null,
+  feedbackTags: string[] | null
+) {
+  return apiRequest<{ match_id: number; feedback_saved: boolean }>(
+    `/match/${matchId}/feedback`,
+    {
+      method: "POST",
+      body: JSON.stringify({ feedback_text: feedbackText, feedback_tags: feedbackTags }),
+    }
+  );
+}

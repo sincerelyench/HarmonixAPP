@@ -6,10 +6,21 @@ export interface SuggestResponse {
   context_message_count: number
 }
 
+export interface SendDemoResponse {
+  text: string
+}
+
 export function suggestChat(match_id: number, user_message: string): Promise<SuggestResponse> {
   return apiRequest<SuggestResponse>('/chat/suggest', {
     method: 'POST',
     data: { match_id, user_message } as unknown as Record<string, unknown>,
+  })
+}
+
+export function sendDemoChat(match_id: number, text: string): Promise<SendDemoResponse> {
+  return apiRequest<SendDemoResponse>('/chat/send-demo', {
+    method: 'POST',
+    data: { match_id, text } as unknown as Record<string, unknown>,
   })
 }
 

@@ -1,11 +1,39 @@
 /* app.wxss — Global styles for Harmonix Mini Program */
 
-/* Reset */
+/* CSS Variables - Tinder-inspired palette */
 page {
+  --color-primary: #FF6B6B;
+  --color-primary-dark: #e85a5a;
+  --color-primary-light: #ff8a8a;
+  
+  --color-bg-page: #ffffff;
+  --color-bg-elevated: #f8f9fa;
+  --color-bg-muted: #f2f4f6;
+  
+  --color-text-primary: #1a1a1a;
+  --color-text-secondary: #8e8e93;
+  --color-text-tertiary: #c7c7cc;
+  
+  --color-border: #e5e5ea;
+  --color-border-light: #f0f0f5;
+  
+  --color-success: #34c759;
+  --color-warning: #ff9500;
+  --color-error: #ff3b30;
+  
+  --radius-sm: 16rpx;
+  --radius-md: 24rpx;
+  --radius-lg: 32rpx;
+  --radius-xl: 48rpx;
+  
+  --shadow-sm: 0 4rpx 12rpx rgba(0, 0, 0, 0.04);
+  --shadow-md: 0 8rpx 24rpx rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 16rpx 48rpx rgba(0, 0, 0, 0.12);
+
   font-family: -apple-system, "PingFang SC", "Helvetica Neue", sans-serif;
   font-size: 28rpx;
-  color: #1e293b;
-  background-color: #F4F6FA;
+  color: var(--color-text-primary);
+  background-color: var(--color-bg-page);
   box-sizing: border-box;
 }
 
@@ -28,15 +56,9 @@ page {
 .font-bold     { font-weight: 700; }
 
 .text-white      { color: #ffffff; }
-.text-slate-400  { color: #94a3b8; }
-.text-slate-500  { color: #64748b; }
-.text-slate-600  { color: #475569; }
-.text-slate-700  { color: #334155; }
-.text-slate-800  { color: #1e293b; }
-.text-slate-900  { color: #0f172a; }
-.text-red-600    { color: #dc2626; }
-.text-brand      { color: #8B3A3A; }
-.text-brand-light { color: #C4786B; }
+.text-secondary  { color: var(--color-text-secondary); }
+.text-tertiary   { color: var(--color-text-tertiary); }
+.text-brand      { color: var(--color-primary); }
 
 /* ── Spacing ──────────────────────────────────────────────────────── */
 .px-4  { padding-left: 32rpx; padding-right: 32rpx; }
@@ -46,30 +68,25 @@ page {
 
 /* ── Cards ────────────────────────────────────────────────────────── */
 .card {
-  background: #ffffff;
-  border-radius: 24rpx;
-  box-shadow: 0 4rpx 24rpx rgba(15, 23, 42, 0.07);
+  background: var(--color-bg-page);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
 
-/* ── Brand gradient ───────────────────────────────────────────────── */
-.brand-gradient {
-  background: linear-gradient(135deg, #C4786B 0%, #8B3A3A 100%);
-}
-
-/* ── Primary button ───────────────────────────────────────────────── */
+/* ── Primary button (Tinder style) ─────────────────────────────────── */
 .btn-primary {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
   height: 96rpx;
-  border-radius: 24rpx;
-  background: linear-gradient(135deg, #C4786B, #8B3A3A);
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark));
   color: #ffffff;
   font-size: 28rpx;
   font-weight: 600;
-  box-shadow: 0 12rpx 40rpx rgba(139, 58, 58, 0.35);
+  box-shadow: var(--shadow-md);
   border: none;
 }
 
@@ -83,13 +100,13 @@ page {
   justify-content: center;
   width: 100%;
   height: 88rpx;
-  border-radius: 24rpx;
+  border-radius: var(--radius-md);
   background: #ffffff;
-  color: #8B3A3A;
+  color: var(--color-primary);
   font-size: 28rpx;
   font-weight: 600;
-  border: 1rpx solid #C4786B;
-  box-shadow: 0 4rpx 24rpx rgba(15, 23, 42, 0.07);
+  border: 1rpx solid var(--color-primary);
+  box-shadow: var(--shadow-sm);
 }
 
 .btn-ghost {
@@ -98,9 +115,9 @@ page {
   justify-content: center;
   width: 100%;
   height: 80rpx;
-  border-radius: 24rpx;
+  border-radius: var(--radius-md);
   background: transparent;
-  color: #64748b;
+  color: var(--color-text-secondary);
   font-size: 28rpx;
   border: none;
 }

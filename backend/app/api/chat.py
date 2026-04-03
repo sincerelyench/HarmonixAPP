@@ -7,7 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.db.database import get_db_session
-from app.schemas.chat import ChatStreamRequest, ChatSuggestRequest, ChatSuggestResponse
+from app.schemas.chat import (
+    ChatStreamRequest,
+    ChatSuggestRequest,
+    ChatSuggestResponse,
+    ChatDemoRequest,
+    ChatDemoResponse,
+)
 from app.services.chat_service import chat_service
 from app.utils.errors import raise_http_error
 
@@ -38,6 +44,29 @@ async def suggest_reply(
         suggestion=suggestion,
         context_message_count=context_count,
     )
+
+
+@router.post("/send-demo", response_model=ChatDemoResponse)
+async def send_demo_message(
+    payload: ChatDemoRequest,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> ChatDemoResponse:
+    try:
+        reply = await chat_service.send_demo_message(
+            db=db,
+            match_id=payload.match_id,
+            user_id=current_user_id,
+            message=payload.message,
+        )
+    except ValueError as exc:
+        raise_http_error(
+            status_code=400,
+            code="CHAT_DEMO_FAILED",
+            message=str(exc),
+        )
+
+    return ChatDemoResponse(text=reply)
 
 
 # H2: Changed from GET (prompt in query string = PII in logs) to POST (body).

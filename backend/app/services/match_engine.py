@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.redis import cache_delete, cache_get_json, cache_set_json
@@ -345,7 +345,20 @@ class MatchEngineService:
                 updated_at=now,
             )
             db.add(match)
-            await db.flush()
+            try:
+                await db.flush()
+            except IntegrityError:
+                # Another concurrent request already inserted this pair.
+                # Roll back the failed insert and fetch the existing row.
+                await db.rollback()
+                existing = await db.scalar(
+                    select(Match).where(
+                        and_(Match.user_low == user_low, Match.user_high == user_high)
+                    )
+                )
+                if existing is None:
+                    raise  # unexpected — re-raise if we still can't find it
+                return existing
             await event_service.log(
                 db,
                 "match.created",
@@ -384,6 +397,27 @@ class MatchEngineService:
         # Invalidate the cached match list for this user so priority is reflected.
         await cache_delete(f"matches:{user_id}")
         return priority
+
+    async def save_feedback(
+        self,
+        db: AsyncSession,
+        match_id: int,
+        user_id: int,
+        feedback_text: str | None,
+        feedback_tags: list[str] | None,
+    ) -> None:
+        """Store user-submitted feedback (text + tags) on a match."""
+        match = await db.scalar(select(Match).where(Match.id == match_id))
+        if match is None:
+            raise ValueError("Match not found")
+        if user_id not in {match.user_low, match.user_high}:
+            raise ValueError("User is not part of this match")
+
+        match.feedback_text = feedback_text
+        match.feedback_tags = feedback_tags
+        match.updated_at = datetime.now(UTC)
+        await db.commit()
+        logger.info("match.feedback_saved match_id=%s user_id=%s", match_id, user_id)
 
     async def get_received_interests(
         self, db: AsyncSession, user_id: int

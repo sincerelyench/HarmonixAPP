@@ -1,60 +1,105 @@
-/* Sub-tabs */
+/* matches.wxss - Tinder style */
+
+/* Sub-tabs - Pill style */
 .subtab-row {
   display: flex;
-  margin: 32rpx 32rpx 0;
-  border-radius: 24rpx;
+  margin: 24rpx 32rpx;
+  border-radius: 100rpx;
   overflow: hidden;
-  border: 1rpx solid #e2e8f0;
-  background: #ffffff;
+  background: var(--color-bg-muted);
 }
 
 .subtab-btn {
   flex: 1;
-  height: 80rpx;
+  height: 72rpx;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8rpx;
 }
 
-.subtab-btn text { font-size: 26rpx; font-weight: 700; color: #64748b; }
-.subtab-btn--active { background: #8B3A3A; }
-.subtab-btn--active text { color: #ffffff; }
+.subtab-btn text { 
+  font-size: 26rpx; 
+  font-weight: 600; 
+  color: var(--color-text-secondary); 
+}
+
+.subtab-btn--active { 
+  background: #ffffff; 
+  box-shadow: var(--shadow-sm);
+}
+
+.subtab-btn--active text { 
+  color: var(--color-text-primary); 
+}
 
 .subtab-badge {
-  min-width: 28rpx;
-  height: 28rpx;
-  background: #8B3A3A;
+  min-width: 32rpx;
+  height: 32rpx;
+  background: var(--color-primary);
   border-radius: 100rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 6rpx;
+  padding: 0 8rpx;
 }
 
-.subtab-btn--active .subtab-badge { background: rgba(255,255,255,0.35); }
+.subtab-btn--active .subtab-badge { 
+  background: rgba(255,255,255,0.35); 
+}
 
-.subtab-badge text { font-size: 18rpx; color: #ffffff; font-weight: 700; }
+.subtab-badge text { 
+  font-size: 20rpx; 
+  color: #ffffff; 
+  font-weight: 700; 
+}
 
-/* Section header */
+/* Page header - Minimal */
 .section-header {
-  padding: 24rpx 32rpx 8rpx;
+  padding: 0 32rpx 24rpx;
+}
+
+.section-title { 
+  font-size: 40rpx; 
+  font-weight: 700; 
+  color: var(--color-text-primary); 
+}
+
+/* Empty state */
+.empty-card {
+  margin: 0 32rpx;
+  padding: 64rpx 32rpx;
+  background: var(--color-bg-elevated);
+  border-radius: var(--radius-md);
+  text-align: center;
   display: flex;
   flex-direction: column;
-  gap: 6rpx;
+  align-items: center;
+  gap: 16rpx;
 }
 
-.section-label-text {
-  font-size: 22rpx;
-  font-weight: 700;
-  color: #94a3b8;
-  text-transform: uppercase;
-  letter-spacing: 0.2em;
+.empty-icon {
+  font-size: 64rpx;
+  margin-bottom: 8rpx;
 }
 
-.section-title { font-size: 44rpx; font-weight: 700; color: #0f172a; }
+.empty-text { 
+  font-size: 28rpx; 
+  color: var(--color-text-secondary); 
+}
 
-.section-hint { font-size: 22rpx; color: #94a3b8; line-height: 1.5; }
+.empty-sub {
+  font-size: 24rpx;
+  color: var(--color-text-tertiary);
+}
+
+/* Match list - Vertical scroll, Tinder style */
+.match-list {
+  padding: 0 24rpx 120rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 32rpx;
+}
 
 /* Skeletons */
 .skeleton-section {
@@ -64,83 +109,21 @@
   gap: 20rpx;
 }
 
-/* Empty state */
-.empty-card {
-  margin: 0 32rpx;
-  padding: 48rpx 32rpx;
-  background: #ffffff;
-  border-radius: 28rpx;
-  box-shadow: 0 4rpx 24rpx rgba(15,23,42,0.07);
-  text-align: center;
-}
-
-.empty-text { font-size: 28rpx; color: #94a3b8; }
-
-/* Match list */
-.match-list {
-  padding: 0 32rpx;
-  display: flex;
-  flex-direction: column;
-  gap: 28rpx;
-}
-
-.match-list-item { display: flex; flex-direction: column; gap: 12rpx; }
-
-/* Priority controls */
-.priority-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 4rpx;
-}
-
-.priority-controls { display: flex; align-items: center; gap: 8rpx; }
-
-.priority-btn {
-  width: 40rpx;
-  height: 40rpx;
-  border-radius: 100rpx;
-  background: #fff5f5;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.priority-btn text { font-size: 18rpx; color: #8B3A3A; }
-.priority-btn--disabled { background: #f1f5f9; }
-.priority-btn--disabled text { color: #cbd5e1; }
-
-.priority-badge {
-  background: #8B3A3A;
-  border-radius: 100rpx;
-  padding: 4rpx 16rpx;
-}
-
-.priority-num { font-size: 20rpx; font-weight: 700; color: #ffffff; }
-
-.deadline-pill {
-  padding: 6rpx 16rpx;
-  border-radius: 100rpx;
-  font-size: 20rpx;
-  font-weight: 600;
-  background: #f0fdf4;
-  color: #16a34a;
-  border: 1rpx solid #bbf7d0;
-}
+/* Priority controls - Removed for Tinder style */
 
 /* Received interests */
 .received-list {
-  padding: 0 32rpx;
+  padding: 0 32rpx 120rpx;
   display: flex;
   flex-direction: column;
-  gap: 16rpx;
+  gap: 24rpx;
 }
 
 .received-item {
-  background: #ffffff;
-  border-radius: 24rpx;
+  background: var(--color-bg-page);
+  border-radius: var(--radius-md);
   padding: 24rpx;
-  box-shadow: 0 4rpx 24rpx rgba(15,23,42,0.07);
+  box-shadow: var(--shadow-sm);
   display: flex;
   align-items: center;
   gap: 20rpx;
@@ -160,11 +143,21 @@
   justify-content: space-between;
 }
 
-.received-name  { font-size: 30rpx; font-weight: 700; color: #0f172a; }
-.received-score { font-size: 24rpx; font-weight: 700; }
+.received-name { 
+  font-size: 30rpx; 
+  font-weight: 700; 
+  color: var(--color-text-primary); 
+}
+
+.received-score { 
+  font-size: 24rpx; 
+  font-weight: 700; 
+  color: var(--color-primary);
+}
+
 .received-reason {
   font-size: 24rpx;
-  color: #64748b;
+  color: var(--color-text-secondary);
   line-height: 1.4;
   overflow: hidden;
   display: -webkit-box;
@@ -174,8 +167,8 @@
 
 .received-deadline {
   display: inline-flex;
-  self-align: flex-start;
-  padding: 4rpx 14rpx;
+  align-self: flex-start;
+  padding: 8rpx 16rpx;
   border-radius: 100rpx;
   font-size: 20rpx;
   font-weight: 600;
@@ -183,7 +176,152 @@
   border-style: solid;
 }
 
-.received-deadline.normal { background: #f0fdf4; color: #16a34a; border-color: #bbf7d0; }
-.received-deadline.urgent { background: #fef2f2; color: #dc2626; border-color: #fca5a5; }
+.received-deadline.normal { 
+  background: #f0fdf4; 
+  color: #16a34a; 
+  border-color: #bbf7d0; 
+}
 
-.received-arrow { font-size: 40rpx; color: #cbd5e1; }
+.received-deadline.urgent { 
+  background: #fef2f2; 
+  color: #dc2626; 
+  border-color: #fca5a5; 
+}
+
+.received-arrow { 
+  font-size: 40rpx; 
+  color: var(--color-text-tertiary); 
+}
+
+/* Page root wrapper */
+.page-root { 
+  position: relative; 
+  height: 100%; 
+  background: var(--color-bg-page);
+}
+
+.page-scroll { 
+  height: 100%; 
+}
+
+/* Feedback bottom sheet */
+.feedback-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.45);
+  z-index: 200;
+  display: flex;
+  align-items: flex-end;
+}
+
+.feedback-sheet {
+  width: 100%;
+  background: #ffffff;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: 20rpx 32rpx 48rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+
+.feedback-sheet-handle {
+  width: 64rpx;
+  height: 8rpx;
+  border-radius: 100rpx;
+  background: var(--color-border);
+  align-self: center;
+  margin-bottom: 4rpx;
+}
+
+.feedback-sheet-title {
+  font-size: 34rpx;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  text-align: center;
+}
+
+.feedback-sheet-sub {
+  font-size: 24rpx;
+  color: var(--color-text-tertiary);
+  text-align: center;
+  margin-top: -12rpx;
+}
+
+.feedback-tags-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+}
+
+.feedback-tag {
+  padding: 16rpx 28rpx;
+  border-radius: 100rpx;
+  background: var(--color-bg-muted);
+  border: 1rpx solid var(--color-border);
+}
+
+.feedback-tag text { 
+  font-size: 24rpx; 
+  color: var(--color-text-secondary); 
+}
+
+.feedback-tag--active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.feedback-tag--active text { 
+  color: #ffffff; 
+  font-weight: 700; 
+}
+
+.feedback-textarea {
+  width: 100%;
+  min-height: 160rpx;
+  background: var(--color-bg-elevated);
+  border: 1rpx solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 24rpx;
+  font-size: 26rpx;
+  color: var(--color-text-primary);
+  box-sizing: border-box;
+}
+
+.feedback-actions {
+  display: flex;
+  gap: 16rpx;
+}
+
+.feedback-btn {
+  flex: 1;
+  height: 96rpx;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.feedback-btn text { 
+  font-size: 28rpx; 
+  font-weight: 700; 
+}
+
+.feedback-btn--cancel { 
+  background: var(--color-bg-muted); 
+}
+
+.feedback-btn--cancel text { 
+  color: var(--color-text-secondary); 
+}
+
+.feedback-btn--submit { 
+  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-dark)); 
+}
+
+.feedback-btn--submit text { 
+  color: #ffffff; 
+}
+
+.feedback-btn--disabled { 
+  opacity: 0.5; 
+}

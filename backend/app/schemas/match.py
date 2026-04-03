@@ -47,3 +47,14 @@ class ReceivedInterestItem(BaseModel):
 class ReceivedInterestsResponse(BaseModel):
     user_id: int
     received: list[ReceivedInterestItem]
+
+
+# M5: Match feedback
+class MatchFeedbackRequest(BaseModel):
+    feedback_text: str | None = None
+    feedback_tags: list[str] | None = None
+
+
+class MatchFeedbackResponse(BaseModel):
+    match_id: int
+    feedback_saved: bool

@@ -6,18 +6,11 @@
     data-index="{{index}}"
     bindtap="onTabTap"
   >
-    <!-- Active indicator bar -->
-    <view class="tab-indicator {{index === selected ? 'tab-indicator--visible' : ''}}"></view>
-
-    <!-- Icon area -->
-    <view class="tab-icon-wrap">
-      <text class="tab-icon">{{index === selected ? item.iconActive : item.icon}}</text>
-      <!-- Heartbeat pulse dot for 心动 tab -->
-      <view wx:if="{{hasHeartbeat && item.text === '心动'}}" class="pulse-dot"></view>
-      <!-- Match count badge for 合拍 tab -->
-      <view wx:if="{{!hasHeartbeat && item.text === '合拍' && matchCount > 0}}" class="count-badge">
-        <text>{{matchCount}}</text>
-      </view>
+    <!-- Icon pill — coral background when active -->
+    <view class="tab-icon-pill {{index === selected ? 'tab-icon-pill--active' : ''}}">
+      <text class="tab-icon {{index === selected ? 'tab-icon--active' : ''}}">
+        {{index === selected ? item.iconActive : item.icon}}
+      </text>
     </view>
 
     <text class="tab-label {{index === selected ? 'tab-label--active' : ''}}">{{item.text}}</text>

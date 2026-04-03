@@ -1,4 +1,6 @@
 {
-  "navigationBarTitleText": "合拍实验室",
+  "navigationBarTitleText": "",
+  "navigationStyle": "custom",
   "usingComponents": {}
 }
+

@@ -10,6 +10,7 @@ from app.api.deps import get_current_user
 from app.db.database import get_db_session
 from app.schemas.user import (
     OnboardChatRequest,
+    OnboardSessionHistoryItem,
     OnboardSessionResponse,
     UserOnboardRequest,
     UserOnboardResponse,
@@ -55,6 +56,10 @@ async def get_onboard_session(
         can_extract=session.can_extract,
         phase=session.phase,
         message_count=session.message_count,
+        history=[
+            OnboardSessionHistoryItem(role=m["role"], content=m["content"])
+            for m in session.history
+        ],
     )
 
 

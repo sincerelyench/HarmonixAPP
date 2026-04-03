@@ -29,10 +29,36 @@ type Message = {
   streaming?: boolean;
 };
 
+// ── Nudge chip topic → Chinese suggestion text ────────────────────────────────
+const NUDGE_CHIP_MAP: Record<string, string> = {
+  work_identity:         "聊聊你的工作和生活状态",
+  family_expectations:   "说说你对家庭和孩子的想法",
+  values_conflict:       "分享你在感情中最在意什么",
+  past_relationships:    "聊聊你过去的感情经历",
+  lifestyle_preferences: "说说你理想中的生活方式",
+  communication_style:   "聊聊你喜欢怎么和另一半沟通",
+  future_goals:          "分享你对未来的规划和期待",
+  deal_breakers:         "说说你在感情中的底线是什么",
+};
+
+// All known topics in the order we prefer to suggest them
+const TOPIC_ORDER = Object.keys(NUDGE_CHIP_MAP);
+
 function IconSparkle() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="white" stroke="none">
       <path d="M12 2l2.09 6.26L20 10l-5.91 1.74L12 18l-2.09-6.26L4 10l5.91-1.74z" />
+    </svg>
+  );
+}
+
+function IconMic() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+      <line x1="12" y1="19" x2="12" y2="23" />
+      <line x1="8" y1="23" x2="16" y2="23" />
     </svg>
   );
 }
@@ -80,6 +106,11 @@ export function OnboardingPage() {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [canExtract, setCanExtract] = useState(false);
   const [messageCount, setMessageCount] = useState(0);
+  // coveredTopics is only used functionally within setCoveredTopics to compute nudge chips.
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const [_coveredTopics, setCoveredTopics] = useState<string[]>([]);
+  const [nudgeChips, setNudgeChips] = useState<string[]>([]);
+  const [showVoiceTip, setShowVoiceTip] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -90,6 +121,14 @@ export function OnboardingPage() {
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, isStreaming]);
+
+  // ── Compute nudge chips from covered topics gap ────────────────────────────
+  const computeNudgeChips = useCallback((covered: string[]): string[] => {
+    return TOPIC_ORDER
+      .filter((t) => !covered.includes(t))
+      .slice(0, 2)
+      .map((t) => NUDGE_CHIP_MAP[t]);
+  }, []);
 
   // ── Load session on mount / user change ───────────────────────────────────
   useEffect(() => {
@@ -105,6 +144,8 @@ export function OnboardingPage() {
     setSessionId(null);
     setCanExtract(false);
     setMessageCount(0);
+    setCoveredTopics([]);
+    setNudgeChips([]);
     setSessionLoading(true);
 
     getOnboardSession()
@@ -123,7 +164,6 @@ export function OnboardingPage() {
       })
       .catch(() => {
         if (cancelled) return;
-        // Fallback static opening if session endpoint fails
         setMessages([
           {
             id: Date.now(),
@@ -143,16 +183,22 @@ export function OnboardingPage() {
   const handleMeta = useCallback((meta: OnboardChatMeta) => {
     setCanExtract(meta.can_extract);
     setMessageCount(meta.message_count);
+    if (meta.covered_topics) {
+      setCoveredTopics(meta.covered_topics);
+    }
   }, []);
 
   // ── Send message ──────────────────────────────────────────────────────────
-  const handleSend = () => {
-    const text = draft.trim();
-    if (!text || isStreaming || extractMutation.isPending) return;
+  const handleSend = (text?: string) => {
+    const textToSend = (text ?? draft).trim();
+    if (!textToSend || isStreaming || extractMutation.isPending) return;
+
+    // Clear nudge chips while streaming
+    setNudgeChips([]);
 
     // Append user message
     const userMsgId = Date.now();
-    setMessages((prev) => [...prev, { id: userMsgId, from: "user", text }]);
+    setMessages((prev) => [...prev, { id: userMsgId, from: "user", text: textToSend }]);
     setDraft("");
 
     // Create placeholder AI message for streaming
@@ -168,9 +214,9 @@ export function OnboardingPage() {
     abortRef.current?.abort();
 
     abortRef.current = streamOnboardChat(
-      text,
+      textToSend,
       sessionId,
-      // onDelta: append text to the streaming message
+      // onDelta
       (chunk) => {
         setMessages((prev) =>
           prev.map((m) =>
@@ -180,9 +226,9 @@ export function OnboardingPage() {
           )
         );
       },
-      // onMeta: update session state
+      // onMeta
       handleMeta,
-      // onDone: finalise streaming message
+      // onDone: show nudge chips based on covered_topics gap
       () => {
         setMessages((prev) =>
           prev.map((m) =>
@@ -192,6 +238,12 @@ export function OnboardingPage() {
         setIsStreaming(false);
         streamingMsgIdRef.current = null;
         inputRef.current?.focus();
+        // Show nudge chips after AI reply completes
+        setCoveredTopics((covered) => {
+          const chips = computeNudgeChips(covered);
+          setNudgeChips(chips);
+          return covered;
+        });
       },
       // onError
       (errMsg) => {
@@ -208,10 +260,16 @@ export function OnboardingPage() {
     );
   };
 
-  // ── Trait extraction (existing endpoint, unchanged logic) ─────────────────
+  // ── Chip click: fill draft and auto-send ──────────────────────────────────
+  const handleChipClick = (chipText: string) => {
+    setNudgeChips([]);
+    handleSend(chipText);
+  };
+
+  // ── Trait extraction ───────────────────────────────────────────────────────
   const extractMutation = useMutation({
     mutationFn: ({ submitUserId }: { submitUserId: number }) => {
-      // Pass a minimal placeholder — the backend will prefer the Redis session history
+      void submitUserId;
       return onboardUser("（使用对话记录提炼）");
     },
     onSuccess: async (_, variables) => {
@@ -262,7 +320,7 @@ export function OnboardingPage() {
             <IconSparkle />
           </div>
           <div>
-            <p className="text-sm font-semibold text-slate-900">Harmonix AI 咨询师</p>
+            <p className="text-sm font-semibold text-slate-900">合拍 AI 婚恋顾问</p>
             <p className="text-[11px]" style={{ color: "#C4786B" }}>
               {sessionLoading
                 ? "正在准备..."
@@ -284,6 +342,20 @@ export function OnboardingPage() {
       {/* Message area */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 pt-4 pb-2">
         <div className="min-h-full flex flex-col justify-end">
+
+          {/* Guidance banner — shown before first message */}
+          {!sessionLoading && messages.length === 0 && (
+            <div
+              className="mb-4 px-4 py-3 rounded-2xl text-sm leading-relaxed text-slate-600 flex items-start gap-2"
+              style={{ background: "rgba(196,120,107,0.08)", border: "1px solid rgba(196,120,107,0.2)" }}
+            >
+              <span className="text-base shrink-0">💡</span>
+              <span>
+                <strong>真实最重要</strong> · 我们不需要过度推销你，只给你合适的人。说越准确，匹配越精准。
+              </span>
+            </div>
+          )}
+
           {sessionLoading && messages.length === 0 && <TypingIndicator />}
 
           {messages.map((msg) =>
@@ -327,14 +399,35 @@ export function OnboardingPage() {
             )
           )}
 
-          {/* Show typing indicator only while session is loading (before first message) */}
+          {/* Typing indicator (streaming placeholder) */}
           {isStreaming && streamingMsgIdRef.current !== null && messages.find(
             (m) => m.id === streamingMsgIdRef.current && m.text === ""
           ) && <TypingIndicator />}
+
+          {/* Nudge chips — shown after AI reply completes, max 2 */}
+          {nudgeChips.length > 0 && !isStreaming && (
+            <div className="flex flex-wrap gap-2 mb-3 justify-end">
+              {nudgeChips.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => handleChipClick(chip)}
+                  className="px-3 py-2 rounded-full text-xs font-medium transition active:scale-95"
+                  style={{
+                    background: "rgba(196,120,107,0.10)",
+                    color: "#8B3A3A",
+                    border: "1px solid rgba(196,120,107,0.30)",
+                  }}
+                >
+                  {chip} →
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Extract CTA — appears once backend signals can_extract */}
+      {/* Extract CTA */}
       {canExtract && !sessionLoading && (
         <div className="px-4 pt-2 shrink-0">
           <button
@@ -359,7 +452,7 @@ export function OnboardingPage() {
 
       {/* Input bar */}
       <div
-        className="mx-4 my-3 flex items-center gap-2 px-4 py-3 rounded-2xl shrink-0"
+        className="mx-4 my-3 flex items-center gap-2 px-4 py-3 rounded-2xl shrink-0 relative"
         style={{
           background: "white",
           boxShadow: "0 2px 12px rgba(15,23,42,0.08)",
@@ -380,9 +473,31 @@ export function OnboardingPage() {
             }
           }}
         />
+
+        {/* Voice input — placeholder, non-functional */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowVoiceTip((v) => !v)}
+            className="flex items-center justify-center rounded-full transition"
+            style={{ width: "32px", height: "32px", color: "#cbd5e1", flexShrink: 0 }}
+            title="语音输入"
+          >
+            <IconMic />
+          </button>
+          {showVoiceTip && (
+            <div
+              className="absolute bottom-10 right-0 px-3 py-2 rounded-xl text-xs text-white whitespace-nowrap z-10"
+              style={{ background: "rgba(15,23,42,0.85)", minWidth: "200px" }}
+            >
+              语音输入功能即将上线，请继续使用文字输入
+            </div>
+          )}
+        </div>
+
         <button
           type="button"
-          onClick={handleSend}
+          onClick={() => handleSend()}
           disabled={!draft.trim() || isInputDisabled}
           className="flex items-center justify-center rounded-full transition active:scale-95 disabled:opacity-40"
           style={{ width: "36px", height: "36px", background: "#8B3A3A", flexShrink: 0 }}

@@ -28,6 +28,11 @@ class OnboardChatRequest(BaseModel):
     session_id: str | None = None
 
 
+class OnboardSessionHistoryItem(BaseModel):
+    role: str   # "assistant" | "user"
+    content: str
+
+
 class OnboardSessionResponse(BaseModel):
     session_id: str
     opening_message: str
@@ -35,6 +40,9 @@ class OnboardSessionResponse(BaseModel):
     can_extract: bool
     phase: str
     message_count: int
+    # Full conversation history — present when resuming an existing session,
+    # empty list for brand-new sessions (opening_message carries the first AI turn).
+    history: list[OnboardSessionHistoryItem] = []
 
 
 class OnboardChatMeta(BaseModel):

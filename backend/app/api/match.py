@@ -7,6 +7,8 @@ from app.api.deps import get_current_user
 from app.db.database import get_db_session
 from app.schemas.match import (
     MatchConfirmResponse,
+    MatchFeedbackRequest,
+    MatchFeedbackResponse,
     MatchListResponse,
     MatchPriorityRequest,
     MatchPriorityResponse,
@@ -91,3 +93,28 @@ async def update_match_priority(
             message=str(exc),
         )
     return MatchPriorityResponse(match_id=match_id, interest_priority=priority)
+
+
+@router.post("/{match_id}/feedback", response_model=MatchFeedbackResponse)
+async def submit_match_feedback(
+    match_id: int,
+    payload: MatchFeedbackRequest,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> MatchFeedbackResponse:
+    """Store user feedback (free text + preset tags) for a match."""
+    try:
+        await match_engine_service.save_feedback(
+            db=db,
+            match_id=match_id,
+            user_id=current_user_id,
+            feedback_text=payload.feedback_text,
+            feedback_tags=payload.feedback_tags,
+        )
+    except ValueError as exc:
+        raise_http_error(
+            status_code=400,
+            code="MATCH_FEEDBACK_FAILED",
+            message=str(exc),
+        )
+    return MatchFeedbackResponse(match_id=match_id, feedback_saved=True)

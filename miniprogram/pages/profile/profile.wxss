@@ -1,6 +1,10 @@
-.page-root { background: #F4F6FA; min-height: 100vh; }
+.page-root { background: var(--color-bg-muted); min-height: 100vh; }
 
-.page-scroll { height: 100vh; }
+.page-scroll { 
+  height: 100vh; 
+  padding-bottom: calc(120rpx + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
 
 /* Skeleton */
 .skeleton-wrap {
@@ -27,7 +31,7 @@
   width: 100%;
   height: 280rpx;
   border-radius: 28rpx;
-  background: linear-gradient(160deg, #d4c5c5 0%, #8B3A3A 60%, #3d1a1a 100%);
+  background: linear-gradient(160deg, var(--color-primary-light) 0%, var(--color-primary-dark) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -53,7 +57,7 @@
 .verified-badge {
   font-size: 28rpx;
   font-weight: 700;
-  color: #8B3A3A;
+  color: var(--color-primary-dark);
   background: #fff5f5;
   padding: 4rpx 12rpx;
   border-radius: 100rpx;
@@ -71,8 +75,8 @@
 .pill {
   padding: 8rpx 24rpx;
   border-radius: 100rpx;
-  background: #F4F6FA;
-  border: 1rpx solid #e2e8f0;
+  background: var(--color-bg-muted);
+  border: 1rpx solid var(--color-border);
 }
 
 .pill text { font-size: 24rpx; color: #64748b; }
@@ -101,7 +105,7 @@
 
 .card-icon {
   font-size: 32rpx;
-  color: #8B3A3A;
+  color: var(--color-primary-dark);
 }
 
 .card-title { font-size: 28rpx; font-weight: 700; color: #0f172a; }
@@ -111,7 +115,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: #C4786B;
+  color: var(--color-primary);
   display: block;
   margin-top: 4rpx;
 }
@@ -150,13 +154,13 @@
 .goal-chip {
   padding: 12rpx 28rpx;
   border-radius: 100rpx;
-  border: 2rpx solid #e2e8f0;
+  border: 2rpx solid var(--color-border);
 }
 
 .goal-chip text { font-size: 26rpx; color: #64748b; font-weight: 500; }
 
-.goal-chip--active { border-color: #8B3A3A; background: #fff5f5; }
-.goal-chip--active text { color: #8B3A3A; }
+.goal-chip--active { border-color: var(--color-primary-dark); background: #fff5f5; }
+.goal-chip--active text { color: var(--color-primary-dark); }
 
 /* Trait grid */
 .trait-grid {
@@ -235,10 +239,10 @@
   border: 1rpx solid #fca5a5;
 }
 
-.upload-btn text { font-size: 20rpx; font-weight: 600; color: #8B3A3A; }
+.upload-btn text { font-size: 20rpx; font-weight: 600; color: var(--color-primary-dark); }
 
 .verified-badge-lg {
   font-size: 32rpx;
   font-weight: 700;
-  color: #8B3A3A;
+  color: var(--color-primary-dark);
 }

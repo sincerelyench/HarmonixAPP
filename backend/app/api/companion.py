@@ -10,8 +10,10 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.db.database import get_db_session
 from app.services.companion_service import companion_service
 from app.utils.logging import get_logger
 
@@ -24,6 +26,9 @@ logger = get_logger(__name__)
 class CompanionChatRequest(BaseModel):
     message: str
     session_id: str | None = None  # None → start new session
+    # Optional: when the user is chatting in the context of a specific match pair,
+    # pass match_id so that relationship-scoped memories are injected and extracted.
+    match_id: int | None = None
 
 
 class SessionSummary(BaseModel):
@@ -46,6 +51,7 @@ class SessionHistoryResponse(BaseModel):
 async def companion_chat(
     payload: CompanionChatRequest,
     current_user_id: Annotated[int, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> StreamingResponse:
     """
     Stream a companion chat response.
@@ -60,9 +66,10 @@ async def companion_chat(
         )
 
     logger.info(
-        "companion.chat_request user_id=%s session_id=%s msg_len=%s",
+        "companion.chat_request user_id=%s session_id=%s match_id=%s msg_len=%s",
         current_user_id,
         payload.session_id,
+        payload.match_id,
         len(payload.message),
     )
 
@@ -70,6 +77,8 @@ async def companion_chat(
         user_id=current_user_id,
         user_message=payload.message.strip(),
         session_id=payload.session_id,
+        db=db,
+        match_id=payload.match_id,
     )
 
     return StreamingResponse(

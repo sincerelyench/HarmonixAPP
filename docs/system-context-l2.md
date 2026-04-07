@@ -244,44 +244,104 @@ Old P2 layout (婚恋进度卡 / 今日一题 / AI陪伴入口 / 情绪疏导卡
 | `miniprogram/pages/onboarding-review/onboarding-review.ts` | `onConfirm` | Trait edits on OnboardingReview are display-only — there is no `PATCH /user/traits` endpoint. Backend would need a new trait-patch endpoint to persist changes. |
 | `miniprogram/pages/profile/profile.ts` | `onGoalTap` | Relationship goal selection is not persisted — there is no `relationship_goal` field on the `users` backend schema yet. |
 
-## 11. P2 additions summary (Week 3)
+## 13. P4 additions summary — Intelligent Memory System
 
-### New pages / routes
+### Overview
 
-- `/intro` (React) + `pages/intro/` (mini program) — philosophy welcome page shown before onboarding entry; NOT in tabBar
-- Updated Onboarding flow:
-  - Guidance banner in AI chat: "AI 会根据你的回答，智能理解你的性格与期望…"
-  - Nudge chips (max 2) computed from `covered_topics` gap; tapping auto-sends the chip text
-  - Voice input: mini program uses real `wx.getRecorderManager()` + transcription via `POST /api/v1/ai/speech-to-text`; React shows placeholder toast
+A persistent episodic memory layer that closes the data flywheel: feedback written during matching is remembered, chat insights survive across sessions, and stale information is surfaced with freshness warnings.
 
-### New backend endpoints
+**LLM boundary** (strictly enforced):
+- ✅ LLM extracts memories from chat text (preference / feedback / context / reference)
+- ✅ LLM receives freshness-prefixed memories for personalised responses
+- ✅ LLM generates compressed history summaries (context compression)
+- ❌ LLM must not make match scoring or state-transition decisions
+
+### New table: `user_memories`
+
+```sql
+user_memories (
+  id                BIGSERIAL PK,
+  user_id           BIGINT FK→users,
+  match_id          BIGINT FK→matches  NULL=user-scoped,
+  layer             VARCHAR(32)   -- user | relationship | private
+  memory_type       VARCHAR(32)   -- preference | feedback | context | reference
+  name              VARCHAR(200),
+  description       VARCHAR(500), -- one-line retrieval hook with searchable keywords
+  content           TEXT,
+  source            VARCHAR(64),  -- chat_extraction | match_feedback | …
+  confidence        FLOAT,
+  created_at / updated_at  TIMESTAMPTZ NOT NULL,
+  last_validated_at TIMESTAMPTZ  NULL,
+  expires_at        TIMESTAMPTZ  NULL,  -- context→90d, reference→180d, pref/feedback never
+  is_deleted        INT NOT NULL DEFAULT 0  -- soft-delete
+)
+```
+
+### New column: `user_traits.last_validated_at TIMESTAMPTZ`
+
+Set by `user_modeling._replace_traits()` on every extraction run.  NULL = never re-validated.
+
+**Freshness injection (LLM-only; scoring is unaffected):**
+- Traits < 7 days old: no warning
+- 7–29 days: `[⚠️ N周前更新，可能已变化]`
+- ≥ 30 days: `[⚠️ N月前更新，可能已过时]`
+- NULL age: `[⚠️ 从未更新，可能已过时]`
+
+`build_trait_freshness_block(traits)` in `memory_service.py` generates the `<system-reminder>` block.  Injected into companion system prompt alongside memory context.  `UserTraitItem.last_validated_at` carries the timestamp from `_load_traits` / `_load_traits_batch`.
+
+### New endpoints
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/api/v1/ai/speech-to-text` | Whisper ASR; returns `{ text: str }`; 503 if `asr_api_key` not configured |
-| `GET`  | `/api/v1/ai/daily-question` | Redis-cached daily question per user+date; TTL until midnight UTC |
-| `POST` | `/api/v1/ai/daily-question/answer` | Submit answer; returns LLM-generated reflection; cached until midnight UTC |
-| `POST` | `/api/v1/match/{match_id}/feedback` | Save match feedback (tags + free text) to `matches` table |
+| `GET`    | `/api/v1/memory/{user_id}` | List active memories; optional `?layer=` / `?memory_type=` filters; own records only |
+| `DELETE` | `/api/v1/memory/{user_id}/{memory_id}` | Soft-delete one memory (data rights); own records only |
 
-### New data model fields (matches table)
+### New service: `memory_service.py`
 
-- `matches.feedback_text TEXT` — nullable free-text feedback from user
-- `matches.feedback_tags TEXT[]` — nullable preset tag selections
+`backend/app/services/memory_service.py`
 
-### Discover tab (AI tab) new sections
+| Function | Purpose |
+|----------|---------|
+| `write_memory(...)` | Validate (confidence ≥ 0.5), redact PII, persist, rebuild Redis index |
+| `get_relevant_memories(user_id, db, limit, match_id)` | Recency + confidence retrieval; includes relationship-scoped when match_id set |
+| `build_memory_context(memories)` | Builds `<system-reminder>` block with freshness prefixes for LLM injection |
+| `build_trait_freshness_block(traits)` | Builds `<system-reminder>` block warning LLM about stale traits |
+| `extract_memories_from_chat(..., match_id)` | Throttled async LLM extraction: Pass 1 = user-scoped; Pass 2 = relationship memories (shared topics + conflicts) when match_id provided |
+| `_extract_relationship_memories(...)` | Extracts shared topics and conflict signals into MEMORY_LAYER_RELATIONSHIP records |
+| `write_match_feedback_memory(...)` | Converts match feedback tags + text → relationship-scoped FEEDBACK memory |
+| `rebuild_memory_index / get_memory_index` | Redis index: ≤150 entries / 20 KB, TTL 1 day, rebuilt on every write |
 
-1. **婚恋进度卡** — 4-step visual relationship journey card
-2. **今日一题** — daily question fetched from backend; user submits answer; LLM reflection displayed
-3. **AI陪伴入口** — entry card to AI chat
-4. **情绪疏导卡** — 4 preset emotion chips; tapping prefills AI chat message (stored via `sessionStorage` key `harmonix_prefill_msg` in React, `wx.setStorageSync` in mini program)
+### Companion chat integration
 
-### 合拍 tab improvements
+`companion_service.stream_chat_turn()` now accepts `db: AsyncSession | None` and `match_id: int | None`:
 
-- AI context banner added above candidates list (React + mini program)
-- **Match feedback**: each match card has a feedback button → bottom sheet with 8 preset tags + free text textarea → `POST /api/v1/match/{match_id}/feedback`
+1. **Before LLM call**: `get_relevant_memories(match_id=match_id)` → `build_memory_context()` + `build_trait_freshness_block()` → both appended to system prompt (2 s timeout guard; degrades gracefully on timeout/error).
+2. **After streaming completes**: two fire-and-forget background tasks:
+   - `_bg_extract()`: `extract_memories_from_chat(..., match_id=match_id)` — user-scoped + relationship memory extraction
+   - `_bg_compress()`: `_compress_history()` — triggered only when `_should_compress(history)` is True
 
-### 心动 tab improvements
+### Context compression
 
-- Matchmaker intro card at top: "💑 AI 会陪着你们走 · 每对合适的人都需要时间了解，不要轻易放弃"
-- Disabled heartbeat button text softened: "继续深入了解，心动条件尚未满足"
-- AI chat entry at bottom: "🤝 相处遇到困惑？和 AI 聊聊 →" → navigates to AI tab (`/` in React, `wx.switchTab` to `pages/discover/discover` in mini program)
+When `session.history` contains > `_COMPRESS_THRESHOLD` (40) real turns:
+- Early messages (all except last `_COMPRESS_KEEP_RECENT`=20) are folded into an LLM-generated Chinese summary
+- Summary is stored as `{"role": "system", "content": "[compressed_summary]\n..."}` at the front of history
+- Cascade compaction: prior summary is merged into the new summary on re-compression
+- LLM failure during compression is swallowed; history is left unchanged
+- All compression is async (never blocks SSE)
+
+### Match feedback loop
+
+`match_engine.save_feedback()` calls `write_match_feedback_memory()` after persisting feedback to the `matches` table.  Future matching and coaching can read this relationship-scoped memory.
+
+### Companion API change
+
+`POST /api/v1/companion/chat` request body now accepts optional `match_id: int | None`.  When provided:
+- Relationship-scoped memories for that match pair are injected into context
+- Shared topics and conflict signals extracted from the conversation are written as `MEMORY_LAYER_RELATIONSHIP` records
+
+### Redis keys added
+
+| Key | Content | TTL |
+|-----|---------|-----|
+| `memory_index:{user_id}` | Newline-separated index of active memories | 1 day (rebuilt on write) |
+| `memory_extract_state:{user_id}` | `{last_msg_count, last_run_at}` throttle state | 7 days |

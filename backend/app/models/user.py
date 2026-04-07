@@ -8,6 +8,18 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
 
+# ── Memory layer / type constants ─────────────────────────────────────────────
+# Layer: scoping of the memory record
+MEMORY_LAYER_USER         = "user"          # cross-session, per user
+MEMORY_LAYER_RELATIONSHIP = "relationship"  # per match pair
+MEMORY_LAYER_PRIVATE      = "private"       # system-only insights, not shown to user
+
+# Type: semantic classification (what kind of information)
+MEMORY_TYPE_PREFERENCE = "preference"  # communication style, habits, values
+MEMORY_TYPE_FEEDBACK   = "feedback"    # corrections / confirmations of system behaviour
+MEMORY_TYPE_CONTEXT    = "context"     # life events, current state, cannot be inferred
+MEMORY_TYPE_REFERENCE  = "reference"   # external references, favourite spots, social
+
 
 class User(Base):
     __tablename__ = "users"
@@ -43,6 +55,11 @@ class UserTrait(Base):
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )
+    # Freshness tracking: when was this trait last confirmed still valid.
+    # NULL means "never re-validated since initial extraction".
+    last_validated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
 
 
 class UserEmbedding(Base):
@@ -54,4 +71,62 @@ class UserEmbedding(Base):
     embedding: Mapped[list] = mapped_column(Vector(1024), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
+    )
+
+
+class UserMemory(Base):
+    """
+    Persistent episodic memory for a user (or a user-pair relationship).
+
+    Design principles (from memory system design doc):
+    - Only store information that CANNOT be derived from profile or chat history.
+    - `description` is a one-line retrieval hook containing searchable keywords.
+    - `content` is the full detail, loaded on demand.
+    - `layer` scopes the memory: "user" (cross-session), "relationship" (per match pair),
+      "private" (system-only, never surfaced to user).
+    - `memory_type` classifies semantics: preference / feedback / context / reference.
+    - `confidence` gates writes: anything below 0.5 should not be stored.
+    - `last_validated_at` enables freshness warnings when injecting into LLM context.
+    - `expires_at` (optional) — context memories decay; preference/feedback are eternal.
+    - Soft-deleted via `is_deleted`; never hard-deleted so audit history is preserved.
+    """
+
+    __tablename__ = "user_memories"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    # For relationship-scoped memories; NULL for user-scoped memories.
+    match_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("matches.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+
+    # Scoping / classification
+    layer: Mapped[str] = mapped_column(String(32), nullable=False)       # MEMORY_LAYER_*
+    memory_type: Mapped[str] = mapped_column(String(32), nullable=False)  # MEMORY_TYPE_*
+
+    # Core fields
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    # One-line hook sentence for retrieval — must contain searchable keywords.
+    description: Mapped[str] = mapped_column(String(500), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+
+    # Provenance
+    # Where this memory was extracted from:
+    #   chat_extraction | behavior_analysis | user_explicit
+    #   profile_inference | date_feedback | match_feedback | system_observation
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+
+    # Lifecycle
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+    last_validated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    # NULL = no expiry (preference / feedback).
+    expires_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    is_deleted: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
     )

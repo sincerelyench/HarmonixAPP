@@ -11,6 +11,15 @@ Architecture:
   - Opening message: AI does NOT proactively speak when resuming an old session.
     It only speaks first for brand-new sessions (optional; callers may skip it).
 
+Memory integration:
+  - After each streaming turn completes, memory extraction is triggered
+    asynchronously (fire-and-forget) via asyncio.create_task().
+    This does NOT block the streaming response.
+  - Before building the LLM messages, relevant user memories are fetched and
+    injected as a <system-reminder> block at the top of the conversation.
+  - The memory injection adds a DB call; it is guarded with a timeout so that
+    a slow DB never stalls the companion response.
+
 SSE event protocol (identical to onboard_chat_service):
   {"type": "delta", "text": "..."}   — streaming text chunk
   {"type": "meta", "session_id": "...", "message_count": N}  — end-of-turn metadata
@@ -19,6 +28,7 @@ SSE event protocol (identical to onboard_chat_service):
 
 LLM boundary:
   - Used for: chat response generation (companion/support role)
+  - Used for: background memory extraction (preference/feedback/context)
   - NOT used for: scoring, matching, state transitions
 
 Isolation from onboarding:
@@ -29,11 +39,14 @@ Isolation from onboarding:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from collections.abc import AsyncGenerator
 from time import perf_counter, time
 from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.redis import cache_get_json, cache_set_json
 from app.services.llm_service import llm_service
@@ -49,6 +62,14 @@ SESSION_KEY_PREFIX = "companion_session"
 INDEX_KEY_PREFIX = "companion_index"
 MAX_SESSIONS_PER_USER = 50          # cap the index to prevent unbounded growth
 MAX_HISTORY_LEN = 200               # max messages kept per session
+
+# Memory injection timeout — don't stall streaming for a slow DB
+_MEMORY_FETCH_TIMEOUT_SECONDS = 2.0
+
+# Context compression — fold early messages into a summary when history grows long
+_COMPRESS_THRESHOLD = 40            # trigger compression when history exceeds this
+_COMPRESS_KEEP_RECENT = 20          # always keep this many raw recent messages
+_COMPRESS_SUMMARY_MARKER = "[compressed_summary]"  # prefix to identify injected summaries
 
 
 # ── Session Data Class ────────────────────────────────────────────────────────
@@ -157,6 +178,101 @@ async def _register_session(user_id: int, session_id: str) -> None:
     await _save_index(user_id, index)
 
 
+# ── Context compression ───────────────────────────────────────────────────────
+
+def _should_compress(history: list[dict[str, str]]) -> bool:
+    """
+    Return True if the non-summary portion of history exceeds _COMPRESS_THRESHOLD.
+    Counts only actual user/assistant turns, not injected summary messages.
+    """
+    real_msgs = [
+        m for m in history
+        if not (m["role"] == "system" and m["content"].startswith(_COMPRESS_SUMMARY_MARKER))
+    ]
+    return len(real_msgs) > _COMPRESS_THRESHOLD
+
+
+async def _compress_history(
+    session: "CompanionSession",
+) -> None:
+    """
+    Fold early messages into a system-level summary block.
+
+    Strategy:
+    1. Split history into [old_turns | recent_turns], keeping _COMPRESS_KEEP_RECENT
+       raw messages.
+    2. Any existing compressed-summary message at index 0 is merged into the
+       old_turns to be re-summarised (cascade compaction).
+    3. Call LLM to summarise old_turns.
+    4. Replace session.history with [summary_msg] + recent_turns and persist.
+
+    This is always called asynchronously (never on the SSE hot path).
+    """
+    # Split off any existing summary at the front
+    history_without_summary = [
+        m for m in session.history
+        if not (m["role"] == "system" and m["content"].startswith(_COMPRESS_SUMMARY_MARKER))
+    ]
+    existing_summaries = [
+        m for m in session.history
+        if m["role"] == "system" and m["content"].startswith(_COMPRESS_SUMMARY_MARKER)
+    ]
+
+    if len(history_without_summary) <= _COMPRESS_KEEP_RECENT:
+        return  # nothing to fold
+
+    to_compress = history_without_summary[:-_COMPRESS_KEEP_RECENT]
+    recent = history_without_summary[-_COMPRESS_KEEP_RECENT:]
+
+    # Include prior summary text as context for the LLM to merge
+    prior_summary_text = ""
+    if existing_summaries:
+        prior_summary_text = existing_summaries[0]["content"].replace(
+            _COMPRESS_SUMMARY_MARKER + "\n", ""
+        )
+
+    convo_block = "\n".join(
+        f"{'用户' if m['role'] == 'user' else 'AI'}：{m['content']}"
+        for m in to_compress
+    )
+
+    prior_section = (
+        f"## 已有摘要\n{prior_summary_text}\n\n" if prior_summary_text else ""
+    )
+    compress_prompt = (
+        f"{prior_section}"
+        "## 需要压缩的对话片段\n"
+        f"{convo_block}\n\n"
+        "请将以上内容（以及已有摘要，如有）合并为一段简洁的中文摘要，"
+        "保留关键情绪、话题转折和用户核心诉求。不超过200字。"
+    )
+
+    try:
+        summary_text = await llm_service.generate(
+            prompt=compress_prompt,
+            max_tokens=300,
+        )
+    except Exception as exc:
+        logger.warning(
+            "companion.compress_llm_failed session_id=%s error=%s",
+            session.session_id, exc,
+        )
+        return  # leave history unchanged on LLM failure
+
+    summary_msg = {
+        "role": "system",
+        "content": f"{_COMPRESS_SUMMARY_MARKER}\n{summary_text}",
+    }
+    session.history = [summary_msg] + recent
+    await _save_session(session)
+    logger.info(
+        "companion.history_compressed session_id=%s original=%s new=%s",
+        session.session_id,
+        len(history_without_summary) + len(existing_summaries),
+        len(session.history),
+    )
+
+
 # ── Prompt builder ────────────────────────────────────────────────────────────
 
 _COMPANION_SYSTEM_PROMPT = """你是合拍 AI 的陪伴助手。你的角色是一个真诚、温暖的朋友，专注于婚恋情感支持。
@@ -233,20 +349,40 @@ class CompanionService:
         user_id: int,
         user_message: str,
         session_id: str | None,
+        db: AsyncSession | None = None,
+        match_id: int | None = None,
     ) -> AsyncGenerator[str, None]:
         """
         Process one user message and stream the AI response.
         If session_id is None or not found, creates a new session.
         Returns an async generator yielding SSE-formatted strings.
+
+        db: optional AsyncSession.  When provided, relevant memories are
+            injected into the LLM context and background extraction runs
+            after the turn completes.
+        match_id: optional.  When provided, relationship-scoped memories for
+            this match pair are injected and extracted alongside user memories.
         """
-        return self._stream_impl(user_id, user_message, session_id)
+        async for chunk in self._stream_impl(user_id, user_message, session_id, db, match_id):
+            yield chunk
 
     async def _stream_impl(
         self,
         user_id: int,
         user_message: str,
         session_id: str | None,
+        db: AsyncSession | None = None,
+        match_id: int | None = None,
     ) -> AsyncGenerator[str, None]:
+        # ── Lazy import to avoid circular imports ──────────────────────────
+        from app.services.memory_service import (
+            build_memory_context,
+            build_trait_freshness_block,
+            extract_memories_from_chat,
+            get_memory_index,
+            get_relevant_memories,
+        )
+
         # Load or create session
         session: CompanionSession | None = None
         if session_id:
@@ -269,9 +405,66 @@ class CompanionService:
         if len(session.history) > MAX_HISTORY_LEN:
             session.history = session.history[-MAX_HISTORY_LEN:]
 
+        # ── Fetch memory context (non-blocking; timeout-guarded) ───────────
+        # IMPORTANT: we open a *fresh* DB session here instead of using the
+        # request-scoped `db`.  asyncio.wait_for cancels the wrapped coroutine
+        # on timeout, which would leave the request session mid-query and in a
+        # corrupt state for any subsequent use.  A dedicated short-lived session
+        # is safe to cancel and discard without affecting the outer request.
+        memory_block = ""
+        trait_freshness_block = ""
+        if db is not None:
+            try:
+                from app.db.database import SessionLocal
+                from app.models.user import UserTrait
+                from app.schemas.user import UserTraitItem as _UTI
+                from sqlalchemy import select as _select
+
+                async def _fetch_context():
+                    async with SessionLocal() as mem_db:
+                        memories = await get_relevant_memories(user_id, mem_db, limit=5, match_id=match_id)
+                        trait_rows = await mem_db.scalars(
+                            _select(UserTrait).where(UserTrait.user_id == user_id)
+                        )
+                        traits = [
+                            _UTI(
+                                trait_key=r.trait_key,
+                                trait_value=r.trait_value,
+                                trait_text=r.trait_text,
+                                confidence=r.confidence,
+                                last_validated_at=r.last_validated_at,
+                            )
+                            for r in trait_rows
+                        ]
+                        return memories, traits
+
+                memories, traits = await asyncio.wait_for(
+                    _fetch_context(),
+                    timeout=_MEMORY_FETCH_TIMEOUT_SECONDS,
+                )
+                memory_block = build_memory_context(memories)
+                trait_freshness_block = build_trait_freshness_block(traits)
+            except asyncio.TimeoutError:
+                logger.warning(
+                    "companion.memory_fetch_timeout user_id=%s — proceeding without memory",
+                    user_id,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "companion.memory_fetch_failed user_id=%s error=%s",
+                    user_id, exc,
+                )
+
         # Build messages for LLM
+        system_content = _COMPANION_SYSTEM_PROMPT
+        # Append memory context and trait freshness warnings to system prompt so
+        # they never pollute chat history or get re-extracted as fake turns.
+        extra_blocks = [b for b in [memory_block, trait_freshness_block] if b]
+        if extra_blocks:
+            system_content = _COMPANION_SYSTEM_PROMPT + "\n\n" + "\n\n".join(extra_blocks)
+
         messages: list[dict[str, str]] = [
-            {"role": "system", "content": _COMPANION_SYSTEM_PROMPT},
+            {"role": "system", "content": system_content},
         ]
         messages.extend(session.history)
 
@@ -303,6 +496,53 @@ class CompanionService:
 
         # Ensure this session is at top of user's index
         await _register_session(user_id, session.session_id)
+
+        # ── Background memory extraction (fire-and-forget) ─────────────────
+        # Runs AFTER streaming completes so it never delays the response.
+        # IMPORTANT: the request-scoped `db` session is closed when the request
+        # context exits, which may happen before the background task runs.
+        # We therefore open a fresh DB session inside the task.
+        if db is not None:
+            _history_snapshot = list(session.history)
+            _msg_count = session.message_count
+            _user_id = user_id
+            _match_id = match_id
+
+            async def _bg_extract() -> None:
+                from app.db.database import SessionLocal
+                try:
+                    async with SessionLocal() as bg_db:
+                        existing_index = await get_memory_index(_user_id, bg_db)
+                        await extract_memories_from_chat(
+                            user_id=_user_id,
+                            db=bg_db,
+                            chat_history=_history_snapshot,
+                            current_msg_count=_msg_count,
+                            existing_index=existing_index,
+                            match_id=_match_id,
+                        )
+                except Exception as exc:
+                    logger.warning(
+                        "companion.bg_extract_failed user_id=%s error=%s",
+                        _user_id, exc,
+                    )
+
+            asyncio.create_task(_bg_extract())
+
+        # ── Background context compression (fire-and-forget) ───────────────
+        # Only triggered when history grows beyond the threshold.
+        # Uses a snapshot of the session object loaded fresh from Redis to avoid
+        # racing with the already-saved session above.
+        if _should_compress(session.history):
+            _session_id_for_compress = session.session_id
+
+            async def _bg_compress() -> None:
+                fresh = await _load_session(_session_id_for_compress)
+                if fresh is None:
+                    return
+                await _compress_history(fresh)
+
+            asyncio.create_task(_bg_compress())
 
         # Send meta event
         meta = {

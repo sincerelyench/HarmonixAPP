@@ -161,6 +161,65 @@ BEGIN
 END
 $$;
 
+-- Migration guard: add last_validated_at column to user_traits (P4 memory freshness).
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'user_traits' AND column_name = 'last_validated_at'
+  ) THEN
+    ALTER TABLE user_traits ADD COLUMN last_validated_at TIMESTAMPTZ;
+  END IF;
+END
+$$;
+
+-- P4: User memory table — persistent episodic memory per user / match pair.
+CREATE TABLE IF NOT EXISTS user_memories (
+  id                BIGSERIAL PRIMARY KEY,
+  user_id           BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  match_id          BIGINT REFERENCES matches(id) ON DELETE CASCADE,  -- NULL = user-scoped
+  layer             VARCHAR(32) NOT NULL,      -- user | relationship | private
+  memory_type       VARCHAR(32) NOT NULL,      -- preference | feedback | context | reference
+  name              VARCHAR(200) NOT NULL,
+  description       VARCHAR(500) NOT NULL,     -- one-line retrieval hook with searchable keywords
+  content           TEXT NOT NULL,
+  source            VARCHAR(64) NOT NULL,      -- chat_extraction | match_feedback | …
+  confidence        FLOAT NOT NULL,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at        TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_validated_at TIMESTAMPTZ,
+  expires_at        TIMESTAMPTZ,              -- NULL = never expires (preference/feedback)
+  is_deleted        INT NOT NULL DEFAULT 0    -- soft-delete; 0 = active, 1 = deleted
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_memories_user_id   ON user_memories(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_memories_match_id  ON user_memories(match_id);
+CREATE INDEX IF NOT EXISTS idx_user_memories_lookup    ON user_memories(user_id, is_deleted, expires_at);
+
+-- Migration guard: add CHECK constraints for layer and memory_type enum values.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'chk_user_memories_layer'
+      AND conrelid = 'user_memories'::regclass
+  ) THEN
+    ALTER TABLE user_memories
+      ADD CONSTRAINT chk_user_memories_layer
+      CHECK (layer IN ('user', 'relationship', 'private'));
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'chk_user_memories_memory_type'
+      AND conrelid = 'user_memories'::regclass
+  ) THEN
+    ALTER TABLE user_memories
+      ADD CONSTRAINT chk_user_memories_memory_type
+      CHECK (memory_type IN ('preference', 'feedback', 'context', 'reference'));
+  END IF;
+END
+$$;
+
 -- Migration guard: ensure all audit timestamps are timezone-aware.
 DO $$
 BEGIN

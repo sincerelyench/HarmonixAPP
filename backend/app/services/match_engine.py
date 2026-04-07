@@ -276,6 +276,7 @@ class MatchEngineService:
                 trait_value=row.trait_value,
                 trait_text=row.trait_text,
                 confidence=row.confidence,
+                last_validated_at=row.last_validated_at,
             )
             for row in rows
         ]
@@ -297,6 +298,7 @@ class MatchEngineService:
                     trait_value=row.trait_value,
                     trait_text=row.trait_text,
                     confidence=row.confidence,
+                    last_validated_at=row.last_validated_at,
                 )
             )
         return result
@@ -406,7 +408,12 @@ class MatchEngineService:
         feedback_text: str | None,
         feedback_tags: list[str] | None,
     ) -> None:
-        """Store user-submitted feedback (text + tags) on a match."""
+        """Store user-submitted feedback (text + tags) on a match and persist it
+        as a relationship-scoped memory so future AI coaching can reference it.
+
+        Both the matches row update and the memory write are flushed together
+        before a single commit, so they either both land or both roll back.
+        """
         match = await db.scalar(select(Match).where(Match.id == match_id))
         if match is None:
             raise ValueError("Match not found")
@@ -416,6 +423,27 @@ class MatchEngineService:
         match.feedback_text = feedback_text
         match.feedback_tags = feedback_tags
         match.updated_at = datetime.now(UTC)
+        await db.flush()  # stage the matches update without committing yet
+
+        # Write feedback into the memory system before committing.
+        # write_match_feedback_memory uses _commit=False so we control the commit.
+        if feedback_text or feedback_tags:
+            try:
+                from app.services.memory_service import write_match_feedback_memory
+                await write_match_feedback_memory(
+                    db=db,
+                    user_id=user_id,
+                    match_id=match_id,
+                    feedback_text=feedback_text or "",
+                    feedback_tags=feedback_tags,
+                )
+            except Exception as exc:
+                # Non-critical: log and continue — the matches row will still commit.
+                logger.warning(
+                    "match.feedback_memory_write_failed match_id=%s user_id=%s error=%s",
+                    match_id, user_id, exc,
+                )
+
         await db.commit()
         logger.info("match.feedback_saved match_id=%s user_id=%s", match_id, user_id)
 

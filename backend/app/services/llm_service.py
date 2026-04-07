@@ -139,18 +139,38 @@ class LLMService:
         logger.info("llm.generate done via=chat_completions")
         return text
 
-    async def structured_output(self, prompt: str, schema: dict[str, Any], max_tokens: int = 1000) -> dict[str, Any]:
+    async def structured_output(
+        self,
+        prompt: str,
+        schema: dict[str, Any],
+        max_tokens: int = 1000,
+        system_override: str | None = None,
+    ) -> dict[str, Any]:
+        """
+        Call the LLM and return a parsed JSON dict matching `schema`.
+
+        Args:
+            prompt: user-facing instruction / data to analyse.
+            schema: JSON Schema object describing the expected output.
+            max_tokens: hard cap on output tokens (budget: 1000).
+            system_override: optional system prompt; if omitted a default
+                JSON-mode prompt is used.  Useful for domain-specific
+                extraction tasks (e.g. memory extraction).
+        """
         self._enforce_token_budget(max_tokens=max_tokens, budget=1000, purpose="structured_output")
 
         logger.info("llm.structured_output start max_tokens=%s", max_tokens)
         schema_str = json.dumps(schema, ensure_ascii=True)
         base_user_content = f"Schema: {schema_str}\n\nPrompt: {prompt}"
 
+        _default_system = (
+            "Return ONLY valid JSON matching the requested schema. "
+            "Do not include markdown fences."
+        )
+        system_prompt = system_override or _default_system
+
         base_messages: list[dict[str, str]] = [
-            {
-                "role": "system",
-                "content": "Return ONLY valid JSON matching the requested schema. Do not include markdown fences.",
-            },
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": base_user_content},
         ]
 
@@ -167,10 +187,7 @@ class LLMService:
 
             try:
                 text = await self._generate_via_responses(
-                    system_prompt=(
-                        "Return ONLY valid JSON matching the requested schema. "
-                        "Do not include markdown fences."
-                    ),
+                    system_prompt=system_prompt,
                     user_prompt=responses_user_prompt,
                     max_tokens=max_tokens,
                 )

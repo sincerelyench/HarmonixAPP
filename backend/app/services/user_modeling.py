@@ -140,6 +140,7 @@ class UserModelingService:
                 trait_value=row.trait_value,
                 trait_text=row.trait_text,
                 confidence=row.confidence,
+                last_validated_at=row.last_validated_at,
             )
             for row in rows
         ]
@@ -255,6 +256,7 @@ class UserModelingService:
                     trait_text=item.trait_text,
                     confidence=item.confidence,
                     updated_at=now,
+                    last_validated_at=now,  # freshness: mark as just-validated on extraction
                 )
             )
         await db.flush()

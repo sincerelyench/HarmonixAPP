@@ -14,6 +14,7 @@ from app.api import (
     companion_router,
     decision_router,
     match_router,
+    memory_router,
     system_router,
     user_router,
     verification_router,
@@ -59,6 +60,7 @@ app.include_router(chat_router, prefix=settings.api_prefix)
 app.include_router(verification_router, prefix=settings.api_prefix)
 app.include_router(ai_router, prefix=settings.api_prefix)
 app.include_router(companion_router, prefix=settings.api_prefix)
+app.include_router(memory_router, prefix=settings.api_prefix)
 
 
 @app.middleware("http")

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -70,6 +71,11 @@ class UserTraitItem(BaseModel):
     trait_value: float | None = None
     trait_text: str | None = None
     confidence: float | None = None
+    # Freshness: when the trait was last confirmed still valid.
+    # None = never re-validated since initial extraction.
+    # Carried through _load_traits so LLM injection can warn about stale traits.
+    # NOT used in scoring (scoring stays deterministic).
+    last_validated_at: datetime | None = None
 
 
 class UserOnboardResponse(BaseModel):

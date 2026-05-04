@@ -23,6 +23,11 @@ dist/
 build/
 *.tsbuildinfo
 
+## iOS CocoaPods
+Pods/
+**/Pods/
+*.xcworkspace/xcuserdata/
+
 ## Environment files
 .env
 .env.local

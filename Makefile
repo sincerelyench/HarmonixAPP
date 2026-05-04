@@ -1,4 +1,4 @@
-.PHONY: up down logs backend-install backend-run backend-smoke backend-seed backend-test backend-lint backend-typecheck frontend-install frontend-dev frontend-build frontend-lint frontend-test check
+.PHONY: up down logs backend-install backend-run backend-smoke backend-seed backend-test backend-lint backend-typecheck frontend-install frontend-dev frontend-build frontend-lint frontend-test ngrok-probe ngrok-agent-state ngrok-timeline ngrok-collect check
 
 up:
 	docker compose up -d --build
@@ -44,5 +44,17 @@ frontend-lint:
 
 frontend-test:
 	npm --prefix frontend run test
+
+ngrok-probe:
+	PYTHONPATH=backend .venv/bin/python backend/scripts/ngrok_diag.py probe --url $(URL) --output $(OUT) --interval $(or $(INTERVAL),5) $(if $(filter 1,$(INSECURE)),--insecure,)
+
+ngrok-agent-state:
+	PYTHONPATH=backend .venv/bin/python backend/scripts/ngrok_diag.py agent-state --output $(OUT) --interval $(or $(INTERVAL),5)
+
+ngrok-timeline:
+	PYTHONPATH=backend .venv/bin/python backend/scripts/ngrok_diag.py timeline --probe-log $(PROBE_LOG) --state-log $(STATE_LOG) --ngrok-log $(NGROK_LOG) --window-seconds $(or $(WINDOW),10)
+
+ngrok-collect:
+	bash backend/scripts/ngrok_diag_collect.sh $(if $(URL),--url $(URL),) --duration $(or $(DURATION),600) --interval $(or $(INTERVAL),5) --window $(or $(WINDOW),10) --out-dir $(or $(OUT_DIR),/tmp/ngrok-diag) $(if $(NGROK_LOG),--ngrok-log $(NGROK_LOG),) $(if $(filter 1,$(INSECURE)),--insecure,)
 
 check: frontend-lint frontend-test frontend-build backend-lint backend-typecheck backend-test

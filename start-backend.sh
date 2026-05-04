@@ -21,8 +21,10 @@ if ! docker info &>/dev/null; then
 fi
 ok "Docker is running"
 
-# ── 2. Docker services (postgres / redis / minio) ─────────────────────────────
-SERVICES_NEEDED=(postgres redis minio)
+# ── 2. Docker services (postgres / redis) ─────────────────────────────────────
+# MinIO is optional for normal iOS / onboarding / chat development.
+# Keep startup resilient when Docker Hub is flaky.
+SERVICES_NEEDED=(postgres redis)
 ALL_UP=true
 for svc in "${SERVICES_NEEDED[@]}"; do
   state=$(docker compose ps --format json 2>/dev/null \
@@ -47,10 +49,10 @@ print('')
 done
 
 if $ALL_UP; then
-  skip "Docker services already running (postgres / redis / minio)"
+  skip "Docker services already running (postgres / redis)"
 else
   info "Starting Docker services..."
-  docker compose up -d postgres redis minio
+  docker compose up -d postgres redis
   info "Waiting for postgres to be healthy..."
   for i in $(seq 1 30); do
     if docker compose exec -T postgres pg_isready -U harmonix -d harmonix &>/dev/null 2>&1; then
@@ -62,6 +64,15 @@ else
     fi
   done
   ok "Docker services are up"
+fi
+
+if [[ "${START_MINIO:-0}" == "1" ]]; then
+  info "Optional MinIO startup requested..."
+  if docker compose up -d minio; then
+    ok "MinIO is up"
+  else
+    skip "MinIO failed to start; continuing without verification upload support"
+  fi
 fi
 
 # ── 3. Python venv ────────────────────────────────────────────────────────────
@@ -135,6 +146,43 @@ else
   info "Seeding demo data..."
   python backend/scripts/seed_demo.py
   ok "Demo data seeded"
+fi
+
+# ── 5c. Clear shell-level Doubao overrides ───────────────────────────────────
+# Pydantic settings let process env override `.env`, which can leave uvicorn
+# stuck on stale provider credentials across restarts. Clear the known voice
+# provider keys here so local backend runs always follow the repo `.env`.
+DOUBAO_ENV_OVERRIDES=(
+  DOUBAO_REALTIME_WS_URL
+  DOUBAO_REALTIME_WS_URI
+  DOUBAO_REALTIME_APP_ID
+  DOUBAO_REALTIME_APP_KEY
+  DOUBAO_REALTIME_ACCESS_TOKEN
+  DOUBAO_REALTIME_RESOURCE_ID
+  DOUBAO_SPEECH_API_KEY
+  DOUBAO_SPEECH_RESOURCE_ID
+)
+
+HAD_DOUBAO_OVERRIDE=false
+for key in "${DOUBAO_ENV_OVERRIDES[@]}"; do
+  if [[ -n "${!key:-}" ]]; then
+    HAD_DOUBAO_OVERRIDE=true
+  fi
+  unset "$key"
+done
+
+if $HAD_DOUBAO_OVERRIDE; then
+  info "Cleared shell-level Doubao overrides so backend uses repo .env"
+fi
+
+# ── 5b. Ensure port 8000 is free ────────────────────────────────────────────
+# Kill any process using port 8000 (e.g., another repo's uvicorn on the same machine)
+info "Checking port 8000..."
+PORT_PID=$(lsof -nP -iTCP:8000 -sTCP:LISTEN -t 2>/dev/null || true)
+if [[ -n "$PORT_PID" ]]; then
+  info "Killing process $PORT_PID occupying port 8000..."
+  kill "$PORT_PID" 2>/dev/null || true
+  sleep 1
 fi
 
 # ── 6. Backend (uvicorn with --reload) ───────────────────────────────────────

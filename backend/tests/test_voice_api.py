@@ -279,6 +279,62 @@ def test_voice_open_session_onboarding_includes_conversation_context(monkeypatch
         _clear_overrides()
 
 
+def test_voice_open_session_onboarding_preserves_empty_opening_message(monkeypatch) -> None:
+    monkeypatch.setattr("app.main.init_db", _noop)
+    monkeypatch.setattr("app.main.init_redis", _noop)
+    monkeypatch.setattr("app.main.close_db", _noop)
+    monkeypatch.setattr("app.main.close_redis", _noop)
+
+    @dataclass
+    class _OnboardSession:
+        session_id: str
+        covered_topics: list[str]
+        can_extract: bool
+        phase: str
+        message_count: int
+
+    async def _create_session(**_kwargs):
+        return _FakeSession(
+            session_id="vs_open_onboarding_empty_opening",
+            user_id=101,
+            mode="onboarding",
+            provider="doubao-realtime",
+            match_id=None,
+            status="active",
+            started_at=datetime.now(UTC),
+            finalized_at=None,
+        )
+
+    async def _get_or_create_onboard_session(**_kwargs):
+        return (
+            _OnboardSession(
+                session_id="onboard_empty_opening",
+                covered_topics=["relationship_vision"],
+                can_extract=False,
+                phase="exploration",
+                message_count=1,
+            ),
+            "",
+        )
+
+    monkeypatch.setattr("app.api.voice.voice_ledger_service.create_session", _create_session)
+    monkeypatch.setattr("app.api.voice.onboard_chat_service.get_or_create_session", _get_or_create_onboard_session)
+
+    _install_overrides()
+    try:
+        with TestClient(app) as client:
+            resp = client.post(
+                "/api/v1/voice/session/open",
+                json={"mode": "onboarding", "match_id": None, "provider": "doubao-realtime"},
+            )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["conversation_context"]["session_id"] == "onboard_empty_opening"
+        assert data["conversation_context"]["opening_message"] == ""
+    finally:
+        _clear_overrides()
+
+
 def test_voice_bootstrap_onboarding_includes_conversation_context(monkeypatch) -> None:
     monkeypatch.setattr("app.main.init_db", _noop)
     monkeypatch.setattr("app.main.init_redis", _noop)
@@ -358,6 +414,87 @@ def test_voice_bootstrap_onboarding_includes_conversation_context(monkeypatch) -
         assert data["conversation_context"]["session_id"] == "onboard_1"
         assert data["conversation_context"]["opening_message"] == "你好，我们先从你最近的生活节奏开始聊。"
         assert data["conversation_context"]["covered_topics"] == ["work_identity"]
+    finally:
+        _clear_overrides()
+
+
+def test_voice_bootstrap_onboarding_preserves_empty_opening_message(monkeypatch) -> None:
+    monkeypatch.setattr("app.main.init_db", _noop)
+    monkeypatch.setattr("app.main.init_redis", _noop)
+    monkeypatch.setattr("app.main.close_db", _noop)
+    monkeypatch.setattr("app.main.close_redis", _noop)
+
+    @dataclass
+    class _OnboardSession:
+        session_id: str
+        covered_topics: list[str]
+        can_extract: bool
+        phase: str
+        message_count: int
+
+    async def _issue_session(**_kwargs):
+        return ProviderSession(
+            provider="doubao-realtime",
+            connection_mode="client_managed_sdk",
+            ws_url="wss://openspeech.bytedance.com",
+            ws_uri="/api/v3/realtime/dialogue",
+            app_id="test_app_id",
+            app_key="test_app_key",
+            access_token="test_access_token",
+            resource_id="volc.speech.dialog",
+            session_token=None,
+            expires_at=None,
+            provider_session_id=None,
+            start_engine_payload={
+                "dialog": {"bot_name": "豆包", "extra": {"model": "1.2.1.1", "input_mod": "default"}},
+                "asr": {"audio_info": {"format": "pcm", "sample_rate": 16000, "channel": 1}},
+                "tts": {"audio_config": {"format": "pcm", "sample_rate": 24000, "channel": 1}},
+            },
+        )
+
+    async def _create_session(**_kwargs):
+        return _FakeSession(
+            session_id="vs_bootstrap_onboarding_empty_opening",
+            user_id=101,
+            mode="onboarding",
+            provider="doubao-realtime",
+            match_id=None,
+            status="active",
+            started_at=datetime.now(UTC),
+            finalized_at=None,
+        )
+
+    async def _bootstrap_context(**_kwargs):
+        return ("- memory summary", 5, "")
+
+    async def _get_or_create_onboard_session(**_kwargs):
+        return (
+            _OnboardSession(
+                session_id="onboard_bootstrap_empty_opening",
+                covered_topics=["work_identity"],
+                can_extract=False,
+                phase="exploration",
+                message_count=2,
+            ),
+            "",
+        )
+
+    monkeypatch.setattr("app.api.voice.provider_session_broker.issue_session", _issue_session)
+    monkeypatch.setattr("app.api.voice.voice_ledger_service.create_session", _create_session)
+    monkeypatch.setattr("app.api.voice.voice_memory_service.get_bootstrap_context", _bootstrap_context)
+    monkeypatch.setattr("app.api.voice.onboard_chat_service.get_or_create_session", _get_or_create_onboard_session)
+
+    _install_overrides()
+    try:
+        with TestClient(app) as client:
+            resp = client.post(
+                "/api/v1/voice/session/bootstrap",
+                json={"mode": "onboarding", "provider": "doubao-realtime", "match_id": None},
+            )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["conversation_context"]["session_id"] == "onboard_bootstrap_empty_opening"
+        assert data["conversation_context"]["opening_message"] == ""
     finally:
         _clear_overrides()
 

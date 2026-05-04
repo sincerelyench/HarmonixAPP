@@ -3,11 +3,12 @@ Companion Chat Service — free-form AI companion for the Discover tab.
 
 Architecture:
   - Each conversation session is identified by a UUID session_id (NOT user_id).
-    A single user can have multiple historical sessions stored in Redis.
+    A single user can have multiple runtime sessions cached in Redis.
   - Redis key: companion_session:{session_id}  (TTL 30 days)
   - A user's session index is stored at: companion_index:{user_id}
     (list of session_id, most recent first; TTL 90 days)
-  - History is maintained server-side; frontend sends only the new message.
+  - Redis keeps runtime session state for generation and resume behavior.
+    Canonical user-visible history lives in ai_sessions/ai_turns.
   - Opening message: AI does NOT proactively speak when resuming an old session.
     It only speaks first for brand-new sessions (optional; callers may skip it).
 
@@ -49,6 +50,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.redis import cache_get_json, cache_set_json
+from app.services.conversation_service import conversation_service
 from app.services.llm_service import llm_service
 from app.utils.logging import get_logger
 
@@ -56,7 +58,7 @@ logger = get_logger(__name__)
 
 # ── Constants ─────────────────────────────────────────────────────────────────
 
-SESSION_TTL_SECONDS = 86_400 * 30   # 30 days — companion history is long-lived
+SESSION_TTL_SECONDS = 86_400 * 30   # 30 days runtime cache for companion session state
 INDEX_TTL_SECONDS = 86_400 * 90     # 90 days for the session index
 SESSION_KEY_PREFIX = "companion_session"
 INDEX_KEY_PREFIX = "companion_index"
@@ -300,6 +302,133 @@ _COMPANION_SYSTEM_PROMPT = """你是合拍 AI 的陪伴助手。你的角色是�
 
 class CompanionService:
 
+    async def _mirror_turn_to_conversation(
+        self,
+        *,
+        db: AsyncSession,
+        session: CompanionSession,
+        user_message: str,
+        assistant_message: str,
+        match_id: int | None,
+    ) -> None:
+        canonical = await conversation_service.get_session(db=db, session_id=session.session_id)
+        if canonical is None:
+            canonical = await conversation_service.create_session(
+                db=db,
+                user_id=session.user_id,
+                session_id=session.session_id,
+                mode="companion",
+                title=session.title,
+                match_id=match_id,
+                metadata_json={"source": "companion_session", "mirrors_companion_session_id": session.session_id},
+            )
+
+        await conversation_service.append_turn(
+            db=db,
+            session=canonical,
+            role="user",
+            content=user_message,
+            input_channel="text",
+            interrupted=False,
+            provider_meta_json={"source": "companion_chat"},
+        )
+        await conversation_service.append_turn(
+            db=db,
+            session=canonical,
+            role="assistant",
+            content=assistant_message,
+            input_channel="text",
+            interrupted=False,
+            provider_meta_json={"source": "companion_chat"},
+        )
+
+    async def _build_llm_messages(
+        self,
+        *,
+        user_id: int,
+        history: list[dict[str, str]],
+        db: AsyncSession | None = None,
+        match_id: int | None = None,
+    ) -> list[dict[str, str]]:
+        from app.services.memory_service import (
+            build_memory_context,
+            build_trait_freshness_block,
+            get_relevant_memories,
+        )
+
+        memory_block = ""
+        trait_freshness_block = ""
+        if db is not None:
+            try:
+                from app.db.database import SessionLocal
+                from app.models.user import UserTrait
+                from app.schemas.user import UserTraitItem as _UTI
+                from sqlalchemy import select as _select
+
+                async def _fetch_context():
+                    async with SessionLocal() as mem_db:
+                        memories = await get_relevant_memories(user_id, mem_db, limit=5, match_id=match_id)
+                        trait_rows = await mem_db.scalars(
+                            _select(UserTrait).where(UserTrait.user_id == user_id)
+                        )
+                        traits = [
+                            _UTI(
+                                trait_key=r.trait_key,
+                                trait_value=r.trait_value,
+                                trait_text=r.trait_text,
+                                confidence=r.confidence,
+                                last_validated_at=r.last_validated_at,
+                            )
+                            for r in trait_rows
+                        ]
+                        return memories, traits
+
+                memories, traits = await asyncio.wait_for(
+                    _fetch_context(),
+                    timeout=_MEMORY_FETCH_TIMEOUT_SECONDS,
+                )
+                memory_block = build_memory_context(memories)
+                trait_freshness_block = build_trait_freshness_block(traits)
+            except asyncio.TimeoutError:
+                logger.warning(
+                    "companion.memory_fetch_timeout user_id=%s — proceeding without memory",
+                    user_id,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "companion.memory_fetch_failed user_id=%s error=%s",
+                    user_id, exc,
+                )
+
+        system_content = _COMPANION_SYSTEM_PROMPT
+        extra_blocks = [b for b in [memory_block, trait_freshness_block] if b]
+        if extra_blocks:
+            system_content = _COMPANION_SYSTEM_PROMPT + "\n\n" + "\n\n".join(extra_blocks)
+
+        messages: list[dict[str, str]] = [{"role": "system", "content": system_content}]
+        messages.extend(history)
+        return messages
+
+    async def generate_reply_for_history(
+        self,
+        *,
+        user_id: int,
+        history: list[dict[str, str]],
+        db: AsyncSession | None = None,
+        match_id: int | None = None,
+    ) -> str:
+        messages = await self._build_llm_messages(
+            user_id=user_id,
+            history=history,
+            db=db,
+            match_id=match_id,
+        )
+
+        chunks: list[str] = []
+        async for chunk in self._stream_with_messages(messages):
+            chunks.append(chunk)
+        return "".join(chunks).strip()
+
     async def create_session(self, user_id: int) -> CompanionSession:
         """Create a new companion session and register it in the user's index."""
         session = CompanionSession(
@@ -374,15 +503,6 @@ class CompanionService:
         db: AsyncSession | None = None,
         match_id: int | None = None,
     ) -> AsyncGenerator[str, None]:
-        # ── Lazy import to avoid circular imports ──────────────────────────
-        from app.services.memory_service import (
-            build_memory_context,
-            build_trait_freshness_block,
-            extract_memories_from_chat,
-            get_memory_index,
-            get_relevant_memories,
-        )
-
         # Load or create session
         session: CompanionSession | None = None
         if session_id:
@@ -405,68 +525,12 @@ class CompanionService:
         if len(session.history) > MAX_HISTORY_LEN:
             session.history = session.history[-MAX_HISTORY_LEN:]
 
-        # ── Fetch memory context (non-blocking; timeout-guarded) ───────────
-        # IMPORTANT: we open a *fresh* DB session here instead of using the
-        # request-scoped `db`.  asyncio.wait_for cancels the wrapped coroutine
-        # on timeout, which would leave the request session mid-query and in a
-        # corrupt state for any subsequent use.  A dedicated short-lived session
-        # is safe to cancel and discard without affecting the outer request.
-        memory_block = ""
-        trait_freshness_block = ""
-        if db is not None:
-            try:
-                from app.db.database import SessionLocal
-                from app.models.user import UserTrait
-                from app.schemas.user import UserTraitItem as _UTI
-                from sqlalchemy import select as _select
-
-                async def _fetch_context():
-                    async with SessionLocal() as mem_db:
-                        memories = await get_relevant_memories(user_id, mem_db, limit=5, match_id=match_id)
-                        trait_rows = await mem_db.scalars(
-                            _select(UserTrait).where(UserTrait.user_id == user_id)
-                        )
-                        traits = [
-                            _UTI(
-                                trait_key=r.trait_key,
-                                trait_value=r.trait_value,
-                                trait_text=r.trait_text,
-                                confidence=r.confidence,
-                                last_validated_at=r.last_validated_at,
-                            )
-                            for r in trait_rows
-                        ]
-                        return memories, traits
-
-                memories, traits = await asyncio.wait_for(
-                    _fetch_context(),
-                    timeout=_MEMORY_FETCH_TIMEOUT_SECONDS,
-                )
-                memory_block = build_memory_context(memories)
-                trait_freshness_block = build_trait_freshness_block(traits)
-            except asyncio.TimeoutError:
-                logger.warning(
-                    "companion.memory_fetch_timeout user_id=%s — proceeding without memory",
-                    user_id,
-                )
-            except Exception as exc:
-                logger.warning(
-                    "companion.memory_fetch_failed user_id=%s error=%s",
-                    user_id, exc,
-                )
-
-        # Build messages for LLM
-        system_content = _COMPANION_SYSTEM_PROMPT
-        # Append memory context and trait freshness warnings to system prompt so
-        # they never pollute chat history or get re-extracted as fake turns.
-        extra_blocks = [b for b in [memory_block, trait_freshness_block] if b]
-        if extra_blocks:
-            system_content = _COMPANION_SYSTEM_PROMPT + "\n\n" + "\n\n".join(extra_blocks)
-
-        messages: list[dict[str, str]] = [
-            {"role": "system", "content": system_content},
-        ]
-        messages.extend(session.history)
+        messages = await self._build_llm_messages(
+            user_id=user_id,
+            history=session.history,
+            db=db,
+            match_id=match_id,
+        )
 
         # Stream AI response
         full_ai_reply = ""
@@ -497,6 +561,22 @@ class CompanionService:
         # Ensure this session is at top of user's index
         await _register_session(user_id, session.session_id)
 
+        if db is not None:
+            try:
+                await self._mirror_turn_to_conversation(
+                    db=db,
+                    session=session,
+                    user_message=user_message,
+                    assistant_message=full_ai_reply,
+                    match_id=match_id,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "companion.turn_conversation_mirror_failed session_id=%s error=%s",
+                    session.session_id,
+                    exc,
+                )
+
         # ── Background memory extraction (fire-and-forget) ─────────────────
         # Runs AFTER streaming completes so it never delays the response.
         # IMPORTANT: the request-scoped `db` session is closed when the request
@@ -507,19 +587,21 @@ class CompanionService:
             _msg_count = session.message_count
             _user_id = user_id
             _match_id = match_id
+            _session_id = session.session_id
 
             async def _bg_extract() -> None:
                 from app.db.database import SessionLocal
+                from app.services.conversation_extraction_service import conversation_extraction_service
                 try:
                     async with SessionLocal() as bg_db:
-                        existing_index = await get_memory_index(_user_id, bg_db)
-                        await extract_memories_from_chat(
-                            user_id=_user_id,
+                        await conversation_extraction_service.run_for_session(
                             db=bg_db,
-                            chat_history=_history_snapshot,
-                            current_msg_count=_msg_count,
-                            existing_index=existing_index,
+                            user_id=_user_id,
+                            session_id=_session_id,
+                            source_mode="companion",
                             match_id=_match_id,
+                            fallback_history=_history_snapshot,
+                            fallback_msg_count=_msg_count,
                         )
                 except Exception as exc:
                     logger.warning(

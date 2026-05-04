@@ -1,11 +1,9 @@
 """
 Companion Chat API:
-  POST /companion/chat          — send a message and stream AI response (SSE)
-  GET  /companion/sessions      — list all sessions for the current user
-  GET  /companion/sessions/{id} — load a specific session's history
+  POST /companion/chat — send a message and stream AI response (SSE)
 """
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -29,21 +27,6 @@ class CompanionChatRequest(BaseModel):
     # Optional: when the user is chatting in the context of a specific match pair,
     # pass match_id so that relationship-scoped memories are injected and extracted.
     match_id: int | None = None
-
-
-class SessionSummary(BaseModel):
-    session_id: str
-    title: str
-    preview: str
-    message_count: int
-    updated_at: float
-
-
-class SessionHistoryResponse(BaseModel):
-    session_id: str
-    history: list[dict[str, Any]]
-    message_count: int
-
 
 # ── Endpoints ──────────────────────────────────────────────────────────────────
 
@@ -73,7 +56,7 @@ async def companion_chat(
         len(payload.message),
     )
 
-    generator = await companion_service.stream_chat_turn(
+    generator = companion_service.stream_chat_turn(
         user_id=current_user_id,
         user_message=payload.message.strip(),
         session_id=payload.session_id,
@@ -88,35 +71,4 @@ async def companion_chat(
             "Cache-Control": "no-cache",
             "X-Accel-Buffering": "no",
         },
-    )
-
-
-@router.get("/sessions", response_model=list[SessionSummary])
-async def list_sessions(
-    current_user_id: Annotated[int, Depends(get_current_user)],
-) -> list[SessionSummary]:
-    """Return all companion sessions for the current user (most recent first)."""
-    summaries = await companion_service.list_sessions(current_user_id)
-    return [SessionSummary(**s) for s in summaries]
-
-
-@router.get("/sessions/{session_id}", response_model=SessionHistoryResponse)
-async def get_session(
-    session_id: str,
-    current_user_id: Annotated[int, Depends(get_current_user)],
-) -> SessionHistoryResponse:
-    """
-    Load the full history of a specific companion session.
-    Returns 404 if the session does not exist or has expired.
-    """
-    session = await companion_service.get_session(session_id)
-    if session is None or session.user_id != current_user_id:
-        raise HTTPException(
-            status_code=404,
-            detail={"code": "SESSION_NOT_FOUND", "message": "会话不存在或已过期"},
-        )
-    return SessionHistoryResponse(
-        session_id=session.session_id,
-        history=session.history,
-        message_count=session.message_count,
     )

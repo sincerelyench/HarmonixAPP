@@ -1,13 +1,17 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
-from pydantic import AliasChoices, Field, model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+_REPO_ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+        env_file=str(_REPO_ENV_FILE), env_file_encoding="utf-8", extra="ignore"
     )
 
     app_env: Literal["development", "staging", "production"] = "development"
@@ -18,55 +22,13 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://harmonix:harmonix@localhost:5432/harmonix"
     redis_url: str = "redis://localhost:6379/0"
 
-    llm_endpoint: str = Field(
-        validation_alias=AliasChoices(
-            "LLM_ENDPOINT",
-            "QWEN_ENDPOINT",
-            "DASHSCOPE_ENDPOINT",
-        )
-    )
-    llm_api_key: str = Field(
-        validation_alias=AliasChoices(
-            "LLM_API_KEY",
-            "QWEN_API_KEY",
-            "DASHSCOPE_API_KEY",
-        )
-    )
-    llm_model: str = Field(
-        default="qwen-plus",
-        validation_alias=AliasChoices(
-            "LLM_MODEL",
-            "QWEN_MODEL",
-        )
-    )
-    embedding_endpoint: str | None = Field(
-        default=None,
-        validation_alias=AliasChoices(
-            "EMBEDDING_ENDPOINT",
-            "QWEN_EMBEDDING_ENDPOINT",
-            "DASHSCOPE_EMBEDDING_ENDPOINT",
-        ),
-    )
-    embedding_api_key: str | None = Field(
-        default=None,
-        validation_alias=AliasChoices(
-            "EMBEDDING_API_KEY",
-            "QWEN_EMBEDDING_API_KEY",
-            "DASHSCOPE_EMBEDDING_API_KEY",
-        ),
-    )
-    embedding_model: str | None = Field(
-        default=None,
-        validation_alias=AliasChoices(
-            "EMBEDDING_MODEL",
-            "QWEN_EMBEDDING_MODEL",
-            "DASHSCOPE_EMBEDDING_MODEL",
-        )
-    )
-    embedding_vector_dim: int = Field(
-        default=1024,
-        validation_alias=AliasChoices("EMBEDDING_VECTOR_DIM"),
-    )
+    # Doubao Ark (chat + embeddings)
+    doubao_base_url: str = "https://ark.cn-beijing.volces.com/api/v3"
+    doubao_api_key: str = ""
+    doubao_llm_model: str = "doubao-seed-2-0-pro-260215"
+    doubao_embedding_model: str = "doubao-embedding-vision-250615"
+    doubao_embedding_uri: str = "/embeddings"
+    doubao_embedding_dim: int = 2048
     minio_endpoint: str = "localhost:9000"
     minio_access_key: str = "minioadmin"
     minio_secret_key: str = "minioadmin"
@@ -75,29 +37,11 @@ class Settings(BaseSettings):
 
     admin_review_key: str = "change-me"
 
-    # ASR (Automatic Speech Recognition) — optional; used by POST /ai/speech-to-text
-    # If asr_api_key is empty the endpoint returns 503 with a user-friendly message.
-    asr_api_key: str = Field(
-        default="",
-        validation_alias=AliasChoices(
-            "ASR_API_KEY",
-            "WHISPER_API_KEY",
-        ),
-    )
-    asr_endpoint: str | None = Field(
-        default=None,
-        validation_alias=AliasChoices(
-            "ASR_ENDPOINT",
-            "WHISPER_ENDPOINT",
-        ),
-    )
-    asr_model: str = Field(
-        default="whisper-1",
-        validation_alias=AliasChoices(
-            "ASR_MODEL",
-            "WHISPER_MODEL",
-        ),
-    )
+    # Doubao Speech file ASR (used by POST /ai/speech-to-text)
+    doubao_speech_api_key: str = ""
+    doubao_speech_resource_id: str = ""
+    doubao_speech_recognize_url: str = "https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash"
+    doubao_speech_timeout_seconds: float = 25.0
 
     # WeChat Mini Program credentials
     wechat_app_id: str = ""
@@ -107,6 +51,21 @@ class Settings(BaseSettings):
     jwt_secret: str = "change-me-jwt-secret"
     jwt_algorithm: str = "HS256"
     jwt_expire_seconds: int = 60 * 60 * 24 * 30  # 30 days
+
+    # Realtime voice websocket (iOS migration)
+    realtime_enabled: bool = True
+    realtime_max_audio_bytes: int = 5 * 1024 * 1024
+    realtime_min_turn_interval_ms: int = 700
+    realtime_session_ttl_seconds: int = 60 * 30
+    realtime_max_history_messages: int = 30
+    # Optional provider direct-connect metadata for voice bootstrap.
+    doubao_realtime_ws_url: str = ""
+    doubao_realtime_ws_uri: str = "/api/v3/realtime/dialogue"
+    doubao_realtime_app_id: str = ""
+    doubao_realtime_app_key: str = ""
+    doubao_realtime_access_token: str = ""
+    doubao_realtime_resource_id: str = "volc.speech.dialog"
+    doubao_realtime_dialog_model: str = "1.2.1.1"
 
     @model_validator(mode="after")
     def _validate_security_baseline(self) -> "Settings":

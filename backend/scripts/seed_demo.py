@@ -15,7 +15,6 @@ import asyncio
 import hashlib
 import math
 import random
-import sys
 from datetime import UTC, datetime
 
 import asyncpg
@@ -26,7 +25,7 @@ import os
 DATABASE_URL = os.getenv(
     "DATABASE_URL", "postgresql://harmonix:harmonix@localhost:5432/harmonix"
 ).replace("postgresql+asyncpg://", "postgresql://").replace("+asyncpg", "")
-EMBEDDING_VECTOR_DIM = int(os.getenv("EMBEDDING_VECTOR_DIM", "1024"))
+EMBEDDING_VECTOR_DIM = int(os.getenv("DOUBAO_EMBEDDING_DIM", "2048"))
 
 
 async def _get_db_embedding_dim(conn: asyncpg.Connection) -> int:

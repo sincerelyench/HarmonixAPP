@@ -1,0 +1,158 @@
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from app.config import get_settings
+from app.utils.logging import get_logger
+
+settings = get_settings()
+logger = get_logger(__name__)
+
+
+class ProviderSessionIssue(Exception):
+    def __init__(self, *, code: str, message: str, status_code: int = 503) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status_code = status_code
+
+
+@dataclass(slots=True)
+class ProviderSession:
+    provider: str
+    connection_mode: str
+    ws_url: str | None
+    ws_uri: str | None
+    app_id: str | None
+    app_key: str | None
+    access_token: str | None
+    resource_id: str | None
+    session_token: str | None
+    expires_at: datetime | None
+    provider_session_id: str | None
+    start_engine_payload: dict[str, Any] | None
+
+
+class ProviderSessionBroker:
+    """
+    Provider session bootstrap adapter.
+
+    This service intentionally does not own conversation state or memory logic.
+    It only returns provider connection metadata for direct client connections.
+    """
+
+    async def issue_session(
+        self,
+        *,
+        user_id: int,
+        mode: str,
+        provider: str,
+        match_id: int | None,
+    ) -> ProviderSession:
+        del match_id
+
+        ws_url = settings.doubao_realtime_ws_url or None
+        ws_uri = settings.doubao_realtime_ws_uri or None
+        app_id = settings.doubao_realtime_app_id or None
+        app_key = settings.doubao_realtime_app_key or None
+        access_token = settings.doubao_realtime_access_token or None
+        resource_id = settings.doubao_realtime_resource_id or None
+        connection_mode = "client_managed_sdk"
+
+        if not ws_url or not ws_uri or not app_id or not app_key or not access_token or not resource_id:
+            logger.info(
+                "voice.provider.issue_session.failed",
+                extra={
+                    "fields": {
+                        "event_name": "voice.provider.issue_session.failed",
+                        "user_id": user_id,
+                        "mode": mode,
+                        "provider": provider,
+                        "outcome": "failed",
+                        "error_code": "PROVIDER_NOT_CONFIGURED",
+                    }
+                },
+            )
+            raise ProviderSessionIssue(
+                code="PROVIDER_NOT_CONFIGURED",
+                message="语音服务未配置，请联系管理员配置豆包实时语音参数",
+                status_code=503,
+            )
+
+        start_engine_payload = self._build_start_engine_payload(user_id=user_id, mode=mode)
+
+        # Interim strategy: backend issues provider auth metadata via bootstrap.
+        # If short-lived provider session issuance is added later, this method is
+        # the single integration point to swap payload shape without breaking
+        # `/api/v1/voice/*` contracts.
+        logger.info(
+            "voice.provider.issue_session.succeeded",
+            extra={
+                "fields": {
+                    "event_name": "voice.provider.issue_session.succeeded",
+                    "user_id": user_id,
+                    "mode": mode,
+                    "provider": provider,
+                    "connection_mode": connection_mode,
+                    "resource_id": resource_id,
+                    "provider_session_id": None,
+                    "outcome": "succeeded",
+                }
+            },
+        )
+        return ProviderSession(
+            provider=provider,
+            connection_mode=connection_mode,
+            ws_url=ws_url,
+            ws_uri=ws_uri,
+            app_id=app_id,
+            app_key=app_key,
+            access_token=access_token,
+            resource_id=resource_id,
+            session_token=None,
+            expires_at=None,
+            provider_session_id=None,
+            start_engine_payload=start_engine_payload,
+        )
+
+    def _build_start_engine_payload(self, *, user_id: int, mode: str) -> dict[str, Any]:
+        del mode
+        bot_name = "豆包"
+        input_mod = "default"
+        speech_rate = 0
+        loudness_rate = 0
+        dialog_model = settings.doubao_realtime_dialog_model
+
+        return {
+            "dialog": {
+                "bot_name": bot_name,
+                "extra": {
+                    # Official doc marks dialog.extra.model as required.
+                    # Keep backend-owned config so production can switch safely.
+                    "model": dialog_model,
+                    "input_mod": input_mod,
+                },
+            },
+            "asr": {
+                "audio_info": {
+                    "format": "pcm",
+                    "sample_rate": 16000,
+                    "channel": 1,
+                },
+            },
+            "tts": {
+                "audio_config": {
+                    "format": "pcm",
+                    "sample_rate": 24000,
+                    "channel": 1,
+                    "speech_rate": speech_rate,
+                    "loudness_rate": loudness_rate,
+                },
+            },
+            "client": {
+                "uid": str(user_id),
+            },
+        }
+
+
+provider_session_broker = ProviderSessionBroker()

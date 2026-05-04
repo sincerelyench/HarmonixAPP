@@ -225,12 +225,12 @@ class MatchEngineService:
             return await self._recall_candidates_plain(db=db, user_id=user_id, limit=limit)
 
         emb = emb_row.embedding
-        if len(emb) != settings.embedding_vector_dim:
+        if len(emb) != settings.doubao_embedding_dim:
             logger.warning(
                 "match_engine.embedding_dim_mismatch_fallback user_id=%s got=%s expected=%s",
                 user_id,
                 len(emb),
-                settings.embedding_vector_dim,
+                settings.doubao_embedding_dim,
             )
             return await self._recall_candidates_plain(db=db, user_id=user_id, limit=limit)
 

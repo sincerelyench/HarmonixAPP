@@ -12,12 +12,15 @@ from app.api import (
     auth_router,
     chat_router,
     companion_router,
+    conversation_router,
     decision_router,
     match_router,
     memory_router,
     system_router,
+    trait_refresh_router,
     user_router,
     verification_router,
+    voice_router,
 )
 from app.config import get_settings
 from app.db.database import close_db, init_db
@@ -53,14 +56,17 @@ app.add_middleware(
 
 app.include_router(auth_router, prefix=settings.api_prefix)
 app.include_router(system_router, prefix=settings.api_prefix)
+app.include_router(trait_refresh_router, prefix=settings.api_prefix)
 app.include_router(user_router, prefix=settings.api_prefix)
 app.include_router(match_router, prefix=settings.api_prefix)
 app.include_router(decision_router, prefix=settings.api_prefix)
 app.include_router(chat_router, prefix=settings.api_prefix)
+app.include_router(conversation_router, prefix=settings.api_prefix)
 app.include_router(verification_router, prefix=settings.api_prefix)
 app.include_router(ai_router, prefix=settings.api_prefix)
 app.include_router(companion_router, prefix=settings.api_prefix)
 app.include_router(memory_router, prefix=settings.api_prefix)
+app.include_router(voice_router, prefix=settings.api_prefix)
 
 
 @app.middleware("http")

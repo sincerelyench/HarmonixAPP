@@ -111,17 +111,14 @@ async def onboard_user(
     current_user_id: Annotated[int, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db_session),
 ) -> UserOnboardResponse:
-    # payload.user_id is kept for backward-compat schema but auth overrides it.
-    # If a live chat session exists, prefer using its accumulated history over
-    # the raw chat_history string (which may be empty/placeholder from the new UI).
     chat_history = payload.chat_history
 
-    session = await onboard_chat_service.load_session(current_user_id)
-    if session is not None and len(session.history) >= 2:
-        session_history = session.format_history_for_extraction()
-        # Prefer session history if it's longer (more content) than the submitted string
-        if len(session_history) >= len(chat_history):
-            chat_history = session_history
+    canonical_or_runtime = await onboard_chat_service.load_history_for_extraction(
+        user_id=current_user_id,
+        db=db,
+    )
+    if canonical_or_runtime and len(canonical_or_runtime) >= len(chat_history):
+        chat_history = canonical_or_runtime
     elif len(chat_history.strip()) < 20:
         raise_http_error(
             status_code=422,

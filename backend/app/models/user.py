@@ -3,7 +3,7 @@ from datetime import datetime
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import BigInteger, Float, Integer, String, Text
 from sqlalchemy import ForeignKey
-from sqlalchemy.dialects.postgresql import TIMESTAMP
+from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
@@ -19,6 +19,11 @@ MEMORY_TYPE_PREFERENCE = "preference"  # communication style, habits, values
 MEMORY_TYPE_FEEDBACK   = "feedback"    # corrections / confirmations of system behaviour
 MEMORY_TYPE_CONTEXT    = "context"     # life events, current state, cannot be inferred
 MEMORY_TYPE_REFERENCE  = "reference"   # external references, favourite spots, social
+
+TRAIT_REFRESH_STATUS_PENDING = "pending"
+TRAIT_REFRESH_STATUS_CONFIRMED = "confirmed"
+TRAIT_REFRESH_STATUS_REJECTED = "rejected"
+TRAIT_REFRESH_STATUS_APPLIED = "applied"
 
 
 class User(Base):
@@ -68,7 +73,7 @@ class UserEmbedding(Base):
     user_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
-    embedding: Mapped[list] = mapped_column(Vector(1024), nullable=False)
+    embedding: Mapped[list] = mapped_column(Vector(2048), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )
@@ -130,3 +135,25 @@ class UserMemory(Base):
     is_deleted: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0
     )
+
+
+class UserTraitRefreshCandidate(Base):
+    __tablename__ = "user_trait_refresh_candidates"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    session_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    source_mode: Mapped[str] = mapped_column(String(32), nullable=False)
+    trait_key: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    proposed_value_text: Mapped[str] = mapped_column(Text, nullable=True)
+    proposed_value_number: Mapped[float] = mapped_column(Float, nullable=True)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    evidence_snippet: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_turn_ids: Mapped[list] = mapped_column(JSONB, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default=TRAIT_REFRESH_STATUS_PENDING)
+    first_seen_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)

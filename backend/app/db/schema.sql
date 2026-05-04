@@ -50,9 +50,32 @@ CREATE TABLE IF NOT EXISTS user_traits (
 
 CREATE TABLE IF NOT EXISTS user_embeddings (
   user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  embedding VECTOR(1024),
+  embedding VECTOR(2048),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Migration guard: reset embedding column to VECTOR(2048) for clean provider unification.
+DO $$
+DECLARE
+  current_dim INT;
+BEGIN
+  SELECT a.atttypmod
+  INTO current_dim
+  FROM pg_attribute a
+  JOIN pg_class c ON c.oid = a.attrelid
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname = 'public'
+    AND c.relname = 'user_embeddings'
+    AND a.attname = 'embedding'
+    AND a.attnum > 0
+    AND NOT a.attisdropped;
+
+  IF current_dim IS DISTINCT FROM 2048 THEN
+    ALTER TABLE user_embeddings DROP COLUMN embedding;
+    ALTER TABLE user_embeddings ADD COLUMN embedding VECTOR(2048);
+  END IF;
+END
+$$;
 
 CREATE TABLE IF NOT EXISTS matches (
   id BIGSERIAL PRIMARY KEY,
@@ -106,7 +129,8 @@ CREATE INDEX IF NOT EXISTS idx_matches_user_high ON matches(user_high);
 CREATE INDEX IF NOT EXISTS idx_conversations_match_id ON conversations(match_id);
 CREATE INDEX IF NOT EXISTS idx_events_user_event ON events(user_id, event_type);
 CREATE INDEX IF NOT EXISTS idx_user_documents_user_doc_type ON user_documents(user_id, doc_type);
-CREATE INDEX IF NOT EXISTS idx_user_embeddings_hnsw ON user_embeddings USING hnsw (embedding vector_cosine_ops);
+-- Note: pgvector ANN indexes (hnsw/ivfflat) have dimension limits below 2048.
+-- For 2048-d vectors we currently run without ANN index until a compatible index strategy is chosen.
 
 -- R-L4: Add FK from users.heartbeat_match_id → matches(id) after both tables exist.
 -- Use SET NULL on delete so users row is not lost if the match is deleted.
@@ -195,6 +219,148 @@ CREATE TABLE IF NOT EXISTS user_memories (
 CREATE INDEX IF NOT EXISTS idx_user_memories_user_id   ON user_memories(user_id);
 CREATE INDEX IF NOT EXISTS idx_user_memories_match_id  ON user_memories(match_id);
 CREATE INDEX IF NOT EXISTS idx_user_memories_lookup    ON user_memories(user_id, is_deleted, expires_at);
+
+-- Trait refresh candidates from non-onboarding committed turns.
+CREATE TABLE IF NOT EXISTS user_trait_refresh_candidates (
+  id                    BIGSERIAL PRIMARY KEY,
+  user_id               BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  session_id            VARCHAR(64) NOT NULL,
+  source_mode           VARCHAR(32) NOT NULL,
+  trait_key             VARCHAR(64) NOT NULL,
+  proposed_value_text   TEXT,
+  proposed_value_number FLOAT,
+  confidence            FLOAT NOT NULL,
+  evidence_snippet      TEXT NOT NULL,
+  evidence_turn_ids     JSONB,
+  status                VARCHAR(16) NOT NULL DEFAULT 'pending',
+  first_seen_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  last_seen_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_trait_refresh_user_status
+  ON user_trait_refresh_candidates(user_id, status, updated_at DESC);
+CREATE INDEX IF NOT EXISTS idx_trait_refresh_user_trait_status
+  ON user_trait_refresh_candidates(user_id, trait_key, status);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'chk_trait_refresh_status'
+      AND conrelid = 'user_trait_refresh_candidates'::regclass
+  ) THEN
+    ALTER TABLE user_trait_refresh_candidates
+      ADD CONSTRAINT chk_trait_refresh_status
+      CHECK (status IN ('pending', 'confirmed', 'rejected', 'applied'));
+  END IF;
+END
+$$;
+
+-- Unified AI conversation: canonical session ledger.
+CREATE TABLE IF NOT EXISTS ai_sessions (
+  id            BIGSERIAL PRIMARY KEY,
+  session_id    VARCHAR(64) NOT NULL UNIQUE,
+  user_id       BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mode          VARCHAR(32) NOT NULL DEFAULT 'companion',
+  status        VARCHAR(16) NOT NULL DEFAULT 'active',
+  title         VARCHAR(200),
+  match_id      BIGINT REFERENCES matches(id) ON DELETE CASCADE,
+  metadata_json JSONB,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  finalized_at  TIMESTAMPTZ,
+  last_turn_seq INT NOT NULL DEFAULT 0,
+  last_turn_at  TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_sessions_user_id ON ai_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_ai_sessions_match_id ON ai_sessions(match_id);
+CREATE INDEX IF NOT EXISTS idx_ai_session_user_updated ON ai_sessions(user_id, updated_at);
+
+-- Unified AI conversation: canonical final-turn ledger.
+CREATE TABLE IF NOT EXISTS ai_turns (
+  id                 BIGSERIAL PRIMARY KEY,
+  turn_id            VARCHAR(64) NOT NULL,
+  session_id         VARCHAR(64) NOT NULL REFERENCES ai_sessions(session_id) ON DELETE CASCADE,
+  user_id            BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  match_id           BIGINT REFERENCES matches(id) ON DELETE CASCADE,
+  sequence_no        INT NOT NULL,
+  role               VARCHAR(16) NOT NULL,
+  content            TEXT NOT NULL,
+  input_channel      VARCHAR(16) NOT NULL DEFAULT 'text',
+  interrupted        BOOLEAN NOT NULL DEFAULT FALSE,
+  started_at         TIMESTAMPTZ NOT NULL,
+  ended_at           TIMESTAMPTZ NOT NULL,
+  provider_meta_json JSONB,
+  created_at         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_ai_turn_session_turn UNIQUE (session_id, turn_id),
+  CONSTRAINT uq_ai_turn_session_seq UNIQUE (session_id, sequence_no)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_turns_session_id ON ai_turns(session_id);
+CREATE INDEX IF NOT EXISTS idx_ai_turns_user_id ON ai_turns(user_id);
+CREATE INDEX IF NOT EXISTS idx_ai_turns_match_id ON ai_turns(match_id);
+CREATE INDEX IF NOT EXISTS idx_ai_turn_user_created ON ai_turns(user_id, created_at);
+
+-- Voice control plane: canonical session ledger.
+CREATE TABLE IF NOT EXISTS voice_sessions (
+  id                  BIGSERIAL PRIMARY KEY,
+  session_id          VARCHAR(64) NOT NULL UNIQUE,
+  user_id             BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mode                VARCHAR(32) NOT NULL DEFAULT 'companion',
+  match_id            BIGINT REFERENCES matches(id) ON DELETE CASCADE,
+  provider            VARCHAR(64) NOT NULL,
+  provider_session_id VARCHAR(128),
+  status              VARCHAR(16) NOT NULL DEFAULT 'active',
+  started_at          TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  finalized_at        TIMESTAMPTZ,
+  last_turn_seq       INT NOT NULL DEFAULT 0,
+  last_ingested_at    TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_voice_sessions_user_id ON voice_sessions(user_id);
+CREATE INDEX IF NOT EXISTS idx_voice_sessions_match_id ON voice_sessions(match_id);
+
+-- Voice control plane: canonical committed turn ledger.
+CREATE TABLE IF NOT EXISTS voice_turns (
+  id                       BIGSERIAL PRIMARY KEY,
+  session_id               VARCHAR(64) NOT NULL REFERENCES voice_sessions(session_id) ON DELETE CASCADE,
+  turn_id                  VARCHAR(64) NOT NULL,
+  user_id                  BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  match_id                 BIGINT REFERENCES matches(id) ON DELETE CASCADE,
+  sequence_no              INT NOT NULL,
+  user_transcript_final    TEXT NOT NULL,
+  assistant_response_final TEXT,
+  interrupted              BOOLEAN NOT NULL DEFAULT FALSE,
+  started_at               TIMESTAMPTZ NOT NULL,
+  ended_at                 TIMESTAMPTZ NOT NULL,
+  provider_latency_ms      INT,
+  provider_meta_json       JSONB,
+  ingested_at              TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  extraction_status        VARCHAR(16) NOT NULL DEFAULT 'pending',
+  CONSTRAINT uq_voice_turn_session_turn UNIQUE (session_id, turn_id),
+  CONSTRAINT uq_voice_turn_session_seq UNIQUE (session_id, sequence_no)
+);
+
+CREATE INDEX IF NOT EXISTS idx_voice_turns_user_ingested ON voice_turns(user_id, ingested_at);
+CREATE INDEX IF NOT EXISTS idx_voice_turns_session_seq ON voice_turns(session_id, sequence_no);
+
+-- Materialized summary for bootstrap serving.
+CREATE TABLE IF NOT EXISTS user_memory_summaries (
+  id             BIGSERIAL PRIMARY KEY,
+  user_id        BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  match_id       BIGINT REFERENCES matches(id) ON DELETE CASCADE,
+  scope          VARCHAR(32) NOT NULL DEFAULT 'user',
+  summary_text   TEXT NOT NULL,
+  memory_version INT NOT NULL DEFAULT 1,
+  updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_user_memory_summary_scope UNIQUE (user_id, match_id, scope)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_memory_summaries_user ON user_memory_summaries(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_memory_summaries_match ON user_memory_summaries(match_id);
 
 -- Migration guard: add CHECK constraints for layer and memory_type enum values.
 DO $$

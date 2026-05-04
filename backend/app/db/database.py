@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator
+from pathlib import Path
 
 from sqlalchemy import text
 from sqlalchemy.orm import DeclarativeBase
@@ -7,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.config import get_settings
 
 settings = get_settings()
+_SCHEMA_SQL = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
 
 
 class Base(DeclarativeBase):
@@ -27,9 +29,11 @@ SessionLocal = async_sessionmaker(
 
 
 async def init_db() -> None:
-    # R-H5: Verify connectivity on startup rather than silently succeeding.
+    # Verify connectivity first, then apply the repo-native schema script.
     async with engine.begin() as conn:
         await conn.execute(text("SELECT 1"))
+        raw_conn = await conn.get_raw_connection()
+        await raw_conn.driver_connection.execute(_SCHEMA_SQL)
 
 
 async def close_db() -> None:

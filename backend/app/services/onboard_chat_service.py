@@ -2,14 +2,15 @@
 Onboard Chat Service — Counsellor-paced live conversation engine.
 
 Architecture:
-  - Each user gets a Redis-persisted session (TTL 24h) keyed by onboard_session:{user_id}
+  - Each user gets a Redis-persisted runtime session (TTL 24h) keyed by onboard_session:{user_id}
   - Every user message triggers:
       1. (Every 10 turns) Steering check: meta-evaluation LLM call (non-streaming, ~200ms)
       2. Main chat response: streaming LLM call using full system prompt + covered topics
       3. (After stream) Topic detection: lightweight LLM side-call (max_tokens=100)
       4. Session state update: covered_topics, phase, can_extract
   - Opening message: generated once from user profile (nickname/age/gender)
-  - History is maintained server-side in Redis; frontend sends only the new message
+  - Redis keeps onboarding runtime state and short-lived resume context.
+    Canonical user-visible history lives in ai_sessions/ai_turns.
 
 LLM boundary: this service uses LLM for:
   - Chat response generation (counsellor role)
@@ -31,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.redis import cache_get_json, cache_set_json
 from app.models.user import User
+from app.services.conversation_service import conversation_service
 from app.services.llm_service import llm_service
 from app.utils.logging import get_logger
 
@@ -65,12 +67,13 @@ PHASE_RAPPORT_MAX = 3       # message_count 0-3
 PHASE_EXPLORATION_MAX = 10  # message_count 4-10, covered < 4
 PHASE_DEEPENING_MAX = 20    # message_count 11-20 OR covered >= 4
 
-# Extraction gate: covered >= 5 topics OR message_count >= 12
-CAN_EXTRACT_TOPICS = 5
-CAN_EXTRACT_MESSAGES = 12
+# Extraction gate: covered >= 4 topics OR message_count >= 8
+CAN_EXTRACT_TOPICS = 4
+CAN_EXTRACT_MESSAGES = 8
 
 # Steering: run meta-evaluation every N user messages
 STEERING_INTERVAL = 10
+VOICE_STEERING_INTERVAL = 4
 
 
 # ── Session Data Class ────────────────────────────────────────────────────────
@@ -295,9 +298,9 @@ AI：{ai_reply}
 
 # ── Steering evaluation ───────────────────────────────────────────────────────
 
-async def _run_steering_check(session: OnboardSession) -> str | None:
-    """Run meta-evaluation every STEERING_INTERVAL messages. Returns steering instruction or None."""
-    if session.message_count == 0 or session.message_count % STEERING_INTERVAL != 0:
+async def _run_steering_check(session: OnboardSession, interval: int = STEERING_INTERVAL) -> str | None:
+    """Run meta-evaluation every N messages. Returns steering instruction or None."""
+    if session.message_count == 0 or session.message_count % interval != 0:
         return None
     if session.message_count == session.last_steering_at:
         return None  # already ran for this count
@@ -390,6 +393,106 @@ async def _detect_topics(user_message: str, ai_reply: str, session: OnboardSessi
 
 class OnboardChatService:
 
+    async def _get_canonical_session(self, *, db: AsyncSession, user_id: int) -> OnboardSession | None:
+        sessions = await conversation_service.list_sessions(
+            db=db,
+            user_id=user_id,
+            mode="onboarding",
+            limit=1,
+        )
+        if not sessions:
+            return None
+
+        canonical = sessions[0]
+        if canonical.status != "active":
+            return None
+
+        turns = await conversation_service.list_turns(db=db, session_id=canonical.session_id)
+        metadata = canonical.metadata_json or {}
+        return OnboardSession(
+            session_id=canonical.session_id,
+            user_id=canonical.user_id,
+            phase=metadata.get("phase", "rapport"),
+            message_count=metadata.get("message_count", max(len([t for t in turns if t.role == "user"]), 0)),
+            covered_topics=list(metadata.get("covered_topics") or []),
+            history=[{"role": turn.role, "content": turn.content} for turn in turns],
+            can_extract=bool(metadata.get("can_extract", False)),
+            created_at=canonical.created_at.timestamp(),
+            updated_at=canonical.updated_at.timestamp(),
+        )
+
+    async def _finalize_canonical_session(self, *, db: AsyncSession, user_id: int) -> None:
+        sessions = await conversation_service.list_sessions(
+            db=db,
+            user_id=user_id,
+            mode="onboarding",
+            limit=1,
+        )
+        if not sessions:
+            return
+        session = sessions[0]
+        if session.status == "finalized":
+            return
+        await conversation_service.finalize_session(db=db, session=session)
+
+    async def _mirror_turn_to_conversation(
+        self,
+        *,
+        db: AsyncSession,
+        session: OnboardSession,
+        user_message: str,
+        assistant_message: str,
+    ) -> None:
+        canonical = await conversation_service.get_session(db=db, session_id=session.session_id)
+        if canonical is None:
+            canonical = await conversation_service.create_session(
+                db=db,
+                user_id=session.user_id,
+                session_id=session.session_id,
+                mode="onboarding",
+                title=None,
+                match_id=None,
+                metadata_json={
+                    "source": "onboard_session",
+                    "mirrors_onboard_session_id": session.session_id,
+                    "phase": session.phase,
+                    "covered_topics": session.covered_topics,
+                    "can_extract": session.can_extract,
+                    "message_count": session.message_count,
+                },
+            )
+        else:
+            canonical.metadata_json = {
+                **(canonical.metadata_json or {}),
+                "source": "onboard_session",
+                "mirrors_onboard_session_id": session.session_id,
+                "phase": session.phase,
+                "covered_topics": session.covered_topics,
+                "can_extract": session.can_extract,
+                "message_count": session.message_count,
+            }
+            await db.flush()
+            await db.commit()
+
+        await conversation_service.append_turn(
+            db=db,
+            session=canonical,
+            role="user",
+            content=user_message,
+            input_channel="text",
+            interrupted=False,
+            provider_meta_json={"source": "onboard_chat"},
+        )
+        await conversation_service.append_turn(
+            db=db,
+            session=canonical,
+            role="assistant",
+            content=assistant_message,
+            input_channel="text",
+            interrupted=False,
+            provider_meta_json={"source": "onboard_chat"},
+        )
+
     async def get_or_create_session(
         self, user_id: int, db: AsyncSession
     ) -> tuple[OnboardSession, str]:
@@ -407,6 +510,20 @@ class OnboardChatService:
                 session.covered_topics,
             )
             # Return last AI message as "opening" so frontend can restore context
+            last_ai = next(
+                (m["content"] for m in reversed(session.history) if m["role"] == "assistant"),
+                None,
+            )
+            return session, last_ai or ""
+
+        session = await self._get_canonical_session(db=db, user_id=user_id)
+        if session is not None:
+            logger.info(
+                "onboard_chat.session_restored_from_conversation user_id=%s msg_count=%s covered=%s",
+                user_id,
+                session.message_count,
+                session.covered_topics,
+            )
             last_ai = next(
                 (m["content"] for m in reversed(session.history) if m["role"] == "assistant"),
                 None,
@@ -533,6 +650,20 @@ class OnboardChatService:
         # Persist updated session
         await _save_session(session)
 
+        try:
+            await self._mirror_turn_to_conversation(
+                db=db,
+                session=session,
+                user_message=user_message,
+                assistant_message=full_ai_reply,
+            )
+        except Exception as exc:
+            logger.warning(
+                "onboard_chat.turn_conversation_mirror_failed session_id=%s error=%s",
+                session.session_id,
+                exc,
+            )
+
         # Send meta event with updated session state
         meta = {
             "type": "meta",
@@ -577,6 +708,62 @@ class OnboardChatService:
             for chunk in llm_service._chunk_text(text, size=8):
                 yield chunk
 
+    async def generate_reply_from_history(
+        self,
+        *,
+        user_id: int,
+        history: list[dict[str, str]],
+        covered_topics: list[str] | None = None,
+        message_count: int | None = None,
+        last_steering_at: int = 0,
+        steering_interval: int = VOICE_STEERING_INTERVAL,
+    ) -> tuple[str, dict[str, Any]]:
+        """Generate one onboarding reply from full history without touching Redis."""
+        session = OnboardSession(
+            session_id=f"voice-onboarding:{user_id}",
+            user_id=user_id,
+            covered_topics=list(covered_topics or []),
+            history=list(history),
+            message_count=message_count if message_count is not None else len([m for m in history if m.get("role") == "user"]),
+            last_steering_at=last_steering_at,
+        )
+
+        if not session.history or session.history[-1].get("role") != "user":
+            raise ValueError("history must end with a user message")
+
+        steering_instruction = await _run_steering_check(session, interval=steering_interval)
+        system_prompt = _build_system_prompt(session, steering_instruction)
+
+        messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+        messages.extend(session.history)
+
+        chunks: list[str] = []
+        async for chunk in self._stream_with_messages(messages):
+            chunks.append(chunk)
+        assistant_message = "".join(chunks).strip()
+        if not assistant_message:
+            assistant_message = "我在，我们继续慢慢聊。"
+
+        user_message = str(session.history[-1].get("content") or "")
+        session.history.append({"role": "assistant", "content": assistant_message})
+
+        newly_covered = await _detect_topics(user_message, assistant_message, session)
+        for topic in newly_covered:
+            if topic not in session.covered_topics:
+                session.covered_topics.append(topic)
+
+        session.phase = _calculate_phase(session.message_count, len(session.covered_topics))
+        session.can_extract = _calculate_can_extract(session.message_count, len(session.covered_topics))
+
+        meta = {
+            "covered_topics": session.covered_topics,
+            "can_extract": session.can_extract,
+            "phase": session.phase,
+            "message_count": session.message_count,
+            "last_steering_at": session.last_steering_at,
+        }
+        return assistant_message, meta
+
     def get_session_history_for_extraction(self, session: OnboardSession) -> str:
         """Format session history as plain text for the existing trait extraction endpoint."""
         return session.format_history_for_extraction()
@@ -585,10 +772,43 @@ class OnboardChatService:
         """Public accessor for loading a session (used by the onboard endpoint)."""
         return await _load_session(user_id)
 
+    async def load_history_for_extraction(self, *, user_id: int, db: AsyncSession) -> str | None:
+        """Load onboarding history text for extraction, preferring canonical turns."""
+        sessions = await conversation_service.list_sessions(
+            db=db,
+            user_id=user_id,
+            mode="onboarding",
+            limit=1,
+        )
+        if sessions:
+            turns = await conversation_service.list_turns(db=db, session_id=sessions[0].session_id, limit=200)
+            if turns:
+                lines = []
+                for turn in turns:
+                    role = "AI" if turn.role == "assistant" else "用户"
+                    lines.append(f"{role}: {turn.content}")
+                history_text = "\n\n".join(lines).strip()
+                if history_text:
+                    return history_text
+
+        session = await _load_session(user_id)
+        if session is not None and session.history:
+            text = session.format_history_for_extraction().strip()
+            if text:
+                return text
+        return None
+
     async def delete_session(self, user_id: int) -> None:
         """Clean up session after successful trait extraction."""
         from app.db.redis import cache_delete
         await cache_delete(_session_key(user_id))
+        try:
+            from app.db.database import SessionLocal
+
+            async with SessionLocal() as db:
+                await self._finalize_canonical_session(db=db, user_id=user_id)
+        except Exception as exc:
+            logger.warning("onboard_chat.canonical_finalize_failed user_id=%s error=%s", user_id, exc)
         logger.info("onboard_chat.session_deleted user_id=%s", user_id)
 
 

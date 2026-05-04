@@ -14,7 +14,6 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
 
 from app.api.deps import get_current_user
-from app.config import get_settings
 from app.db.redis import cache_get_json, cache_set_json
 from app.schemas.ai import (
     DailyQuestionAnswerRequest,
@@ -24,10 +23,10 @@ from app.schemas.ai import (
     DiscoverTopicsResponse,
     SpeechToTextResponse,
 )
+from app.services.asr_service import ASRServiceError, asr_service
 from app.utils.logging import get_logger
 
 router = APIRouter(prefix="/ai", tags=["ai"])
-settings = get_settings()
 logger = get_logger(__name__)
 
 
@@ -101,15 +100,6 @@ async def speech_to_text(
     Transcribe an uploaded audio file using the configured ASR provider.
     Accepts mp3, wav, m4a. Falls back to a descriptive error if ASR is not configured.
     """
-    if not settings.asr_api_key:
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": "ASR_UNAVAILABLE",
-                "message": "语音识别功能暂未配置，请使用文字输入",
-            },
-        )
-
     audio_bytes = await file.read()
     filename = file.filename or "audio.mp3"
     content_type = file.content_type or "audio/mpeg"
@@ -117,27 +107,24 @@ async def speech_to_text(
     logger.info("asr.request user_id=%s filename=%s size=%s", current_user_id, filename, len(audio_bytes))
 
     try:
-        from openai import AsyncOpenAI
-
-        client = AsyncOpenAI(
-            base_url=settings.asr_endpoint or settings.llm_endpoint,
-            api_key=settings.asr_api_key,
+        text = await asr_service.transcribe_oneshot(
+            audio_bytes=audio_bytes,
+            content_type=content_type,
+            filename=filename,
+            user_id=current_user_id,
         )
-
-        # Use OpenAI-compatible Whisper transcription endpoint
-        import io
-        audio_file = io.BytesIO(audio_bytes)
-        audio_file.name = filename
-
-        transcript = await client.audio.transcriptions.create(
-            model=settings.asr_model,
-            file=(filename, audio_bytes, content_type),
-            language="zh",
-        )
-        text = transcript.text.strip()
         logger.info("asr.success user_id=%s chars=%s", current_user_id, len(text))
         return SpeechToTextResponse(text=text)
 
+    except ASRServiceError as exc:
+        logger.error("asr.failed user_id=%s code=%s error=%s", current_user_id, exc.code, exc)
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={
+                "code": exc.code,
+                "message": exc.message,
+            },
+        ) from exc
     except Exception as exc:
         logger.error("asr.failed user_id=%s error=%s", current_user_id, exc)
         raise HTTPException(

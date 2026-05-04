@@ -14,23 +14,23 @@ logger = get_logger(__name__)
 
 def _normalize_openai_base(endpoint: str) -> str:
     normalized = endpoint.rstrip("/")
-    if "/v1" in normalized:
-        return normalized + "/"
-    return normalized + "/v1/"
+    if normalized.endswith("/v1"):
+        normalized = normalized[: -len("/v1")]
+    return normalized + "/"
 
 
 class LLMService:
     def __init__(self) -> None:
-        if not settings.llm_endpoint or not settings.llm_api_key:
-            raise ValueError("LLM endpoint/api key are required")
-
-        base = _normalize_openai_base(settings.llm_endpoint)
+        base = _normalize_openai_base(settings.doubao_base_url)
+        api_key = settings.doubao_api_key or "missing-api-key"
         self._client = AsyncOpenAI(
             base_url=base,
-            api_key=settings.llm_api_key,
+            api_key=api_key,
         )
-        self._chat_model = settings.llm_model
-        logger.info("llm.client initialized provider=qwen endpoint=%s", base)
+        self._chat_model = settings.doubao_llm_model
+        if not settings.doubao_api_key:
+            logger.warning("llm.client initialized without doubao_api_key")
+        logger.info("llm.client initialized provider=doubao endpoint=%s", base)
 
     def _require_model(self) -> str:
         if not self._chat_model:
@@ -268,10 +268,10 @@ class LLMService:
 
     async def health_probe(self) -> dict[str, Any]:
         model = self._require_model()
-        endpoint = settings.llm_endpoint.rstrip("/")
+        endpoint = settings.doubao_base_url.rstrip("/")
         result: dict[str, Any] = {
             "ok": False,
-            "provider": "qwen",
+            "provider": "doubao",
             "endpoint": endpoint,
             "model": model,
             "sdk_version": openai.__version__,

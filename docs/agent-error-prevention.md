@@ -12,6 +12,13 @@ Before any code edit, agent must read in order:
 
 If a task conflicts with these docs, update docs first or document exception in PR/commit notes.
 
+## Current client platform (mandatory)
+
+- Active client debugging platform is now **native iOS on real device**.
+- Do not assume local backend `127.0.0.1` is reachable from iPhone.
+- Ignore `miniprogram/` by default unless the user explicitly asks for mini program work.
+- For iOS network failures, check base URL/domain reachability before changing business logic.
+
 ## Known mistakes and prevention
 
 ### 1) Mistake: demo fallbacks made behavior look fake
@@ -46,14 +53,14 @@ If a task conflicts with these docs, update docs first or document exception in 
   - maintain concise L1/L2 docs
   - require read order at task start
 
-### 5) Mistake: LLM endpoint/model mismatch causes 404/401
+### 5) Mistake: Doubao endpoint/model mismatch causes 404/401
 
 - Symptom: onboarding fails with `404 Resource not found` or `401 invalid api key`, UI shows AI unavailable.
-- Root cause: endpoint not using Qwen-compatible OpenAI path, wrong model id, or wrong API key.
+- Root cause: Ark endpoint/model mismatch, Speech endpoint mismatch, or wrong Doubao credential scope.
 - Prevention:
-  - use Qwen OpenAI-compatible endpoint via `LLM_ENDPOINT` (e.g. DashScope compatible-mode `/v1`)
-  - always set `LLM_MODEL` to a valid Qwen model name (e.g. `qwen-plus`)
-  - ensure `LLM_API_KEY` and embedding key are from the same provider account scope
+  - use `DOUBAO_BASE_URL` + `DOUBAO_API_KEY` for chat/embedding only
+  - use `DOUBAO_LLM_MODEL` and `DOUBAO_EMBEDDING_MODEL` with `DOUBAO_EMBEDDING_DIM=2048`
+  - use `DOUBAO_SPEECH_*` for `/ai/speech-to-text` and `DOUBAO_REALTIME_*` for `/voice/*`
 
 ### 6) Mistake: editing onboarding flow without updating the full P0 demo quad
 
@@ -134,6 +141,34 @@ If a task conflicts with these docs, update docs first or document exception in 
   - For any page that is part of the TabBar (`app.json` -> `tabBar.list`), ensure the main scrollable area or fixed bottom elements have enough padding/margin to clear the TabBar.
   - Add `calc({TabBarHeight}rpx + env(safe-area-inset-bottom))` to the `padding-bottom` of the scroll-view or the `bottom`/`margin-bottom` of fixed elements. For example, if the TabBar is 100rpx tall, use `calc(116rpx + env(safe-area-inset-bottom))` or `120rpx` for a safe margin.
   - Test this explicitly on pages like Chat, Discover, and Profile.
+
+### 15) Mistake: iOS device uses localhost API base
+
+- Symptom: UI popup shows "Could not connect to the server." or 网络连接失败.
+- Root cause: dev base URL set to `http://127.0.0.1:8000`, which points to the iPhone itself, not the Mac backend.
+- Prevention:
+  - treat iOS real device as primary debugging client
+  - in develop mode on real devices, default API base to a reachable HTTPS domain
+  - keep localhost base only for DevTools simulator/local machine workflows
+
+### 16) Mistake: adding another independent AI chat ledger
+
+- Symptom: a new AI feature appears to work locally but history continuity breaks across onboarding, companion, and voice surfaces.
+- Root cause: implementing feature-specific chat storage instead of writing to the canonical unified AI conversation model.
+- Prevention:
+  - accepted target architecture is `ai_sessions` + `ai_turns` as the canonical AI conversation ledger
+  - do not add a new long-term AI chat store in Redis, Postgres, or client state without a new ADR
+  - during migration, treat current onboarding/companion/voice ledgers as transitional only
+  - if a feature needs realtime behavior, separate transport/control-plane concerns from canonical history storage
+
+### 17) Mistake: treating voice UI as a second chat history page
+
+- Symptom: voice screen shows subtitles, message history, summary, and status blocks all at once, while the main chat surface also exists elsewhere.
+- Root cause: mixing live voice interaction responsibilities with canonical history responsibilities in one page.
+- Prevention:
+  - unified history should appear in the primary chat page only
+  - `VoiceChatView` should be a live voice/subtitle surface, not a second transcript/history product
+  - committed final turns may be stored canonically, but live partials should remain presentation-only
 
 - For onboarding/matching/decision changes:
   - check deterministic boundary is preserved

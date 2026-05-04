@@ -2,13 +2,13 @@
 
 This file defines mandatory operating rules for coding agents in this repository.
 
-## ⚠️ CURRENT FOCUS: WeChat Mini Program ONLY
+## ⚠️ CURRENT FOCUS: iOS ONLY
 
-**All active development is in `miniprogram/`. Do NOT touch `frontend/` unless explicitly requested.**
+**All active client development is in the native iOS app. Ignore `miniprogram/` unless explicitly requested.**
 
-- `frontend/` is frozen — ignore it entirely for all tasks
-- Every fix, feature, and review must target `miniprogram/` source files
-- If a task description mentions both frontend and mini program, clarify with the user before touching `frontend/`
+- Default all fixes, features, and reviews to the iOS app and its supporting backend/docs
+- `miniprogram/` is legacy for current work and should be ignored unless the user explicitly asks for it
+- If a task description mentions both iOS and mini program, clarify with the user before touching `miniprogram/`
 
 ## 0) Mandatory Read Order
 

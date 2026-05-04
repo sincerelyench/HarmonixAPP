@@ -23,7 +23,11 @@ Purpose: ultra-compact context for agents before coding.
 - Backend: FastAPI async (`backend/app`)
 - Data: PostgreSQL + pgvector, Redis, MinIO
 - Frontend: React + TypeScript (`frontend/src`)
-- Mini Program: native WeChat + TypeScript (`miniprogram/`)
+- iOS app: native iOS client (active client target)
+- Mini Program: native WeChat + TypeScript (`miniprogram/`, legacy unless explicitly requested)
+- Active debug client: iOS real device (network assumptions must follow device constraints)
+- AI providers: Doubao only (Ark for chat/embedding, Speech for ASR/realtime)
+- Embedding dimension baseline: `2048`
 
 ## Critical Services
 
@@ -31,8 +35,11 @@ Purpose: ultra-compact context for agents before coding.
 - `backend/app/services/match_engine.py`: deterministic scoring + match upsert + received-interests query
 - `backend/app/services/decision_engine.py`: heartbeat eligibility and transition rules
 - `backend/app/services/llm_service.py`: structured output and generation wrapper
-- `backend/app/services/onboard_chat_service.py`: counsellor-paced onboarding chat (Redis keyed by `user_id`)
-- `backend/app/services/companion_service.py`: free-form companion chat (Redis keyed by `session_id` UUID — NOT user_id)
+- Current pre-convergence chat services:
+  - `backend/app/services/onboard_chat_service.py`: counsellor-paced onboarding chat (current implementation, transitional)
+  - `backend/app/services/companion_service.py`: free-form companion chat (current implementation, transitional)
+  - `backend/app/services/voice_ledger_service.py`: voice session/turn ledger (current implementation, transitional)
+- Target architecture: unify canonical AI history under `ai_sessions` + `ai_turns`; do not treat current split ledgers as the long-term model
 
 ## Critical Rules
 
@@ -40,10 +47,10 @@ Purpose: ultra-compact context for agents before coding.
 - Heartbeat eligibility = score + stage + status rules (no LLM decision)
 - API errors should be explicit and front-end friendly
 - Do not silently degrade critical paths without clear product intent
-- Companion service and onboarding service must stay fully isolated:
-  - Different Redis key prefixes (`companion_session:` vs `onboard_session:`)
-  - Different system prompts
-  - Different session management (companion: UUID-keyed multi-session; onboarding: user_id-keyed single-session)
+- Current migration note:
+  - existing onboarding/companion/voice stores are still separate in code today
+  - future work must converge canonical history into `ai_sessions` + `ai_turns`
+  - do not add another independent AI chat ledger
 
 ## Demo Defaults
 

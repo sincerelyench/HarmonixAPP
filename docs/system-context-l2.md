@@ -47,6 +47,7 @@ Purpose: compact but actionable architecture and implementation notes for agents
 - Onboarding trait extraction is expected to be real AI analysis
 - If AI call fails, API returns explicit service-unavailable error
 - Frontend should surface retry-friendly copy
+- `/api/v1/ai/speech-to-text` is backed by Doubao Speech file ASR (HTTP), not realtime dialog bootstrap
 - Full P0 UI flow (counsellor-paced) **as of P3**:
   1. App launch → `IntroGate` checks `localStorage["harmonix_intro_seen"]`
      - Not set → redirect to `/intro` (forced, no skip)
@@ -58,14 +59,39 @@ Purpose: compact but actionable architecture and implementation notes for agents
      - After consent confirm → writes `harmonix_intro_seen=1` to `localStorage` → navigates to `/onboarding`
   3. `Onboarding` (counsellor-paced, open-ended):
      - No fixed step count; nudge chips (max 2) appear after each user message
-     - "跳过" always available → back to Discover
-     - Extract button appears after covered_topics ≥ 4 OR message_count ≥ 8
-     - On successful extraction → `OnboardingReview`
+      - "跳过" always available → back to Discover
+      - iOS Debug-only skip: `#if DEBUG` 按钮在 header 右上角，点击后直接跳过 onboarding + review 进入主 Tab；仅用于本地 UI 调试，正式包不可见
+      - Extract button appears after covered_topics ≥ 4 OR message_count ≥ 8
+      - On successful extraction → `OnboardingReview`
   4. `OnboardingReview` — 4 panels: 优势 / 需要留意 / 理想画像 / 关系优先级
      - Each tag is editable/deletable
      - "确认并查看合拍对象 →" → `Matches`
 
 - **Welcome page is deleted** (was used before P3). `/welcome` route now redirects to `/intro`.
+
+## 5.1 AI conversation architecture (current vs target)
+
+- Current implementation still has split chat history systems:
+  - onboarding history in `onboard_chat_service`
+  - companion history in `companion_service`
+  - voice history in `voice_sessions` / `voice_turns`
+- This split is transitional, not the target architecture.
+- Accepted target architecture:
+  - canonical AI history moves to `ai_sessions` + `ai_turns`
+  - onboarding, companion, and listening-record stay as modes, not separate long-term chat ledgers
+  - voice remains a realtime control plane layered on top of canonical conversation storage
+- iOS target UX split:
+  - one unified chat history surface
+  - one live voice/subtitle surface
+  - `VoiceChatView` should not be a second history page long-term
+
+## 5.2 Service boundary during migration
+
+- `onboard_chat_service` may continue to own onboarding-specific guidance and extraction heuristics during migration.
+- `companion_service` may continue to own response generation and memory-aware prompt assembly during migration.
+- `voice` control plane may continue to own realtime bootstrap/commit/finalize contracts during migration.
+- None of those services should be treated as the permanent canonical history authority going forward.
+- Future chat/history work should target the unified AI conversation architecture documented in `docs/ai-conversation-architecture.md`.
 
 ## 6. Frontend behavior notes
 
@@ -90,9 +116,12 @@ The Discover page (`frontend/src/pages/Discover.tsx`) was fully rewritten in P3:
 
 The old P2 layout (婚恋进度卡 / 今日一题 / AI陪伴入口 / 情绪疏导卡) is **replaced** by the P3 design above.
 
-## 6.1 WeChat Mini Program parity notes
+## 6.1 WeChat Mini Program parity notes (legacy reference)
+
+- Default current work to the native iOS app. Ignore `miniprogram/` unless the user explicitly asks for mini program changes.
 
 - Native mini program implementation lives under `miniprogram/` (TypeScript, custom tab bar).
+- Current primary client runtime is iOS real device; localhost API assumptions are invalid on-device.
 - Core page parity exists for:
   - `Discover`, `Onboarding`, `OnboardingReview`
   - `Matches` (with `收到的心动` sub-tab)
@@ -212,8 +241,6 @@ Old P2 layout (婚恋进度卡 / 今日一题 / AI陪伴入口 / 情绪疏导卡
 |--------|------|-------------|
 | `GET`  | `/api/v1/ai/discover-topics` | Returns 3 sampled topics from 16-topic static pool; non-deterministic |
 | `POST` | `/api/v1/companion/chat` | SSE stream for companion chat; body: `{ user_id, message, session_id? }` |
-| `GET`  | `/api/v1/companion/sessions` | List companion sessions for a user; query: `?user_id=` |
-| `GET`  | `/api/v1/companion/sessions/{session_id}` | Get full message history for one session |
 
 ### New service: companion_service.py
 
@@ -226,6 +253,11 @@ Old P2 layout (婚恋进度卡 / 今日一题 / AI陪伴入口 / 情绪疏导卡
 - Opening message only for brand-new sessions; resuming old sessions: AI waits for user
 - SSE protocol identical to `onboard_chat_service.py`: `delta` / `meta` / `done` / `error` events
 - **Isolation**: companion service and onboarding service are fully independent — different Redis keys, different system prompts, different session management. Never share session state between them.
+
+Historical note:
+
+- The above describes the current P3/P4 implementation, not the long-term target.
+- New work must not extend this split-store pattern as if it were the final architecture.
 
 ### Discover topics: _sample_topics() upgrade path
 
@@ -296,6 +328,16 @@ Set by `user_modeling._replace_traits()` on every extraction run.  NULL = never 
 | `GET`    | `/api/v1/memory/{user_id}` | List active memories; optional `?layer=` / `?memory_type=` filters; own records only |
 | `DELETE` | `/api/v1/memory/{user_id}/{memory_id}` | Soft-delete one memory (data rights); own records only |
 
+### Internal trait refresh candidate endpoints (hidden, internal validation only)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET`  | `/api/v1/user/trait-refresh-candidates` | List candidate trait refresh signals from non-onboarding committed turns |
+| `GET`  | `/api/v1/user/trait-refresh-candidates/summary` | Group internal candidates by trait_key for reviewer triage |
+| `POST` | `/api/v1/user/trait-refresh-candidates/{id}/confirm` | Mark one candidate as confirmed (does not auto-overwrite `user_traits`) |
+| `POST` | `/api/v1/user/trait-refresh-candidates/{id}/reject` | Mark one candidate as rejected |
+| `POST` | `/api/v1/user/trait-refresh-candidates/{id}/apply` | Internal apply after confirm: writes candidate into `user_traits`, refreshes trait timestamp and invalidates related caches |
+
 ### New service: `memory_service.py`
 
 `backend/app/services/memory_service.py`
@@ -319,6 +361,10 @@ Set by `user_modeling._replace_traits()` on every extraction run.  NULL = never 
 2. **After streaming completes**: two fire-and-forget background tasks:
    - `_bg_extract()`: `extract_memories_from_chat(..., match_id=match_id)` — user-scoped + relationship memory extraction
    - `_bg_compress()`: `_compress_history()` — triggered only when `_should_compress(history)` is True
+
+Extraction source priority (Phase 3 convergence step):
+- Background extraction in companion/voice now prioritizes canonical `ai_turns` history by `session_id`.
+- Falls back to runtime snapshots (`companion_session` / `voice_turns`) only when canonical turns are unavailable.
 
 ### Context compression
 
@@ -345,3 +391,44 @@ When `session.history` contains > `_COMPRESS_THRESHOLD` (40) real turns:
 |-----|---------|-----|
 | `memory_index:{user_id}` | Newline-separated index of active memories | 1 day (rebuilt on write) |
 | `memory_extract_state:{user_id}` | `{last_msg_count, last_run_at}` throttle state | 7 days |
+
+## 14. P6 additions summary — Provider-agnostic Voice Control Plane
+
+The backend voice path is unified on `/api/v1/voice/*`. The legacy `/api/v1/realtime/ws` path has been removed to avoid dual API confusion.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `POST` | `/api/v1/voice/session/bootstrap` | Create backend voice session, issue provider connection metadata, and return memory summary context |
+| `POST` | `/api/v1/voice/session/open` | Open backend logical voice session for target mode without provider re-bootstrap |
+| `POST` | `/api/v1/voice/turns` | Commit one final turn (`session_id + turn_id` idempotent), then async memory extraction |
+| `POST` | `/api/v1/voice/session/finalize` | Finalize session lifecycle, backfill pending extraction, refresh summary |
+| `GET` | `/api/v1/voice/session/{session_id}` | Retrieve session detail and recent committed turns |
+
+Current mode support on `voice` control plane includes `companion`, `listening_record`, and `onboarding`.
+For `onboarding` mode text turns, backend routes generation through onboarding orchestrator (topic coverage + steering), not companion prompt.
+
+### Voice data model additions
+
+- `voice_sessions` — canonical backend session ledger (`active/finalized/...`, provider metadata, lifecycle)
+- `voice_turns` — canonical committed turn ledger (final transcript/response only; no partial/chunk)
+- `user_memory_summaries` — materialized bootstrap summary cache with versioning
+
+Migration note:
+
+- `voice_sessions` / `voice_turns` are canonical for the current voice implementation only.
+- The accepted architecture target is to move long-term AI conversation history to neutral `ai_sessions` / `ai_turns` and keep `/api/v1/voice/*` as the realtime control plane.
+
+### Design boundary
+
+- iOS keeps low-latency audio path by connecting to provider directly.
+- Backend remains source of truth for session/turn facts, memory extraction, and serving summary.
+- `user_memories` continues as long-term memory store; summary tables are serving materialization, not replacement.
+- Listening-record mode now follows the same control plane lifecycle (`bootstrap -> turns -> finalize`) and stores facts through `voice_turns`.
+
+### Provider auth payload (current interim)
+
+- `POST /api/v1/voice/session/bootstrap` `provider_session` now carries provider direct-connect auth fields for iOS runtime:
+  - `ws_url`, `ws_uri`
+  - `app_id`, `app_key`, `access_token`, `resource_id`
+- Missing any required provider field returns `503 PROVIDER_NOT_CONFIGURED`.
+- iOS voice UI must block listening state on bootstrap/provider connection failure and surface explicit error copy.

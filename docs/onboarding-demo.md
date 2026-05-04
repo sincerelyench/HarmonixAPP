@@ -70,6 +70,7 @@ App launch
   - Guidance banner at top
   - Each AI reply streams in real-time (SSE)
   - Nudge chips (max 2) after each user message
+- iOS supports a dedicated voice-call icon entry; voice starts with one AI-led opening, then shifts to natural companion-style chat while backend extraction continues
   - [跳过] always available → back to Discover
   - Extract button appears: covered_topics >= 4 OR message_count >= 8
   - On successful extraction → /onboarding-review
@@ -312,8 +313,8 @@ These three scripts provide detailed narratives covering different relationship 
   - `GET /api/v1/ai/discover-topics` is a static random sample — no AI key required.
   - If cards are missing, check the backend is running and the `ai_router` is registered.
 - Companion session history empty after chat (P3):
-  - Sessions are stored in Redis (`companion_session:{uuid}`). Check Redis is running.
-  - `GET /api/v1/companion/sessions?user_id=101` should list session UUIDs.
+  - Unified companion history now lives in the canonical conversation surface.
+  - Check `/api/v1/conversation/sessions` instead of legacy `/api/v1/companion/sessions`.
 
 ## 6) Demo user registry
 

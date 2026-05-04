@@ -55,6 +55,7 @@ frontend/src/
 backend/scripts/
   seed_demo.py   # 演示数据注入
   smoke_e2e.py   # 端到端烟雾测试
+  ngrok_diag.py  # ngrok 间歇性 hostname 故障证据采集与时间线分析
 ```
 
 ---

@@ -57,12 +57,13 @@ Purpose: compact but actionable architecture and implementation notes for agents
      - Step 4: nickname / age / gender form (昵称 required to enable CTA)
      - "开始我的故事 →" → `ConsentModal` (tiered privacy consent)
      - After consent confirm → writes `harmonix_intro_seen=1` to `localStorage` → navigates to `/onboarding`
-  3. `Onboarding` (counsellor-paced, open-ended):
-     - No fixed step count; nudge chips (max 2) appear after each user message
-      - "跳过" always available → back to Discover
-      - iOS Debug-only skip: `#if DEBUG` 按钮在 header 右上角，点击后直接跳过 onboarding + review 进入主 Tab；仅用于本地 UI 调试，正式包不可见
-      - Extract button appears after covered_topics ≥ 4 OR message_count ≥ 8
-      - On successful extraction → `OnboardingReview`
+   3. `Onboarding` (counsellor-paced, open-ended):
+      - No fixed step count; nudge chips (max 2) appear after each user message
+       - "跳过" always available → back to Discover
+       - iOS Debug-only skip: `#if DEBUG` 按钮在 header 右上角，点击后直接跳过 onboarding + review 进入主 Tab；仅用于本地 UI 调试，正式包不可见
+       - iOS: 在“会话历史”里执行“清空全部历史”后，会清掉本地 onboarding 完成标记并重新进入 `Onboarding`，但不会重新显示 `Intro`
+       - Extract button appears after covered_topics ≥ 4 OR message_count ≥ 8
+       - On successful extraction → `OnboardingReview`
   4. `OnboardingReview` — 4 panels: 优势 / 需要留意 / 理想画像 / 关系优先级
      - Each tag is editable/deletable
      - "确认并查看合拍对象 →" → `Matches`

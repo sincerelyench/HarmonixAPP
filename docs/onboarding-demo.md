@@ -72,6 +72,7 @@ App launch
   - Nudge chips (max 2) after each user message
 - iOS supports a dedicated voice-call icon entry; voice starts with one AI-led opening, then shifts to natural companion-style chat while backend extraction continues
   - [跳过] always available → back to Discover
+  - iOS: 在“会话历史”点击“清空全部历史”后，会重新进入 `/onboarding`，但不会重新走 `/intro`
   - Extract button appears: covered_topics >= 4 OR message_count >= 8
   - On successful extraction → /onboarding-review
 
@@ -306,6 +307,8 @@ These three scripts provide detailed narratives covering different relationship 
 - Intro page doesn't appear on fresh load (P3):
   - Check `localStorage["harmonix_intro_seen"]` is absent. Open DevTools → Application → Local Storage → delete the key to reset.
   - If key is present, `IntroGate` correctly skips Intro and shows Discover.
+- iOS skip 后无法再次进入 onboarding：
+  - 进入“我的” → “查看全部历史” → “清空全部”。清空后会重置本地 onboarding 完成标记，并重新进入建立档案流程。
 - Companion chat overlay doesn't open (P3):
   - Ensure `POST /api/v1/companion/chat` is reachable — check backend logs for 404 (companion router may not be registered).
   - SSE protocol is identical to onboarding chat; same `delta`/`meta`/`done`/`error` event types.

@@ -238,6 +238,22 @@ cp .env.example .env
 ./stop.sh
 ```
 
+### 5.3b 仅启动后端（无需前端）
+
+Mini Program / iOS 开发通常只需要后端。`start-backend.sh` 只启动 Docker 服务 + uvicorn，跳过前端：
+
+```bash
+./start-backend.sh
+```
+
+如需公网 HTTPS 隧道（微信小程序域名校验、iOS 远程测试）：
+
+```bash
+START_NGROK=1 ./start-backend.sh
+```
+
+脚本会自动启动 ngrok 后台隧道并从 API 提取公网 URL。停止时 `./stop.sh` 也会一并停止 ngrok。
+
 ---
 
 ### 5.4 手动分步启动
@@ -293,6 +309,11 @@ curl http://localhost:8000/healthz
 - 仅在本地修改 `miniprogram/project.config.json`
 - 不要把个人 `appid` 提交到仓库
 - 提交前可执行 `git diff miniprogram/project.config.json` 自检
+
+**后端域名访问方式：**
+
+- **方式一（ngrok 推荐）**：`START_NGROK=1 ./start-backend.sh`，用 ngrok 提供的 HTTPS 公网 URL 作为小程序后端地址，无需修改域名校验设置
+- **方式二（本地直连）**：使用 `http://127.0.0.1:8000`，但必须在微信开发者工具勾选「详情 → 本地设置 → 不校验合法域名」
 
 ---
 
@@ -406,7 +427,9 @@ curl "http://localhost:8000/api/v1/chat/stream?match_id=<match_id>&token=$TOKEN&
 ## 8. 常用命令
 
 ```bash
-./start.sh             # 一键启动（幂等，已完成步骤自动跳过）
+./start.sh             # 一键启动前后端全栈（幂等）
+./start-backend.sh     # 仅启动后端（Docker + uvicorn）
+START_NGROK=1 ./start-backend.sh  # 后端 + ngrok 公网隧道
 ./stop.sh              # 停止所有服务
 
 make up                # 仅启动 docker 服务（含 backend 容器）

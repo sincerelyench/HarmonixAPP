@@ -186,6 +186,18 @@ def _calculate_can_extract(message_count: int, covered_count: int) -> bool:
 
 # ── Prompt builders ───────────────────────────────────────────────────────────
 
+_OPENING_SYSTEM_PROMPT = """你是合拍语音助手，负责 onboarding 建档对话的开场。
+
+你的目标是让用户明确知道：接下来的轻松对话，是为了帮助合拍更准确地了解 TA，建立匹配档案。
+语气温暖、自然、克制，不像客服，不像问卷，也不像心理测试。
+
+输出要求：
+- 只输出中文开场白本身，不超过 2 句话
+- 第一句尽量使用固定风格："你好{可选昵称}，我是合拍语音助手..."，自然说明这几轮轻松对话会帮助更准确地了解用户，方便后面匹配更合适的人
+- 第二句给出一个低压力、容易回答的切入口，优先从最近的状态、生活节奏、关系期待中选择
+- 不要提模型、系统故障、技术细节
+- 不要使用 emoji，不要过度热情"""
+
 def _build_opening_prompt(nickname: str | None, age: int | None, gender: str | None) -> str:
     profile_parts = []
     if nickname:
@@ -197,16 +209,14 @@ def _build_opening_prompt(nickname: str | None, age: int | None, gender: str | N
         profile_parts.append(f"性别：{gender_zh}")
     profile_str = "，".join(profile_parts) if profile_parts else "（信息未填写）"
 
-    return f"""你是Harmonix的关系咨询师助手"和姐"。一位新用户刚进入了深度了解对话。
-用户信息：{profile_str}
+    return f"""用户信息：{profile_str}
 
-请用温暖自然的中文生成一条开场白（不超过2句话）：
-- 如果知道昵称，可以用昵称打招呼，让用户感到被看见
-- 提一个轻松的第一个问题，让用户愿意开口分享
-- 语气像朋友，不像填表，不要提"AI"或"系统"
-- 不要加emoji，不要过度热情
-
-只输出开场白本身，不要加任何前缀说明。"""
+请基于这些信息生成 onboarding 开场白。
+- 如果知道昵称，可以自然地用昵称打招呼，让用户感到被看见
+- 开场白要让用户理解：这段对话会帮助合拍建立更准确的匹配档案
+- 第一话尽量用更像产品开场的固定句式，不要写成长说明书
+- 切入口要轻松自然，避免像在盘问或填表
+- 只输出开场白本身，不要加任何前缀说明"""
 
 
 def _build_system_prompt(session: OnboardSession, steering_instruction: str | None) -> str:
@@ -227,7 +237,7 @@ def _build_system_prompt(session: OnboardSession, steering_instruction: str | No
     if steering_instruction:
         steering_block = f"\n【本轮内部指引（仅供你参考，不要念出来）】\n{steering_instruction}\n"
 
-    return f"""你是Harmonix的关系咨询师助手"和姐"。你正在帮助了解用户，为之后的精准匹配做准备。
+    return f"""你是合拍语音助手。你正在通过自然对话帮助用户建立匹配档案，为之后更准确的匹配做准备。
 
 【信息大纲（绝对不要念出来，只是你的内部参考）】
 你需要在对话中自然地了解以下6个领域：
@@ -248,8 +258,9 @@ def _build_system_prompt(session: OnboardSession, steering_instruction: str | No
 - 不要连问多个问题，不要像发问卷
 - 如果用户自然提到了某个领域，顺着深挖，不要生硬跳题
 - 已了解的领域不要重复问
-- 对话要像朋友聊天，不像心理测试
+- 对话要像被理解和被引导，不像闲聊，也不像心理测试
 - 如果用户说得很少，温和追问一句让话题展开
+- 让用户始终感觉这段对话有明确方向：是在帮助 TA 建立更准确的匹配档案
 - 如果covering ≥ 4个领域，可以说"我已经对你有了不少了解，随时可以帮你提炼"之类的"""
 
 
@@ -431,9 +442,9 @@ class OnboardChatService:
         if not sessions:
             return
         session = sessions[0]
-        if session.status == "finalized":
+        if session.status == "archived":
             return
-        await conversation_service.finalize_session(db=db, session=session)
+        await conversation_service.archive_session(db=db, session=session)
 
     async def _mirror_turn_to_conversation(
         self,
@@ -545,6 +556,58 @@ class OnboardChatService:
         logger.info("onboard_chat.session_created user_id=%s session_id=%s", user_id, session.session_id)
         return session, opening_message
 
+    async def append_voice_turn(
+        self,
+        *,
+        user_id: int,
+        user_message: str,
+        assistant_message: str | None,
+        db: AsyncSession,
+    ) -> None:
+        """Append a voice turn (user + AI) to the Redis-based onboarding session.
+
+        Called from the voice commit_turn endpoint so that real-time voice turns
+        are visible via GET /user/onboard-session, keeping iOS in sync.
+        """
+        session = await _load_session(user_id)
+        if session is None:
+            session, _ = await self.get_or_create_session(user_id, db)
+            if session is not None:
+                await _save_session(session)
+        if session is None:
+            logger.warning("onboard_chat.append_voice_turn_no_session user_id=%s", user_id)
+            return
+
+        session.history.append({"role": "user", "content": user_message})
+        if assistant_message:
+            session.history.append({"role": "assistant", "content": assistant_message})
+        session.message_count += 1
+
+        if assistant_message:
+            newly_covered = await _detect_topics(user_message, assistant_message, session)
+            for topic in newly_covered:
+                if topic not in session.covered_topics:
+                    session.covered_topics.append(topic)
+
+        session.phase = _calculate_phase(session.message_count, len(session.covered_topics))
+        session.can_extract = _calculate_can_extract(session.message_count, len(session.covered_topics))
+
+        await _save_session(session)
+
+        try:
+            await self._mirror_turn_to_conversation(
+                db=db,
+                session=session,
+                user_message=user_message,
+                assistant_message=assistant_message or "",
+            )
+        except Exception as exc:
+            logger.warning(
+                "onboard_chat.voice_turn_conversation_mirror_failed session_id=%s error=%s",
+                session.session_id,
+                exc,
+            )
+
     async def _generate_opening(self, user: User | None) -> str:
         """Generate a personalized opening message from user profile."""
         nickname = user.nickname if user else None
@@ -554,15 +617,31 @@ class OnboardChatService:
         prompt = _build_opening_prompt(nickname, age, gender)
         started = perf_counter()
         try:
-            text = await llm_service.generate(prompt=prompt, max_tokens=150)
+            try:
+                text = await llm_service._generate_via_responses(
+                    system_prompt=_OPENING_SYSTEM_PROMPT,
+                    user_prompt=prompt,
+                    max_tokens=150,
+                )
+            except Exception as exc:
+                logger.warning("onboard_chat.opening_generation_responses_failed error=%s", exc)
+                text = await llm_service._generate_via_chat_completions(
+                    system_prompt=_OPENING_SYSTEM_PROMPT,
+                    user_prompt=prompt,
+                    max_tokens=150,
+                    temperature=0.45,
+                    top_p=0.9,
+                )
             elapsed = int((perf_counter() - started) * 1000)
             logger.info("onboard_chat.opening_generated latency_ms=%s", elapsed)
             return text.strip()
         except Exception as exc:
             logger.warning("onboard_chat.opening_generation_failed error=%s", exc)
-            # Graceful fallback — static but personalised with name if available
             name_part = f"{nickname}，" if nickname else ""
-            return f"你好{name_part}很高兴认识你！随便聊聊就好，你可以和我说说你自己，或者你在感情上的想法。"
+            return (
+                f"你好，{name_part}我是合拍语音助手，这几轮轻松对话会帮我更准确地了解你，方便后面为你匹配更合适的人。"
+                "我们先从你最近的状态开始聊，好吗？"
+            )
 
     async def stream_chat_turn(
         self,

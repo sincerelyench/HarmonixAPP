@@ -5,7 +5,45 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.onboard_chat_service import OnboardSession, onboard_chat_service
+from app.services.onboard_chat_service import (
+    OnboardSession,
+    _build_opening_prompt,
+    onboard_chat_service,
+)
+
+
+def test_build_opening_prompt_requires_identity_purpose_and_easy_entry() -> None:
+    prompt = _build_opening_prompt("小雨", 29, "female")
+
+    assert "昵称：小雨" in prompt
+    assert "建立更准确的匹配档案" in prompt
+    assert "固定句式" in prompt
+
+
+@pytest.mark.asyncio
+async def test_generate_opening_fallback_uses_product_style_opening(monkeypatch) -> None:
+    async def _generate_via_responses(**_kwargs) -> str:
+        raise RuntimeError("responses unavailable")
+
+    async def _generate_via_chat_completions(**_kwargs) -> str:
+        raise RuntimeError("chat unavailable")
+
+    monkeypatch.setattr(
+        "app.services.onboard_chat_service.llm_service._generate_via_responses",
+        _generate_via_responses,
+    )
+    monkeypatch.setattr(
+        "app.services.onboard_chat_service.llm_service._generate_via_chat_completions",
+        _generate_via_chat_completions,
+    )
+
+    user = SimpleNamespace(nickname="小雨", age=29, gender="female")
+
+    opening = await onboard_chat_service._generate_opening(user)
+
+    assert opening.startswith("你好，小雨，我是合拍语音助手")
+    assert "更准确地了解你" in opening
+    assert "最近的状态开始聊" in opening
 
 
 @pytest.mark.asyncio
@@ -121,9 +159,9 @@ async def test_get_or_create_session_restores_from_canonical_when_redis_missing(
 
 
 @pytest.mark.asyncio
-async def test_delete_session_finalizes_canonical_onboarding_session(monkeypatch) -> None:
+async def test_delete_session_archives_canonical_onboarding_session(monkeypatch) -> None:
     canonical_session = SimpleNamespace(session_id="onboard_canonical_1", status="active")
-    finalized: list[str] = []
+    archived: list[str] = []
 
     async def _cache_delete(_key: str) -> None:
         return None
@@ -131,15 +169,15 @@ async def test_delete_session_finalizes_canonical_onboarding_session(monkeypatch
     async def _list_conversation_sessions(**_kwargs):
         return [canonical_session]
 
-    async def _finalize_conversation_session(**kwargs):
-        finalized.append(kwargs["session"].session_id)
-        kwargs["session"].status = "finalized"
+    async def _archive_conversation_session(**kwargs):
+        archived.append(kwargs["session"].session_id)
+        kwargs["session"].status = "archived"
         return kwargs["session"]
 
     monkeypatch.setattr("app.db.redis.cache_delete", _cache_delete)
     monkeypatch.setattr("app.services.onboard_chat_service.conversation_service.list_sessions", _list_conversation_sessions)
-    monkeypatch.setattr("app.services.onboard_chat_service.conversation_service.finalize_session", _finalize_conversation_session)
+    monkeypatch.setattr("app.services.onboard_chat_service.conversation_service.archive_session", _archive_conversation_session)
 
     await onboard_chat_service.delete_session(101)
 
-    assert finalized == ["onboard_canonical_1"]
+    assert archived == ["onboard_canonical_1"]

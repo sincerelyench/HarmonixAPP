@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -15,6 +16,24 @@ from app.services.voice_ledger_service import TurnCommitResult
 
 async def _noop() -> None:
     return None
+
+
+def _parse_sse_meta(sse_text: str) -> dict:
+    """Parse SSE response text and return the 'meta' event payload."""
+    for line in sse_text.splitlines():
+        line = line.strip()
+        if not line.startswith("data:"):
+            continue
+        raw = line[5:].strip()
+        if not raw:
+            continue
+        try:
+            event = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        if event.get("type") == "meta":
+            return event
+    raise AssertionError("No meta event found in SSE response")
 
 
 class _DummyDB:
@@ -61,6 +80,7 @@ def test_voice_bootstrap(monkeypatch) -> None:
             connection_mode="client_managed_sdk",
             ws_url="wss://openspeech.bytedance.com",
             ws_uri="/api/v3/realtime/dialogue",
+            api_key=None,
             app_id="test_app_id",
             app_key="test_app_key",
             access_token="test_access_token",
@@ -69,7 +89,7 @@ def test_voice_bootstrap(monkeypatch) -> None:
             expires_at=None,
             provider_session_id=None,
             start_engine_payload={
-                "dialog": {"bot_name": "豆包", "extra": {"model": "1.2.1.1", "input_mod": "text"}},
+                "dialog": {"bot_name": "合拍语音助手", "extra": {"model": "1.2.1.1", "input_mod": "text"}},
                 "asr": {"audio_info": {"format": "pcm", "sample_rate": 16000, "channel": 1}},
                 "tts": {"audio_config": {"format": "pcm", "sample_rate": 24000, "channel": 1}},
             },
@@ -355,6 +375,7 @@ def test_voice_bootstrap_onboarding_includes_conversation_context(monkeypatch) -
             connection_mode="client_managed_sdk",
             ws_url="wss://openspeech.bytedance.com",
             ws_uri="/api/v3/realtime/dialogue",
+            api_key=None,
             app_id="test_app_id",
             app_key="test_app_key",
             access_token="test_access_token",
@@ -438,6 +459,7 @@ def test_voice_bootstrap_onboarding_preserves_empty_opening_message(monkeypatch)
             connection_mode="client_managed_sdk",
             ws_url="wss://openspeech.bytedance.com",
             ws_uri="/api/v3/realtime/dialogue",
+            api_key=None,
             app_id="test_app_id",
             app_key="test_app_key",
             access_token="test_access_token",
@@ -446,7 +468,7 @@ def test_voice_bootstrap_onboarding_preserves_empty_opening_message(monkeypatch)
             expires_at=None,
             provider_session_id=None,
             start_engine_payload={
-                "dialog": {"bot_name": "豆包", "extra": {"model": "1.2.1.1", "input_mod": "default"}},
+                "dialog": {"bot_name": "合拍语音助手", "extra": {"model": "1.2.1.1", "input_mod": "default"}},
                 "asr": {"audio_info": {"format": "pcm", "sample_rate": 16000, "channel": 1}},
                 "tts": {"audio_config": {"format": "pcm", "sample_rate": 24000, "channel": 1}},
             },
@@ -911,6 +933,7 @@ def test_voice_bootstrap_resume_existing_session(monkeypatch) -> None:
             connection_mode="client_managed_sdk",
             ws_url="wss://openspeech.bytedance.com",
             ws_uri="/api/v3/realtime/dialogue",
+            api_key=None,
             app_id="test_app_id",
             app_key="test_app_key",
             access_token="test_access_token",
@@ -1044,10 +1067,10 @@ def test_voice_text_turn_success(monkeypatch) -> None:
     async def _list_turns(**_kwargs):
         return [_Turn("turn_1", 1, "你好", "你好，我在。")]
 
-    async def _generate_reply(**kwargs):
+    async def _stream_reply(**kwargs):
         history = kwargs["history"]
         assert history[-1]["content"] == "我今天有点累"
-        return "听起来你真的有点透支了。"
+        yield "听起来你真的有点透支了。"
 
     async def _commit_turn(**_kwargs):
         return TurnCommitResult(accepted=True, extraction_status="pending", created=True)
@@ -1058,7 +1081,7 @@ def test_voice_text_turn_success(monkeypatch) -> None:
     monkeypatch.setattr("app.api.voice.voice_ledger_service.get_session", _get_session)
     monkeypatch.setattr("app.api.voice.voice_ledger_service.reactivate_session", _reactivate_session)
     monkeypatch.setattr("app.api.voice.voice_ledger_service.list_recent_turns", _list_turns)
-    monkeypatch.setattr("app.api.voice.companion_service.generate_reply_for_history", _generate_reply)
+    monkeypatch.setattr("app.api.voice.companion_service.stream_reply_for_history", _stream_reply)
     monkeypatch.setattr("app.api.voice.voice_ledger_service.commit_turn", _commit_turn)
     monkeypatch.setattr("app.api.voice.voice_memory_service.get_memory_version", _memory_version)
 
@@ -1070,11 +1093,11 @@ def test_voice_text_turn_success(monkeypatch) -> None:
                 json={"session_id": "vs_text_1", "text": "我今天有点累"},
             )
         assert resp.status_code == 200
-        data = resp.json()
-        assert data["session_id"] == "vs_text_1"
-        assert data["user_message"] == "我今天有点累"
-        assert data["assistant_message"] == "听起来你真的有点透支了。"
-        assert data["memory_version"] == 9
+        meta = _parse_sse_meta(resp.text)
+        assert meta["session_id"] == "vs_text_1"
+        assert meta["assistant_message"] == "听起来你真的有点透支了。"
+        assert meta["memory_version"] == 9
+        assert "turn_id" in meta
         assert base_session.status == "active"
     finally:
         _clear_overrides()
@@ -1144,7 +1167,7 @@ def test_voice_text_turn_onboarding_uses_onboard_chat(monkeypatch) -> None:
     monkeypatch.setattr("app.api.voice.voice_ledger_service.list_recent_turns", _list_turns)
     monkeypatch.setattr("app.api.voice.onboard_chat_service.get_or_create_session", _get_or_create_session)
     monkeypatch.setattr("app.api.voice.onboard_chat_service.stream_chat_turn", _stream_chat_turn)
-    monkeypatch.setattr("app.api.voice.companion_service.generate_reply_for_history", _companion_should_not_be_called)
+    monkeypatch.setattr("app.api.voice.companion_service.stream_reply_for_history", _companion_should_not_be_called)
     monkeypatch.setattr("app.api.voice.voice_ledger_service.commit_turn", _commit_turn)
     monkeypatch.setattr("app.api.voice.voice_memory_service.get_memory_version", _memory_version)
 
@@ -1156,11 +1179,11 @@ def test_voice_text_turn_onboarding_uses_onboard_chat(monkeypatch) -> None:
                 json={"session_id": "vs_text_onboard_1", "text": "我最近工作节奏很快"},
             )
         assert resp.status_code == 200
-        data = resp.json()
-        assert data["assistant_message"] == "你提到节奏快，我们可以慢慢梳理。"
-        assert data["onboarding_meta"]["phase"] == "exploration"
-        assert data["onboarding_meta"]["covered_topics"] == ["work_identity"]
-        assert data["onboarding_meta"]["message_count"] == 3
+        meta = _parse_sse_meta(resp.text)
+        assert meta["assistant_message"] == "你提到节奏快，我们可以慢慢梳理。"
+        assert meta["onboarding_meta"]["phase"] == "exploration"
+        assert meta["onboarding_meta"]["covered_topics"] == ["work_identity"]
+        assert meta["onboarding_meta"]["message_count"] == 3
     finally:
         _clear_overrides()
 
@@ -1226,7 +1249,7 @@ def test_voice_text_turn_listening_record_does_not_generate_assistant_reply(monk
 
     monkeypatch.setattr("app.api.voice.voice_ledger_service.get_session", _get_session)
     monkeypatch.setattr("app.api.voice.voice_ledger_service.list_recent_turns", _list_turns)
-    monkeypatch.setattr("app.api.voice.companion_service.generate_reply_for_history", _companion_should_not_be_called)
+    monkeypatch.setattr("app.api.voice.companion_service.stream_reply_for_history", _companion_should_not_be_called)
     monkeypatch.setattr("app.api.voice.voice_ledger_service.commit_turn", _commit_turn)
     monkeypatch.setattr("app.api.voice.voice_memory_service.get_memory_version", _memory_version)
     monkeypatch.setattr("app.api.voice.conversation_service.get_session", _get_conversation_session)
@@ -1241,9 +1264,9 @@ def test_voice_text_turn_listening_record_does_not_generate_assistant_reply(monk
                 json={"session_id": "vs_text_listening_1", "text": "今天开会时我有点紧张"},
             )
         assert resp.status_code == 200
-        data = resp.json()
-        assert data["assistant_message"] == ""
-        assert data["memory_version"] == 4
+        meta = _parse_sse_meta(resp.text)
+        assert meta["assistant_message"] == ""
+        assert meta["memory_version"] == 4
         assert committed_payloads[0]["assistant_response_final"] is None
         assert len(mirrored_turns) == 1
         assert mirrored_turns[0]["role"] == "user"

@@ -23,6 +23,7 @@ class ProviderSession:
     connection_mode: str
     ws_url: str | None
     ws_uri: str | None
+    api_key: str | None
     app_id: str | None
     app_key: str | None
     access_token: str | None
@@ -50,6 +51,9 @@ class ProviderSessionBroker:
         match_id: int | None,
     ) -> ProviderSession:
         del match_id
+
+        if mode == "listening_record":
+            return await self._issue_sauc_session(user_id=user_id, provider=provider)
 
         ws_url = settings.doubao_realtime_ws_url or None
         ws_uri = settings.doubao_realtime_ws_uri or None
@@ -81,10 +85,6 @@ class ProviderSessionBroker:
 
         start_engine_payload = self._build_start_engine_payload(user_id=user_id, mode=mode)
 
-        # Interim strategy: backend issues provider auth metadata via bootstrap.
-        # If short-lived provider session issuance is added later, this method is
-        # the single integration point to swap payload shape without breaking
-        # `/api/v1/voice/*` contracts.
         logger.info(
             "voice.provider.issue_session.succeeded",
             extra={
@@ -105,6 +105,7 @@ class ProviderSessionBroker:
             connection_mode=connection_mode,
             ws_url=ws_url,
             ws_uri=ws_uri,
+            api_key=None,
             app_id=app_id,
             app_key=app_key,
             access_token=access_token,
@@ -115,9 +116,71 @@ class ProviderSessionBroker:
             start_engine_payload=start_engine_payload,
         )
 
+    async def _issue_sauc_session(
+        self,
+        *,
+        user_id: int,
+        provider: str,
+    ) -> ProviderSession:
+        ws_url = settings.doubao_sauc_asr_ws_url or None
+        api_key = settings.doubao_sauc_asr_api_key or None
+        resource_id = settings.doubao_sauc_asr_resource_id or None
+        connection_mode = "direct_websocket_asr"
+
+        if not ws_url or not api_key or not resource_id:
+            logger.info(
+                "voice.provider.issue_session.failed",
+                extra={
+                    "fields": {
+                        "event_name": "voice.provider.issue_session.failed",
+                        "user_id": user_id,
+                        "mode": "listening_record",
+                        "provider": provider,
+                        "outcome": "failed",
+                        "error_code": "PROVIDER_NOT_CONFIGURED",
+                    }
+                },
+            )
+            raise ProviderSessionIssue(
+                code="PROVIDER_NOT_CONFIGURED",
+                message="流式语音识别服务未配置，请联系管理员配置豆包流式ASR参数",
+                status_code=503,
+            )
+
+        logger.info(
+            "voice.provider.issue_session.succeeded",
+            extra={
+                "fields": {
+                    "event_name": "voice.provider.issue_session.succeeded",
+                    "user_id": user_id,
+                    "mode": "listening_record",
+                    "provider": provider,
+                    "connection_mode": connection_mode,
+                    "resource_id": resource_id,
+                    "provider_session_id": None,
+                    "outcome": "succeeded",
+                }
+            },
+        )
+        return ProviderSession(
+            provider=provider,
+            connection_mode=connection_mode,
+            ws_url=ws_url,
+            ws_uri=None,
+            api_key=api_key,
+            app_id=None,
+            app_key=None,
+            access_token=None,
+            resource_id=resource_id,
+            session_token=None,
+            expires_at=None,
+            provider_session_id=None,
+            start_engine_payload=None,
+        )
+
     def _build_start_engine_payload(self, *, user_id: int, mode: str) -> dict[str, Any]:
         del mode
-        bot_name = "豆包"
+        bot_name = "合拍语音助手"
         input_mod = "default"
         speech_rate = 0
         loudness_rate = 0

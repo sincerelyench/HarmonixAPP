@@ -429,6 +429,24 @@ class CompanionService:
             chunks.append(chunk)
         return "".join(chunks).strip()
 
+    async def stream_reply_for_history(
+        self,
+        *,
+        user_id: int,
+        history: list[dict[str, str]],
+        db: AsyncSession | None = None,
+        match_id: int | None = None,
+    ) -> AsyncGenerator[str, None]:
+        """Like generate_reply_for_history but yields raw token chunks for SSE streaming."""
+        messages = await self._build_llm_messages(
+            user_id=user_id,
+            history=history,
+            db=db,
+            match_id=match_id,
+        )
+        async for chunk in self._stream_with_messages(messages):
+            yield chunk
+
     async def create_session(self, user_id: int) -> CompanionSession:
         """Create a new companion session and register it in the user's index."""
         session = CompanionSession(

@@ -16,6 +16,7 @@ class ProviderSessionInfo(BaseModel):
     connection_mode: str
     ws_url: str | None = None
     ws_uri: str | None = None
+    api_key: str | None = None
     app_id: str | None = None
     app_key: str | None = None
     access_token: str | None = None

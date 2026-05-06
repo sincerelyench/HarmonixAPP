@@ -7,6 +7,7 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -264,41 +265,6 @@ async def _finalize_canonical_conversation_session(*, db: AsyncSession, session_
     await conversation_service.finalize_session(db=db, session=canonical)
 
 
-async def _collect_onboarding_turn_from_sse(sse_stream) -> tuple[str, dict]:
-    assistant_chunks: list[str] = []
-    onboarding_meta: dict = {}
-
-    async for payload_chunk in sse_stream:
-        for line in payload_chunk.splitlines():
-            line = line.strip()
-            if not line.startswith("data:"):
-                continue
-            raw = line[5:].strip()
-            if not raw:
-                continue
-            try:
-                event = json.loads(raw)
-            except json.JSONDecodeError:
-                continue
-
-            event_type = event.get("type")
-            if event_type == "delta":
-                assistant_chunks.append(str(event.get("text") or ""))
-            elif event_type == "meta":
-                onboarding_meta = event
-            elif event_type == "error":
-                raise HTTPException(
-                    status_code=503,
-                    detail={
-                        "code": "VOICE_ONBOARD_CHAT_UNAVAILABLE",
-                        "message": str(event.get("message") or "AI 暂时不可用，请稍后重试"),
-                    },
-                )
-
-    assistant_message = "".join(assistant_chunks).strip()
-    return assistant_message, onboarding_meta
-
-
 @router.post("/session/bootstrap", response_model=VoiceBootstrapResponse)
 async def bootstrap_session(
     payload: VoiceBootstrapRequest,
@@ -431,6 +397,7 @@ async def bootstrap_session(
             connection_mode=provider_session.connection_mode,
             ws_url=provider_session.ws_url,
             ws_uri=provider_session.ws_uri,
+            api_key=provider_session.api_key,
             app_id=provider_session.app_id,
             app_key=provider_session.app_key,
             access_token=provider_session.access_token,
@@ -618,6 +585,22 @@ async def commit_turn(
             exc,
         )
 
+    if session.mode == "onboarding":
+        try:
+            await onboard_chat_service.append_voice_turn(
+                user_id=current_user_id,
+                user_message=payload.user_transcript_final,
+                assistant_message=payload.assistant_response_final,
+                db=db,
+            )
+        except Exception as exc:
+            logger.warning(
+                "voice.turn_onboard_session_bridge_failed session_id=%s turn_id=%s error=%s",
+                session.session_id,
+                payload.turn_id,
+                exc,
+            )
+
     memory_version = await voice_memory_service.get_memory_version(
         db=db,
         user_id=current_user_id,
@@ -633,12 +616,12 @@ async def commit_turn(
     )
 
 
-@router.post("/text-turn", response_model=VoiceTextTurnResponse)
+@router.post("/text-turn")
 async def text_turn(
     payload: VoiceTextTurnRequest,
     current_user_id: Annotated[int, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db_session)],
-) -> VoiceTextTurnResponse:
+) -> StreamingResponse:
     session = await voice_ledger_service.get_session(db=db, session_id=payload.session_id)
     if session is None or session.user_id != current_user_id:
         raise HTTPException(status_code=404, detail={"code": "VOICE_SESSION_NOT_FOUND", "message": "语音会话不存在"})
@@ -664,77 +647,152 @@ async def text_turn(
         next_sequence_no = max(next_sequence_no, turn.sequence_no + 1)
     history.append({"role": "user", "content": text})
 
-    onboarding_meta: dict | None = None
-    if session.mode == "onboarding":
-        onboard_session, _ = await onboard_chat_service.get_or_create_session(
-            user_id=current_user_id,
-            db=db,
-        )
-        stream = await onboard_chat_service.stream_chat_turn(
-            user_id=current_user_id,
-            user_message=text,
-            session_id=onboard_session.session_id,
-            db=db,
-        )
-        assistant_message, onboarding_meta = await _collect_onboarding_turn_from_sse(stream)
-        if not assistant_message:
+    async def event_generator():
+        assistant_chunks: list[str] = []
+        onboarding_meta: dict = {}
+
+        try:
+            if session.mode == "onboarding":
+                onboard_session, _ = await onboard_chat_service.get_or_create_session(
+                    user_id=current_user_id,
+                    db=db,
+                )
+                stream = await onboard_chat_service.stream_chat_turn(
+                    user_id=current_user_id,
+                    user_message=text,
+                    session_id=onboard_session.session_id,
+                    db=db,
+                )
+                async for sse_line in stream:
+                    for line in sse_line.splitlines():
+                        line = line.strip()
+                        if not line.startswith("data:"):
+                            continue
+                        raw = line[5:].strip()
+                        if not raw:
+                            continue
+                        try:
+                            event = json.loads(raw)
+                        except json.JSONDecodeError:
+                            continue
+                        event_type = event.get("type")
+                        if event_type == "delta":
+                            assistant_chunks.append(str(event.get("text", "")))
+                            yield sse_line
+                        elif event_type == "meta":
+                            onboarding_meta = event
+                        elif event_type == "error":
+                            yield sse_line
+                            return
+            elif session.mode == "listening_record":
+                pass  # No AI reply
+            else:
+                async for token in companion_service.stream_reply_for_history(
+                    user_id=current_user_id,
+                    history=history,
+                    db=db,
+                    match_id=session.match_id,
+                ):
+                    assistant_chunks.append(token)
+                    payload_str = json.dumps({"type": "delta", "text": token}, ensure_ascii=False)
+                    yield f"data: {payload_str}\n\n"
+        except Exception as exc:
+            logger.warning(
+                "voice.text_turn_stream_failed session_id=%s error=%s",
+                session.session_id, exc,
+            )
+            error_payload = json.dumps({"type": "error", "message": "AI 暂时不可用，请稍后重试"}, ensure_ascii=False)
+            yield f"data: {error_payload}\n\n"
+            return
+
+        assistant_message = "".join(assistant_chunks).strip()
+        if not assistant_message and session.mode == "onboarding":
             assistant_message = "我在，我们继续慢慢聊。"
-    elif session.mode == "listening_record":
-        assistant_message = None
-    else:
-        assistant_message = await companion_service.generate_reply_for_history(
-            user_id=current_user_id,
-            history=history,
+
+        now = datetime.now(UTC)
+        turn_id = uuid4().hex
+
+        if session.mode != "listening_record":
+            result = await voice_ledger_service.commit_turn(
+                db=db,
+                session=session,
+                turn_id=turn_id,
+                sequence_no=max(getattr(session, "last_turn_seq", 0) + 1, next_sequence_no),
+                user_transcript_final=text,
+                assistant_response_final=assistant_message,
+                interrupted=False,
+                started_at=now,
+                ended_at=now,
+                provider_latency_ms=None,
+                provider_meta_json={"source": "text_turn"},
+            )
+            if result.created:
+                asyncio.create_task(_extract_turn_bg(session.session_id, turn_id))
+
+            try:
+                await _mirror_voice_text_turn_to_conversation(
+                    db=db,
+                    session=session,
+                    user_message=text,
+                    assistant_message=assistant_message,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "voice.text_turn_conversation_mirror_failed session_id=%s error=%s",
+                    session.session_id, exc,
+                )
+        else:
+            result = await voice_ledger_service.commit_turn(
+                db=db,
+                session=session,
+                turn_id=turn_id,
+                sequence_no=max(getattr(session, "last_turn_seq", 0) + 1, next_sequence_no),
+                user_transcript_final=text,
+                assistant_response_final=None,
+                interrupted=False,
+                started_at=now,
+                ended_at=now,
+                provider_latency_ms=None,
+                provider_meta_json={"source": "text_turn"},
+            )
+
+            try:
+                await _mirror_voice_text_turn_to_conversation(
+                    db=db,
+                    session=session,
+                    user_message=text,
+                    assistant_message=None,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "voice.text_turn_conversation_mirror_failed session_id=%s error=%s",
+                    session.session_id, exc,
+                )
+
+        memory_version = await voice_memory_service.get_memory_version(
             db=db,
+            user_id=current_user_id,
             match_id=session.match_id,
         )
 
-    now = datetime.now(UTC)
-    turn_id = uuid4().hex
-    result = await voice_ledger_service.commit_turn(
-        db=db,
-        session=session,
-        turn_id=turn_id,
-        sequence_no=max(getattr(session, "last_turn_seq", 0) + 1, next_sequence_no),
-        user_transcript_final=text,
-        assistant_response_final=assistant_message,
-        interrupted=False,
-        started_at=now,
-        ended_at=now,
-        provider_latency_ms=None,
-        provider_meta_json={"source": "text_turn"},
-    )
+        meta_payload = json.dumps({
+            "type": "meta",
+            "session_id": session.session_id,
+            "turn_id": turn_id,
+            "assistant_message": assistant_message or "",
+            "memory_version": memory_version,
+            "onboarding_meta": onboarding_meta if onboarding_meta else None,
+        }, ensure_ascii=False, default=str)
+        yield f"data: {meta_payload}\n\n"
+        yield f"data: {json.dumps({'type': 'done'})}\n\n"
 
-    if result.created:
-        asyncio.create_task(_extract_turn_bg(session.session_id, turn_id))
-
-    try:
-        await _mirror_voice_text_turn_to_conversation(
-            db=db,
-            session=session,
-            user_message=text,
-            assistant_message=assistant_message,
-        )
-    except Exception as exc:
-        logger.warning(
-            "voice.text_turn_conversation_mirror_failed session_id=%s error=%s",
-            session.session_id,
-            exc,
-        )
-
-    memory_version = await voice_memory_service.get_memory_version(
-        db=db,
-        user_id=current_user_id,
-        match_id=session.match_id,
-    )
-
-    return VoiceTextTurnResponse(
-        session_id=session.session_id,
-        turn_id=turn_id,
-        user_message=text,
-        assistant_message=assistant_message or "",
-        memory_version=memory_version,
-        onboarding_meta=onboarding_meta,
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+        },
     )
 
 
@@ -770,6 +828,16 @@ async def finalize_session(
             session.session_id,
             exc,
         )
+
+    if session.mode == "onboarding":
+        try:
+            await onboard_chat_service.delete_session(current_user_id)
+        except Exception as exc:
+            logger.warning(
+                "voice.finalize_onboard_session_cleanup_failed session_id=%s error=%s",
+                session.session_id,
+                exc,
+            )
 
     summary_text = await voice_memory_service.build_session_summary(db=db, session_id=session.session_id)
     _, memory_version = await voice_memory_service.refresh_summary(

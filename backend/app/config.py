@@ -67,6 +67,11 @@ class Settings(BaseSettings):
     doubao_realtime_resource_id: str = "volc.speech.dialog"
     doubao_realtime_dialog_model: str = "1.2.1.1"
 
+    # SAUC streaming ASR (listening_record mode, 大模型流式语音识别)
+    doubao_sauc_asr_ws_url: str = ""
+    doubao_sauc_asr_api_key: str = ""
+    doubao_sauc_asr_resource_id: str = "volc.bigasr.sauc.duration"
+
     @model_validator(mode="after")
     def _validate_security_baseline(self) -> "Settings":
         if self.app_env != "development" and self.admin_review_key == "change-me":

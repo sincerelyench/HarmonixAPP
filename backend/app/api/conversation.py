@@ -88,6 +88,62 @@ async def list_sessions(
     return [_session_item(item) for item in sessions]
 
 
+@router.post("/sessions/clear", response_model=ConversationClearSessionsResponse)
+async def clear_sessions(
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> ConversationClearSessionsResponse:
+    stats = await conversation_service.get_clear_statistics(db=db, user_id=current_user_id)
+    total = stats["total_sessions"]
+    onboarding_count = stats["onboarding_risk_count"]
+    memory_count = stats["memory_risk_count"]
+
+    archived_count = await conversation_service.archive_all_sessions(db=db, user_id=current_user_id)
+
+    parts: list[str] = [f"将清空全部聊天历史，共 {total} 段。"]
+    if onboarding_count > 0:
+        parts.append(f"其中 {onboarding_count} 段可能关联画像。")
+    if memory_count > 0:
+        parts.append(f"其中 {memory_count} 段可能关联记忆。")
+    parts.append("已生成的画像与记忆不会自动删除。是否继续？")
+    warning_message = "\n".join(parts)
+
+    return ConversationClearSessionsResponse(
+        total_sessions=total,
+        archived_count=archived_count,
+        onboarding_risk_count=onboarding_count,
+        memory_risk_count=memory_count,
+        warning_message=warning_message,
+    )
+
+
+@router.get("/sessions/clear-stats", response_model=ConversationClearSessionsResponse)
+async def get_clear_stats(
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> ConversationClearSessionsResponse:
+    stats = await conversation_service.get_clear_statistics(db=db, user_id=current_user_id)
+    total = stats["total_sessions"]
+    onboarding_count = stats["onboarding_risk_count"]
+    memory_count = stats["memory_risk_count"]
+
+    parts: list[str] = [f"将清空全部聊天历史，共 {total} 段。"]
+    if onboarding_count > 0:
+        parts.append(f"其中 {onboarding_count} 段可能关联画像。")
+    if memory_count > 0:
+        parts.append(f"其中 {memory_count} 段可能关联记忆。")
+    parts.append("已生成的画像与记忆不会自动删除。是否继续？")
+    warning_message = "\n".join(parts)
+
+    return ConversationClearSessionsResponse(
+        total_sessions=total,
+        archived_count=0,
+        onboarding_risk_count=onboarding_count,
+        memory_risk_count=memory_count,
+        warning_message=warning_message,
+    )
+
+
 @router.get("/sessions/{session_id}", response_model=ConversationSessionDetailResponse)
 async def get_session(
     session_id: str,
@@ -184,33 +240,4 @@ async def get_delete_risk(
         has_onboarding_risk=risk["has_onboarding_risk"],
         has_memory_risk=risk["has_memory_risk"],
         warning_message=risk["warning_message"],
-    )
-
-
-@router.post("/sessions/clear", response_model=ConversationClearSessionsResponse)
-async def clear_sessions(
-    current_user_id: Annotated[int, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db_session)],
-) -> ConversationClearSessionsResponse:
-    stats = await conversation_service.get_clear_statistics(db=db, user_id=current_user_id)
-    total = stats["total_sessions"]
-    onboarding_count = stats["onboarding_risk_count"]
-    memory_count = stats["memory_risk_count"]
-
-    archived_count = await conversation_service.archive_all_sessions(db=db, user_id=current_user_id)
-
-    parts: list[str] = [f"将清空全部聊天历史，共 {total} 段。"]
-    if onboarding_count > 0:
-        parts.append(f"其中 {onboarding_count} 段可能关联画像。")
-    if memory_count > 0:
-        parts.append(f"其中 {memory_count} 段可能关联记忆。")
-    parts.append("已生成的画像与记忆不会自动删除。是否继续？")
-    warning_message = "\n".join(parts)
-
-    return ConversationClearSessionsResponse(
-        total_sessions=total,
-        archived_count=archived_count,
-        onboarding_risk_count=onboarding_count,
-        memory_risk_count=memory_count,
-        warning_message=warning_message,
     )

@@ -249,6 +249,62 @@ else
   ok "Backend running on http://localhost:8000  (pid $BACKEND_PID)"
 fi
 
+# ── 7. ngrok tunnel (optional) ─────────────────────────────────────────────────
+# START_NGROK=1 ./start-backend.sh   to also start ngrok http 8000 in background
+NGROK_URL=""
+
+if [[ "${START_NGROK:-0}" == "1" ]]; then
+  info "START_NGROK=1 — starting ngrok tunnel..."
+
+  if ! command -v ngrok &>/dev/null; then
+    echo -e "${YELLOW}[!]${NC} ngrok is not installed. Install from https://ngrok.com/download and retry."
+  else
+    NGROK_RUNNING=false
+    if [[ -f /tmp/harmonix-ngrok.pid ]]; then
+      NGROK_SAVED_PID=$(cat /tmp/harmonix-ngrok.pid)
+      if kill -0 "$NGROK_SAVED_PID" 2>/dev/null && curl -sf http://localhost:4040/api/tunnels &>/dev/null; then
+        NGROK_RUNNING=true
+      fi
+    fi
+
+    if $NGROK_RUNNING; then
+      skip "ngrok tunnel already running (pid $NGROK_SAVED_PID)"
+    else
+      nohup ngrok http 8000 --log=stdout > /tmp/harmonix-ngrok.log 2>&1 &
+      NGROK_PID=$!
+      echo $NGROK_PID > /tmp/harmonix-ngrok.pid
+
+      for i in $(seq 1 10); do
+        sleep 1
+        if curl -sf http://localhost:4040/api/tunnels &>/dev/null; then
+          break
+        fi
+        if [[ $i -eq 10 ]]; then
+          echo -e "${YELLOW}[!]${NC} ngrok did not start in time. Check /tmp/harmonix-ngrok.log"
+        fi
+      done
+    fi
+  fi
+
+  if curl -sf http://localhost:4040/api/tunnels &>/dev/null; then
+    NGROK_URL=$(curl -s http://localhost:4040/api/tunnels 2>/dev/null | python3 -c "
+import sys, json
+try:
+    data = json.load(sys.stdin)
+    for t in data.get('tunnels', []):
+        addr = t.get('config', {}).get('addr', '')
+        if ':8000' in addr:
+            print(t.get('public_url', ''))
+            break
+except Exception:
+    pass
+" 2>/dev/null || echo "")
+    if [[ -n "$NGROK_URL" ]]; then
+      ok "ngrok tunnel → $NGROK_URL"
+    fi
+  fi
+fi
+
 # ── Done ──────────────────────────────────────────────────────────────────────
 echo ""
 echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
@@ -256,12 +312,24 @@ echo -e "${GREEN}  Harmonix backend is ready${NC}"
 echo -e "${GREEN}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${NC}"
 echo -e "  Backend   →  ${CYAN}http://localhost:8000/healthz${NC}"
 echo -e "  API docs  →  ${CYAN}http://localhost:8000/docs${NC}"
+if [[ -n "${NGROK_URL:-}" ]]; then
+  echo -e "  Public    →  ${CYAN}${NGROK_URL}${NC}"
+fi
 echo ""
 echo -e "  Log:"
 echo -e "    backend  →  tail -f /tmp/harmonix-backend.log"
+if [[ -n "${NGROK_URL:-}" ]]; then
+  echo -e "    ngrok    →  tail -f /tmp/harmonix-ngrok.log"
+fi
 echo ""
-echo -e "  Mini Program: open WeChat DevTools, check"
-echo -e "  ${YELLOW}「详情 → 本地设置 → 不校验合法域名」${NC}"
-echo -e "  so that ${CYAN}http://127.0.0.1:8000${NC} is reachable."
+if [[ -n "${NGROK_URL:-}" ]]; then
+  echo -e "  Mini Program: set backend URL to ${CYAN}${NGROK_URL}${NC}"
+else
+  echo -e "  Mini Program: open WeChat DevTools, check"
+  echo -e "  ${YELLOW}「详情 → 本地设置 → 不校验合法域名」${NC}"
+  echo -e "  so that ${CYAN}http://127.0.0.1:8000${NC} is reachable."
+  echo ""
+  echo -e "  Or use   ${YELLOW}START_NGROK=1 ./start-backend.sh${NC}  to auto-start ngrok"
+fi
 echo ""
 echo -e "  To stop:   ${YELLOW}./stop.sh${NC}"

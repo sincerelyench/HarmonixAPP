@@ -27,6 +27,7 @@ stop_pid() {
 
 stop_pid "Backend"  /tmp/harmonix-backend.pid
 stop_pid "Frontend" /tmp/harmonix-frontend.pid
+stop_pid "ngrok"   /tmp/harmonix-ngrok.pid
 
 info "Stopping Docker services..."
 docker compose stop postgres redis minio

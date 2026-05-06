@@ -67,7 +67,7 @@ Response body:
     "resource_id": "volc.speech.dialog",
     "start_engine_payload": {
         "dialog": {
-          "bot_name": "豆包",
+          "bot_name": "合拍语音助手",
           "extra": {
             "model": "1.2.1.1",
             "input_mod": "default"

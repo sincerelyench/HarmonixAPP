@@ -1,0 +1,281 @@
+import SwiftUI
+
+struct DecisionView: View {
+    @Bindable var store: AppStore
+    let matchID: Int
+    let candidateUserID: Int
+
+    @State private var isLoading = false
+    @State private var isSubmittingHeartbeat = false
+    @State private var decision: MatchDecisionResponse?
+    @State private var actionMessage: String?
+    @State private var actionMessageIsError = false
+    @State private var navigateToHeartbeatChat = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                headerCard
+
+                if let decision {
+                    if decision.status == "mutual" {
+                        mutualBanner
+                    }
+                    scoreCard(decision)
+                    reasonCard(decision)
+                    checksCard(decision)
+                    if decision.status != "heartbeat" {
+                        heartbeatButton(decision)
+                    }
+                    if let actionMessage {
+                        actionMessageBanner(actionMessage)
+                    }
+                    if decision.status == "heartbeat" {
+                        heartbeatChatEntry
+                    }
+                } else if isLoading {
+                    ProgressView("正在加载决策信息...")
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 40)
+                }
+            }
+            .padding(16)
+        }
+        .background(HXColor.pageBackground)
+        .navigationTitle("匹配决策")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $navigateToHeartbeatChat) {
+            RelationshipChatView(store: store, preselectedMatchID: matchID)
+        }
+        .task {
+            await loadDecision()
+        }
+    }
+
+    private var headerCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("用户 \(candidateUserID)")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(HXColor.textPrimary)
+            Text("查看当前阶段是否满足进入心动条件")
+                .font(.subheadline)
+                .foregroundStyle(HXColor.textSecondary)
+        }
+        .hxCard()
+    }
+
+    private var mutualBanner: some View {
+        Text("对方已回应心动，可以开启专属旅程")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(HXColor.statusGreen)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(HXColor.statusGreenBg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func scoreCard(_ decision: MatchDecisionResponse) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("匹配分")
+                .font(.headline)
+                .foregroundStyle(HXColor.textPrimary)
+
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(scoreText(decision.score ?? 0))
+                    .font(.system(size: 36, weight: .bold, design: .rounded))
+                    .foregroundStyle(scoreColor(decision.score ?? 0))
+
+                Text(statusText(decision.status, eligible: decision.eligibleForHeartbeat))
+                    .font(.subheadline)
+                    .foregroundStyle(HXColor.textSecondary)
+            }
+
+            if let breakdown = decision.scoreBreakdown, !breakdown.isEmpty {
+                HStack(spacing: 10) {
+                    ForEach(breakdown.keys.sorted(), id: \.self) { key in
+                        VStack(spacing: 2) {
+                            Text(scoreBreakdownLabel(key))
+                                .font(.caption2)
+                                .foregroundStyle(HXColor.textTertiary)
+                            Text(String(format: "%.0f%%", (breakdown[key] ?? 0) * 100))
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(HXColor.textSecondary)
+                        }
+                    }
+                }
+            }
+        }
+        .hxCard()
+    }
+
+    private func reasonCard(_ decision: MatchDecisionResponse) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("AI 解释")
+                .font(.headline)
+                .foregroundStyle(HXColor.textPrimary)
+
+            Text(decision.explanation.whyCompatible)
+                .font(.subheadline)
+                .foregroundStyle(HXColor.textSecondary)
+
+            if !decision.explanation.growthAreas.isEmpty {
+                Text("需要关注：\(decision.explanation.growthAreas.joined(separator: " · "))")
+                    .font(.caption)
+                    .foregroundStyle(HXColor.accent)
+            }
+
+            if !decision.explanation.riskFlags.isEmpty {
+                Text("风险提示：\(decision.explanation.riskFlags.joined(separator: " · "))")
+                    .font(.caption)
+                    .foregroundStyle(HXColor.statusRed)
+            }
+        }
+        .hxCard()
+    }
+
+    private func checksCard(_ decision: MatchDecisionResponse) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("规则检查")
+                .font(.headline)
+                .foregroundStyle(HXColor.textPrimary)
+
+            ForEach(decision.ruleChecks.keys.sorted(), id: \.self) { key in
+                HStack {
+                    Image(systemName: (decision.ruleChecks[key] ?? false) ? "checkmark.circle.fill" : "xmark.circle")
+                        .foregroundStyle((decision.ruleChecks[key] ?? false) ? HXColor.statusGreen : HXColor.statusGray)
+                    Text(ruleCheckLabel(key))
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textSecondary)
+                    Spacer()
+                }
+            }
+        }
+        .hxCard()
+    }
+
+    private func heartbeatButton(_ decision: MatchDecisionResponse) -> some View {
+        Button {
+            Task { await sendHeartbeat() }
+        } label: {
+            HStack(spacing: 6) {
+                if isSubmittingHeartbeat {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(.white)
+                }
+                Text(heartbeatButtonTitle(decision))
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(HXPrimaryButtonStyle())
+        .disabled(!decision.eligibleForHeartbeat || isSubmittingHeartbeat)
+    }
+
+    private var heartbeatChatEntry: some View {
+        NavigationLink {
+            RelationshipChatView(store: store, preselectedMatchID: matchID)
+        } label: {
+            Text("进入心动对话")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(HXSecondaryButtonStyle())
+    }
+
+    private func actionMessageBanner(_ message: String) -> some View {
+        Text(message)
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(actionMessageIsError ? HXColor.statusRed : HXColor.statusGreen)
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                actionMessageIsError ? HXColor.statusRedBg : HXColor.statusGreenBg,
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+    }
+
+    private func loadDecision() async {
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            decision = try await store.decisionService.getDecision(matchID: matchID)
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func sendHeartbeat() async {
+        guard !isSubmittingHeartbeat else { return }
+        isSubmittingHeartbeat = true
+        defer { isSubmittingHeartbeat = false }
+        do {
+            let response = try await store.decisionService.confirmHeartbeat(matchID: matchID)
+            if response.status == "heartbeat" {
+                store.setHasHeartbeat(true)
+                actionMessage = "已进入心动阶段，可以开始专属对话。"
+                actionMessageIsError = false
+                navigateToHeartbeatChat = true
+            } else {
+                actionMessage = "心动发送成功，等待对方回应。"
+                actionMessageIsError = false
+            }
+            await loadDecision()
+            await store.refreshHeartbeatState()
+        } catch {
+            actionMessage = error.localizedDescription
+            actionMessageIsError = true
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func heartbeatButtonTitle(_ decision: MatchDecisionResponse) -> String {
+        if isSubmittingHeartbeat {
+            return "发送中..."
+        }
+        if !decision.eligibleForHeartbeat {
+            return "继续深入了解，心动条件尚未满足"
+        }
+        if decision.status == "mutual" {
+            return "确认心动，开始专属旅程"
+        }
+        return "发送心动"
+    }
+
+    private func statusText(_ status: String, eligible: Bool) -> String {
+        if status == "heartbeat" { return "已进入心动阶段" }
+        if status == "mutual" { return "双方已互感兴趣" }
+        if eligible { return "已满足发送心动条件" }
+        return "尚未满足发送心动条件"
+    }
+
+    private func scoreText(_ score: Double) -> String {
+        let pct = max(0, min(score, 1)) * 100
+        return String(format: "%.0f%%", pct)
+    }
+
+    private func scoreColor(_ score: Double) -> Color {
+        let pct = score * 100
+        if pct >= 85 { return HXColor.statusGreen }
+        if pct >= 70 { return HXColor.accent }
+        return HXColor.textSecondary
+    }
+
+    private func scoreBreakdownLabel(_ key: String) -> String {
+        switch key {
+        case "attachment_style": return "依恋风格"
+        case "trait_similarity": return "特质相似"
+        case "value_alignment": return "价值观"
+        case "lifestyle_fit": return "生活方式"
+        case "relationship_goal": return "关系目标"
+        default: return key
+        }
+    }
+
+    private func ruleCheckLabel(_ key: String) -> String {
+        switch key {
+        case "score_threshold": return "匹配分达标 (>=80%)"
+        case "both_active": return "双方档案已激活"
+        case "mutual_interested": return "双方已互感兴趣"
+        case "stage_ready": return "阶段允许心跳"
+        default: return key
+        }
+    }
+}

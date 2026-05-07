@@ -1,0 +1,727 @@
+import Foundation
+import Security
+import AVFoundation
+import os
+
+enum SpeechServiceError: LocalizedError {
+    case recorderSetupFailed(reason: String)
+    case recordingStartFailed(reason: String)
+    case missingRecordingFile
+    case emptyRecordingFile
+    case emptyTranscription
+
+    var errorDescription: String? {
+        switch self {
+        case let .recorderSetupFailed(reason):
+            return "录音准备失败，请重试（\(reason)）"
+        case let .recordingStartFailed(reason):
+            return "录音没有成功开始，请检查麦克风后重试（\(reason)）"
+        case .missingRecordingFile:
+            return "没有录到可用音频，请重新录一次"
+        case .emptyRecordingFile:
+            return "录到的音频为空，请重新录一次"
+        case .emptyTranscription:
+            return "没有识别到清晰语音，请重试或改用文字输入"
+        }
+    }
+}
+
+final class KeychainStore {
+    static let shared = KeychainStore()
+    private let service = "com.harmonix.ios"
+
+    func set(_ value: String, for key: String) {
+        let data = Data(value.utf8)
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key,
+        ]
+        SecItemDelete(query as CFDictionary)
+        var insert = query
+        insert[kSecValueData as String] = data
+        SecItemAdd(insert as CFDictionary, nil)
+    }
+
+    func get(_ key: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess,
+              let data = item as? Data,
+              let value = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return value
+    }
+
+    func remove(_ key: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key,
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+}
+
+struct AnyEncodable: Encodable {
+    private let encodeFunc: (Encoder) throws -> Void
+
+    init<T: Encodable>(_ wrapped: T) {
+        encodeFunc = wrapped.encode
+    }
+
+    func encode(to encoder: Encoder) throws {
+        try encodeFunc(encoder)
+    }
+}
+
+final class APIClient {
+    private let baseURL: URL
+    private let session: URLSession
+    var tokenProvider: () -> String?
+
+    init(
+        baseURL: URL = BuildConfig.apiBaseURL,
+        session: URLSession = .shared,
+        tokenProvider: @escaping () -> String? = { nil }
+    ) {
+        self.baseURL = baseURL
+        self.session = session
+        self.tokenProvider = tokenProvider
+    }
+
+    func makeRequest(
+        path: String,
+        method: String,
+        body: (any Encodable)? = nil,
+        requiresAuth: Bool = true,
+        queryItems: [URLQueryItem] = []
+    ) throws -> URLRequest {
+        let endpoint = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        let fullURL = baseURL.appendingPathComponent(endpoint)
+        var components = URLComponents(url: fullURL, resolvingAgainstBaseURL: false)
+        if !queryItems.isEmpty {
+            components?.queryItems = queryItems
+        }
+        guard let url = components?.url else {
+            throw APIError.invalidResponse
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        if body != nil {
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+
+        if requiresAuth, let token = tokenProvider() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+
+        if let body {
+            request.httpBody = try JSONEncoder().encode(AnyEncodable(body))
+        }
+        return request
+    }
+
+    func uploadFile<T: Decodable>(
+        path: String,
+        fileURL: URL,
+        fieldName: String = "file",
+        mimeType: String = "audio/m4a",
+        fileName: String = "audio.m4a"
+    ) async throws -> T {
+        let endpoint = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        let url = baseURL.appendingPathComponent(endpoint)
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+
+        if let token = tokenProvider() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+
+        let boundary = "Boundary-\(UUID().uuidString)"
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+
+        let fileData = try Data(contentsOf: fileURL)
+        var body = Data()
+        body.append("--\(boundary)\r\n".data(using: .utf8)!)
+        body.append("Content-Disposition: form-data; name=\"\(fieldName)\"; filename=\"\(fileName)\"\r\n".data(using: .utf8)!)
+        body.append("Content-Type: \(mimeType)\r\n\r\n".data(using: .utf8)!)
+        body.append(fileData)
+        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+        request.httpBody = body
+
+        return try await send(request)
+    }
+
+    func send<T: Decodable>(_ request: URLRequest) async throws -> T {
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.invalidResponse
+        }
+        if http.statusCode == 401 {
+            throw APIError.unauthorized
+        }
+        guard (200 ... 299).contains(http.statusCode) else {
+            let message = String(data: data, encoding: .utf8) ?? ""
+            throw APIError.httpStatus(http.statusCode, message)
+        }
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            throw APIError.decodingFailed
+        }
+    }
+
+    func streamTokens(_ request: URLRequest) -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let (bytes, response) = try await session.bytes(for: request)
+                    guard let http = response as? HTTPURLResponse,
+                          (200 ... 299).contains(http.statusCode) else {
+                        throw APIError.invalidResponse
+                    }
+                    for try await line in bytes.lines {
+                        if line.hasPrefix("data:") {
+                            let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+                            if payload.isEmpty { continue }
+                            if payload == "[DONE]" {
+                                continuation.finish()
+                                return
+                            }
+                            continuation.yield(payload)
+                        } else if line.hasPrefix("event:") {
+                            let event = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
+                            if event == "done" || event == "error" {
+                                continuation.finish()
+                                return
+                            }
+                        }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    func stream(_ request: URLRequest) -> AsyncThrowingStream<StreamEnvelope, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    let (bytes, response) = try await session.bytes(for: request)
+                    guard let http = response as? HTTPURLResponse,
+                          (200 ... 299).contains(http.statusCode) else {
+                        throw APIError.invalidResponse
+                    }
+
+                    var buffer = ""
+                    for try await line in bytes.lines {
+                        if line.isEmpty {
+                            continue
+                        }
+                        if line.hasPrefix("data:") {
+                            let payload = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+                            if payload.isEmpty { continue }
+                            guard let data = payload.data(using: .utf8) else { continue }
+                            if let event = try? JSONDecoder().decode(StreamEnvelope.self, from: data) {
+                                continuation.yield(event)
+                            }
+                        } else {
+                            buffer += line
+                        }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+@MainActor
+final class SpeechService: NSObject {
+    private let logger = Logger(subsystem: "com.harmonix.ios", category: "SpeechService")
+    private let api: APIClient
+    private var recorder: AVAudioRecorder?
+    private(set) var isRecording = false
+    private var currentFileURL: URL?
+
+    init(api: APIClient) {
+        self.api = api
+    }
+
+    func requestPermission() async -> Bool {
+        await withCheckedContinuation { continuation in
+            if #available(iOS 17.0, *) {
+                AVAudioApplication.requestRecordPermission { granted in
+                    continuation.resume(returning: granted)
+                }
+            } else {
+                AVAudioSession.sharedInstance().requestRecordPermission { granted in
+                    continuation.resume(returning: granted)
+                }
+            }
+        }
+    }
+
+    func startRecording() throws {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        try session.setActive(true)
+
+        let fileURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("harmonix-\(UUID().uuidString)")
+            .appendingPathExtension("m4a")
+
+        let preferredSettings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: 16000,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 64000,
+            AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
+        ]
+        let fallbackSampleRate = session.sampleRate > 0 ? session.sampleRate : 44100
+        let fallbackSettings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: fallbackSampleRate,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 96000,
+            AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue,
+        ]
+
+        logger.debug("startRecording begin sampleRate=\(session.sampleRate, format: .fixed(precision: 0))")
+
+        guard let prepared = prepareRecorder(
+            fileURL: fileURL,
+            settingsCandidates: [preferredSettings, fallbackSettings]
+        ) else {
+            recorder = nil
+            currentFileURL = nil
+            throw SpeechServiceError.recorderSetupFailed(reason: "prepare_to_record_failed")
+        }
+        let preparedRecorder = prepared.recorder
+        logger.debug("startRecording using settings=\(prepared.summary, privacy: .public)")
+        recorder = preparedRecorder
+
+        guard preparedRecorder.record() == true else {
+            recorder = nil
+            currentFileURL = nil
+            try? FileManager.default.removeItem(at: fileURL)
+            throw SpeechServiceError.recordingStartFailed(reason: "record_returned_false")
+        }
+        currentFileURL = fileURL
+        isRecording = true
+    }
+
+    private func prepareRecorder(fileURL: URL, settingsCandidates: [[String: Any]]) -> (recorder: AVAudioRecorder, summary: String)? {
+        var failureSummaries: [String] = []
+        for settings in settingsCandidates {
+            do {
+                let candidate = try AVAudioRecorder(url: fileURL, settings: settings)
+                candidate.isMeteringEnabled = true
+                if candidate.prepareToRecord() {
+                    return (candidate, summarizeRecorderSettings(settings))
+                }
+                failureSummaries.append("prepare=false@\(summarizeRecorderSettings(settings))")
+                candidate.stop()
+            } catch let error as NSError {
+                failureSummaries.append("\(error.domain)(\(error.code))@\(summarizeRecorderSettings(settings))")
+                continue
+            }
+        }
+        if !failureSummaries.isEmpty {
+            logger.error("prepareRecorder failed reasons=\(failureSummaries.joined(separator: " | "), privacy: .public)")
+        }
+        return nil
+    }
+
+    private func summarizeRecorderSettings(_ settings: [String: Any]) -> String {
+        let format = settings[AVFormatIDKey] ?? "?"
+        let sampleRate = settings[AVSampleRateKey] ?? "?"
+        let channels = settings[AVNumberOfChannelsKey] ?? "?"
+        let bitrate = settings[AVEncoderBitRateKey] ?? "?"
+        return "fmt=\(format),sr=\(sampleRate),ch=\(channels),br=\(bitrate)"
+    }
+
+    func currentAveragePower() -> Float {
+        guard let recorder else { return -160 }
+        recorder.updateMeters()
+        return recorder.averagePower(forChannel: 0)
+    }
+
+    func stopAndTranscribe() async throws -> String {
+        let (fileURL, _) = try stopRecordingFile()
+        guard let fileURL else {
+            throw SpeechServiceError.missingRecordingFile
+        }
+        let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+        let fileSize = (attributes[.size] as? NSNumber)?.intValue ?? 0
+        guard fileSize > 0 else {
+            try? FileManager.default.removeItem(at: fileURL)
+            throw SpeechServiceError.emptyRecordingFile
+        }
+
+        let response: SpeechToTextResponse = try await api.uploadFile(
+            path: "ai/speech-to-text",
+            fileURL: fileURL,
+            fieldName: "file",
+            mimeType: "audio/m4a",
+            fileName: "speech.m4a"
+        )
+
+        try? FileManager.default.removeItem(at: fileURL)
+        let text = response.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            throw SpeechServiceError.emptyTranscription
+        }
+        return text
+    }
+
+    func stopRecordingData() throws -> (data: Data, fileExtension: String) {
+        let (fileURL, fileExtension) = try stopRecordingFile()
+        guard let fileURL else { return (Data(), "m4a") }
+        let data = try Data(contentsOf: fileURL)
+        try? FileManager.default.removeItem(at: fileURL)
+        return (data, fileExtension)
+    }
+
+    func cancelRecording() {
+        recorder?.stop()
+        isRecording = false
+        if let fileURL = currentFileURL {
+            try? FileManager.default.removeItem(at: fileURL)
+        }
+        currentFileURL = nil
+    }
+
+    private func stopRecordingFile() throws -> (URL?, String) {
+        recorder?.stop()
+        recorder = nil
+        isRecording = false
+        guard let fileURL = currentFileURL else {
+            return (nil, "m4a")
+        }
+        currentFileURL = nil
+        let ext = fileURL.pathExtension.isEmpty ? "m4a" : fileURL.pathExtension
+        return (fileURL, ext)
+    }
+}
+
+final class AuthService {
+    private let api: APIClient
+    private let keychain = KeychainStore.shared
+    private let tokenKey = "access_token"
+    private let userIDKey = "current_user_id"
+
+    init(api: APIClient) {
+        self.api = api
+    }
+
+    func loginDev() async throws -> WxLoginResponse {
+        let code = "demo_\(UUID().uuidString.prefix(8))"
+        let req = try api.makeRequest(path: "auth/wx_login", method: "POST", body: WxLoginRequest(code: String(code)), requiresAuth: false)
+        let resp: WxLoginResponse = try await api.send(req)
+        keychain.set(resp.accessToken, for: tokenKey)
+        keychain.set(String(resp.userId), for: userIDKey)
+        return resp
+    }
+
+    func getToken() -> String? {
+        keychain.get(tokenKey)
+    }
+
+    func getUserID() -> Int? {
+        guard let raw = keychain.get(userIDKey) else { return nil }
+        return Int(raw)
+    }
+
+    func clear() {
+        keychain.remove(tokenKey)
+        keychain.remove(userIDKey)
+    }
+}
+
+final class UserService {
+    private let api: APIClient
+
+    init(api: APIClient) {
+        self.api = api
+    }
+
+    func patchMe(_ patch: UserProfilePatch) async throws -> UserProfileResponse {
+        let req = try api.makeRequest(path: "user/me", method: "PATCH", body: patch)
+        return try await api.send(req)
+    }
+
+    func me() async throws -> UserProfileResponse {
+        let req = try api.makeRequest(path: "user/me", method: "GET")
+        return try await api.send(req)
+    }
+}
+
+final class OnboardService {
+    private let api: APIClient
+
+    init(api: APIClient) {
+        self.api = api
+    }
+
+    func getSession() async throws -> OnboardSessionResponse {
+        let req = try api.makeRequest(path: "user/onboard-session", method: "GET")
+        return try await api.send(req)
+    }
+
+    func streamChat(message: String, sessionID: String?) throws -> AsyncThrowingStream<StreamEvent, Error> {
+        let body = OnboardChatRequest(message: message, sessionId: sessionID)
+        let req = try api.makeRequest(path: "user/onboard-chat", method: "POST", body: body)
+        return mapStream(api.stream(req))
+    }
+
+    func extract(sessionID: String?) async throws -> UserOnboardResponse {
+        let req = try api.makeRequest(
+            path: "user/onboard",
+            method: "POST",
+            body: UserOnboardRequest(chatHistory: "（使用对话记录提炼）", sessionId: sessionID)
+        )
+        return try await api.send(req)
+    }
+
+    private func mapStream(_ source: AsyncThrowingStream<StreamEnvelope, Error>) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    for try await envelope in source {
+                        switch envelope.type {
+                        case "delta":
+                            continuation.yield(.delta(envelope.text ?? ""))
+                        case "meta":
+                            continuation.yield(.meta(
+                                StreamMeta(
+                                    coveredTopics: envelope.coveredTopics,
+                                    canExtract: envelope.canExtract,
+                                    phase: envelope.phase,
+                                    messageCount: envelope.messageCount,
+                                    sessionId: envelope.sessionId
+                                )
+                            ))
+                        case "done":
+                            continuation.yield(.done)
+                        case "error":
+                            continuation.yield(.error(envelope.message ?? "AI 暂时不可用"))
+                        default:
+                            break
+                        }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+final class CompanionService {
+    private let api: APIClient
+
+    init(api: APIClient) {
+        self.api = api
+    }
+
+    func streamChat(message: String, sessionID: String?, matchID: Int? = nil) throws -> AsyncThrowingStream<StreamEvent, Error> {
+        let req = try api.makeRequest(
+            path: "companion/chat",
+            method: "POST",
+            body: CompanionChatRequest(message: message, sessionId: sessionID, matchId: matchID)
+        )
+        return mapStream(api.stream(req))
+    }
+
+    func streamCoaching(matchID: Int, prompt: String) throws -> AsyncThrowingStream<String, Error> {
+        let req = try api.makeRequest(
+            path: "chat/stream",
+            method: "POST",
+            body: ChatCoachingRequest(matchId: matchID, prompt: prompt)
+        )
+        return api.streamTokens(req)
+    }
+
+    private func mapStream(_ source: AsyncThrowingStream<StreamEnvelope, Error>) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    for try await envelope in source {
+                        switch envelope.type {
+                        case "delta":
+                            continuation.yield(.delta(envelope.text ?? ""))
+                        case "meta":
+                            continuation.yield(.meta(
+                                StreamMeta(
+                                    coveredTopics: nil,
+                                    canExtract: nil,
+                                    phase: nil,
+                                    messageCount: envelope.messageCount,
+                                    sessionId: envelope.sessionId
+                                )
+                            ))
+                        case "done":
+                            continuation.yield(.done)
+                        case "error":
+                            continuation.yield(.error(envelope.message ?? "AI 暂时不可用"))
+                        default:
+                            break
+                        }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+final class ConversationService {
+    private let api: APIClient
+
+    init(api: APIClient) {
+        self.api = api
+    }
+
+    func listSessions(mode: String? = nil, limit: Int = 20) async throws -> [ConversationSessionItem] {
+        var queryItems = [URLQueryItem(name: "limit", value: String(limit))]
+        if let mode, !mode.isEmpty {
+            queryItems.append(URLQueryItem(name: "mode", value: mode))
+        }
+        let req = try api.makeRequest(
+            path: "conversation/sessions",
+            method: "GET",
+            queryItems: queryItems
+        )
+        return try await api.send(req)
+    }
+
+    func getSession(_ sessionID: String) async throws -> ConversationSessionDetailResponse {
+        let req = try api.makeRequest(path: "conversation/sessions/\(sessionID)", method: "GET")
+        return try await api.send(req)
+    }
+
+    func deleteSession(_ sessionID: String) async throws -> ConversationSessionDeleteResponse {
+        let req = try api.makeRequest(path: "conversation/sessions/\(sessionID)", method: "DELETE")
+        return try await api.send(req)
+    }
+
+    func checkDeleteRisk(for sessionID: String) async throws -> ConversationSessionDeleteResponse {
+        let req = try api.makeRequest(path: "conversation/sessions/\(sessionID)/delete-risk", method: "GET")
+        return try await api.send(req)
+    }
+
+    func getClearStats() async throws -> ConversationClearSessionsResponse {
+        let req = try api.makeRequest(path: "conversation/sessions/clear-stats", method: "GET")
+        return try await api.send(req)
+    }
+
+    func clearAllSessions() async throws -> ConversationClearSessionsResponse {
+        let req = try api.makeRequest(path: "conversation/sessions/clear", method: "POST")
+        return try await api.send(req)
+    }
+}
+
+final class MatchService {
+    private let api: APIClient
+
+    init(api: APIClient) {
+        self.api = api
+    }
+
+    func getMatches() async throws -> MatchesResponse {
+        let req = try api.makeRequest(path: "match/", method: "GET")
+        return try await api.send(req)
+    }
+
+    func getReceivedInterests() async throws -> ReceivedInterestsResponse {
+        let req = try api.makeRequest(path: "match/received-interests", method: "GET")
+        return try await api.send(req)
+    }
+
+    func confirmMatch(matchID: Int) async throws -> ConfirmMatchResponse {
+        let req = try api.makeRequest(path: "match/\(matchID)/confirm", method: "POST")
+        return try await api.send(req)
+    }
+
+    func updatePriority(matchID: Int, priority: Int) async throws -> MatchPriorityUpdateResponse {
+        let req = try api.makeRequest(
+            path: "match/\(matchID)/priority",
+            method: "PATCH",
+            body: MatchPriorityUpdateRequest(priority: priority)
+        )
+        return try await api.send(req)
+    }
+
+    func submitFeedback(matchID: Int, text: String?, tags: [String]?) async throws -> MatchFeedbackResponse {
+        let req = try api.makeRequest(
+            path: "match/\(matchID)/feedback",
+            method: "POST",
+            body: MatchFeedbackRequest(feedbackText: text, feedbackTags: tags)
+        )
+        return try await api.send(req)
+    }
+}
+
+final class DecisionService {
+    private let api: APIClient
+
+    init(api: APIClient) {
+        self.api = api
+    }
+
+    func getDecision(matchID: Int) async throws -> MatchDecisionResponse {
+        let req = try api.makeRequest(path: "decision/\(matchID)", method: "GET")
+        return try await api.send(req)
+    }
+
+    func confirmHeartbeat(matchID: Int) async throws -> HeartbeatConfirmResponse {
+        let req = try api.makeRequest(path: "decision/\(matchID)/heartbeat", method: "POST")
+        return try await api.send(req)
+    }
+}
+
+final class VerifyService {
+    private let api: APIClient
+
+    init(api: APIClient) {
+        self.api = api
+    }
+
+    func getStatus() async throws -> VerifyStatusResponse {
+        let req = try api.makeRequest(path: "verify/status", method: "GET")
+        return try await api.send(req)
+    }
+
+    func uploadDocument(docType: String, fileURL: URL, mimeType: String, fileName: String) async throws -> VerifyUploadResponse {
+        let encoded = docType.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? docType
+        return try await api.uploadFile(
+            path: "verify/upload?doc_type=\(encoded)",
+            fileURL: fileURL,
+            fieldName: "file",
+            mimeType: mimeType,
+            fileName: fileName
+        )
+    }
+}

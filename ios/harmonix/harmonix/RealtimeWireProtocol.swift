@@ -1,0 +1,277 @@
+import Foundation
+
+enum RealtimeWireProtocol: @unchecked Sendable {
+
+    // MARK: - Constants
+
+    private static let protocolVersion: UInt8 = 1
+    private static let headerWordCount: UInt8 = 1
+
+    enum MessageType: UInt8, Sendable {
+        case fullClientRequest = 0x1
+        case audioOnlyRequest = 0x2
+        case fullServerResponse = 0x9
+        case audioOnlyResponse = 0xB
+        case error = 0xF
+    }
+
+    struct FrameFlags: OptionSet, Sendable {
+        let rawValue: UInt8
+        static let hasPositiveSequence = FrameFlags(rawValue: 1 << 0)
+        static let isLastNoSequence = FrameFlags(rawValue: 1 << 1)
+        static let hasEvent = FrameFlags(rawValue: 1 << 2)
+
+        static let lastNegativeSequence: FrameFlags = [.hasPositiveSequence, .isLastNoSequence]
+    }
+
+    enum Serialization: UInt8 {
+        case raw = 0x0
+        case json = 0x1
+    }
+
+    enum Compression: UInt8 {
+        case none = 0x0
+        case gzip = 0x1
+    }
+
+    enum ProtocolError: Error {
+        case incompleteHeader
+        case badMessageType(UInt8)
+        case payloadSizeMismatch
+    }
+
+    // MARK: - Response Packet
+
+    struct ResponsePacket: Sendable {
+        let messageType: MessageType
+        let sequence: Int?
+        let event: Int?
+        let errorCode: Int?
+        let errorMessage: String?
+        let connectID: String?
+        let sessionID: String?
+        let payload: Data
+    }
+
+    // MARK: - Event Categories
+
+    private static func isConnectEvent(_ event: Int) -> Bool {
+        event > 0 && event < 100
+    }
+
+    // MARK: - Header
+
+    private static func buildHeader(
+        messageType: MessageType,
+        flags: FrameFlags,
+        serialization: Serialization,
+        compression: Compression
+    ) -> Data {
+        var header = Data(capacity: 4)
+        let byte0 = (protocolVersion << 4) | headerWordCount
+        let byte1 = (messageType.rawValue << 4) | flags.rawValue
+        let byte2 = (serialization.rawValue << 4) | compression.rawValue
+        header.append(contentsOf: [byte0, byte1, byte2, 0x00])
+        return header
+    }
+
+    private static func buildFlags(sequence: Int, event: Int) -> FrameFlags {
+        var flags: FrameFlags = []
+        if sequence > 0 {
+            flags.insert(.hasPositiveSequence)
+        } else if sequence < 0 {
+            flags = .lastNegativeSequence
+        }
+        if event > 0 {
+            flags.insert(.hasEvent)
+        }
+        return flags
+    }
+
+    // MARK: - Optional Field Encoders
+
+    private static func encodeSequence(_ sequence: Int) -> Data {
+        Int32(sequence).bigEndianData
+    }
+
+    private static func encodeEventIfPresent(_ event: Int, flags: FrameFlags) -> Data {
+        guard flags.contains(.hasEvent) else { return Data() }
+        return Int32(event).bigEndianData
+    }
+
+    private static func encodeIdentifier(connectID: String?, sessionID: String?, event: Int) -> Data {
+        var data = Data()
+        // Only session_id goes in the frame for Session events.
+        // Connect id is carried in HTTP header X-Api-Connect-Id, not in binary frames.
+        if let sessionID {
+            let idBytes = Data(sessionID.utf8)
+            data.append(UInt32(idBytes.count).bigEndianData)
+            data.append(idBytes)
+        }
+        return data
+    }
+
+    // MARK: - Public Encoding
+
+    static func encodeFullClientRequest(
+        sequence: Int,
+        event: Int,
+        connectID: String?,
+        sessionID: String?,
+        jsonPayload: Data
+    ) -> Data {
+        let flags = buildFlags(sequence: sequence, event: event)
+        var frame = Data()
+        frame.append(buildHeader(messageType: .fullClientRequest, flags: flags, serialization: .json, compression: .none))
+        frame.append(encodeSequence(sequence))
+        frame.append(encodeEventIfPresent(event, flags: flags))
+        frame.append(encodeIdentifier(connectID: connectID, sessionID: sessionID, event: event))
+        frame.append(UInt32(jsonPayload.count).bigEndianData)
+        frame.append(jsonPayload)
+        return frame
+    }
+
+    static func encodeAudioOnlyRequest(
+        sequence: Int,
+        sessionID: String,
+        audioData: Data
+    ) -> Data {
+        let event = 200 // TaskRequest
+        let flags = buildFlags(sequence: sequence, event: event)
+        var frame = Data()
+        frame.append(buildHeader(messageType: .audioOnlyRequest, flags: flags, serialization: .raw, compression: .none))
+        frame.append(encodeSequence(sequence))
+        frame.append(encodeEventIfPresent(event, flags: flags))
+        frame.append(encodeIdentifier(connectID: nil, sessionID: sessionID, event: event))
+        frame.append(UInt32(audioData.count).bigEndianData)
+        frame.append(audioData)
+        return frame
+    }
+
+    /// Audio push without sequence — server auto-assigns.
+    static func encodeAudioOnlyPush(
+        sessionID: String,
+        audioData: Data
+    ) -> Data {
+        let flags = FrameFlags.hasEvent
+        var frame = Data()
+        frame.append(buildHeader(messageType: .audioOnlyRequest, flags: flags, serialization: .raw, compression: .none))
+        frame.append(encodeEventIfPresent(200, flags: flags))
+        frame.append(encodeIdentifier(connectID: nil, sessionID: sessionID, event: 200))
+        frame.append(UInt32(audioData.count).bigEndianData)
+        frame.append(audioData)
+        return frame
+    }
+
+    // MARK: - Public Decoding
+
+    static func decodeResponse(_ data: Data) throws -> ResponsePacket {
+        guard data.count >= 4 else {
+            throw ProtocolError.incompleteHeader
+        }
+
+        let msgTypeRaw = data[1] >> 4
+        guard let messageType = MessageType(rawValue: msgTypeRaw) else {
+            throw ProtocolError.badMessageType(msgTypeRaw)
+        }
+
+        let flagsRaw = data[1] & 0x0F
+        let flags = FrameFlags(rawValue: flagsRaw)
+
+        let headerSize = Int(data[0] & 0x0F) * 4
+        var offset = headerSize
+
+        var errorCode: Int? = nil
+        var errorMessage: String? = nil
+        if messageType == .error {
+            guard offset + 4 <= data.count else { throw ProtocolError.incompleteHeader }
+            errorCode = Int(data.readInt32BE(at: offset))
+            offset += 4
+        }
+
+        var sequence: Int? = nil
+        if flags.contains(.hasPositiveSequence) {
+            guard offset + 4 <= data.count else { throw ProtocolError.incompleteHeader }
+            let raw = data.readInt32BE(at: offset)
+            if flags.contains(.isLastNoSequence) {
+                sequence = -raw
+            } else {
+                sequence = raw
+            }
+            offset += 4
+        }
+
+        var event: Int? = nil
+        if flags.contains(.hasEvent) {
+            guard offset + 4 <= data.count else { throw ProtocolError.incompleteHeader }
+            event = data.readInt32BE(at: offset)
+            offset += 4
+        }
+
+        var connectID: String? = nil
+        var sessionID: String? = nil
+
+        if let event, isConnectEvent(event) {
+            guard offset + 4 <= data.count else { throw ProtocolError.incompleteHeader }
+            let idSize = data.readUInt32BE(at: offset)
+            offset += 4
+            guard offset + Int(idSize) <= data.count else { throw ProtocolError.incompleteHeader }
+            connectID = String(data: data[offset..<offset + Int(idSize)], encoding: .utf8)
+            offset += Int(idSize)
+        } else if let event, event >= 100 {
+            guard offset + 4 <= data.count else { throw ProtocolError.incompleteHeader }
+            let idSize = data.readUInt32BE(at: offset)
+            offset += 4
+            guard offset + Int(idSize) <= data.count else { throw ProtocolError.incompleteHeader }
+            sessionID = String(data: data[offset..<offset + Int(idSize)], encoding: .utf8)
+            offset += Int(idSize)
+        }
+
+        guard offset + 4 <= data.count else { throw ProtocolError.incompleteHeader }
+        let payloadSize = data.readUInt32BE(at: offset)
+        offset += 4
+
+        guard offset + Int(payloadSize) <= data.count else { throw ProtocolError.payloadSizeMismatch }
+        let payload = data.subdata(in: offset..<offset + Int(payloadSize))
+
+        if messageType == .error, !payload.isEmpty {
+            if let json = try? JSONSerialization.jsonObject(with: payload) as? [String: Any] {
+                errorMessage = json["error"] as? String
+            }
+        }
+
+        return ResponsePacket(
+            messageType: messageType,
+            sequence: sequence,
+            event: event,
+            errorCode: errorCode,
+            errorMessage: errorMessage,
+            connectID: connectID,
+            sessionID: sessionID,
+            payload: payload
+        )
+    }
+}
+
+// MARK: - Data Extensions
+
+private extension Data {
+    func readInt32BE(at offset: Int) -> Int {
+        var value: Int32 = 0
+        (self as NSData).getBytes(&value, range: NSRange(location: offset, length: 4))
+        return Int(Int32(bigEndian: value))
+    }
+
+    func readUInt32BE(at offset: Int) -> UInt32 {
+        var value: UInt32 = 0
+        (self as NSData).getBytes(&value, range: NSRange(location: offset, length: 4))
+        return UInt32(bigEndian: value)
+    }
+}
+
+private extension FixedWidthInteger {
+    var bigEndianData: Data {
+        var value = self.bigEndian
+        return Data(bytes: &value, count: MemoryLayout<Self>.size)
+    }
+}

@@ -85,6 +85,19 @@ struct VoiceChatView: View {
         case error
     }
 
+    private enum DiscoveryState: Equatable {
+        case idle
+        case analyzing
+        case revealed(text: String, count: Int)
+    }
+
+    private enum CurrentSpeaker {
+        case none
+        case user
+        case assistant
+        case assistantOpening
+    }
+
     private enum TranscriptEmphasis {
         case primary
         case secondary
@@ -151,6 +164,7 @@ struct VoiceChatView: View {
     @State private var micActivityNonce = 0
     @State private var inputLevel: CGFloat = 0
     @State private var outputLevel: CGFloat = 0
+    @State private var playbackEnergy: CGFloat = 0
     @State private var outputActivityNonce = 0
     @State private var speechCadence: CGFloat = 0
     @State private var cadenceDecayNonce = 0
@@ -159,10 +173,12 @@ struct VoiceChatView: View {
     @State private var isAssistantPlaybackActive = false
     @State private var assistantCommitFallbackNonce = 0
     @State private var assistantPlaybackGeneration = 0
+    @State private var assistantPlaybackStartedAt: TimeInterval?
     @State private var liveUserTranscript = ""
     @State private var liveAssistantTranscript = ""
     @State private var lastCommittedUserTranscript = ""
     @State private var lastCommittedAssistantTranscript = ""
+    @State private var speakerState: CurrentSpeaker = .none
     @State private var lastVoiceErrorSource = "-"
     @State private var lastCommittedTurnSummary = "-"
     @State private var isSwitchingMode = false
@@ -176,6 +192,10 @@ struct VoiceChatView: View {
     @State private var onboardingCanExtract = false
     @State private var onboardingPhase = "rapport"
     @State private var onboardingMessageCount = 0
+    @State private var discoveryState: DiscoveryState = .idle
+    @State private var lastDisplayedMemoryVersion = 0
+    @State private var discoveryPollTask: Task<Void, Never>?
+    @State private var lastDisplayedDiscoveryText = ""
     @FocusState private var inputFocused: Bool
 
     private var availableModes: [Mode] {
@@ -206,7 +226,9 @@ struct VoiceChatView: View {
                     isMicCapturing: isMicCapturing,
                     inputLevel: inputLevel,
                     outputLevel: outputLevel,
+                    playbackEnergy: playbackEnergy,
                     speechCadence: speechCadence,
+                    assistantPlaybackStartedAt: assistantPlaybackStartedAt,
                     usesPulsingUserOrb: VoiceModePolicy.usesPulsingUserOrb(mode: mode)
                 )
                     .offset(y: 10)
@@ -233,9 +255,9 @@ struct VoiceChatView: View {
             voiceSettingsSheet
         }
         .task {
-            if VoiceModePolicy.usesStreamingASR(mode: mode) {
+            if mode == .listeningRecord {
                 await startListeningRecordRuntime()
-            } else if mode == .companion {
+            } else {
                 await startCompanionRuntime()
             }
         }
@@ -347,22 +369,26 @@ struct VoiceChatView: View {
                     .font(.system(size: 24, weight: .bold, design: .rounded))
                     .foregroundStyle(HXColor.textPrimary)
 
-                Text(livePanelSubtitle)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(HXColor.textSecondary)
-                    .lineSpacing(3)
+                if mode == .listeningRecord {
+                    discoverySubtitleSection
+                } else {
+                    Text(livePanelSubtitle)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(HXColor.textSecondary)
+                        .lineSpacing(3)
+                }
             }
 
             VStack(alignment: .leading, spacing: 12) {
                 transcriptBlock(
-                    label: activeUserTranscript != nil ? "你正在说" : "你刚刚说",
-                    text: activeUserTranscript ?? latestCommittedUserTranscript,
+                    label: speakerState == .user ? "你正在说" : "你刚刚说",
+                    text: speakerState == .user ? (activeUserTranscript ?? latestCommittedUserTranscript) : latestCommittedUserTranscript,
                     emphasis: .secondary
                 )
 
                 transcriptBlock(
-                    label: activeAssistantTranscript != nil ? "AI 正在回复" : "AI 最近回复",
-                    text: activeAssistantTranscript ?? latestCommittedAssistantTranscript,
+                    label: speakerState == .assistant || speakerState == .assistantOpening ? "AI 正在回复" : "AI 最近回复",
+                    text: (speakerState == .assistant || speakerState == .assistantOpening) ? (activeAssistantTranscript ?? latestCommittedAssistantTranscript) : latestCommittedAssistantTranscript,
                     emphasis: .primary
                 )
             }
@@ -457,6 +483,43 @@ struct VoiceChatView: View {
     }
 
     @ViewBuilder
+    private var discoverySubtitleSection: some View {
+        switch discoveryState {
+        case .analyzing:
+            HStack(spacing: 6) {
+                ProgressView()
+                    .scaleEffect(0.7)
+                Text("正在分析你的分享...")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(HXColor.textSecondary)
+            }
+            .lineSpacing(3)
+        case let .revealed(text, count):
+            VStack(alignment: .leading, spacing: 6) {
+                Text("刚刚了解到")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(HXColor.textTertiary)
+                Text(text)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(HXColor.textSecondary)
+                    .lineSpacing(3)
+                    .lineLimit(3)
+                if count > 0 {
+                    Text("已发现 \(count) 个特质")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(HXColor.accent.opacity(0.8))
+                }
+            }
+            .transition(.opacity.combined(with: .move(edge: .bottom)))
+        case .idle:
+            Text(livePanelSubtitle)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(HXColor.textSecondary)
+                .lineSpacing(3)
+        }
+    }
+
+    @ViewBuilder
     private func transcriptBlock(label: String, text: String?, emphasis: TranscriptEmphasis) -> some View {
         if let text {
             VStack(alignment: .leading, spacing: 7) {
@@ -491,7 +554,13 @@ struct VoiceChatView: View {
         inputLevel = 0
         outputLevel = 0
         lastTurnSequenceNo = 0
+        speakerState = .none
         turnAggregator.resetAll()
+        discoveryPollTask?.cancel()
+        discoveryPollTask = nil
+        discoveryState = .idle
+        lastDisplayedMemoryVersion = 0
+        lastDisplayedDiscoveryText = ""
         if !keepError {
             errorHeadline = ""
         }
@@ -800,12 +869,12 @@ struct VoiceChatView: View {
         isSwitchingMode = true
         defer { isSwitchingMode = false }
 
-        if VoiceModePolicy.usesStreamingASR(mode: mode) {
+        if mode == .listeningRecord {
             await teardownCompanionRuntime()
             await teardownStreamingRuntime(sendFinalChunk: false)
             await teardownRealtimeRuntime()
             await startListeningRecordRuntime()
-        } else if mode == .companion {
+        } else {
             await teardownStreamingRuntime(sendFinalChunk: false)
             await teardownRealtimeRuntime()
             await startCompanionRuntime()
@@ -821,6 +890,7 @@ struct VoiceChatView: View {
         liveUserTranscript = ""
         liveAssistantTranscript = ""
         lastCommittedAssistantTranscript = ""
+        speakerState = .none
 
         store.errorMessage = nil
 
@@ -835,7 +905,7 @@ struct VoiceChatView: View {
 
         do {
             if sessionID.isEmpty {
-                let opened = try await store.voiceControlPlaneClient.openSession(mode: .companion, matchID: nil)
+                let opened = try await store.voiceControlPlaneClient.openSession(mode: mode.sessionMode, matchID: nil)
                 sessionID = opened.sessionID
                 lastTurnSequenceNo = 0
                 turnAggregator.resetAll()
@@ -844,11 +914,13 @@ struct VoiceChatView: View {
 
             let bootstrap = try await store.voiceControlPlaneClient.bootstrap(
                 sessionID: sessionID,
-                mode: .companion,
+                mode: mode.sessionMode,
                 matchID: nil
             )
             bootstrapResponse = bootstrap
             sessionID = bootstrap.sessionID
+            applyConversationContext(bootstrap.conversationContext, targetMode: mode)
+            appendDebugEvent("[opening] after bootstrap mode=\(mode.rawValue) onboardingMsg=\(onboardingOpeningMessage.prefix(30)) ctx=\(bootstrap.conversationContext?.openingMessage.prefix(30) ?? "nil")")
 
             guard let uid = store.currentUserID else {
                 voiceState = .error
@@ -863,6 +935,7 @@ struct VoiceChatView: View {
             pendingTurnQueue.removeAll()
             liveUserTranscript = ""
             lastCommittedAssistantTranscript = ""
+            speakerState = .none
 
             do {
                 try await audioPlayer.start()
@@ -883,6 +956,13 @@ struct VoiceChatView: View {
                 }
             }
 
+            audioPlayer.onPlaybackLevel = { level in
+                Task { @MainActor in
+                    guard isAssistantPlaybackActive else { return }
+                    applyPlaybackLevel(CGFloat(level))
+                }
+            }
+
             audioPlayer.onDebugLog = { line in
                 Task { @MainActor in
                     appendDebugEvent(line)
@@ -892,7 +972,24 @@ struct VoiceChatView: View {
             beginRealtimeEventLoop()
 
             let memorySummary = bootstrap.memoryContext.summaryText
-            try await realtimeEngine.start(bootstrap: bootstrap, userID: uid, voiceTone: voiceToneID, memorySummary: memorySummary)
+            let systemRole: String?
+            let dialogContext: [[String: Any]]?
+            if mode == .onboarding {
+                systemRole = buildOnboardingSystemRole(memorySummary: memorySummary)
+                let opening = VoiceModePolicy.assistantOpeningMessage(mode: mode, onboardingOpeningMessage: onboardingOpeningMessage) ?? ""
+                dialogContext = opening.isEmpty ? nil : [
+                    ["role": "user", "text": ""],
+                    ["role": "assistant", "text": opening],
+                ]
+            } else {
+                systemRole = nil
+                let opening = VoiceModePolicy.assistantOpeningMessage(mode: mode, onboardingOpeningMessage: "")
+                dialogContext = (opening?.isEmpty == false) ? [
+                    ["role": "user", "text": ""],
+                    ["role": "assistant", "text": opening!],
+                ] : nil
+            }
+            try await realtimeEngine.start(bootstrap: bootstrap, userID: uid, voiceTone: voiceToneID, memorySummary: memorySummary, systemRole: systemRole, dialogContext: dialogContext)
 
             let bytesPerSecond = 16000 * 2
             let chunkMs = 20
@@ -961,6 +1058,8 @@ struct VoiceChatView: View {
         case let .sessionStarted(dialogID):
             logVoiceEvent("realtime.session.started", fields: ["session": sessionID, "dialog_id": dialogID ?? "none"])
             appendDebugEvent("[realtime] session started dialog_id=\(dialogID ?? "none")")
+            appendDebugEvent("[opening] dispatching sendSessionOpeningMessage mode=\(mode.rawValue) onboardingMsg=\(onboardingOpeningMessage.prefix(30))")
+            Task { await sendSessionOpeningMessage() }
 
         case .sessionFinished:
             logVoiceEvent("realtime.session.finished", fields: ["session": sessionID])
@@ -969,25 +1068,28 @@ struct VoiceChatView: View {
             logVoiceEvent("realtime.session.failed", fields: ["error": error])
 
         case let .asrPartial(text):
-            guard mode == .companion else { return }
+            guard mode != .listeningRecord else { return }
             let partial = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
             guard !partial.isEmpty else { return }
             logPossibleEcho(asrText: partial, phase: "partial")
             liveUserTranscript = partial
+            speakerState = .user
             markInputActivity(strength: 0.84)
             voiceState = .listening
             applyOrbEvent(.userSpeaking)
             if isAssistantPlaybackActive {
-                audioPlayer.stop()
+                audioPlayer.flushPlayback()
                 isAssistantPlaybackActive = false
                 turnAggregator.markInterrupted()
                 outputLevel = 0
+                playbackEnergy = 0
                 speechCadence = 0
+                assistantPlaybackStartedAt = nil
                 appendDebugEvent("[interrupt] barge-in on partial ASR")
             }
 
         case let .asrFinal(text):
-            guard mode == .companion else { return }
+            guard mode != .listeningRecord else { return }
             let final = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
             guard !final.isEmpty else { return }
             logPossibleEcho(asrText: final, phase: "final")
@@ -996,36 +1098,42 @@ struct VoiceChatView: View {
             lastASRFinalText = final
             lastASRFinalTime = now
             if isAssistantPlaybackActive {
-                audioPlayer.stop()
+                audioPlayer.flushPlayback()
                 isAssistantPlaybackActive = false
                 turnAggregator.markInterrupted()
                 outputLevel = 0
+                playbackEnergy = 0
                 speechCadence = 0
+                assistantPlaybackStartedAt = nil
                 appendDebugEvent("[interrupt] barge-in on final ASR")
             }
-            logVoiceEvent("voice.turn.user_final", fields: ["session": sessionID, "chars": "\(final.count)", "mode": "companion"])
+            logVoiceEvent("voice.turn.user_final", fields: ["session": sessionID, "chars": "\(final.count)", "mode": mode.rawValue])
             liveUserTranscript = final
             liveAssistantTranscript = ""
             lastCommittedUserTranscript = final
             lastCommittedAssistantTranscript = ""
+            speakerState = .user
             turnAggregator.onUserFinal(final)
             markInputActivity(strength: 0.96)
             outputLevel = 0
+            playbackEnergy = 0
             speechCadence = 0
             lastAssistantDeltaAt = nil
+            assistantPlaybackStartedAt = nil
             applyOrbEvent(.userSpeaking)
             voiceState = .processing
 
         case .asrEnded:
-            guard mode == .companion else { return }
+            guard mode != .listeningRecord else { return }
             appendDebugEvent("[timeline] asr_ended")
 
         case let .assistantTextDelta(content):
-            guard mode == .companion else { return }
+            guard mode != .listeningRecord else { return }
             let trimmed = content.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
             if trimmed.isEmpty { return }
             let wasEmpty = liveAssistantTranscript.isEmpty
             liveAssistantTranscript += content
+            speakerState = .assistant
             await Task.yield()
             logVoiceEvent("voice.turn.assistant_delta", fields: ["session": sessionID, "chars": "\(content.count)"])
             if wasEmpty {
@@ -1038,7 +1146,7 @@ struct VoiceChatView: View {
             voiceState = .processing
 
         case .assistantTextDone:
-            guard mode == .companion else { return }
+            guard mode != .listeningRecord else { return }
             logVoiceEvent("voice.turn.assistant_done", fields: ["session": sessionID])
             turnAggregator.onAssistantDone(liveAssistantTranscript)
             finalizeAssistantStreamingIfNeeded(fallbackText: liveAssistantTranscript)
@@ -1047,33 +1155,39 @@ struct VoiceChatView: View {
             scheduleSpeechCadenceDecay(delayMs: 500)
 
         case let .sentenceStart(text):
-            guard mode == .companion else { return }
+            guard mode != .listeningRecord else { return }
             isAssistantPlaybackActive = true
+            speakerState = .assistant
             applyOrbEvent(.assistantPlaybackStarted)
-            markOutputActivity(strength: 1.0)
+            assistantPlaybackStartedAt = Date().timeIntervalSinceReferenceDate
+            outputLevel = max(outputLevel, 0.18)
+            playbackEnergy = max(playbackEnergy, 0.12)
             speechCadence = 0.75
             voiceState = .speaking
 
         case .sentenceEnd:
-            guard mode == .companion else { return }
+            guard mode != .listeningRecord else { return }
             scheduleSpeechCadenceDecay(delayMs: 300)
             appendDebugEvent("[timeline] sentence_end")
 
         case let .audioData(data):
-            guard mode == .companion else { return }
+            guard mode != .listeningRecord else { return }
             speechCadence = min(speechCadence + 0.08, 0.92)
             audioPlayer.enqueueAudio(data)
 
         case .audioEnded:
-            guard mode == .companion else { return }
+            guard mode != .listeningRecord else { return }
             guard isAssistantPlaybackActive else { return }
             appendDebugEvent("[timeline] audio_ended")
             isAssistantPlaybackActive = false
             outputLevel = 0
+            playbackEnergy = 0
             speechCadence = 0
             lastAssistantDeltaAt = nil
+            assistantPlaybackStartedAt = nil
             applyOrbEvent(realtimeEngineConnected ? .assistantPlaybackFinished : .reset)
             await commitCurrentTurn(interrupted: false, providerName: "doubao-realtime")
+            speakerState = .none
             voiceState = .listening
             applyOrbEvent(.userListening)
 
@@ -1103,7 +1217,9 @@ struct VoiceChatView: View {
         lastCommittedUserTranscript = ""
         speechCadence = 0
         outputLevel = 0
+        playbackEnergy = 0
         isAssistantPlaybackActive = false
+        assistantPlaybackStartedAt = nil
     }
 
     private func teardownRealtimeRuntime() async {
@@ -1146,6 +1262,12 @@ struct VoiceChatView: View {
         liveUserTranscript = ""
         liveAssistantTranscript = ""
         lastCommittedAssistantTranscript = ""
+        speakerState = .none
+        discoveryPollTask?.cancel()
+        discoveryPollTask = nil
+        discoveryState = .idle
+        lastDisplayedMemoryVersion = 0
+        lastDisplayedDiscoveryText = ""
 
         store.errorMessage = nil
 
@@ -1197,6 +1319,7 @@ struct VoiceChatView: View {
             pendingTurnQueue.removeAll()
             liveUserTranscript = ""
             lastCommittedAssistantTranscript = ""
+            speakerState = .none
 
             let chunkMs = 200
             let bytesPerSecond = 16000 * 2
@@ -1253,6 +1376,7 @@ struct VoiceChatView: View {
             let trimmed = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
             liveUserTranscript = trimmed
+            speakerState = .user
             markInputActivity(strength: 0.84)
             voiceState = .listening
             applyOrbEvent(.userSpeaking)
@@ -1262,11 +1386,13 @@ struct VoiceChatView: View {
             guard !trimmed.isEmpty else { return }
             liveUserTranscript = trimmed
             lastCommittedUserTranscript = trimmed
+            speakerState = .user
             turnAggregator.onUserFinal(trimmed)
             markInputActivity(strength: 0.96)
             outputLevel = 0
             await commitCurrentTurn(interrupted: false, providerName: "doubao-sauc-asr")
             liveUserTranscript = ""
+            speakerState = .none
             voiceState = streamingConnected ? .listening : .idle
             applyOrbEvent(streamingConnected ? .userListening : .reset)
 
@@ -1306,6 +1432,7 @@ struct VoiceChatView: View {
         inputFocused = false
         liveUserTranscript = text
         liveAssistantTranscript = ""
+        speakerState = .user
         voiceState = .processing
 
         do {
@@ -1337,6 +1464,7 @@ struct VoiceChatView: View {
                     turnAggregator.setSequenceBase(lastTurnSequenceNo)
                     liveUserTranscript = ""
                     liveAssistantTranscript = ""
+                    speakerState = .none
                     if realtimeEngineConnected || streamingConnected {
                         voiceState = .listening
                         applyOrbEvent(.userListening)
@@ -1361,6 +1489,27 @@ struct VoiceChatView: View {
             store.errorMessage = localizedErrorMessage(error)
             appendDebugEvent("[net] text-turn failed: \(localizedErrorMessage(error))")
         }
+    }
+
+    private func sendSessionOpeningMessage() async {
+        appendDebugEvent("[opening] enter mode=\(mode.rawValue) onboardingMsg=\(onboardingOpeningMessage.prefix(30))")
+
+        guard let opening = VoiceModePolicy.assistantOpeningMessage(
+            mode: mode,
+            onboardingOpeningMessage: onboardingOpeningMessage
+        ) else {
+            appendDebugEvent("[opening] assistantOpeningMessage returned nil - aborting")
+            return
+        }
+
+        appendDebugEvent("[opening] got opening=\(opening.prefix(30)) setting liveAssistantTranscript")
+        liveAssistantTranscript = opening
+        lastCommittedAssistantTranscript = opening
+        speakerState = .assistantOpening
+
+        appendDebugEvent("[opening] dispatching realtime TTS say_hello")
+        await realtimeEngine.sendSayHello(text: opening)
+        appendDebugEvent("[opening] done liveAssistantTranscript=\(liveAssistantTranscript.prefix(30)))")
     }
 
     private func closeAndDismiss() async {
@@ -1401,6 +1550,8 @@ struct VoiceChatView: View {
 
         await teardownStreamingRuntime(sendFinalChunk: finalize)
         await teardownCompanionRuntime()
+        discoveryPollTask?.cancel()
+        discoveryPollTask = nil
         eventTask?.cancel()
         eventTask = nil
         isMicCapturing = false
@@ -1417,6 +1568,10 @@ struct VoiceChatView: View {
         liveAssistantTranscript = ""
         lastCommittedUserTranscript = ""
         lastCommittedAssistantTranscript = ""
+        speakerState = .none
+        discoveryState = .idle
+        lastDisplayedMemoryVersion = 0
+        lastDisplayedDiscoveryText = ""
         if voiceState != .error {
             voiceState = .idle
         }
@@ -1465,9 +1620,10 @@ struct VoiceChatView: View {
             try? await Task.sleep(for: .milliseconds(700))
             guard nonce == micActivityNonce else { return }
             await MainActor.run {
-                isMicCapturing = false
-                inputLevel = 0
-            }
+        isMicCapturing = false
+        inputLevel = 0
+        playbackEnergy = 0
+    }
         }
     }
 
@@ -1486,6 +1642,24 @@ struct VoiceChatView: View {
             guard nonce == outputActivityNonce else { return }
             await MainActor.run {
                 outputLevel = max(0, outputLevel * 0.34)
+            }
+        }
+    }
+
+    private func applyPlaybackLevel(_ level: CGFloat) {
+        let clamped = max(0, min(level, 1))
+        playbackEnergy = max(playbackEnergy * 0.58, clamped)
+        outputLevel = max(outputLevel * 0.74, 0.1 + clamped * 0.9)
+
+        outputActivityNonce += 1
+        let nonce = outputActivityNonce
+        Task {
+            try? await Task.sleep(for: .milliseconds(140))
+            guard nonce == outputActivityNonce else { return }
+            await MainActor.run {
+                guard isAssistantPlaybackActive else { return }
+                playbackEnergy *= 0.62
+                outputLevel *= 0.76
             }
         }
     }
@@ -1545,6 +1719,9 @@ struct VoiceChatView: View {
                 "voice.turn.commit.succeeded",
                 fields: ["session": sessionID, "turn": turn.turnID, "seq": "\(turn.sequenceNo)", "trigger": trigger]
             )
+            if mode == .listeningRecord {
+                startDiscoveryPolling()
+            }
         } catch {
             pendingTurnQueue.append(turn)
             reportVoiceError(source: "turn.commit.enqueue", error: error, fatal: false)
@@ -1595,9 +1772,56 @@ struct VoiceChatView: View {
         }
     }
 
+    private func startDiscoveryPolling() {
+        discoveryPollTask?.cancel()
+        discoveryState = .analyzing
+        let sid = sessionID
+        guard !sid.isEmpty else { return }
+        discoveryPollTask = Task {
+            let maxPolls = 8
+            for _ in 0..<maxPolls {
+                if Task.isCancelled { return }
+                do {
+                    let detail = try await store.voiceControlPlaneClient.getSession(sessionID: sid)
+                    let version = detail.memoryVersion
+                    if version > lastDisplayedMemoryVersion,
+                       let discovery = detail.latestDiscovery,
+                       !discovery.isEmpty,
+                       discovery != lastDisplayedDiscoveryText {
+                        await MainActor.run {
+                            lastDisplayedMemoryVersion = version
+                            lastDisplayedDiscoveryText = discovery
+                            discoveryState = .revealed(text: discovery, count: detail.discoveryCount)
+                        }
+                        try? await Task.sleep(for: .seconds(5))
+                        await MainActor.run {
+                            if case .revealed = discoveryState {
+                                discoveryState = .idle
+                            }
+                        }
+                        return
+                    }
+                } catch {
+                    if Task.isCancelled { return }
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+            await MainActor.run {
+                discoveryState = .idle
+            }
+        }
+    }
+
     private func applyConversationContext(_ context: VoiceConversationContextPayload?, targetMode: Mode) {
-        guard targetMode == .onboarding else { return }
-        guard let context else { return }
+        guard targetMode == .onboarding else {
+            appendDebugEvent("[opening] applyConversationContext: skipped targetMode=\(targetMode.rawValue)")
+            return
+        }
+        guard let context else {
+            appendDebugEvent("[opening] applyConversationContext: context is nil")
+            return
+        }
+        appendDebugEvent("[opening] applyConversationContext: opening=\(context.openingMessage.prefix(30))")
         onboardingCoveredTopics = context.coveredTopics
         onboardingCanExtract = context.canExtract
         onboardingPhase = context.phase
@@ -1623,6 +1847,78 @@ struct VoiceChatView: View {
         if let messageCount = meta.messageCount {
             onboardingMessageCount = messageCount
         }
+    }
+
+    private func buildOnboardingSystemRole(memorySummary: String) -> String {
+        let topicLabels: [String: String] = [
+            "work_identity": "工作与日常",
+            "relationship_vision": "理想关系",
+            "conflict_approach": "处理矛盾",
+            "lifestyle_values": "生活方式与价值观",
+            "family_timeline": "家庭与婚姻期待",
+            "self_awareness": "自我认识",
+        ]
+        let allTopics = ["work_identity", "relationship_vision", "conflict_approach", "lifestyle_values", "family_timeline", "self_awareness"]
+        let pending = allTopics.filter { !onboardingCoveredTopics.contains($0) }
+
+        let coveredStr: String
+        if onboardingCoveredTopics.isEmpty {
+            coveredStr = "尚未覆盖任何领域"
+        } else {
+            coveredStr = onboardingCoveredTopics.map { topicLabels[$0] ?? $0 }.joined(separator: "、")
+        }
+
+        let pendingStr: String
+        if pending.isEmpty {
+            pendingStr = "已覆盖全部领域"
+        } else {
+            pendingStr = pending.map { topicLabels[$0] ?? $0 }.joined(separator: "、")
+        }
+
+        let phaseDesc: String
+        switch onboardingPhase {
+        case "rapport":
+            phaseDesc = "破冰阶段 — 温暖自然，不要问得太深"
+        case "exploration":
+            phaseDesc = "探索阶段 — 自然引导未覆盖领域"
+        case "deepening":
+            phaseDesc = "深化阶段 — 追问细节，探索深层想法"
+        case "closing":
+            phaseDesc = "收尾阶段 — 用户已分享充分，可暗示可以提炼了"
+        default:
+            phaseDesc = "探索阶段"
+        }
+
+        return """
+        你是合拍语音助手。你正在通过自然对话帮助用户建立匹配档案，为之后更准确的匹配做准备。
+
+        【信息大纲（绝对不要念出来，只是你的内部参考）】
+        你需要在对话中自然地了解以下6个领域：
+        1. work_identity    — 工作、日常生活、节奏
+        2. relationship_vision — 理想关系的样子和期待
+        3. conflict_approach   — 处理矛盾和分歧的方式
+        4. lifestyle_values    — 生活方式与核心价值观
+        5. family_timeline     — 家庭、婚姻的具体期待
+        6. self_awareness      — 对自己性格或弱点的认识
+
+        【当前对话状态】
+        已了解的领域：\(coveredStr)
+        尚未了解：\(pendingStr)
+        当前阶段：\(phaseDesc)
+
+        【用户记忆】
+        \(memorySummary)
+
+        【对话规则】
+        - 每次只问一个问题，回复不超过3句话
+        - 不要连问多个问题，不要像发问卷
+        - 如果用户自然提到了某个领域，顺着深挖，不要生硬跳题
+        - 已了解的领域不要重复问
+        - 对话要像被理解和被引导，不像闲聊，也不像心理测试
+        - 如果用户说得很少，温和追问一句让话题展开
+        - 让用户始终感觉这段对话有明确方向：是在帮助 TA 建立更准确的匹配档案
+        - 如果已覆盖 ≥ 4个领域，可以说"我已经对你有了不少了解，随时可以帮你提炼"之类的
+        """
     }
 
     private func applyAssistantDelta(_ chunk: String) {
@@ -1804,7 +2100,9 @@ private struct VoiceOrbView: View {
     let isMicCapturing: Bool
     let inputLevel: CGFloat
     let outputLevel: CGFloat
+    let playbackEnergy: CGFloat
     let speechCadence: CGFloat
+    let assistantPlaybackStartedAt: TimeInterval?
     let usesPulsingUserOrb: Bool
 
     private let orbSize: CGFloat = 110
@@ -1838,19 +2136,22 @@ private struct VoiceOrbView: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
+            let phaseTime = assistantPhaseTime(for: t)
             let pulseRate = visualMode == .assistantActive
                 ? configuration.motion.pulseRate + speechCadence * configuration.motion.cadencePulseBoost
                 : configuration.motion.pulseRate
-            let rawPulse = sin(t * pulseRate)
+            let rawPulse = sin(phaseTime * pulseRate)
             let pulse = CGFloat(rawPulse)
             let pulseRate2 = pulseRate * 1.73
-            let rawPulse2 = sin(t * pulseRate2 + 0.7)
+            let rawPulse2 = sin(phaseTime * pulseRate2 + 0.7)
             let pulse2 = CGFloat(rawPulse2)
             let drift = CGFloat(sin(t * configuration.motion.driftRate + 1.4))
             let activity = activityLevel
             let rotation = rotationDegrees(time: t, activity: activity)
+            let assistantEnergy = min(max(playbackEnergy, 0), 1)
+            let assistantPresence = max(assistantEnergy, min(max(outputLevel, 0), 1) * 0.55)
 
-            let assistantPulseGain = visualMode == .assistantActive ? (0.82 + speechCadence * 1.4) : 1
+            let assistantPulseGain = visualMode == .assistantActive ? (0.52 + assistantPresence * 1.35 + speechCadence * 0.45) : 1
             let breath = visualMode == .userActive && !usesPulsingUserOrb
                 ? 0
                 : pulse * configuration.motion.breathAmount * (visualMode == .assistantActive ? assistantPulseGain : 1)
@@ -1863,8 +2164,10 @@ private struct VoiceOrbView: View {
             let scaleY = scale
 
             let offsetX = visualMode == .assistantActive ? 0 : drift * configuration.motion.driftAmount * 0.08
+            let assistantBounceBase = max(pulse, 0) * (4.0 + assistantPresence * 14.0)
+            let assistantBounceAccent = max(pulse2, 0) * (2.0 + assistantEnergy * 9.0)
             let assistantBounce = visualMode == .assistantActive
-                ? pulse * (10.0 + speechCadence * 14.0) + pulse2 * (4.0 + speechCadence * 3.0)
+                ? assistantBounceBase + assistantBounceAccent
                 : 0
             let offsetY = -configuration.motion.lift - assistantBounce + breath * configuration.motion.driftAmount * 0.14
 
@@ -1987,6 +2290,13 @@ private struct VoiceOrbView: View {
         min(max(value, 0.978), 1.036)
     }
 
+    private func assistantPhaseTime(for absoluteTime: TimeInterval) -> TimeInterval {
+        guard visualMode == .assistantActive, let assistantPlaybackStartedAt else {
+            return absoluteTime
+        }
+        return max(absoluteTime - assistantPlaybackStartedAt, 0)
+    }
+
     private var activityLevel: CGFloat {
         switch visualMode {
         case .assistantActive:
@@ -2015,9 +2325,9 @@ private struct VoiceOrbView: View {
                 sheenOpacity: 0.2,
                 motion: OrbMotionLayer(
                     baseScale: 1,
-                    breathAmount: 0.022,
-                    pulseRate: 1.6,
-                    cadencePulseBoost: 5.0,
+                    breathAmount: 0.015,
+                    pulseRate: 4.2,
+                    cadencePulseBoost: 1.8,
                     driftRate: 1.0,
                     driftAmount: 0.38 + activity * 0.22,
                     rotationBaseRate: 0,

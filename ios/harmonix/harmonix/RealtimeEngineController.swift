@@ -44,7 +44,7 @@ actor RealtimeEngineController {
         }
     }
 
-    func start(bootstrap: VoiceBootstrapResponse, userID: Int, voiceTone: String?, memorySummary: String) async throws {
+    func start(bootstrap: VoiceBootstrapResponse, userID: Int, voiceTone: String?, memorySummary: String, systemRole: String? = nil, dialogContext: [[String: Any]]? = nil) async throws {
         let provider = bootstrap.providerSession
 
         if let payload = provider.startEnginePayload {
@@ -112,7 +112,7 @@ actor RealtimeEngineController {
 
         continuation?.yield(.debugTrace("[realtime] StartConnection sent, waiting for ConnectionStarted"))
 
-        try await sendStartSession(userID: userID, voiceTone: voiceTone, memorySummary: memorySummary)
+        try await sendStartSession(userID: userID, voiceTone: voiceTone, memorySummary: memorySummary, systemRole: systemRole, dialogContext: dialogContext)
 
         continuation?.yield(.debugTrace("[realtime] StartSession sent voice_tone=\(voiceTone ?? "default")"))
     }
@@ -127,6 +127,68 @@ actor RealtimeEngineController {
             try await webSocket?.send(.data(frame))
         } catch {
             continuation?.yield(.debugTrace("[realtime] audio send error: \(error.localizedDescription)"))
+        }
+    }
+
+    func sendTextInput(text: String) async {
+        if !isOpen {
+            continuation?.yield(.debugTrace("[realtime] text_input skipped: isOpen=false"))
+            return
+        }
+        if !sessionEstablished {
+            continuation?.yield(.debugTrace("[realtime] text_input skipped: sessionEstablished=false"))
+            return
+        }
+        if text.isEmpty {
+            continuation?.yield(.debugTrace("[realtime] text_input skipped: text is empty"))
+            return
+        }
+        let json: [String: Any] = ["text": text]
+        guard let payload = try? JSONSerialization.data(withJSONObject: json) else {
+            continuation?.yield(.debugTrace("[realtime] text_input skipped: json serialization failed"))
+            return
+        }
+        let frame = RealtimeWireProtocol.encodeJsonPush(
+            sessionID: currentSessionID,
+            jsonPayload: payload,
+            event: 300
+        )
+        do {
+            try await webSocket?.send(.data(frame))
+            continuation?.yield(.debugTrace("[realtime] text_input sent len=\(text.utf8.count)"))
+        } catch {
+            continuation?.yield(.debugTrace("[realtime] text_input error: \(error.localizedDescription)"))
+        }
+    }
+
+    func sendSayHello(text: String) async {
+        if !isOpen {
+            continuation?.yield(.debugTrace("[realtime] say_hello skipped: isOpen=false"))
+            return
+        }
+        if !sessionEstablished {
+            continuation?.yield(.debugTrace("[realtime] say_hello skipped: sessionEstablished=false"))
+            return
+        }
+        if text.isEmpty {
+            continuation?.yield(.debugTrace("[realtime] say_hello skipped: text is empty"))
+            return
+        }
+        let json: [String: Any] = ["content": text]
+        guard let payload = try? JSONSerialization.data(withJSONObject: json) else {
+            continuation?.yield(.debugTrace("[realtime] say_hello skipped: json serialization failed"))
+            return
+        }
+        let frame = RealtimeWireProtocol.encodeJsonPush(
+            sessionID: currentSessionID,
+            jsonPayload: payload,
+            event: 300
+        )
+        do {
+            try await webSocket?.send(.data(frame))
+            continuation?.yield(.debugTrace("[realtime] say_hello sent len=\(text.utf8.count) content=\(text.prefix(30))"))
+        } catch {
+            continuation?.yield(.debugTrace("[realtime] say_hello error: \(error.localizedDescription)"))
         }
     }
 
@@ -169,21 +231,31 @@ actor RealtimeEngineController {
         try await webSocket?.send(.data(frame))
     }
 
-    private func sendStartSession(userID: Int, voiceTone: String?, memorySummary: String) async throws {
+    private func sendStartSession(userID: Int, voiceTone: String?, memorySummary: String, systemRole: String?, dialogContext: [[String: Any]]?) async throws {
         let speaker = voiceTone ?? "zh_female_vv_jupiter_bigtts"
-        let systemRole = "你是合拍实验室的AI陪伴助手，名叫小合。你的对话风格：温暖、简洁、鼓励性。\(memorySummary)"
+        let finalSystemRole: String
+        if let systemRole, !systemRole.isEmpty {
+            finalSystemRole = systemRole
+        } else {
+            finalSystemRole = "你是合拍实验室的AI陪伴助手，名叫小合。你的对话风格：温暖、简洁、鼓励性。\(memorySummary)"
+        }
+
+        var dialogPayload: [String: Any] = [
+            "bot_name": "合拍语音助手",
+            "system_role": finalSystemRole,
+            "speaking_style": "温暖、简洁、鼓励性的对话风格",
+            "extra": [
+                "model": "1.2.1.1",
+                "input_mod": "default",
+                "strict_audit": false,
+            ],
+        ]
+        if let ctx = dialogContext, !ctx.isEmpty {
+            dialogPayload["dialog_context"] = ctx
+        }
 
         let payload: [String: Any] = [
-            "dialog": [
-                "bot_name": "合拍语音助手",
-                "system_role": systemRole,
-                "speaking_style": "温暖、简洁、鼓励性的对话风格",
-                "extra": [
-                    "model": "1.2.1.1",
-                    "input_mod": "default",
-                    "strict_audit": false,
-                ],
-            ],
+            "dialog": dialogPayload,
             "asr": [
                 "audio_info": [
                     "format": "pcm",

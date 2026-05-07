@@ -165,6 +165,18 @@ final class RealtimeWireProtocolTests: XCTestCase {
 
         let recovered = frame.suffix(audio.count)
         XCTAssertEqual(recovered, audio)
+
+        let silent = Data(repeating: 0, count: 320)
+        let quiet = pcm16Frame(repeating: 1500, sampleCount: 160)
+        let loud = pcm16Frame(repeating: 12000, sampleCount: 160)
+        let maxed = pcm16Frame(repeating: Int16.max, sampleCount: 160)
+
+        XCTAssertEqual(PlaybackAudioLevel.normalizedLevel(fromPCM16: silent), 0, accuracy: 0.0001)
+        XCTAssertGreaterThan(
+            PlaybackAudioLevel.normalizedLevel(fromPCM16: loud),
+            PlaybackAudioLevel.normalizedLevel(fromPCM16: quiet)
+        )
+        XCTAssertEqual(PlaybackAudioLevel.normalizedLevel(fromPCM16: maxed), 1, accuracy: 0.0001)
     }
 
     // MARK: - Connect ID (StartConnection event=1)
@@ -342,6 +354,58 @@ final class RealtimeWireProtocolTests: XCTestCase {
         XCTAssertEqual(packet.errorMessage, "tts extra is null")
     }
 
+    // MARK: - JSON Push (no sequence, event-only) — client-triggered TTS
+
+    func testJsonPushSayHelloEncodesEvent300WithContentPayload() throws {
+        let sessionID = "say-hello-session"
+        let payloadText = #"{"content":"你好阿星"}"#
+        let jsonPayload = Data(payloadText.utf8)
+        let frame = RealtimeWireProtocol.encodeJsonPush(
+            sessionID: sessionID,
+            jsonPayload: jsonPayload,
+            event: 300
+        )
+
+        XCTAssertEqual(frame[0], 0x11, "version=1 header_size=1")
+        XCTAssertEqual(frame[1], 0x14, "msg_type=0x1 flags=0x04 (event only, no seq)")
+        XCTAssertEqual(frame[2], 0x10, "ser=0x1(JSON) comp=0x0")
+        XCTAssertEqual(frame[3], 0x00, "reserved")
+
+        let event = Int32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: 4, as: Int32.self) })
+        XCTAssertEqual(event, 300)
+
+        let idSizeOffset = 8
+        let idSize = UInt32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: idSizeOffset, as: UInt32.self) })
+        XCTAssertEqual(idSize, UInt32(sessionID.utf8.count))
+        let idStart = idSizeOffset + 4
+        let decodedSessionID = String(data: frame[idStart..<idStart + Int(idSize)], encoding: .utf8)
+        XCTAssertEqual(decodedSessionID, sessionID)
+
+        let payloadSizeOffset = idStart + Int(idSize)
+        let payloadSize = UInt32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: payloadSizeOffset, as: UInt32.self) })
+        XCTAssertEqual(Int(payloadSize), jsonPayload.count)
+
+        let decodedPayload = String(data: frame.suffix(jsonPayload.count), encoding: .utf8)
+        XCTAssertEqual(decodedPayload, payloadText)
+    }
+
+    func testJsonPushSayHelloEmptyPayloadAllowed() throws {
+        let sessionID = "empty-session"
+        let jsonPayload = Data(#"{"content":""}"#.utf8)
+        let frame = RealtimeWireProtocol.encodeJsonPush(
+            sessionID: sessionID,
+            jsonPayload: jsonPayload,
+            event: 300
+        )
+
+        let event = Int32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: 4, as: Int32.self) })
+        XCTAssertEqual(event, 300)
+
+        let idSizeOffset = 8
+        let idSize = UInt32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: idSizeOffset, as: UInt32.self) })
+        XCTAssertEqual(idSize, UInt32(sessionID.utf8.count))
+    }
+
     // MARK: - Decode Guard
 
     func testDecodeRefusesIncompleteHeader() {
@@ -363,5 +427,10 @@ final class RealtimeWireProtocolTests: XCTestCase {
         frame.append(payloadData)
 
         XCTAssertThrowsError(try RealtimeWireProtocol.decodeResponse(frame))
+    }
+
+    private func pcm16Frame(repeating sample: Int16, sampleCount: Int) -> Data {
+        var samples = Array(repeating: sample, count: sampleCount)
+        return samples.withUnsafeMutableBytes { Data($0) }
     }
 }

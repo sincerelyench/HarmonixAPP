@@ -201,3 +201,35 @@ def test_conversation_append_turn_and_finalize(monkeypatch) -> None:
         assert finalize_resp.json()["status"] == "finalized"
     finally:
         _clear_overrides()
+
+
+def test_conversation_clear_all_reports_profile_and_memory_will_be_cleared(monkeypatch) -> None:
+    monkeypatch.setattr("app.main.init_db", _noop)
+    monkeypatch.setattr("app.main.init_redis", _noop)
+    monkeypatch.setattr("app.main.close_db", _noop)
+    monkeypatch.setattr("app.main.close_redis", _noop)
+
+    async def _get_clear_statistics(**_kwargs):
+        return {
+            "total_sessions": 3,
+            "onboarding_risk_count": 1,
+            "memory_risk_count": 2,
+        }
+
+    async def _archive_all_sessions(**_kwargs):
+        return 3
+
+    monkeypatch.setattr("app.api.conversation.conversation_service.get_clear_statistics", _get_clear_statistics)
+    monkeypatch.setattr("app.api.conversation.conversation_service.archive_all_sessions", _archive_all_sessions)
+
+    _install_overrides()
+    try:
+        with TestClient(app) as client:
+            response = client.post("/api/v1/conversation/sessions/clear")
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["archived_count"] == 3
+        assert "同时清空已生成的人格画像与记忆" in payload["warning_message"]
+        assert "不会自动删除" not in payload["warning_message"]
+    finally:
+        _clear_overrides()

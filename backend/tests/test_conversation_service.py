@@ -13,6 +13,7 @@ class _FakeDB:
         self.added: list[object] = []
         self.flush_calls = 0
         self.commit_calls = 0
+        self.execute_calls: list[object] = []
         self.scalar_queue: list[object] = []
         self.scalars_queue: list[list[object]] = []
 
@@ -27,6 +28,10 @@ class _FakeDB:
 
     async def rollback(self) -> None:
         return None
+
+    async def execute(self, stmt, *_args, **_kwargs):
+        self.execute_calls.append(stmt)
+        return []
 
     async def scalar(self, *_args, **_kwargs):
         if not self.scalar_queue:
@@ -140,3 +145,36 @@ async def test_finalize_session_marks_session_finalized() -> None:
     assert isinstance(result.finalized_at, datetime)
     assert result.finalized_at.tzinfo == UTC
     assert db.commit_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_archive_all_sessions_clears_profile_embedding_memories_and_resets_onboarding(
+    monkeypatch,
+) -> None:
+    db = _FakeDB()
+    sessions = [
+        SimpleNamespace(session_id="ai_session_1", status="active", updated_at=None),
+        SimpleNamespace(session_id="ai_session_2", status="finalized", updated_at=None),
+    ]
+    db.scalars_queue.append(sessions)
+    deleted_cache_keys: list[tuple[str, ...]] = []
+
+    async def _cache_delete(*keys: str) -> None:
+        deleted_cache_keys.append(keys)
+
+    monkeypatch.setattr("app.services.conversation_service.cache_delete", _cache_delete)
+
+    count = await conversation_service.archive_all_sessions(db=db, user_id=101)
+
+    assert count == 2
+    assert [session.status for session in sessions] == ["archived", "archived"]
+    assert all(session.updated_at is not None for session in sessions)
+    assert db.commit_calls == 1
+    assert deleted_cache_keys == [("traits:101", "embedding:101", "matches:101")]
+
+    executed_sql = [str(stmt) for stmt in db.execute_calls]
+    assert any("DELETE FROM user_traits" in sql for sql in executed_sql)
+    assert any("DELETE FROM user_embeddings" in sql for sql in executed_sql)
+    assert any("DELETE FROM user_trait_refresh_candidates" in sql for sql in executed_sql)
+    assert any("UPDATE user_memories SET" in sql and "is_deleted" in sql for sql in executed_sql)
+    assert any("UPDATE users SET" in sql and "onboarding_stage" in sql for sql in executed_sql)

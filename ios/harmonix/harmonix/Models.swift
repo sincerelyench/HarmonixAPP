@@ -553,6 +553,8 @@ struct VoiceSessionDetailResponse: Decodable {
     let finalizedAt: String?
     let memoryVersion: Int
     let summaryText: String
+    let latestDiscovery: String?
+    let discoveryCount: Int
     let turns: [VoiceSessionTurnItem]
 
     enum CodingKeys: String, CodingKey {
@@ -566,6 +568,8 @@ struct VoiceSessionDetailResponse: Decodable {
         case finalizedAt = "finalized_at"
         case memoryVersion = "memory_version"
         case summaryText = "summary_text"
+        case latestDiscovery = "latest_discovery"
+        case discoveryCount = "discovery_count"
         case turns
     }
 }

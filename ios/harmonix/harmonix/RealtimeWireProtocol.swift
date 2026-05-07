@@ -148,6 +148,22 @@ enum RealtimeWireProtocol: @unchecked Sendable {
         return frame
     }
 
+    /// JSON push without sequence — server auto-assigns.
+    static func encodeJsonPush(
+        sessionID: String,
+        jsonPayload: Data,
+        event: Int
+    ) -> Data {
+        let flags = FrameFlags.hasEvent
+        var frame = Data()
+        frame.append(buildHeader(messageType: .fullClientRequest, flags: flags, serialization: .json, compression: .none))
+        frame.append(encodeEventIfPresent(event, flags: flags))
+        frame.append(encodeIdentifier(connectID: nil, sessionID: sessionID, event: event))
+        frame.append(UInt32(jsonPayload.count).bigEndianData)
+        frame.append(jsonPayload)
+        return frame
+    }
+
     /// Audio push without sequence — server auto-assigns.
     static func encodeAudioOnlyPush(
         sessionID: String,

@@ -44,6 +44,12 @@ struct UnifiedChatView: View {
         .task {
             await loadSessions(selecting: nil)
         }
+        .onChange(of: store.pendingSessionID) { _, newValue in
+            if let sessionID = newValue {
+                store.pendingSessionID = nil
+                Task { await loadSessions(selecting: sessionID) }
+            }
+        }
     }
 
     private var topBar: some View {

@@ -20,8 +20,25 @@ from app.schemas.conversation import (
     ConversationTurnItem,
 )
 from app.services.conversation_service import conversation_service
+from app.utils.logging import get_logger
+
+logger = get_logger(__name__)
+
+from app.services.onboard_chat_service import onboard_chat_service
 
 router = APIRouter(prefix="/conversation", tags=["conversation"])
+
+
+def _build_clear_warning_message(
+    *, total: int, onboarding_count: int, memory_count: int
+) -> str:
+    parts: list[str] = [f"将清空全部聊天历史，共 {total} 段。"]
+    if onboarding_count > 0:
+        parts.append(f"其中 {onboarding_count} 段可能关联画像。")
+    if memory_count > 0:
+        parts.append(f"其中 {memory_count} 段可能关联记忆。")
+    parts.append("同时清空已生成的人格画像与记忆，且需要重新建立档案。是否继续？")
+    return "\n".join(parts)
 
 
 def _session_item(session) -> ConversationSessionItem:
@@ -100,13 +117,18 @@ async def clear_sessions(
 
     archived_count = await conversation_service.archive_all_sessions(db=db, user_id=current_user_id)
 
-    parts: list[str] = [f"将清空全部聊天历史，共 {total} 段。"]
-    if onboarding_count > 0:
-        parts.append(f"其中 {onboarding_count} 段可能关联画像。")
-    if memory_count > 0:
-        parts.append(f"其中 {memory_count} 段可能关联记忆。")
-    parts.append("已生成的画像与记忆不会自动删除。是否继续？")
-    warning_message = "\n".join(parts)
+    try:
+        from app.db.redis import cache_delete
+        await cache_delete(f"onboard_session:{current_user_id}")
+        await onboard_chat_service.delete_session(current_user_id)
+    except Exception as exc:
+        logger.warning("conversation.clear_onboard_session_failed user_id=%s error=%s", current_user_id, exc)
+
+    warning_message = _build_clear_warning_message(
+        total=total,
+        onboarding_count=onboarding_count,
+        memory_count=memory_count,
+    )
 
     return ConversationClearSessionsResponse(
         total_sessions=total,
@@ -127,13 +149,11 @@ async def get_clear_stats(
     onboarding_count = stats["onboarding_risk_count"]
     memory_count = stats["memory_risk_count"]
 
-    parts: list[str] = [f"将清空全部聊天历史，共 {total} 段。"]
-    if onboarding_count > 0:
-        parts.append(f"其中 {onboarding_count} 段可能关联画像。")
-    if memory_count > 0:
-        parts.append(f"其中 {memory_count} 段可能关联记忆。")
-    parts.append("已生成的画像与记忆不会自动删除。是否继续？")
-    warning_message = "\n".join(parts)
+    warning_message = _build_clear_warning_message(
+        total=total,
+        onboarding_count=onboarding_count,
+        memory_count=memory_count,
+    )
 
     return ConversationClearSessionsResponse(
         total_sessions=total,

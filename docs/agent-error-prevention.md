@@ -60,7 +60,9 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Prevention:
   - use `DOUBAO_BASE_URL` + `DOUBAO_API_KEY` for chat/embedding only
   - use `DOUBAO_LLM_MODEL` and `DOUBAO_EMBEDDING_MODEL` with `DOUBAO_EMBEDDING_DIM=2048`
-  - use `DOUBAO_SPEECH_*` for `/ai/speech-to-text` and `DOUBAO_REALTIME_*` for `/voice/*`
+  - use `DOUBAO_SPEECH_*` for `/ai/speech-to-text`
+  - use `DOUBAO_REALTIME_*` for `/voice/*` `companion` / `onboarding`
+  - use `DOUBAO_SAUC_ASR_*` for `/voice/*` `listening_record`
 
 ### 6) Mistake: editing onboarding flow without updating the full P0 demo quad
 

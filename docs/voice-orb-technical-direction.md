@@ -324,8 +324,8 @@ Execution fallback has been activated for the current phase:
 Motion semantics for the active strategy:
 
 - `listening`: rotation-driven (attentive, stable), no explicit pulse bounce
-- `speaking`: pulse-driven, frequency mapped from assistant delta cadence in realtime
-- cadence estimation is computed locally from streaming delta timing and text chunk density (no extra network dependency)
+- `speaking`: playback-audio-driven, bounce amplitude follows realtime output energy while pulse density is only lightly assisted by assistant cadence
+- cadence estimation remains a local helper from streaming delta timing and text chunk density; it is no longer the primary driver of AI speaking motion
 
 State ownership rule:
 

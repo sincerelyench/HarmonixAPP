@@ -39,6 +39,11 @@ final class VoiceControlPlaneClient {
         return try await send(req)
     }
 
+    func getSession(sessionID: String) async throws -> VoiceSessionDetailResponse {
+        let req = try api.makeRequest(path: "voice/session/\(sessionID)", method: "GET")
+        return try await send(req)
+    }
+
     func textTurn(sessionID: String, text: String) -> AsyncThrowingStream<StreamEnvelope, Error> {
         guard let req = try? api.makeRequest(
             path: "voice/text-turn",

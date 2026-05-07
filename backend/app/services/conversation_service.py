@@ -3,9 +3,10 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import delete, desc, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.redis import cache_delete
 from app.models.conversation import (
     AI_SESSION_STATUS_ACTIVE,
     AI_SESSION_STATUS_ARCHIVED,
@@ -13,7 +14,7 @@ from app.models.conversation import (
     AISession,
     AITurn,
 )
-from app.models.user import UserMemory
+from app.models.user import User, UserEmbedding, UserMemory, UserTrait, UserTraitRefreshCandidate
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -157,8 +158,28 @@ class ConversationService:
             session.status = AI_SESSION_STATUS_ARCHIVED
             session.updated_at = now
             count += 1
-        if count > 0:
-            await db.commit()
+        await db.execute(delete(UserTrait).where(UserTrait.user_id == user_id))
+        await db.execute(delete(UserEmbedding).where(UserEmbedding.user_id == user_id))
+        await db.execute(
+            delete(UserTraitRefreshCandidate).where(
+                UserTraitRefreshCandidate.user_id == user_id
+            )
+        )
+        await db.execute(
+            update(UserMemory)
+            .where(
+                UserMemory.user_id == user_id,
+                UserMemory.is_deleted == 0,
+            )
+            .values(updated_at=now, is_deleted=1)
+        )
+        await db.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(onboarding_stage="init", updated_at=now)
+        )
+        await db.commit()
+        await cache_delete(f"traits:{user_id}", f"embedding:{user_id}", f"matches:{user_id}")
         logger.info("conversation.sessions_cleared user_id=%s count=%s", user_id, count)
         return count
 
@@ -192,7 +213,7 @@ class ConversationService:
             targets = "和".join(parts)
             warning = (
                 f"这段对话可能已用于生成{targets}。"
-                f"删除聊天记录后，{targets}不会自动删除。是否继续？"
+                f"单独删除这段聊天记录不会自动删除{targets}；如需一并清空，请使用“清空全部历史”。是否继续？"
             )
 
         return {

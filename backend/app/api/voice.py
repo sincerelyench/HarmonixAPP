@@ -143,6 +143,11 @@ async def _build_session_detail_response(
         user_id=current_user_id,
         match_id=session.match_id,
     )
+    latest_discovery, discovery_count = await voice_memory_service.get_discovery_info(
+        db=db,
+        user_id=current_user_id,
+        match_id=session.match_id,
+    )
 
     return VoiceSessionDetailResponse(
         session_id=session.session_id,
@@ -155,6 +160,8 @@ async def _build_session_detail_response(
         finalized_at=session.finalized_at,
         memory_version=memory_version,
         summary_text=summary_text,
+        latest_discovery=latest_discovery,
+        discovery_count=discovery_count,
         turns=[
             VoiceSessionTurnItem(
                 turn_id=t.turn_id,
@@ -828,16 +835,6 @@ async def finalize_session(
             session.session_id,
             exc,
         )
-
-    if session.mode == "onboarding":
-        try:
-            await onboard_chat_service.delete_session(current_user_id)
-        except Exception as exc:
-            logger.warning(
-                "voice.finalize_onboard_session_cleanup_failed session_id=%s error=%s",
-                session.session_id,
-                exc,
-            )
 
     summary_text = await voice_memory_service.build_session_summary(db=db, session_id=session.session_id)
     _, memory_version = await voice_memory_service.refresh_summary(

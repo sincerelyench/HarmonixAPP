@@ -112,6 +112,8 @@ class VoiceSessionDetailResponse(BaseModel):
     finalized_at: datetime | None
     memory_version: int
     summary_text: str
+    latest_discovery: str | None = None
+    discovery_count: int = 0
     turns: list[VoiceSessionTurnItem]
 
 

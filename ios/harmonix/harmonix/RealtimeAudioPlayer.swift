@@ -14,6 +14,7 @@ final class RealtimeAudioPlayer {
     private(set) var hasBufferedAudio = false
 
     var onPlaybackFinished: (() -> Void)?
+    var onPlaybackLevel: ((Float) -> Void)?
     var onAudioCaptured: ((Data) -> Void)?
     var onDebugLog: ((String) -> Void)?
 
@@ -105,6 +106,11 @@ final class RealtimeAudioPlayer {
             buffer.int16ChannelData?.pointee.update(from: base.assumingMemoryBound(to: Int16.self), count: Int(frameCount))
         }
 
+        let playbackLevel = PlaybackAudioLevel.normalizedLevel(fromPCM16: data)
+        DispatchQueue.main.async {
+            self.onPlaybackLevel?(playbackLevel)
+        }
+
         scheduledCount += 1
         hasBufferedAudio = true
         playerNode.scheduleBuffer(buffer) { [weak self] in
@@ -124,6 +130,15 @@ final class RealtimeAudioPlayer {
         scheduledCount = 0
         playerNode.stop()
         playerNode.reset()
+    }
+
+    func flushPlayback() {
+        guard isRunning else { return }
+        hasBufferedAudio = false
+        scheduledCount = 0
+        playerNode.stop()
+        playerNode.reset()
+        playerNode.play()
     }
 
     func destroy() {
@@ -210,6 +225,29 @@ final class RealtimeAudioPlayer {
 
     private func log(_ line: String) {
         onDebugLog?(line)
+    }
+}
+
+enum PlaybackAudioLevel {
+    static func normalizedLevel(fromPCM16 data: Data) -> Float {
+        let bytesPerSample = MemoryLayout<Int16>.size
+        let sampleCount = data.count / bytesPerSample
+        guard sampleCount > 0 else { return 0 }
+
+        var sumSquares: Double = 0
+        data.withUnsafeBytes { rawBuffer in
+            let samples = rawBuffer.bindMemory(to: Int16.self)
+            for sample in samples {
+                let normalized = Double(sample) / Double(Int16.max)
+                sumSquares += normalized * normalized
+            }
+        }
+
+        let rms = sqrt(sumSquares / Double(sampleCount))
+        let floor: Double = 0.015
+        let ceiling: Double = 0.24
+        let normalized = (rms - floor) / (ceiling - floor)
+        return Float(min(max(normalized, 0), 1))
     }
 }
 

@@ -72,7 +72,7 @@ App launch
   - Nudge chips (max 2) after each user message
 - iOS supports a dedicated voice-call icon entry; voice starts with one AI-led opening, then shifts to natural companion-style chat while backend extraction continues
   - [跳过] always available → back to Discover
-  - iOS: 在“会话历史”点击“清空全部历史”后，会重新进入 `/onboarding`，但不会重新走 `/intro`
+  - iOS: 在“会话历史”点击“清空全部历史”后，会同步清掉聊天历史、人格画像、embedding 和记忆，并重新进入 `/onboarding`，但不会重新走 `/intro`
   - Extract button appears: covered_topics >= 4 OR message_count >= 8
   - On successful extraction → /onboarding-review
 

@@ -116,7 +116,9 @@ struct ProfileView: View {
                 ChatHistoryView(
                     sessions: $sessions,
                     selectedSessionID: nil,
-                    onSelect: { _ in },
+                    onSelect: { sessionID in
+                        store.pendingSessionID = sessionID
+                    },
                     onDeleteRisk: { sessionID in
                         try await store.conversationService.checkDeleteRisk(for: sessionID)
                     },
@@ -136,6 +138,7 @@ struct ProfileView: View {
                             _ = try await store.conversationService.clearAllSessions()
                             store.resetOnboardingProgressAfterHistoryClear()
                             sessions.removeAll()
+                            await load()
                         } catch {
                             store.errorMessage = error.localizedDescription
                         }

@@ -22,6 +22,7 @@ final class AppStore {
     var hasHeartbeat: Bool
     var extractedTraits: [UserTraitItem] = []
     var voiceSyncStatus: VoiceSyncStatus = .idle
+    var pendingSessionID: String?
 
     let authService: AuthService
     let userService: UserService

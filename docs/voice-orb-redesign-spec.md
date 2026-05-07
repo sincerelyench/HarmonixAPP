@@ -15,7 +15,7 @@ Rebuild the iOS voice orb in a Doubao-like soft gradient style, prioritizing sta
 Current motion mapping for iOS voice orb:
 
 - Listening (user speaking): rotate-only visual language, no obvious vertical bounce.
-- Speaking (assistant playback): pulse frequency follows assistant speech cadence.
+- Speaking (assistant playback): bounce amplitude follows realtime playback audio energy, with cadence only used as a secondary density hint.
 - A single primary visual mode determines ownership when user and assistant signals overlap.
 
 ## Required Behavior
@@ -32,7 +32,7 @@ Current motion mapping for iOS voice orb:
 - Pastel blue-violet layering with restrained highlight.
 - State differences should come primarily from motion language, with color as a secondary cue.
 - Listening state should feel stable and attentive via rotation, not jumping.
-- Speaking state should feel cadence-synced: faster utterance pace -> denser pulse frequency.
+- Speaking state should feel audio-synced: louder syllables -> larger bounce, pauses -> quick settle, faster utterance pace -> slightly denser pulse frequency.
 
 ## Forbidden Traits
 

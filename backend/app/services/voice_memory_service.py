@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.user import UserTrait
+from app.models.user import UserMemory, UserTrait
 from app.models.voice import (
     VOICE_TURN_EXTRACTION_DONE,
     VOICE_TURN_EXTRACTION_FAILED,
@@ -181,6 +181,45 @@ class VoiceMemoryService:
                 snippet = snippet[:50] + "..."
             lines.append(f"- {snippet}")
         return "本次会话重点:\n" + "\n".join(lines)
+
+    async def get_discovery_info(
+        self,
+        *,
+        db: AsyncSession,
+        user_id: int,
+        match_id: int | None,
+    ) -> tuple[str | None, int]:
+        scope = "relationship" if match_id is not None else "user"
+        base_filter = and_(
+            UserMemory.user_id == user_id,
+            UserMemory.is_deleted == 0,
+            (UserMemory.expires_at.is_(None))
+            | (UserMemory.expires_at > datetime.now(UTC)),
+        )
+        scope_filter = (
+            and_(base_filter, UserMemory.match_id == match_id)
+            if match_id is not None
+            else and_(base_filter, UserMemory.match_id.is_(None))
+        )
+
+        count_query = select(UserMemory.id).where(scope_filter)
+        count_result = await db.scalars(count_query)
+        discovery_count = len(list(count_result))
+
+        latest = await db.scalar(
+            select(UserMemory)
+            .where(scope_filter)
+            .order_by(UserMemory.created_at.desc())
+            .limit(1)
+        )
+        if latest is None:
+            return None, discovery_count
+
+        snippet = latest.content.strip().replace("\n", " ")
+        if len(snippet) > 80:
+            snippet = snippet[:80] + "..."
+        latest_discovery = f"{latest.name}: {snippet}"
+        return latest_discovery, discovery_count
 
     async def get_memory_version(
         self,

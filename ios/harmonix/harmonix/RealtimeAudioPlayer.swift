@@ -12,13 +12,13 @@ final class RealtimeAudioPlayer {
 
     private(set) var isRunning = false
     private(set) var hasBufferedAudio = false
+    private(set) var scheduledCount = 0
 
     var onPlaybackFinished: (() -> Void)?
     var onPlaybackLevel: ((Float) -> Void)?
     var onAudioCaptured: ((Data) -> Void)?
     var onDebugLog: ((String) -> Void)?
 
-    private var scheduledCount = 0
     private var captureConverter: AVAudioConverter?
     private var routeChangeObserver: NSObjectProtocol?
 
@@ -106,9 +106,9 @@ final class RealtimeAudioPlayer {
             buffer.int16ChannelData?.pointee.update(from: base.assumingMemoryBound(to: Int16.self), count: Int(frameCount))
         }
 
-        let playbackLevel = PlaybackAudioLevel.normalizedLevel(fromPCM16: data)
+        let peak = PlaybackAudioLevel.rawPeak(fromPCM16: data)
         DispatchQueue.main.async {
-            self.onPlaybackLevel?(playbackLevel)
+            self.onPlaybackLevel?(peak)
         }
 
         scheduledCount += 1
@@ -229,25 +229,46 @@ final class RealtimeAudioPlayer {
 }
 
 enum PlaybackAudioLevel {
-    static func normalizedLevel(fromPCM16 data: Data) -> Float {
+    static func rawPeak(fromPCM16 data: Data) -> Float {
         let bytesPerSample = MemoryLayout<Int16>.size
         let sampleCount = data.count / bytesPerSample
         guard sampleCount > 0 else { return 0 }
 
+        var peakAbs: Double = 0
         var sumSquares: Double = 0
-        data.withUnsafeBytes { rawBuffer in
-            let samples = rawBuffer.bindMemory(to: Int16.self)
-            for sample in samples {
-                let normalized = Double(sample) / Double(Int16.max)
-                sumSquares += normalized * normalized
-            }
+        for offset in stride(from: 0, to: sampleCount * bytesPerSample, by: bytesPerSample) {
+            let low = Int16(data[offset])
+            let high = Int16(data[offset + 1])
+            let sample = low | (high << 8)
+            let normalized = Double(sample) / Double(Int16.max)
+            peakAbs = max(peakAbs, abs(normalized))
+            sumSquares += normalized * normalized
         }
 
         let rms = sqrt(sumSquares / Double(sampleCount))
-        let floor: Double = 0.015
-        let ceiling: Double = 0.24
-        let normalized = (rms - floor) / (ceiling - floor)
-        return Float(min(max(normalized, 0), 1))
+        if rms < 0.008 { return 0 }
+
+        return Float(peakAbs)
+    }
+
+    static func peakFromFloat32Buffer(_ buffer: AVAudioPCMBuffer) -> Float {
+        guard let channelData = buffer.floatChannelData else { return 0 }
+        let frameLength = Int(buffer.frameLength)
+        let channelCount = Int(buffer.format.channelCount)
+        var peakAbs: Float = 0
+        var sumSquares: Float = 0
+        for frame in 0..<frameLength {
+            var frameSum: Float = 0
+            for ch in 0..<channelCount {
+                let s = channelData[ch][frame]
+                peakAbs = max(peakAbs, abs(s))
+                frameSum += s * s
+            }
+            sumSquares += frameSum / Float(channelCount)
+        }
+        let rms = sqrt(sumSquares / Float(frameLength))
+        if rms < 0.005 { return 0 }
+        return peakAbs
     }
 }
 
@@ -262,5 +283,18 @@ enum RealtimeAudioPlayerError: Error, LocalizedError {
         case .notStarted:
             return "音频引擎未启动"
         }
+    }
+}
+
+enum OrbEnergyMapping {
+    static func mapped(_ rawPeak: CGFloat) -> CGFloat {
+        let mapped = sqrt(max(rawPeak, 0) * 8.0)
+        return min(max(mapped, 0), 1)
+    }
+}
+
+enum InterruptDetector {
+    static func evaluate(frames: Int, threshold: Float, minFrames: Int) -> Bool {
+        frames >= minFrames
     }
 }

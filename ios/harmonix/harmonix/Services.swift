@@ -86,6 +86,7 @@ struct AnyEncodable: Encodable {
 final class APIClient {
     private let baseURL: URL
     private let session: URLSession
+    private let logger = Logger(subsystem: "com.harmonix.ios", category: "APIClient")
     var tokenProvider: () -> String?
 
     init(
@@ -220,13 +221,15 @@ final class APIClient {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
+                    let path = request.url?.path(percentEncoded: false) ?? "unknown"
                     let (bytes, response) = try await session.bytes(for: request)
                     guard let http = response as? HTTPURLResponse,
                           (200 ... 299).contains(http.statusCode) else {
                         throw APIError.invalidResponse
                     }
+                    logger.debug("stream opened path=\(path, privacy: .public) status=\(http.statusCode)")
 
-                    var buffer = ""
+                    var eventCount = 0
                     for try await line in bytes.lines {
                         if line.isEmpty {
                             continue
@@ -236,14 +239,25 @@ final class APIClient {
                             if payload.isEmpty { continue }
                             guard let data = payload.data(using: .utf8) else { continue }
                             if let event = try? JSONDecoder().decode(StreamEnvelope.self, from: data) {
+                                eventCount += 1
+                                if eventCount == 1 || event.type == "meta" || event.type == "error" || event.type == "done" {
+                                    logger.debug(
+                                        "stream event path=\(path, privacy: .public) count=\(eventCount) type=\(event.type, privacy: .public) text_len=\((event.text ?? "").count)"
+                                    )
+                                }
                                 continuation.yield(event)
+                            } else {
+                                logger.error(
+                                    "stream decode failed path=\(path, privacy: .public) payload_len=\(payload.count)"
+                                )
                             }
-                        } else {
-                            buffer += line
                         }
                     }
+                    logger.debug("stream finished path=\(path, privacy: .public) events=\(eventCount)")
                     continuation.finish()
                 } catch {
+                    let path = request.url?.path(percentEncoded: false) ?? "unknown"
+                    logger.error("stream failed path=\(path, privacy: .public) error=\(error.localizedDescription, privacy: .public)")
                     continuation.finish(throwing: error)
                 }
             }

@@ -654,9 +654,25 @@ async def text_turn(
         next_sequence_no = max(next_sequence_no, turn.sequence_no + 1)
     history.append({"role": "user", "content": text})
 
+    _voice_log(
+        "voice.text_turn.requested",
+        **_voice_log_fields(
+            user_id=current_user_id,
+            session_id=session.session_id,
+            mode=session.mode,
+            provider=session.provider,
+            provider_session_id=getattr(session, "provider_session_id", None),
+            match_id=session.match_id,
+            user_text=text,
+            outcome="requested",
+        ),
+    )
+
     async def event_generator():
         assistant_chunks: list[str] = []
         onboarding_meta: dict = {}
+        delta_count = 0
+        first_delta_logged = False
 
         try:
             if session.mode == "onboarding":
@@ -684,7 +700,24 @@ async def text_turn(
                             continue
                         event_type = event.get("type")
                         if event_type == "delta":
-                            assistant_chunks.append(str(event.get("text", "")))
+                            text_chunk = str(event.get("text", ""))
+                            assistant_chunks.append(text_chunk)
+                            delta_count += 1
+                            if text_chunk and not first_delta_logged:
+                                _voice_log(
+                                    "voice.text_turn.first_delta",
+                                    **_voice_log_fields(
+                                        user_id=current_user_id,
+                                        session_id=session.session_id,
+                                        mode=session.mode,
+                                        provider=session.provider,
+                                        provider_session_id=getattr(session, "provider_session_id", None),
+                                        match_id=session.match_id,
+                                        latency_ms=delta_count,
+                                        outcome="first_delta",
+                                    ),
+                                )
+                                first_delta_logged = True
                             yield sse_line
                         elif event_type == "meta":
                             onboarding_meta = event
@@ -701,6 +734,22 @@ async def text_turn(
                     match_id=session.match_id,
                 ):
                     assistant_chunks.append(token)
+                    delta_count += 1
+                    if token and not first_delta_logged:
+                        _voice_log(
+                            "voice.text_turn.first_delta",
+                            **_voice_log_fields(
+                                user_id=current_user_id,
+                                session_id=session.session_id,
+                                mode=session.mode,
+                                provider=session.provider,
+                                provider_session_id=getattr(session, "provider_session_id", None),
+                                match_id=session.match_id,
+                                latency_ms=delta_count,
+                                outcome="first_delta",
+                            ),
+                        )
+                        first_delta_logged = True
                     payload_str = json.dumps({"type": "delta", "text": token}, ensure_ascii=False)
                     yield f"data: {payload_str}\n\n"
         except Exception as exc:
@@ -715,6 +764,22 @@ async def text_turn(
         assistant_message = "".join(assistant_chunks).strip()
         if not assistant_message and session.mode == "onboarding":
             assistant_message = "我在，我们继续慢慢聊。"
+
+        _voice_log(
+            "voice.text_turn.stream_completed",
+            **_voice_log_fields(
+                user_id=current_user_id,
+                session_id=session.session_id,
+                mode=session.mode,
+                provider=session.provider,
+                provider_session_id=getattr(session, "provider_session_id", None),
+                match_id=session.match_id,
+                user_text=text,
+                assistant_text=assistant_message,
+                latency_ms=delta_count,
+                outcome="stream_completed",
+            ),
+        )
 
         now = datetime.now(UTC)
         turn_id = uuid4().hex
@@ -790,6 +855,22 @@ async def text_turn(
             "memory_version": memory_version,
             "onboarding_meta": onboarding_meta if onboarding_meta else None,
         }, ensure_ascii=False, default=str)
+        _voice_log(
+            "voice.text_turn.response_completed",
+            **_voice_log_fields(
+                user_id=current_user_id,
+                session_id=session.session_id,
+                turn_id=turn_id,
+                mode=session.mode,
+                provider=session.provider,
+                provider_session_id=getattr(session, "provider_session_id", None),
+                match_id=session.match_id,
+                user_text=text,
+                assistant_text=assistant_message,
+                latency_ms=delta_count,
+                outcome="response_completed",
+            ),
+        )
         yield f"data: {meta_payload}\n\n"
         yield f"data: {json.dumps({'type': 'done'})}\n\n"
 

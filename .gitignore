@@ -40,3 +40,5 @@ Pods/
 
 ## Large binary assets (keep locally, do not commit)
 *.pdf
+*.xcuserstate
+.opencode

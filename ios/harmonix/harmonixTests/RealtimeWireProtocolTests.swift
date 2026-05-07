@@ -169,14 +169,19 @@ final class RealtimeWireProtocolTests: XCTestCase {
         let silent = Data(repeating: 0, count: 320)
         let quiet = pcm16Frame(repeating: 1500, sampleCount: 160)
         let loud = pcm16Frame(repeating: 12000, sampleCount: 160)
-        let maxed = pcm16Frame(repeating: Int16.max, sampleCount: 160)
 
-        XCTAssertEqual(PlaybackAudioLevel.normalizedLevel(fromPCM16: silent), 0, accuracy: 0.0001)
+        XCTAssertEqual(PlaybackAudioLevel.rawPeak(fromPCM16: silent), 0, accuracy: 0.0001)
         XCTAssertGreaterThan(
-            PlaybackAudioLevel.normalizedLevel(fromPCM16: loud),
-            PlaybackAudioLevel.normalizedLevel(fromPCM16: quiet)
+            PlaybackAudioLevel.rawPeak(fromPCM16: loud),
+            PlaybackAudioLevel.rawPeak(fromPCM16: quiet)
         )
-        XCTAssertEqual(PlaybackAudioLevel.normalizedLevel(fromPCM16: maxed), 1, accuracy: 0.0001)
+
+        XCTAssertEqual(OrbEnergyMapping.mapped(0), 0, accuracy: 0.0001)
+        XCTAssertGreaterThan(OrbEnergyMapping.mapped(0.08), OrbEnergyMapping.mapped(0.04))
+        XCTAssertTrue(OrbEnergyMapping.mapped(0.15) >= 0.99)
+
+        XCTAssertFalse(InterruptDetector.evaluate(frames: 5, threshold: 0.5, minFrames: 15))
+        XCTAssertTrue(InterruptDetector.evaluate(frames: 15, threshold: 0.5, minFrames: 15))
     }
 
     // MARK: - Connect ID (StartConnection event=1)
@@ -431,6 +436,6 @@ final class RealtimeWireProtocolTests: XCTestCase {
 
     private func pcm16Frame(repeating sample: Int16, sampleCount: Int) -> Data {
         var samples = Array(repeating: sample, count: sampleCount)
-        return samples.withUnsafeMutableBytes { Data($0) }
+        return samples.withUnsafeBytes { Data($0) }
     }
 }

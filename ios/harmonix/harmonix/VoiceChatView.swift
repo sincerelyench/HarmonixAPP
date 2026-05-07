@@ -165,15 +165,18 @@ struct VoiceChatView: View {
     @State private var inputLevel: CGFloat = 0
     @State private var outputLevel: CGFloat = 0
     @State private var playbackEnergy: CGFloat = 0
+    @State private var orbDebugCount = 0
+    @State private var interruptEnergyCounter = 0
+    private let recentPeakWindowSize = 15
     @State private var outputActivityNonce = 0
     @State private var speechCadence: CGFloat = 0
     @State private var cadenceDecayNonce = 0
     @State private var lastAssistantDeltaAt: TimeInterval?
     @State private var orbMode: VoiceOrbMode = .idle
     @State private var isAssistantPlaybackActive = false
+    @State private var serverAudioStreamEnded = false
     @State private var assistantCommitFallbackNonce = 0
     @State private var assistantPlaybackGeneration = 0
-    @State private var assistantPlaybackStartedAt: TimeInterval?
     @State private var liveUserTranscript = ""
     @State private var liveAssistantTranscript = ""
     @State private var lastCommittedUserTranscript = ""
@@ -197,6 +200,7 @@ struct VoiceChatView: View {
     @State private var discoveryPollTask: Task<Void, Never>?
     @State private var lastDisplayedDiscoveryText = ""
     @FocusState private var inputFocused: Bool
+    @State private var assistantDisplayedCount = 0
 
     private var availableModes: [Mode] {
         entryContext.isOnboarding ? [.onboarding] : [.companion, .listeningRecord]
@@ -223,13 +227,7 @@ struct VoiceChatView: View {
 
                 VoiceOrbView(
                     visualMode: orbMode,
-                    isMicCapturing: isMicCapturing,
-                    inputLevel: inputLevel,
-                    outputLevel: outputLevel,
-                    playbackEnergy: playbackEnergy,
-                    speechCadence: speechCadence,
-                    assistantPlaybackStartedAt: assistantPlaybackStartedAt,
-                    usesPulsingUserOrb: VoiceModePolicy.usesPulsingUserOrb(mode: mode)
+                    playbackEnergy: playbackEnergy
                 )
                     .offset(y: 10)
                     .padding(.bottom, 4)
@@ -269,6 +267,24 @@ struct VoiceChatView: View {
         .onChange(of: mode) { _, _ in
             Task {
                 await switchRuntimeForModeChange()
+            }
+        }
+        .task(id: speakerState) {
+            guard speakerState == .assistant || speakerState == .assistantOpening else {
+                assistantDisplayedCount = 0
+                return
+            }
+            assistantDisplayedCount = 0
+            while !Task.isCancelled {
+                if assistantDisplayedCount < liveAssistantTranscript.count {
+                    assistantDisplayedCount += 1
+                }
+                try? await Task.sleep(for: .milliseconds(30))
+            }
+        }
+        .onChange(of: liveAssistantTranscript) { _, newValue in
+            if newValue.isEmpty {
+                assistantDisplayedCount = 0
             }
         }
     }
@@ -408,7 +424,13 @@ struct VoiceChatView: View {
     }
 
     private var activeAssistantTranscript: String? {
-        normalizedTranscript(liveAssistantTranscript)
+        let raw = liveAssistantTranscript
+        if speakerState == .assistant || speakerState == .assistantOpening {
+            let count = min(assistantDisplayedCount, raw.count)
+            let revealed = String(raw.prefix(count))
+            return normalizedTranscript(revealed)
+        }
+        return normalizedTranscript(raw)
     }
 
     private var latestCommittedUserTranscript: String? {
@@ -953,11 +975,16 @@ struct VoiceChatView: View {
                 Task { @MainActor in
                     appendDebugEvent("[playback] player finished")
                     logVoiceEvent("voice.playback.player_finished", fields: ["session": sessionID])
+                    finishPlaybackIfReady()
                 }
             }
 
             audioPlayer.onPlaybackLevel = { level in
                 Task { @MainActor in
+                    orbDebugCount += 1
+                    if orbDebugCount % 20 == 1 {
+                        appendDebugEvent("[orb-debug] level#\(orbDebugCount) raw=\(String(format: "%.3f", level)) isActive=\(isAssistantPlaybackActive) orbMode=\(orbMode) energy=\(String(format: "%.3f", playbackEnergy))")
+                    }
                     guard isAssistantPlaybackActive else { return }
                     applyPlaybackLevel(CGFloat(level))
                 }
@@ -997,6 +1024,31 @@ struct VoiceChatView: View {
             listeningChunkBuffer.removeAll(keepingCapacity: false)
 
             audioPlayer.onAudioCaptured = { data in
+                let micPeak = PlaybackAudioLevel.rawPeak(fromPCM16: Data(data))
+                if isAssistantPlaybackActive {
+                    let interruptLevel: Float = 0.5
+                    let minFrames = 15
+                    if micPeak > interruptLevel {
+                        interruptEnergyCounter += 1
+                        if interruptEnergyCounter >= minFrames {
+                            appendDebugEvent("[interrupt] local energy barge-in frames=\(interruptEnergyCounter)")
+                            audioPlayer.flushPlayback()
+                            isAssistantPlaybackActive = false
+                            serverAudioStreamEnded = false
+                            turnAggregator.markInterrupted()
+                            outputLevel = 0
+                            playbackEnergy = 0
+                            speechCadence = 0
+                            interruptEnergyCounter = 0
+                            applyOrbEvent(.userSpeaking)
+                            voiceState = .listening
+                        }
+                    } else {
+                        interruptEnergyCounter = 0
+                    }
+                } else {
+                    interruptEnergyCounter = 0
+                }
                 listeningChunkBuffer.append(data)
                 while listeningChunkBuffer.count >= chunkSize {
                     let chunk = listeningChunkBuffer.prefix(chunkSize)
@@ -1071,20 +1123,39 @@ struct VoiceChatView: View {
             guard mode != .listeningRecord else { return }
             let partial = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
             guard !partial.isEmpty else { return }
+            if isAssistantPlaybackActive {
+                let isEcho = asrMatchesAssistantResponse(partial)
+                appendDebugEvent("[orb-debug] ASR partial while playing echo=\(isEcho) text='\(partial.prefix(20))' orbMode=\(orbMode) voiceState=\(voiceState)")
+                if isEcho {
+                    appendDebugEvent("[orb-debug] ASR blocked as echo, keeping playback alive")
+                }
+            }
             logPossibleEcho(asrText: partial, phase: "partial")
             liveUserTranscript = partial
             speakerState = .user
             markInputActivity(strength: 0.84)
-            voiceState = .listening
-            applyOrbEvent(.userSpeaking)
-            if isAssistantPlaybackActive {
+            if !isAssistantPlaybackActive {
+                voiceState = .listening
+                applyOrbEvent(.userSpeaking)
+            }
+            if isAssistantPlaybackActive, !asrMatchesAssistantResponse(partial) {
+                appendDebugEvent("[orb-debug] ASR barge-in triggered — killing playback")
                 audioPlayer.flushPlayback()
                 isAssistantPlaybackActive = false
+                serverAudioStreamEnded = false
                 turnAggregator.markInterrupted()
                 outputLevel = 0
                 playbackEnergy = 0
                 speechCadence = 0
-                assistantPlaybackStartedAt = nil
+            }
+            if isAssistantPlaybackActive, !asrMatchesAssistantResponse(partial) {
+                audioPlayer.flushPlayback()
+                isAssistantPlaybackActive = false
+                serverAudioStreamEnded = false
+                turnAggregator.markInterrupted()
+                outputLevel = 0
+                playbackEnergy = 0
+                speechCadence = 0
                 appendDebugEvent("[interrupt] barge-in on partial ASR")
             }
 
@@ -1092,21 +1163,10 @@ struct VoiceChatView: View {
             guard mode != .listeningRecord else { return }
             let final = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
             guard !final.isEmpty else { return }
-            logPossibleEcho(asrText: final, phase: "final")
             let now = CACurrentMediaTime()
             if final == lastASRFinalText, now - lastASRFinalTime < 0.4 { return }
             lastASRFinalText = final
             lastASRFinalTime = now
-            if isAssistantPlaybackActive {
-                audioPlayer.flushPlayback()
-                isAssistantPlaybackActive = false
-                turnAggregator.markInterrupted()
-                outputLevel = 0
-                playbackEnergy = 0
-                speechCadence = 0
-                assistantPlaybackStartedAt = nil
-                appendDebugEvent("[interrupt] barge-in on final ASR")
-            }
             logVoiceEvent("voice.turn.user_final", fields: ["session": sessionID, "chars": "\(final.count)", "mode": mode.rawValue])
             liveUserTranscript = final
             liveAssistantTranscript = ""
@@ -1119,9 +1179,10 @@ struct VoiceChatView: View {
             playbackEnergy = 0
             speechCadence = 0
             lastAssistantDeltaAt = nil
-            assistantPlaybackStartedAt = nil
             applyOrbEvent(.userSpeaking)
-            voiceState = .processing
+            if !isAssistantPlaybackActive {
+                voiceState = .processing
+            }
 
         case .asrEnded:
             guard mode != .listeningRecord else { return }
@@ -1132,8 +1193,10 @@ struct VoiceChatView: View {
             let trimmed = content.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
             if trimmed.isEmpty { return }
             let wasEmpty = liveAssistantTranscript.isEmpty
-            liveAssistantTranscript += content
-            speakerState = .assistant
+            withAnimation(.easeOut(duration: 0.08)) {
+                liveAssistantTranscript += content
+                speakerState = .assistant
+            }
             await Task.yield()
             logVoiceEvent("voice.turn.assistant_delta", fields: ["session": sessionID, "chars": "\(content.count)"])
             if wasEmpty {
@@ -1143,7 +1206,9 @@ struct VoiceChatView: View {
             turnAggregator.onAssistantDelta(content)
             markOutputActivity(strength: 0.66)
             updateSpeechCadence(with: content)
-            voiceState = .processing
+            if !isAssistantPlaybackActive {
+                voiceState = .processing
+            }
 
         case .assistantTextDone:
             guard mode != .listeningRecord else { return }
@@ -1151,15 +1216,18 @@ struct VoiceChatView: View {
             turnAggregator.onAssistantDone(liveAssistantTranscript)
             finalizeAssistantStreamingIfNeeded(fallbackText: liveAssistantTranscript)
             markOutputActivity(strength: 0.78)
-            voiceState = .processing
+            if !isAssistantPlaybackActive {
+                voiceState = .processing
+            }
             scheduleSpeechCadenceDecay(delayMs: 500)
 
         case let .sentenceStart(text):
             guard mode != .listeningRecord else { return }
+            appendDebugEvent("[orb-debug] sentenceStart text='\(text.prefix(16))' orbMode=\(orbMode)")
             isAssistantPlaybackActive = true
+            serverAudioStreamEnded = false
             speakerState = .assistant
             applyOrbEvent(.assistantPlaybackStarted)
-            assistantPlaybackStartedAt = Date().timeIntervalSinceReferenceDate
             outputLevel = max(outputLevel, 0.18)
             playbackEnergy = max(playbackEnergy, 0.12)
             speechCadence = 0.75
@@ -1179,18 +1247,9 @@ struct VoiceChatView: View {
         case .audioEnded:
             guard mode != .listeningRecord else { return }
             guard isAssistantPlaybackActive else { return }
-            appendDebugEvent("[timeline] audio_ended")
-            isAssistantPlaybackActive = false
-            outputLevel = 0
-            playbackEnergy = 0
-            speechCadence = 0
-            lastAssistantDeltaAt = nil
-            assistantPlaybackStartedAt = nil
-            applyOrbEvent(realtimeEngineConnected ? .assistantPlaybackFinished : .reset)
-            await commitCurrentTurn(interrupted: false, providerName: "doubao-realtime")
-            speakerState = .none
-            voiceState = .listening
-            applyOrbEvent(.userListening)
+            appendDebugEvent("[orb-debug] audioEnded received scheduledCount=\(audioPlayer.scheduledCount) orbMode=\(orbMode)")
+            serverAudioStreamEnded = true
+            finishPlaybackIfReady()
 
         case let .usageResponse(inputTextTokens, inputAudioTokens, outputTextTokens, outputAudioTokens):
             appendDebugEvent("[usage] in_text=\(inputTextTokens) in_audio=\(inputAudioTokens) out_text=\(outputTextTokens) out_audio=\(outputAudioTokens)")
@@ -1220,7 +1279,7 @@ struct VoiceChatView: View {
         outputLevel = 0
         playbackEnergy = 0
         isAssistantPlaybackActive = false
-        assistantPlaybackStartedAt = nil
+        serverAudioStreamEnded = false
     }
 
     private func teardownRealtimeRuntime() async {
@@ -1435,6 +1494,18 @@ struct VoiceChatView: View {
         liveAssistantTranscript = ""
         speakerState = .user
         voiceState = .processing
+        var deltaCount = 0
+        var streamedChars = 0
+
+        appendDebugEvent("[net] text-turn start mode=\(mode.rawValue) session=\(sessionID.isEmpty ? "new" : sessionID) chars=\(text.count)")
+        logVoiceEvent(
+            "voice.text_turn.started",
+            fields: [
+                "session": sessionID.isEmpty ? "new" : sessionID,
+                "mode": mode.rawValue,
+                "chars": "\(text.count)",
+            ]
+        )
 
         do {
             if sessionID.isEmpty {
@@ -1449,7 +1520,21 @@ struct VoiceChatView: View {
                 switch envelope.type {
                 case "delta":
                     let chunk = envelope.text ?? ""
+                    deltaCount += 1
+                    streamedChars += chunk.count
                     liveAssistantTranscript += chunk
+                    speakerState = .assistant
+                    if deltaCount == 1 {
+                        appendDebugEvent("[net] text-turn first delta chars=\(chunk.count) session=\(sessionID)")
+                        logVoiceEvent(
+                            "voice.text_turn.first_delta",
+                            fields: [
+                                "session": sessionID,
+                                "mode": mode.rawValue,
+                                "chars": "\(chunk.count)",
+                            ]
+                        )
+                    }
                     await Task.yield()
                 case "meta":
                     if let sid = envelope.sessionId {
@@ -1459,7 +1544,30 @@ struct VoiceChatView: View {
                         applyOnboardingMeta(meta)
                     }
                     lastCommittedAssistantTranscript = envelope.assistantMessage ?? ""
+                    appendDebugEvent(
+                        "[net] text-turn meta turn=\(envelope.turnId ?? "nil") memory=\(envelope.memoryVersion.map(String.init) ?? "nil") assistantChars=\((envelope.assistantMessage ?? "").count) deltas=\(deltaCount)"
+                    )
+                    logVoiceEvent(
+                        "voice.text_turn.meta",
+                        fields: [
+                            "session": sessionID,
+                            "turn_id": envelope.turnId ?? "nil",
+                            "memory_version": envelope.memoryVersion.map(String.init) ?? "nil",
+                            "assistant_chars": "\((envelope.assistantMessage ?? "").count)",
+                            "delta_count": "\(deltaCount)",
+                        ]
+                    )
                 case "done":
+                    appendDebugEvent("[net] text-turn done session=\(sessionID) deltas=\(deltaCount) streamedChars=\(streamedChars)")
+                    logVoiceEvent(
+                        "voice.text_turn.done",
+                        fields: [
+                            "session": sessionID,
+                            "mode": mode.rawValue,
+                            "delta_count": "\(deltaCount)",
+                            "streamed_chars": "\(streamedChars)",
+                        ]
+                    )
                     lastCommittedUserTranscript = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
                     lastTurnSequenceNo += 1
                     turnAggregator.setSequenceBase(lastTurnSequenceNo)
@@ -1484,11 +1592,22 @@ struct VoiceChatView: View {
             }
         } catch {
             inputText = text
+            speakerState = .none
             voiceState = .error
             applyOrbEvent(.error)
             errorHeadline = humanReadableError(error)
             store.errorMessage = localizedErrorMessage(error)
-            appendDebugEvent("[net] text-turn failed: \(localizedErrorMessage(error))")
+            appendDebugEvent("[net] text-turn failed after deltas=\(deltaCount) chars=\(streamedChars): \(localizedErrorMessage(error))")
+            logVoiceEvent(
+                "voice.text_turn.failed",
+                fields: [
+                    "session": sessionID,
+                    "mode": mode.rawValue,
+                    "delta_count": "\(deltaCount)",
+                    "streamed_chars": "\(streamedChars)",
+                    "error": localizedErrorMessage(error),
+                ]
+            )
         }
     }
 
@@ -1563,6 +1682,7 @@ struct VoiceChatView: View {
         lastAssistantDeltaAt = nil
         applyOrbEvent(.reset)
         isAssistantPlaybackActive = false
+        serverAudioStreamEnded = false
         assistantCommitFallbackNonce = 0
         assistantPlaybackGeneration += 1
         liveUserTranscript = ""
@@ -1647,22 +1767,38 @@ struct VoiceChatView: View {
         }
     }
 
-    private func applyPlaybackLevel(_ level: CGFloat) {
-        let clamped = max(0, min(level, 1))
-        playbackEnergy = max(playbackEnergy * 0.58, clamped)
-        outputLevel = max(outputLevel * 0.74, 0.1 + clamped * 0.9)
-
-        outputActivityNonce += 1
-        let nonce = outputActivityNonce
-        Task {
-            try? await Task.sleep(for: .milliseconds(140))
-            guard nonce == outputActivityNonce else { return }
-            await MainActor.run {
-                guard isAssistantPlaybackActive else { return }
-                playbackEnergy *= 0.62
-                outputLevel *= 0.76
-            }
+    private func finishPlaybackIfReady() {
+        if !serverAudioStreamEnded {
+            appendDebugEvent("[orb-debug] finishPlaybackIfReady SKIP: server stream not ended yet")
+            return
         }
+        if audioPlayer.scheduledCount > 0 {
+            appendDebugEvent("[orb-debug] finishPlaybackIfReady SKIP: still \(audioPlayer.scheduledCount) buffers queued")
+            return
+        }
+        guard isAssistantPlaybackActive else {
+            appendDebugEvent("[orb-debug] finishPlaybackIfReady SKIP: already not active")
+            return
+        }
+
+        appendDebugEvent("[orb-debug] finishPlaybackIfReady DONE: clearing playback state")
+        isAssistantPlaybackActive = false
+        serverAudioStreamEnded = false
+        outputLevel = 0
+        playbackEnergy = 0
+        speechCadence = 0
+        lastAssistantDeltaAt = nil
+        applyOrbEvent(realtimeEngineConnected ? .assistantPlaybackFinished : .reset)
+        speakerState = .none
+        voiceState = .listening
+        applyOrbEvent(.userListening)
+        Task { await commitCurrentTurn(interrupted: false, providerName: "doubao-realtime") }
+    }
+
+    private func applyPlaybackLevel(_ rawPeak: CGFloat) {
+        let mapped = OrbEnergyMapping.mapped(rawPeak)
+        playbackEnergy = max(mapped, playbackEnergy * 0.92)
+        outputLevel = min(max(outputLevel * 0.88, playbackEnergy * 0.9), 1)
     }
 
     private func updateSpeechCadence(with chunk: String) {
@@ -2019,6 +2155,16 @@ struct VoiceChatView: View {
         return Double(intersection) / Double(min(lhsSet.count, rhsSet.count))
     }
 
+    private func asrMatchesAssistantResponse(_ asrText: String) -> Bool {
+        let candidate = normalizedTranscript(asrText) ?? ""
+        guard !candidate.isEmpty else { return false }
+        let assistantReference = normalizedTranscript(liveAssistantTranscript)
+            ?? normalizedTranscript(lastCommittedAssistantTranscript)
+            ?? ""
+        guard !assistantReference.isEmpty else { return false }
+        return overlapScore(lhs: candidate, rhs: assistantReference) >= 0.55
+    }
+
     private var isSpeakerRouteActive: Bool {
         AVAudioSession.sharedInstance().currentRoute.outputs.contains { $0.portType == .builtInSpeaker }
     }
@@ -2098,13 +2244,7 @@ struct VoiceChatView: View {
 
 private struct VoiceOrbView: View {
     let visualMode: VoiceOrbMode
-    let isMicCapturing: Bool
-    let inputLevel: CGFloat
-    let outputLevel: CGFloat
     let playbackEnergy: CGFloat
-    let speechCadence: CGFloat
-    let assistantPlaybackStartedAt: TimeInterval?
-    let usesPulsingUserOrb: Bool
 
     private let orbSize: CGFloat = 110
 
@@ -2135,50 +2275,33 @@ private struct VoiceOrbView: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
-            let phaseTime = assistantPhaseTime(for: t)
-            let pulseRate = visualMode == .assistantActive
-                ? configuration.motion.pulseRate + speechCadence * configuration.motion.cadencePulseBoost
-                : configuration.motion.pulseRate
-            let rawPulse = sin(phaseTime * pulseRate)
-            let pulse = CGFloat(rawPulse)
-            let pulseRate2 = pulseRate * 1.73
-            let rawPulse2 = sin(phaseTime * pulseRate2 + 0.7)
-            let pulse2 = CGFloat(rawPulse2)
+            let pulse = CGFloat(sin(t * configuration.motion.pulseRate))
             let drift = CGFloat(sin(t * configuration.motion.driftRate + 1.4))
-            let activity = activityLevel
-            let rotation = rotationDegrees(time: t, activity: activity)
-            let assistantEnergy = min(max(playbackEnergy, 0), 1)
-            let assistantPresence = max(assistantEnergy, min(max(outputLevel, 0), 1) * 0.55)
+            let energy = min(max(playbackEnergy, 0), 1)
+            let isSpeaking = visualMode == .assistantActive && energy > 0.01
 
-            let assistantPulseGain = visualMode == .assistantActive ? (0.52 + assistantPresence * 1.35 + speechCadence * 0.45) : 1
-            let breath = visualMode == .userActive && !usesPulsingUserOrb
-                ? 0
-                : pulse * configuration.motion.breathAmount * (visualMode == .assistantActive ? assistantPulseGain : 1)
+            let rotation = rotationDegrees(time: t)
+            let offsetX = isSpeaking ? 0 : drift * configuration.motion.driftAmount * 0.08
 
-            let scale = clampedScale(
-                configuration.motion.baseScale
-                + breath
-            )
-            let scaleX = scale
-            let scaleY = scale
+            let ambientBreath = pulse * configuration.motion.breathAmount
+            let voiceScaleBoost = isSpeaking ? energy * 0.12 : 0
+            let totalScale = clampedScale(configuration.motion.baseScale + ambientBreath + voiceScaleBoost)
 
-            let offsetX = visualMode == .assistantActive ? 0 : drift * configuration.motion.driftAmount * 0.08
-            let assistantBounceBase = max(pulse, 0) * (4.0 + assistantPresence * 14.0)
-            let assistantBounceAccent = max(pulse2, 0) * (2.0 + assistantEnergy * 9.0)
-            let assistantBounce = visualMode == .assistantActive
-                ? assistantBounceBase + assistantBounceAccent
-                : 0
-            let offsetY = -configuration.motion.lift - assistantBounce + breath * configuration.motion.driftAmount * 0.14
+            let bounceY = isSpeaking ? energy * 16.0 : 0
+            let offsetY = -configuration.motion.lift - bounceY + ambientBreath * configuration.motion.driftAmount * 0.14
+
+            let extraHalo = isSpeaking ? energy * 0.25 : 0
+            let extraBlur = isSpeaking ? energy * 24 : 0
 
             ZStack {
                 Circle()
                     .fill(
                         RadialGradient(
                             colors: [
-                                configuration.haloColor.opacity(configuration.haloOpacity),
-                                configuration.haloColor.opacity(configuration.haloOpacity * 0.62),
+                                configuration.haloColor.opacity(configuration.haloOpacity + extraHalo),
+                                configuration.haloColor.opacity((configuration.haloOpacity + extraHalo) * 0.62),
                                 Color.clear,
                             ],
                             center: .center,
@@ -2186,8 +2309,8 @@ private struct VoiceOrbView: View {
                             endRadius: orbSize * 0.74
                         )
                     )
-                    .frame(width: orbSize * configuration.haloScale, height: orbSize * configuration.haloScale)
-                    .blur(radius: configuration.haloBlur)
+                    .frame(width: orbSize * (configuration.haloScale + energy * 0.18), height: orbSize * (configuration.haloScale + energy * 0.18))
+                    .blur(radius: configuration.haloBlur + extraBlur)
 
                 ZStack {
                     Circle()
@@ -2272,94 +2395,52 @@ private struct VoiceOrbView: View {
                 .rotationEffect(.degrees(rotation))
             }
             .frame(width: orbSize, height: orbSize)
-            .scaleEffect(x: scaleX, y: scaleY)
+            .scaleEffect(x: totalScale, y: totalScale)
             .offset(x: offsetX, y: offsetY)
             .shadow(color: Color(red: 0.26, green: 0.38, blue: 0.66).opacity(0.12), radius: 9, x: 0, y: 6)
         }
-        .animation(.easeInOut(duration: 0.22), value: visualMode)
-        .animation(.easeOut(duration: 0.2), value: outputLevel)
+        .animation(.interpolatingSpring(duration: 0.35, bounce: 0.15), value: visualMode)
+        .animation(.interpolatingSpring(duration: 0.2, bounce: 0.0), value: playbackEnergy)
     }
 
-    private func rotationDegrees(time: TimeInterval, activity: CGFloat) -> CGFloat {
-        guard visualMode == .userActive else { return 0 }
-        guard !usesPulsingUserOrb else { return 0 }
-        let rate = configuration.motion.rotationBaseRate + activity * configuration.motion.rotationActivityRate
+    private func rotationDegrees(time: TimeInterval) -> CGFloat {
+        guard visualMode != .assistantActive else { return 0 }
+        let rate = configuration.motion.rotationBaseRate
         return CGFloat((time * Double(rate)).truncatingRemainder(dividingBy: 360))
     }
 
     private func clampedScale(_ value: CGFloat) -> CGFloat {
-        min(max(value, 0.978), 1.036)
-    }
-
-    private func assistantPhaseTime(for absoluteTime: TimeInterval) -> TimeInterval {
-        guard visualMode == .assistantActive, let assistantPlaybackStartedAt else {
-            return absoluteTime
-        }
-        return max(absoluteTime - assistantPlaybackStartedAt, 0)
-    }
-
-    private var activityLevel: CGFloat {
-        switch visualMode {
-        case .assistantActive:
-            return max(0.46, min(outputLevel, 1))
-        case .userActive:
-            return 0.55
-        default:
-            return 0.1
-        }
+        min(max(value, 0.94), 1.09)
     }
 
     private var configuration: OrbConfiguration {
         switch visualMode {
         case .assistantActive:
-            let activity = max(0.35, min(outputLevel, 1))
+            let activity = max(0.2, min(energyProxy, 1))
             return OrbConfiguration(
                 topColor: Color(red: 0.78, green: 0.86, blue: 0.99),
                 midColor: Color(red: 0.63, green: 0.76, blue: 0.97),
                 bottomColor: Color(red: 0.44, green: 0.62, blue: 0.9),
                 coreGlow: Color(red: 0.88, green: 0.93, blue: 1.0),
                 haloColor: Color(red: 0.58, green: 0.72, blue: 0.96),
-                haloOpacity: 0.16 + activity * 0.08,
-                haloScale: 1.3 + activity * 0.06,
-                haloBlur: 22 + activity * 8,
+                haloOpacity: 0.14 + activity * 0.04,
+                haloScale: 1.28 + activity * 0.04,
+                haloBlur: 20 + activity * 4,
                 coreBlur: 0.5,
                 sheenOpacity: 0.2,
                 motion: OrbMotionLayer(
-                    baseScale: 1,
-                    breathAmount: 0.015,
-                    pulseRate: 4.2,
-                    cadencePulseBoost: 1.8,
-                    driftRate: 1.0,
-                    driftAmount: 0.38 + activity * 0.22,
-                    rotationBaseRate: 0,
-                    rotationActivityRate: 0,
-                    lift: 0.5
-                )
-            )
-        case .userActive:
-            let motion = usesPulsingUserOrb
-                ? OrbMotionLayer(
-                    baseScale: 1,
-                    breathAmount: 0.014,
-                    pulseRate: 1.28,
+                    baseScale: 0.995,
+                    breathAmount: 0.004,
+                    pulseRate: 1.0,
                     cadencePulseBoost: 0,
-                    driftRate: 0.75,
+                    driftRate: 0.8,
                     driftAmount: 0.12,
                     rotationBaseRate: 0,
                     rotationActivityRate: 0,
                     lift: 0
                 )
-                : OrbMotionLayer(
-                    baseScale: 1,
-                    breathAmount: 0,
-                    pulseRate: 1.0,
-                    cadencePulseBoost: 0,
-                    driftRate: 0.8,
-                    driftAmount: 0.08,
-                    rotationBaseRate: 92,
-                    rotationActivityRate: 0,
-                    lift: 0
-                )
+            )
+        case .userActive:
             return OrbConfiguration(
                 topColor: Color(red: 0.8, green: 0.88, blue: 1.0),
                 midColor: Color(red: 0.66, green: 0.79, blue: 0.98),
@@ -2371,7 +2452,17 @@ private struct VoiceOrbView: View {
                 haloBlur: 18,
                 coreBlur: 0.55,
                 sheenOpacity: 0.26,
-                motion: motion
+                motion: OrbMotionLayer(
+                    baseScale: 0.995,
+                    breathAmount: 0.006,
+                    pulseRate: 0.85,
+                    cadencePulseBoost: 0,
+                    driftRate: 0.6,
+                    driftAmount: 0.07,
+                    rotationBaseRate: 90,
+                    rotationActivityRate: 0,
+                    lift: 0
+                )
             )
         case .error:
             return OrbConfiguration(
@@ -2387,12 +2478,12 @@ private struct VoiceOrbView: View {
                 sheenOpacity: 0.12,
                 motion: OrbMotionLayer(
                     baseScale: 0.996,
-                    breathAmount: 0.004,
-                    pulseRate: 1.0,
+                    breathAmount: 0.003,
+                    pulseRate: 0.7,
                     cadencePulseBoost: 0,
-                    driftRate: 0.8,
-                    driftAmount: 0.3,
-                    rotationBaseRate: 0,
+                    driftRate: 0.6,
+                    driftAmount: 0.2,
+                    rotationBaseRate: 45,
                     rotationActivityRate: 0,
                     lift: 0
                 )
@@ -2412,15 +2503,19 @@ private struct VoiceOrbView: View {
                 motion: OrbMotionLayer(
                     baseScale: 0.997,
                     breathAmount: 0.005,
-                    pulseRate: 1.18,
+                    pulseRate: 0.75,
                     cadencePulseBoost: 0,
-                    driftRate: 0.9,
-                    driftAmount: 0.36,
-                    rotationBaseRate: 0,
+                    driftRate: 0.7,
+                    driftAmount: 0.22,
+                    rotationBaseRate: 75,
                     rotationActivityRate: 0,
                     lift: 0
                 )
             )
         }
+    }
+
+    private var energyProxy: CGFloat {
+        min(max(playbackEnergy, 0), 1)
     }
 }

@@ -1172,6 +1172,7 @@ struct VoiceChatView: View {
 
         case let .audioData(data):
             guard mode != .listeningRecord else { return }
+            guard isAssistantPlaybackActive else { return }
             speechCadence = min(speechCadence + 0.08, 0.92)
             audioPlayer.enqueueAudio(data)
 

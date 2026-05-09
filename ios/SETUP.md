@@ -1,55 +1,74 @@
 # iOS Quick Setup (Xcode)
 
-## 1) Create project
+## 1) Open project
 
-1. Open Xcode -> New Project -> iOS App.
-2. Product Name: `Harmonix`.
-3. Interface: SwiftUI, Language: Swift.
-4. Deployment Target: iOS 17.0+.
+1. Open `ios/harmonix/harmonix.xcodeproj` in Xcode 15+.
+2. Select your Team under **Signing & Capabilities**.
+3. Confirm Deployment Target is **iOS 17.0+**.
 
-## 2) Add source files
+> **No CocoaPods or Swift Package Manager dependencies.** All dependencies are Apple system frameworks — open the `.xcodeproj` directly and build.
 
-Drag all files in `ios/Harmonix/` into your Xcode app target.
+## 2) Source files (already in project)
 
-Required files:
+All source files are under `ios/harmonix/harmonix/` and already added to the Xcode target:
 
 - `HarmonixApp.swift`
 - `AppStore.swift`
 - `Config.swift`
 - `Models.swift`
 - `Services.swift`
+- `DesignTokens.swift`
 - `IntroView.swift`
 - `OnboardingView.swift`
 - `OnboardingReviewView.swift`
-- `CompanionChatView.swift`
+- `UnifiedChatView.swift`
+- `ChatHistoryView.swift`
+- `RelationshipChatView.swift`
 - `TraitHelpers.swift`
 - `VoiceControlPlaneClient.swift`
-- `DoubaoEngineController.swift`
-- `VoiceTurnAggregator.swift`
 - `VoiceChatView.swift`
+- `VoiceModePolicy.swift`
+- `VoiceOrbModePolicy.swift`
+- `VoiceToneOption.swift`
+- `VoiceTurnAggregator.swift`
+- `RealtimeEngineController.swift`
+- `RealtimeEngineEvent.swift`
+- `RealtimeWireProtocol.swift`
+- `RealtimeAudioPlayer.swift`
+- `StreamingASRClient.swift`
+- `StreamingAudioCapture.swift`
+- `SAUCWireProtocol.swift`
+- `GzipCodec.swift`
+- `MainTabShellView.swift`
+- `ContentView.swift`
+- `DecisionView.swift`
+- `MatchesView.swift`
+- `ProfileView.swift`
+- `VerifyView.swift`
+- `VoiceOrbMaterial.metal`
 
-## 3) Install CocoaPods dependencies
+**System frameworks used** (no installation needed):
 
-In `ios/harmonix/` run:
+| Framework | Purpose |
+|---|---|
+| `SwiftUI` | UI |
+| `Foundation` | Networking, JSON |
+| `AVFoundation` | Microphone / audio capture & playback |
+| `Combine` | Reactive bindings |
+| `Observation` | `@Observable` macro |
+| `Security` | Keychain |
+| `OSLog` | Logging |
+| `PhotosUI` | Photo picker |
+| `UniformTypeIdentifiers` | File type detection |
+| `zlib` | Gzip compression (system library) |
 
-```bash
-pod install
-```
-
-Then open `harmonix.xcworkspace` (not `harmonix.xcodeproj`).
-
-Dependencies:
-
-- `SpeechEngineToB` (`0.0.14.6`)
-- `SocketRocket` (`0.6.1`)
-
-## 4) Info.plist
+## 3) Info.plist
 
 Add key:
 
 - `NSMicrophoneUsageDescription`: `需要麦克风权限用于语音输入并转写文字`
 
-## 5) Environment variable (scheme)
+## 4) Environment variable (scheme)
 
 In Scheme -> Run -> Arguments -> Environment Variables, add:
 
@@ -58,11 +77,11 @@ In Scheme -> Run -> Arguments -> Environment Variables, add:
 Notes:
 
 - iOS real device cannot use `127.0.0.1` / `localhost` to reach your Mac backend.
-- If you need local backend debugging on device, use a reachable host/domain (LAN IP tunnel/reverse proxy + HTTPS/domain config).
-- `http://127.0.0.1:8000/api/v1` is only for iOS Simulator (non-voice flows).
-- `SpeechEngineToB 0.0.14.6` voice runtime currently requires real iPhone device build; simulator link is unsupported in this pod package.
+- If you need local backend debugging on device, use a reachable host/domain (LAN IP, ngrok tunnel, or reverse proxy with HTTPS).
+- `http://127.0.0.1:8000/api/v1` is only for iOS Simulator.
+- Voice uses native `URLSessionWebSocketTask` — works on both Simulator and device as long as the backend WebSocket endpoint is reachable.
 
-## 6) Backend prerequisites
+## 5) Backend prerequisites
 
 Ensure backend is running and reachable:
 
@@ -88,7 +107,7 @@ For iOS voice input transcription (`POST /api/v1/ai/speech-to-text`), backend mu
 
 Missing either value returns `503 ASR_UNAVAILABLE`.
 
-## 7) Smoke test flow
+## 6) Smoke test flow
 
 1. Launch app -> intro 4 steps.
 2. Fill nickname -> consent confirm.

@@ -15,13 +15,14 @@ For a concise Xcode integration checklist, see `ios/SETUP.md`.
 
 ## How to run
 
-1. Create a new Xcode iOS App project named `Harmonix`.
-2. Drag all files under `ios/Harmonix/` into the app target.
-3. Set deployment target to iOS 17.0+
-4. Install pods from `ios/harmonix/Podfile` and open `harmonix.xcworkspace`.
-5. Add `NSMicrophoneUsageDescription` in `Info.plist`.
-6. For iOS real device, use a reachable HTTPS backend domain. Localhost works only in Simulator.
-7. Voice mode (SpeechEngineToB) currently requires real iPhone target; simulator link is unsupported by this pod build.
+1. Open `ios/harmonix/harmonix.xcodeproj` (or `harmonix.xcworkspace`) in Xcode 15+.
+2. Set deployment target to iOS 17.0+.
+3. Select your team and bundle identifier under **Signing & Capabilities**.
+4. Add `NSMicrophoneUsageDescription` in `Info.plist` if not already present.
+5. For iOS real device, use a reachable HTTPS backend domain. Localhost works only in Simulator.
+6. Voice mode uses native `URLSessionWebSocketTask` and `AVFoundation` — no third-party pods or packages required.
+
+> **No CocoaPods or Swift Package Manager dependencies.** The project is pure native Swift using only Apple system frameworks.
 
 Default API base URL:
 
@@ -84,7 +85,7 @@ If the ngrok URL changes, update env var in Xcode:
 Notes:
 
 - ngrok URL may change after restart; update `HARMONIX_API_BASE_URL` accordingly.
-- `SpeechEngineToB` in current setup is real-device oriented; simulator voice link is not supported.
+- Voice uses native `URLSessionWebSocketTask`; real-device WebSocket to backend works on both device and Simulator as long as the backend is reachable.
 
 ## Where to Configure Doubao ENV
 

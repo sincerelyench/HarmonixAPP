@@ -124,10 +124,11 @@ class ProviderSessionBroker:
     ) -> ProviderSession:
         ws_url = settings.doubao_sauc_asr_ws_url or None
         api_key = settings.doubao_sauc_asr_api_key or None
+        app_key = settings.doubao_realtime_app_key or None
         resource_id = settings.doubao_sauc_asr_resource_id or None
         connection_mode = "direct_websocket_asr"
 
-        if not ws_url or not api_key or not resource_id:
+        if not ws_url or not api_key or not app_key or not resource_id:
             logger.info(
                 "voice.provider.issue_session.failed",
                 extra={
@@ -169,7 +170,7 @@ class ProviderSessionBroker:
             ws_uri=None,
             api_key=api_key,
             app_id=None,
-            app_key=None,
+            app_key=app_key,
             access_token=None,
             resource_id=resource_id,
             session_token=None,

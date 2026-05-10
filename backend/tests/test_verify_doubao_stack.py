@@ -1,4 +1,5 @@
 from importlib.util import module_from_spec, spec_from_file_location
+import asyncio
 from pathlib import Path
 import sys
 
@@ -50,3 +51,81 @@ def test_provider_preflight_issues_pass_when_all_values_present() -> None:
     )
 
     assert issues == []
+
+
+def test_check_listening_record_bootstrap_requires_sauc_fields() -> None:
+    module = _load_verify_module()
+
+    async def _fake_request_json(**_kwargs):
+        return 200, {
+            "provider_session": {
+                "ws_url": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream",
+                "api_key": "sauc-key",
+                "app_key": "app-key",
+            }
+        }
+
+    module._request_json = _fake_request_json
+    results = asyncio.run(module.check_listening_record_bootstrap("https://example.com/api/v1", "jwt"))
+
+    assert len(results) == 1
+    assert results[0].name == "listening_record.bootstrap"
+    assert not results[0].ok
+    assert results[0].detail == "missing=resource_id"
+
+
+def test_check_listening_record_bootstrap_accepts_complete_sauc_fields() -> None:
+    module = _load_verify_module()
+
+    async def _fake_request_json(**_kwargs):
+        return 200, {
+            "provider_session": {
+                "ws_url": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream",
+                "api_key": "sauc-key",
+                "app_key": "app-key",
+                "resource_id": "volc.seedasr.sauc.duration",
+            }
+        }
+
+    module._request_json = _fake_request_json
+    results = asyncio.run(module.check_listening_record_bootstrap("https://example.com/api/v1", "jwt"))
+
+    assert len(results) == 1
+    assert results[0].name == "listening_record.bootstrap"
+    assert results[0].ok
+    assert results[0].detail == "fields complete"
+
+
+def test_check_listening_record_provider_handshake_reports_bootstrap_failure() -> None:
+    module = _load_verify_module()
+
+    async def _fake_request_json(**_kwargs):
+        return 503, {"detail": {"code": "PROVIDER_NOT_CONFIGURED"}}
+
+    module._request_json = _fake_request_json
+    results = asyncio.run(module.check_listening_record_provider_handshake("https://example.com/api/v1", "jwt"))
+
+    assert len(results) == 1
+    assert results[0].name == "listening_record.provider_handshake"
+    assert not results[0].ok
+    assert results[0].detail == "bootstrap status=503 payload={'detail': {'code': 'PROVIDER_NOT_CONFIGURED'}}"
+
+
+def test_check_listening_record_provider_handshake_reports_missing_fields() -> None:
+    module = _load_verify_module()
+
+    async def _fake_request_json(**_kwargs):
+        return 200, {
+            "provider_session": {
+                "ws_url": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream",
+                "api_key": "sauc-key",
+            }
+        }
+
+    module._request_json = _fake_request_json
+    results = asyncio.run(module.check_listening_record_provider_handshake("https://example.com/api/v1", "jwt"))
+
+    assert len(results) == 1
+    assert results[0].name == "listening_record.provider_handshake"
+    assert not results[0].ok
+    assert results[0].detail == "bootstrap payload missing ws_url/api_key/app_key/resource_id"

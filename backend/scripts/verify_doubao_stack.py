@@ -15,11 +15,14 @@ import argparse
 import asyncio
 import math
 import re
+import ssl
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import httpx
+from websockets.asyncio.client import connect as ws_connect
+from websockets.exceptions import InvalidHandshake, InvalidStatus
 
 from app.services.asr_service import ASRServiceError, asr_service
 from app.services.llm_service import llm_service
@@ -354,6 +357,176 @@ async def check_realtime_bootstrap(base_url: str, token: str) -> list[CheckResul
     ]
 
 
+async def check_listening_record_bootstrap(base_url: str, token: str) -> list[CheckResult]:
+    url = f"{base_url.rstrip('/')}/voice/session/bootstrap"
+    body = {"mode": "listening_record", "provider": "doubao-realtime", "match_id": None}
+
+    try:
+        status_code, payload = await _request_json(
+            method="POST",
+            url=url,
+            token=token,
+            json_body=body,
+        )
+    except Exception as exc:
+        return [
+            CheckResult(
+                name="listening_record.bootstrap",
+                ok=False,
+                detail=f"request failed: {exc}",
+                fatal=True,
+            )
+        ]
+
+    if status_code != 200:
+        return [
+            CheckResult(
+                name="listening_record.bootstrap",
+                ok=False,
+                detail=f"status={status_code} payload={payload}",
+                fatal=True,
+            )
+        ]
+
+    provider_session = payload.get("provider_session")
+    required_fields = ["ws_url", "api_key", "app_key", "resource_id"]
+    missing: list[str] = []
+    if isinstance(provider_session, dict):
+        missing = [field for field in required_fields if not provider_session.get(field)]
+    else:
+        missing = required_fields
+
+    return [
+        CheckResult(
+            name="listening_record.bootstrap",
+            ok=not missing,
+            detail="fields complete" if not missing else f"missing={','.join(missing)}",
+            fatal=True,
+        )
+    ]
+
+
+async def check_listening_record_provider_handshake(base_url: str, token: str) -> list[CheckResult]:
+    url = f"{base_url.rstrip('/')}/voice/session/bootstrap"
+    body = {"mode": "listening_record", "provider": "doubao-realtime", "match_id": None}
+
+    try:
+        status_code, payload = await _request_json(
+            method="POST",
+            url=url,
+            token=token,
+            json_body=body,
+        )
+    except Exception as exc:
+        return [
+            CheckResult(
+                name="listening_record.provider_handshake",
+                ok=False,
+                detail=f"bootstrap request failed: {exc}",
+                fatal=True,
+            )
+        ]
+
+    if status_code != 200:
+        return [
+            CheckResult(
+                name="listening_record.provider_handshake",
+                ok=False,
+                detail=f"bootstrap status={status_code} payload={payload}",
+                fatal=True,
+            )
+        ]
+
+    provider_session = payload.get("provider_session")
+    if not isinstance(provider_session, dict):
+        return [
+            CheckResult(
+                name="listening_record.provider_handshake",
+                ok=False,
+                detail="bootstrap payload missing provider_session",
+                fatal=True,
+            )
+        ]
+
+    ws_url = str(provider_session.get("ws_url") or "")
+    api_key = str(provider_session.get("api_key") or "")
+    app_key = str(provider_session.get("app_key") or "")
+    resource_id = str(provider_session.get("resource_id") or "")
+    if not ws_url or not api_key or not app_key or not resource_id:
+        return [
+            CheckResult(
+                name="listening_record.provider_handshake",
+                ok=False,
+                detail="bootstrap payload missing ws_url/api_key/app_key/resource_id",
+                fatal=True,
+            )
+        ]
+
+    headers = {
+        "X-Api-Access-Key": api_key,
+        "X-Api-App-Key": app_key,
+        "X-Api-Resource-Id": resource_id,
+        "X-Api-Request-Id": "harmonix-sauc-probe",
+        "X-Api-Sequence": "1",
+    }
+
+    try:
+        ssl_ctx = ssl.create_default_context()
+        ssl_ctx.check_hostname = False
+        ssl_ctx.verify_mode = ssl.CERT_NONE
+        async with ws_connect(ws_url, additional_headers=headers, open_timeout=10, proxy=None, ssl=ssl_ctx) as websocket:
+            await websocket.close()
+        return [
+            CheckResult(
+                name="listening_record.provider_handshake",
+                ok=True,
+                detail="websocket handshake succeeded",
+                fatal=True,
+            )
+        ]
+    except InvalidStatus as exc:
+        response = exc.response
+        body_text = ""
+        if response is not None:
+            try:
+                body_bytes = bytes(response.body)
+                body_text = body_bytes.decode("utf-8", errors="replace").strip()
+            except Exception as body_exc:
+                body_text = f"<body read failed: {body_exc}>"
+            status = response.status_code
+            headers_text = list(response.headers.raw_items())
+        else:
+            status = "unknown"
+            headers_text = {}
+        detail = f"status={status} headers={headers_text} body={body_text}"
+        return [
+            CheckResult(
+                name="listening_record.provider_handshake",
+                ok=False,
+                detail=detail,
+                fatal=True,
+            )
+        ]
+    except InvalidHandshake as exc:
+        return [
+            CheckResult(
+                name="listening_record.provider_handshake",
+                ok=False,
+                detail=f"invalid handshake: {exc}",
+                fatal=True,
+            )
+        ]
+    except Exception as exc:
+        return [
+            CheckResult(
+                name="listening_record.provider_handshake",
+                ok=False,
+                detail=f"probe failed: {exc}",
+                fatal=True,
+            )
+        ]
+
+
 def _print_results(results: list[CheckResult]) -> None:
     for item in results:
         badge = "PASS" if item.ok else "FAIL"
@@ -412,6 +585,8 @@ async def _run(args: argparse.Namespace) -> int:
         checks.extend(await check_llm_backend(base_url=args.base_url, token=args.token))
         checks.extend(await check_asr_backend(base_url=args.base_url, token=args.token, audio_path=audio_path))
         checks.extend(await check_realtime_bootstrap(base_url=args.base_url, token=args.token))
+        checks.extend(await check_listening_record_bootstrap(base_url=args.base_url, token=args.token))
+        checks.extend(await check_listening_record_provider_handshake(base_url=args.base_url, token=args.token))
 
     _print_results(checks)
     has_fatal_failure = any((not item.ok) and item.fatal for item in checks)

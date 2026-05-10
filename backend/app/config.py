@@ -70,7 +70,7 @@ class Settings(BaseSettings):
     # SAUC streaming ASR (listening_record mode, 大模型流式语音识别)
     doubao_sauc_asr_ws_url: str = ""
     doubao_sauc_asr_api_key: str = ""
-    doubao_sauc_asr_resource_id: str = "volc.bigasr.sauc.duration"
+    doubao_sauc_asr_resource_id: str = "volc.seedasr.sauc.duration"
 
     @model_validator(mode="after")
     def _validate_security_baseline(self) -> "Settings":

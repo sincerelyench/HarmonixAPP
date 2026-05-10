@@ -1,8 +1,28 @@
 import Foundation
 
+private final class StreamingASRSessionDelegate: NSObject, URLSessionWebSocketDelegate, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let httpResponse = task.response as? HTTPURLResponse {
+            print("[StreamingASR] HTTP \(httpResponse.statusCode)")
+            for (key, value) in httpResponse.allHeaderFields {
+                print("[StreamingASR]   \(key): \(value)")
+            }
+        } else if let error {
+            print("[StreamingASR] task failed: \(error.localizedDescription)")
+        }
+    }
+
+    func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) {
+    }
+
+    func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
+    }
+}
+
 actor StreamingASRClient {
     private var webSocket: URLSessionWebSocketTask?
     private var session: URLSession?
+    private var sessionDelegate: StreamingASRSessionDelegate?
     private var seq: Int = 1
     private var isOpen: Bool = false
 
@@ -16,6 +36,7 @@ actor StreamingASRClient {
     struct Config {
         let wsURL: String
         let apiKey: String
+        let appKey: String
         let resourceID: String
         let uid: String
     }
@@ -73,23 +94,24 @@ actor StreamingASRClient {
         webSocket = nil
         session?.invalidateAndCancel()
         session = nil
+        sessionDelegate = nil
         isOpen = false
         seq = 1
     }
 
     private func connect(config: Config) async throws {
-        guard let url = URL(string: config.wsURL) else {
-            throw StreamingASRError.invalidURL(config.wsURL)
-        }
-
         let reqid = UUID().uuidString
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 15
-        request.setValue(config.apiKey, forHTTPHeaderField: "X-Api-Key")
-        request.setValue(config.resourceID, forHTTPHeaderField: "X-Api-Resource-Id")
-        request.setValue(reqid, forHTTPHeaderField: "X-Api-Request-Id")
+        let request = try StreamingASRHandshakeRequestBuilder.makeRequest(
+            wsURL: config.wsURL,
+            apiKey: config.apiKey,
+            appKey: config.appKey,
+            resourceID: config.resourceID,
+            requestID: reqid
+        )
 
-        session = URLSession(configuration: .ephemeral)
+        let delegate = StreamingASRSessionDelegate()
+        sessionDelegate = delegate
+        session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
         webSocket = session!.webSocketTask(with: request)
         webSocket!.resume()
         isOpen = true

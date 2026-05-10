@@ -85,7 +85,7 @@ actor RealtimeEngineController {
         request.setValue(appID, forHTTPHeaderField: "X-Api-App-ID")
         request.setValue(accessToken, forHTTPHeaderField: "X-Api-Access-Key")
         request.setValue(resourceID, forHTTPHeaderField: "X-Api-Resource-Id")
-        request.setValue("PlgvMymc7f3tQnJ6", forHTTPHeaderField: "X-Api-App-Key")
+        request.setValue(appKey, forHTTPHeaderField: "X-Api-App-Key")
         request.setValue(connectID, forHTTPHeaderField: "X-Api-Connect-Id")
 
         continuation?.yield(.debugTrace("[realtime] ws request url=\(endpoint)"))

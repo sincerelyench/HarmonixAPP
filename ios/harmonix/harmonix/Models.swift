@@ -1,5 +1,26 @@
 import Foundation
 
+enum StreamingASRHandshakeRequestBuilder {
+    enum BuildError: Error {
+        case invalidURL(String)
+    }
+
+    static func makeRequest(wsURL: String, apiKey: String, appKey: String, resourceID: String, requestID: String) throws -> URLRequest {
+        guard let url = URL(string: wsURL) else {
+            throw BuildError.invalidURL(wsURL)
+        }
+
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 15
+        request.setValue(apiKey, forHTTPHeaderField: "X-Api-Access-Key")
+        request.setValue(appKey, forHTTPHeaderField: "X-Api-App-Key")
+        request.setValue(resourceID, forHTTPHeaderField: "X-Api-Resource-Id")
+        request.setValue(requestID, forHTTPHeaderField: "X-Api-Request-Id")
+        request.setValue("1", forHTTPHeaderField: "X-Api-Sequence")
+        return request
+    }
+}
+
 struct WxLoginRequest: Encodable {
     let code: String
 }

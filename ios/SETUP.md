@@ -8,16 +8,6 @@
 
 > **No CocoaPods or Swift Package Manager dependencies.** All dependencies are Apple system frameworks — open the `.xcodeproj` directly and build.
 
-### Signing setup
-
-The project has no hardcoded team. Xcode will show a signing error on first open — fix it in one step:
-
-1. Click the `harmonix` project in the navigator.
-2. Select the **harmonix** target → **Signing & Capabilities**.
-3. Under **Team**, choose your personal Apple ID or developer account.
-4. If the Bundle Identifier `deepraise.harmonix` conflicts, change it to something unique, e.g. `com.yourname.harmonix`.
-5. Repeat for the **harmonixTests** target if you plan to run tests.
-
 ## 2) Source files (already in project)
 
 All source files are under `ios/harmonix/harmonix/` and already added to the Xcode target:

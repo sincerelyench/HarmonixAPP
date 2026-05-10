@@ -18,6 +18,23 @@ private extension Data {
 
 final class RealtimeWireProtocolTests: XCTestCase {
 
+    func testStreamingASRHandshakeUsesAccessKeyHeader() throws {
+        let request = try StreamingASRHandshakeRequestBuilder.makeRequest(
+            wsURL: "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream",
+            apiKey: "sauc-key",
+            appKey: "app-key",
+            resourceID: "volc.seedasr.sauc.duration",
+            requestID: "req-123"
+        )
+
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Api-Access-Key"), "sauc-key")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Api-App-Key"), "app-key")
+        XCTAssertNil(request.value(forHTTPHeaderField: "X-Api-Key"))
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Api-Resource-Id"), "volc.seedasr.sauc.duration")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Api-Request-Id"), "req-123")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Api-Sequence"), "1")
+    }
+
     // MARK: - Header
 
     func testFullClientRequestHeaderBytes() throws {

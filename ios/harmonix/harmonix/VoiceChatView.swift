@@ -1359,6 +1359,7 @@ struct VoiceChatView: View {
             let session = bootstrap.providerSession
             guard let wsURL = session.wsURL, !wsURL.isEmpty,
                   let apiKey = session.apiKey, !apiKey.isEmpty,
+                  let appKey = session.appKey, !appKey.isEmpty,
                   let resourceID = session.resourceID, !resourceID.isEmpty else {
                 voiceState = .error
                 applyOrbEvent(.error)
@@ -1370,6 +1371,7 @@ struct VoiceChatView: View {
             let config = StreamingASRClient.Config(
                 wsURL: wsURL,
                 apiKey: apiKey,
+                appKey: appKey,
                 resourceID: resourceID,
                 uid: store.currentUserID.map(String.init) ?? "0"
             )

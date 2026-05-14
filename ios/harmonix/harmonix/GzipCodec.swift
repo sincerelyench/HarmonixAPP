@@ -3,15 +3,13 @@ import zlib
 
 enum GzipCodec {
     nonisolated static func compress(_ data: Data) -> Data? {
-        guard !data.isEmpty else { return Data() }
-
         var stream = z_stream()
         var status = deflateInit2_(&stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, MAX_WBITS + 16, MAX_MEM_LEVEL, Z_DEFAULT_STRATEGY, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
         guard status == Z_OK else { return nil }
         defer { deflateEnd(&stream) }
 
         return data.withUnsafeBytes { sourceBuffer in
-            guard let sourceBase = sourceBuffer.bindMemory(to: Bytef.self).baseAddress else { return nil }
+            let sourceBase = sourceBuffer.bindMemory(to: Bytef.self).baseAddress
 
             stream.next_in = UnsafeMutablePointer<Bytef>(mutating: sourceBase)
             stream.avail_in = uInt(data.count)

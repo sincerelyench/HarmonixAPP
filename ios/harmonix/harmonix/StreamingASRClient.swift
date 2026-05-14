@@ -36,7 +36,6 @@ actor StreamingASRClient {
     struct Config {
         let wsURL: String
         let apiKey: String
-        let appKey: String
         let resourceID: String
         let uid: String
     }
@@ -79,6 +78,7 @@ actor StreamingASRClient {
             segment: data,
             isLast: isLast
         )
+        print("[StreamingASR] send audio seq=\(isLast ? -seq : seq) bytes=\(data.count) frame=\(frame.count) last=\(isLast)")
         do {
             try await webSocket?.send(.data(frame))
             if !isLast {
@@ -104,7 +104,6 @@ actor StreamingASRClient {
         let request = try StreamingASRHandshakeRequestBuilder.makeRequest(
             wsURL: config.wsURL,
             apiKey: config.apiKey,
-            appKey: config.appKey,
             resourceID: config.resourceID,
             requestID: reqid
         )
@@ -119,6 +118,7 @@ actor StreamingASRClient {
 
     private func sendFullClientRequest(uid: String) async throws {
         let frame = SAUCWireProtocol.encodeFullClientRequest(seq: seq, uid: uid)
+        print("[StreamingASR] send full seq=\(seq) uid=\(uid) frame=\(frame.count)")
         try await webSocket?.send(.data(frame))
         seq += 1
     }
@@ -128,6 +128,7 @@ actor StreamingASRClient {
         let message = try await webSocket.receive()
         switch message {
         case .data(let data):
+            print("[StreamingASR] recv one packet bytes=\(data.count)")
             return try SAUCWireProtocol.parseResponse(data)
         case .string(let text):
             throw StreamingASRError.protocolError("unexpected text packet: \(text.prefix(120))")
@@ -168,9 +169,14 @@ actor StreamingASRClient {
                 let extracted = Self.extractText(from: payload)
                 if extracted.isFinal || packet.isLast {
                     let text = extracted.text
-                    if !text.isEmpty {
+                    let isDefinite = !text.isEmpty && Self.isDefiniteFlag(in: payload)
+
+                    if isDefinite {
                         continuation.yield(.final(text: text))
+                    } else if !text.isEmpty {
+                        continuation.yield(.partial(text: text))
                     }
+
                     if packet.isLast {
                         continuation.yield(.completed)
                         return
@@ -237,10 +243,28 @@ actor StreamingASRClient {
     }
 
     private static func explicitFinalFlag(in payload: [String: Any]) -> Bool {
-        ["is_final", "final", "is_end", "end", "sentence_end", "segment_end", "speech_end"]
+        ["is_final", "final", "is_end", "end", "sentence_end", "segment_end", "speech_end", "definite"]
             .contains { key in
                 truthy(payload[key])
             }
+    }
+
+    private static func isDefiniteFlag(in payload: [String: Any]) -> Bool {
+        if truthy(payload["definite"]) {
+            return true
+        }
+        if let result = payload["result"] as? [String: Any], truthy(result["definite"]) {
+            return true
+        }
+        if let payloadMsg = payload["payload_msg"] as? [String: Any] {
+            if truthy(payloadMsg["definite"]) {
+                return true
+            }
+            if let inner = payloadMsg["result"] as? [String: Any], truthy(inner["definite"]) {
+                return true
+            }
+        }
+        return false
     }
 
     private static func truthy(_ value: Any?) -> Bool {

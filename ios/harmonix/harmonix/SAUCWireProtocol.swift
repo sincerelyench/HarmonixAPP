@@ -76,7 +76,7 @@ enum SAUCWireProtocol {
                 "enable_punc": true,
                 "enable_ddc": true,
                 "show_utterances": true,
-                "enable_nonstream": false,
+                "enable_nonstream": true,
             ],
         ]
 
@@ -97,7 +97,7 @@ enum SAUCWireProtocol {
 
         var request = Data()
         request.append(header)
-        request.append(effectiveSeq.bigEndianData)
+        request.append(Int32(effectiveSeq).bigEndianData)
 
         guard let compressed = GzipCodec.compress(segment) else {
             return request

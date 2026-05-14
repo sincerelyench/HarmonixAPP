@@ -3,16 +3,17 @@ import OSLog
 
 private final class RealtimeSessionDelegate: NSObject, URLSessionWebSocketDelegate, URLSessionTaskDelegate {
     var onHandshakeResponse: ((Int, [String: String]) -> Void)?
+    var connectionLabel: String = "-"
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         if let httpResponse = task.response as? HTTPURLResponse {
-            print("[RealtimeWS] HTTP \(httpResponse.statusCode)")
+            print("[RealtimeWS][\(connectionLabel)] HTTP \(httpResponse.statusCode)")
             for (key, value) in httpResponse.allHeaderFields {
-                print("[RealtimeWS]   \(key): \(value)")
+                print("[RealtimeWS][\(connectionLabel)]   \(key): \(value)")
             }
             onHandshakeResponse?(httpResponse.statusCode, httpResponse.allHeaderFields as? [String: String] ?? [:])
         } else if let error {
-            print("[RealtimeWS] task failed: \(error.localizedDescription)")
+            print("[RealtimeWS][\(connectionLabel)] task failed: \(error.localizedDescription)")
         }
     }
 
@@ -20,6 +21,13 @@ private final class RealtimeSessionDelegate: NSObject, URLSessionWebSocketDelega
     }
 
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didCloseWith closeCode: URLSessionWebSocketTask.CloseCode, reason: Data?) {
+        let reasonText: String
+        if let reason, let text = String(data: reason, encoding: .utf8), !text.isEmpty {
+            reasonText = text
+        } else {
+            reasonText = "-"
+        }
+        print("[RealtimeWS][\(connectionLabel)] didClose code=\(closeCode.rawValue) reason=\(reasonText)")
     }
 }
 
@@ -92,10 +100,11 @@ actor RealtimeEngineController {
         continuation?.yield(.debugTrace("[realtime] ws headers app_id=\(appID.prefix(8))... access_key=\(accessToken.prefix(8))... resource=\(resourceID) app_key=\(appKey.prefix(8))... connect=\(connectID)"))
 
         let delegate = RealtimeSessionDelegate()
+        delegate.connectionLabel = "connect_id=\(connectID) session=\(currentSessionID)"
         delegate.onHandshakeResponse = { [weak self] statusCode, headers in
             Task {
                 let logID = headers["X-Tt-Logid"] ?? "none"
-                await self?.continuation?.yield(.debugTrace("[realtime] ws response status=\(statusCode) log_id=\(logID)"))
+                await self?.continuation?.yield(.debugTrace("[realtime] ws response status=\(statusCode) log_id=\(logID) connect_id=\(delegate.connectionLabel)"))
             }
         }
 
@@ -192,20 +201,48 @@ actor RealtimeEngineController {
         }
     }
 
-    func disconnect() {
-        guard isOpen else { return }
-        isOpen = false
+    func disconnect() async {
+        let activeConnectID = connectID
+        let activeSessionID = currentSessionID
+        let hadOpenSocket = isOpen
+        let hadEstablishedSession = sessionEstablished
 
-        Task {
-            try? await sendFinishSession()
-            try? await sendFinishConnection()
+        continuation?.yield(
+            .debugTrace(
+                "[realtime] disconnect start connect_id=\(activeConnectID) session_id=\(activeSessionID) open=\(hadOpenSocket) established=\(hadEstablishedSession)"
+            )
+        )
+
+        if hadOpenSocket {
+            if hadEstablishedSession {
+                do {
+                    try await sendFinishSession()
+                    continuation?.yield(.debugTrace("[realtime] FinishSession sent session_id=\(activeSessionID)"))
+                } catch {
+                    continuation?.yield(.debugTrace("[realtime] FinishSession failed session_id=\(activeSessionID) error=\(error.localizedDescription)"))
+                }
+            }
+
+            do {
+                try await sendFinishConnection()
+                continuation?.yield(.debugTrace("[realtime] FinishConnection sent connect_id=\(activeConnectID)"))
+            } catch {
+                continuation?.yield(.debugTrace("[realtime] FinishConnection failed connect_id=\(activeConnectID) error=\(error.localizedDescription)"))
+            }
         }
+
+        isOpen = false
+        sessionEstablished = false
+        connectID = ""
+        currentSessionID = ""
+        clientSeq = 1
 
         webSocket?.cancel(with: .goingAway, reason: nil)
         webSocket = nil
         session?.invalidateAndCancel()
         session = nil
 
+        continuation?.yield(.debugTrace("[realtime] disconnect finished connect_id=\(activeConnectID) session_id=\(activeSessionID)"))
         continuation?.finish()
         continuation = nil
     }

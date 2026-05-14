@@ -591,6 +591,7 @@ async def commit_turn(
             payload.turn_id,
             exc,
         )
+        await db.rollback()
 
     if session.mode == "onboarding":
         try:
@@ -607,6 +608,7 @@ async def commit_turn(
                 payload.turn_id,
                 exc,
             )
+            await db.rollback()
 
     memory_version = await voice_memory_service.get_memory_version(
         db=db,

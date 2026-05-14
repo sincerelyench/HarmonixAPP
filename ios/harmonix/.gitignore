@@ -2,3 +2,5 @@
 build/
 Pods/
 *.xcworkspace/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.xcuserstate

@@ -85,10 +85,9 @@ struct VoiceChatView: View {
         case error
     }
 
-    private enum DiscoveryState: Equatable {
-        case idle
-        case analyzing
-        case revealed(text: String, count: Int)
+    private struct DiscoveredItem: Identifiable, Equatable {
+        let id = UUID()
+        let text: String
     }
 
     private enum CurrentSpeaker {
@@ -195,12 +194,19 @@ struct VoiceChatView: View {
     @State private var onboardingCanExtract = false
     @State private var onboardingPhase = "rapport"
     @State private var onboardingMessageCount = 0
-    @State private var discoveryState: DiscoveryState = .idle
+    @State private var discoveredItems: [DiscoveredItem] = []
+    @State private var isAnalyzing = false
     @State private var lastDisplayedMemoryVersion = 0
     @State private var discoveryPollTask: Task<Void, Never>?
     @State private var lastDisplayedDiscoveryText = ""
+    @State private var discoveryCount = 0
     @FocusState private var inputFocused: Bool
     @State private var assistantDisplayedCount = 0
+    @State private var pendingAssistantSentenceText: String?
+    @State private var activeAssistantSentenceStartCount = 0
+    @State private var activeAssistantSentenceEndCount = 0
+    @State private var activeAssistantSentenceQueuedTicks = 0
+    @State private var activeAssistantSentencePlayedTicks = 0
 
     private var availableModes: [Mode] {
         entryContext.isOnboarding ? [.onboarding] : [.companion, .listeningRecord]
@@ -276,7 +282,9 @@ struct VoiceChatView: View {
             }
             assistantDisplayedCount = 0
             while !Task.isCancelled {
-                if assistantDisplayedCount < liveAssistantTranscript.count {
+                if !realtimeEngineConnected,
+                   !isAssistantPlaybackActive,
+                   assistantDisplayedCount < liveAssistantTranscript.count {
                     assistantDisplayedCount += 1
                 }
                 try? await Task.sleep(for: .milliseconds(30))
@@ -284,7 +292,7 @@ struct VoiceChatView: View {
         }
         .onChange(of: liveAssistantTranscript) { _, newValue in
             if newValue.isEmpty {
-                assistantDisplayedCount = 0
+                resetAssistantRevealState()
             }
         }
     }
@@ -385,9 +393,7 @@ struct VoiceChatView: View {
                     .font(.system(size: 24, weight: .bold, design: .rounded))
                     .foregroundStyle(HXColor.textPrimary)
 
-                if mode == .listeningRecord {
-                    discoverySubtitleSection
-                } else {
+                if mode != .listeningRecord {
                     Text(livePanelSubtitle)
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(HXColor.textSecondary)
@@ -395,18 +401,34 @@ struct VoiceChatView: View {
                 }
             }
 
-            VStack(alignment: .leading, spacing: 12) {
+            if mode == .listeningRecord {
                 transcriptBlock(
                     label: speakerState == .user ? "你正在说" : "你刚刚说",
                     text: speakerState == .user ? (activeUserTranscript ?? latestCommittedUserTranscript) : latestCommittedUserTranscript,
-                    emphasis: .secondary
+                    emphasis: .secondary,
+                    compressed: true
                 )
 
-                transcriptBlock(
-                    label: speakerState == .assistant || speakerState == .assistantOpening ? "AI 正在回复" : "AI 最近回复",
-                    text: (speakerState == .assistant || speakerState == .assistantOpening) ? (activeAssistantTranscript ?? latestCommittedAssistantTranscript) : latestCommittedAssistantTranscript,
-                    emphasis: .primary
-                )
+                Divider()
+                    .background(HXColor.glassStroke)
+
+                listeningAnalysisSection
+            } else {
+                VStack(alignment: .leading, spacing: 12) {
+                    transcriptBlock(
+                        label: speakerState == .user ? "你正在说" : "你刚刚说",
+                        text: speakerState == .user ? (activeUserTranscript ?? latestCommittedUserTranscript) : latestCommittedUserTranscript,
+                        emphasis: .secondary,
+                        scrollsWhenOverflowing: speakerState == .user
+                    )
+
+                    transcriptBlock(
+                        label: speakerState == .assistant || speakerState == .assistantOpening ? "AI 正在回复" : "AI 最近回复",
+                        text: (speakerState == .assistant || speakerState == .assistantOpening) ? activeAssistantTranscript : latestCommittedAssistantTranscript,
+                        emphasis: .primary,
+                        scrollsWhenOverflowing: speakerState == .assistant || speakerState == .assistantOpening
+                    )
+                }
             }
         }
         .padding(.horizontal, 18)
@@ -417,6 +439,47 @@ struct VoiceChatView: View {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .stroke(HXColor.glassStroke, lineWidth: 1)
         )
+    }
+
+    @ViewBuilder
+    private var listeningAnalysisSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("AI 分析")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(HXColor.textTertiary)
+
+            if discoveredItems.isEmpty && !isAnalyzing {
+                Text("AI 会在你分享时分析并提炼特质")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(HXColor.textTertiary)
+                    .lineSpacing(3)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(discoveredItems) { item in
+                        Text(item.text)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(HXColor.textSecondary)
+                            .lineSpacing(3)
+                            .lineLimit(2)
+                    }
+                    if isAnalyzing {
+                        HStack(spacing: 6) {
+                            ProgressView()
+                                .scaleEffect(0.6)
+                            Text("正在分析...")
+                                .font(.system(size: 12, weight: .regular))
+                                .foregroundStyle(HXColor.textTertiary)
+                        }
+                    }
+                    if discoveryCount > 0 {
+                        Text("已发现 \(discoveryCount) 个特质")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(HXColor.accent.opacity(0.8))
+                            .padding(.top, 4)
+                    }
+                }
+            }
+        }
     }
 
     private var activeUserTranscript: String? {
@@ -505,54 +568,52 @@ struct VoiceChatView: View {
     }
 
     @ViewBuilder
-    private var discoverySubtitleSection: some View {
-        switch discoveryState {
-        case .analyzing:
-            HStack(spacing: 6) {
-                ProgressView()
-                    .scaleEffect(0.7)
-                Text("正在分析你的分享...")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(HXColor.textSecondary)
-            }
-            .lineSpacing(3)
-        case let .revealed(text, count):
-            VStack(alignment: .leading, spacing: 6) {
-                Text("刚刚了解到")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(HXColor.textTertiary)
-                Text(text)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(HXColor.textSecondary)
-                    .lineSpacing(3)
-                    .lineLimit(3)
-                if count > 0 {
-                    Text("已发现 \(count) 个特质")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(HXColor.accent.opacity(0.8))
-                }
-            }
-            .transition(.opacity.combined(with: .move(edge: .bottom)))
-        case .idle:
-            Text(livePanelSubtitle)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(HXColor.textSecondary)
-                .lineSpacing(3)
-        }
-    }
-
-    @ViewBuilder
-    private func transcriptBlock(label: String, text: String?, emphasis: TranscriptEmphasis) -> some View {
+    private func transcriptBlock(
+        label: String,
+        text: String?,
+        emphasis: TranscriptEmphasis,
+        scrollsWhenOverflowing: Bool = false,
+        compressed: Bool = false
+    ) -> some View {
         if let text {
-            VStack(alignment: .leading, spacing: 7) {
+            VStack(alignment: .leading, spacing: compressed ? 4 : 7) {
                 Text(label)
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: compressed ? 10 : 11, weight: .semibold))
                     .foregroundStyle(HXColor.textTertiary)
 
-                Text(text)
-                    .font(emphasis.font)
-                    .foregroundStyle(emphasis.color)
-                    .lineSpacing(emphasis.lineSpacing)
+                if scrollsWhenOverflowing || compressed {
+                    ScrollViewReader { proxy in
+                        ScrollView(.vertical, showsIndicators: false) {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(text)
+                                    .font(compressed ? .system(size: 14, weight: .medium, design: .rounded) : emphasis.font)
+                                    .foregroundStyle(emphasis.color)
+                                    .lineSpacing(compressed ? 2 : emphasis.lineSpacing)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+
+                                Color.clear
+                                    .frame(height: 1)
+                                    .id("transcript-bottom")
+                            }
+                        }
+                        .frame(maxHeight: compressed ? 40 : (emphasis == .secondary ? 96 : 150))
+                        .onAppear {
+                            proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                        }
+                        .onChange(of: text) { _, _ in
+                            withAnimation(.easeOut(duration: 0.12)) {
+                                proxy.scrollTo("transcript-bottom", anchor: .bottom)
+                            }
+                        }
+                    }
+                } else {
+                    Text(text)
+                        .font(emphasis.font)
+                        .foregroundStyle(emphasis.color)
+                        .lineSpacing(emphasis.lineSpacing)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 13)
@@ -580,9 +641,11 @@ struct VoiceChatView: View {
         turnAggregator.resetAll()
         discoveryPollTask?.cancel()
         discoveryPollTask = nil
-        discoveryState = .idle
+        discoveredItems.removeAll()
+        isAnalyzing = false
         lastDisplayedMemoryVersion = 0
         lastDisplayedDiscoveryText = ""
+        discoveryCount = 0
         if !keepError {
             errorHeadline = ""
         }
@@ -891,6 +954,15 @@ struct VoiceChatView: View {
         isSwitchingMode = true
         defer { isSwitchingMode = false }
 
+        if !sessionID.isEmpty {
+            appendDebugEvent("[mode-switch] reset session old=\(sessionID) target=\(mode.rawValue)")
+        }
+        sessionID = ""
+        bootstrapResponse = nil
+        lastTurnSequenceNo = 0
+        turnAggregator.resetAll()
+        pendingTurnQueue.removeAll()
+
         if mode == .listeningRecord {
             await teardownCompanionRuntime()
             await teardownStreamingRuntime(sendFinalChunk: false)
@@ -987,6 +1059,9 @@ struct VoiceChatView: View {
                     }
                     guard isAssistantPlaybackActive else { return }
                     applyPlaybackLevel(CGFloat(level))
+                    if assistantDisplayedCount < liveAssistantTranscript.count {
+                        assistantDisplayedCount += 1
+                    }
                 }
             }
 
@@ -1195,6 +1270,7 @@ struct VoiceChatView: View {
             let wasEmpty = liveAssistantTranscript.isEmpty
             withAnimation(.easeOut(duration: 0.08)) {
                 liveAssistantTranscript += content
+                resolvePendingAssistantSentenceRangeIfPossible()
                 speakerState = .assistant
             }
             await Task.yield()
@@ -1227,6 +1303,7 @@ struct VoiceChatView: View {
             isAssistantPlaybackActive = true
             serverAudioStreamEnded = false
             speakerState = .assistant
+            beginAssistantSentenceReveal(text: text)
             applyOrbEvent(.assistantPlaybackStarted)
             outputLevel = max(outputLevel, 0.18)
             playbackEnergy = max(playbackEnergy, 0.12)
@@ -1235,6 +1312,7 @@ struct VoiceChatView: View {
 
         case .sentenceEnd:
             guard mode != .listeningRecord else { return }
+            resolvePendingAssistantSentenceRangeIfPossible()
             scheduleSpeechCadenceDecay(delayMs: 300)
             appendDebugEvent("[timeline] sentence_end")
 
@@ -1242,6 +1320,7 @@ struct VoiceChatView: View {
             guard mode != .listeningRecord else { return }
             guard isAssistantPlaybackActive else { return }
             speechCadence = min(speechCadence + 0.08, 0.92)
+            recordAssistantSentenceAudio(data)
             audioPlayer.enqueueAudio(data)
 
         case .audioEnded:
@@ -1264,7 +1343,8 @@ struct VoiceChatView: View {
     }
 
     private func teardownCompanionRuntime() async {
-        guard realtimeEngineConnected else { return }
+        let hadRealtimeState = realtimeEngineConnected || eventTask != nil || bootstrapResponse?.mode == VoiceSessionMode.companion.rawValue
+        guard hadRealtimeState else { return }
         realtimeAudioCaptureTask?.cancel()
         realtimeAudioCaptureTask = nil
         audioPlayer.stopCapture()
@@ -1325,9 +1405,11 @@ struct VoiceChatView: View {
         speakerState = .none
         discoveryPollTask?.cancel()
         discoveryPollTask = nil
-        discoveryState = .idle
+        discoveredItems.removeAll()
+        isAnalyzing = false
         lastDisplayedMemoryVersion = 0
         lastDisplayedDiscoveryText = ""
+        discoveryCount = 0
 
         store.errorMessage = nil
 
@@ -1359,7 +1441,6 @@ struct VoiceChatView: View {
             let session = bootstrap.providerSession
             guard let wsURL = session.wsURL, !wsURL.isEmpty,
                   let apiKey = session.apiKey, !apiKey.isEmpty,
-                  let appKey = session.appKey, !appKey.isEmpty,
                   let resourceID = session.resourceID, !resourceID.isEmpty else {
                 voiceState = .error
                 applyOrbEvent(.error)
@@ -1371,7 +1452,6 @@ struct VoiceChatView: View {
             let config = StreamingASRClient.Config(
                 wsURL: wsURL,
                 apiKey: apiKey,
-                appKey: appKey,
                 resourceID: resourceID,
                 uid: store.currentUserID.map(String.init) ?? "0"
             )
@@ -1625,8 +1705,8 @@ struct VoiceChatView: View {
         }
 
         appendDebugEvent("[opening] got opening=\(opening.prefix(30)) setting liveAssistantTranscript")
+        resetAssistantRevealState()
         liveAssistantTranscript = opening
-        lastCommittedAssistantTranscript = opening
         speakerState = .assistantOpening
 
         appendDebugEvent("[opening] dispatching realtime TTS say_hello")
@@ -1692,9 +1772,11 @@ struct VoiceChatView: View {
         lastCommittedUserTranscript = ""
         lastCommittedAssistantTranscript = ""
         speakerState = .none
-        discoveryState = .idle
+        discoveredItems.removeAll()
+        isAnalyzing = false
         lastDisplayedMemoryVersion = 0
         lastDisplayedDiscoveryText = ""
+        discoveryCount = 0
         if voiceState != .error {
             voiceState = .idle
         }
@@ -1784,6 +1866,8 @@ struct VoiceChatView: View {
         }
 
         appendDebugEvent("[orb-debug] finishPlaybackIfReady DONE: clearing playback state")
+        revealEntireAssistantTranscript()
+        finalizeAssistantStreamingIfNeeded(fallbackText: liveAssistantTranscript)
         isAssistantPlaybackActive = false
         serverAudioStreamEnded = false
         outputLevel = 0
@@ -1798,9 +1882,95 @@ struct VoiceChatView: View {
     }
 
     private func applyPlaybackLevel(_ rawPeak: CGFloat) {
-        let mapped = OrbEnergyMapping.mapped(rawPeak)
-        playbackEnergy = max(mapped, playbackEnergy * 0.92)
+        playbackEnergy = OrbEnergyMapping.mapped(rawPeak)
         outputLevel = min(max(outputLevel * 0.88, playbackEnergy * 0.9), 1)
+        advanceAssistantRevealForPlaybackTick()
+    }
+
+    private func beginAssistantSentenceReveal(text: String) {
+        let sentence = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
+        guard !sentence.isEmpty else { return }
+        completeActiveAssistantSentenceReveal()
+        pendingAssistantSentenceText = sentence
+        activeAssistantSentenceStartCount = assistantDisplayedCount
+        activeAssistantSentenceEndCount = assistantDisplayedCount
+        activeAssistantSentenceQueuedTicks = 0
+        activeAssistantSentencePlayedTicks = 0
+        resolvePendingAssistantSentenceRangeIfPossible()
+    }
+
+    private func resolvePendingAssistantSentenceRangeIfPossible() {
+        guard let sentence = pendingAssistantSentenceText,
+              let range = liveAssistantTranscript.range(of: sentence, options: .backwards) else {
+            return
+        }
+
+        activeAssistantSentenceStartCount = liveAssistantTranscript.distance(
+            from: liveAssistantTranscript.startIndex,
+            to: range.lowerBound
+        )
+        activeAssistantSentenceEndCount = liveAssistantTranscript.distance(
+            from: liveAssistantTranscript.startIndex,
+            to: range.upperBound
+        )
+        pendingAssistantSentenceText = nil
+        assistantDisplayedCount = max(assistantDisplayedCount, activeAssistantSentenceStartCount)
+        updateAssistantDisplayedCountForCurrentSentence()
+    }
+
+    private func recordAssistantSentenceAudio(_ data: Data) {
+        guard activeAssistantSentenceEndCount > activeAssistantSentenceStartCount || pendingAssistantSentenceText != nil else {
+            return
+        }
+        let bytesPerPlaybackTick = 1440 * MemoryLayout<Int16>.size
+        let queuedTicks = max(Int(ceil(Double(data.count) / Double(bytesPerPlaybackTick))), 1)
+        activeAssistantSentenceQueuedTicks += queuedTicks
+    }
+
+    private func advanceAssistantRevealForPlaybackTick() {
+        guard activeAssistantSentenceEndCount > activeAssistantSentenceStartCount || pendingAssistantSentenceText != nil else {
+            return
+        }
+        activeAssistantSentencePlayedTicks += 1
+        updateAssistantDisplayedCountForCurrentSentence()
+    }
+
+    private func updateAssistantDisplayedCountForCurrentSentence() {
+        guard activeAssistantSentenceEndCount > activeAssistantSentenceStartCount else { return }
+        let sentenceLength = activeAssistantSentenceEndCount - activeAssistantSentenceStartCount
+        guard sentenceLength > 0 else { return }
+
+        let heuristicTicks = max(sentenceLength * 4, 12)
+        let targetTicks = max(heuristicTicks, activeAssistantSentenceQueuedTicks)
+        let playedTicks = min(activeAssistantSentencePlayedTicks, targetTicks)
+        let revealedChars = min(sentenceLength, Int((Double(playedTicks) / Double(targetTicks)) * Double(sentenceLength)))
+        assistantDisplayedCount = max(assistantDisplayedCount, activeAssistantSentenceStartCount + revealedChars)
+    }
+
+    private func completeActiveAssistantSentenceReveal() {
+        resolvePendingAssistantSentenceRangeIfPossible()
+        if activeAssistantSentenceEndCount > activeAssistantSentenceStartCount {
+            assistantDisplayedCount = max(assistantDisplayedCount, activeAssistantSentenceEndCount)
+        }
+        pendingAssistantSentenceText = nil
+        activeAssistantSentenceStartCount = 0
+        activeAssistantSentenceEndCount = 0
+        activeAssistantSentenceQueuedTicks = 0
+        activeAssistantSentencePlayedTicks = 0
+    }
+
+    private func revealEntireAssistantTranscript() {
+        completeActiveAssistantSentenceReveal()
+        assistantDisplayedCount = liveAssistantTranscript.count
+    }
+
+    private func resetAssistantRevealState() {
+        assistantDisplayedCount = 0
+        pendingAssistantSentenceText = nil
+        activeAssistantSentenceStartCount = 0
+        activeAssistantSentenceEndCount = 0
+        activeAssistantSentenceQueuedTicks = 0
+        activeAssistantSentencePlayedTicks = 0
     }
 
     private func updateSpeechCadence(with chunk: String) {
@@ -1913,7 +2083,7 @@ struct VoiceChatView: View {
 
     private func startDiscoveryPolling() {
         discoveryPollTask?.cancel()
-        discoveryState = .analyzing
+        isAnalyzing = true
         let sid = sessionID
         guard !sid.isEmpty else { return }
         discoveryPollTask = Task {
@@ -1930,13 +2100,9 @@ struct VoiceChatView: View {
                         await MainActor.run {
                             lastDisplayedMemoryVersion = version
                             lastDisplayedDiscoveryText = discovery
-                            discoveryState = .revealed(text: discovery, count: detail.discoveryCount)
-                        }
-                        try? await Task.sleep(for: .seconds(5))
-                        await MainActor.run {
-                            if case .revealed = discoveryState {
-                                discoveryState = .idle
-                            }
+                            discoveryCount = detail.discoveryCount
+                            discoveredItems.append(DiscoveredItem(text: discovery))
+                            isAnalyzing = false
                         }
                         return
                     }
@@ -1946,7 +2112,7 @@ struct VoiceChatView: View {
                 try? await Task.sleep(for: .seconds(2))
             }
             await MainActor.run {
-                discoveryState = .idle
+                isAnalyzing = false
             }
         }
     }

@@ -389,7 +389,7 @@ async def check_listening_record_bootstrap(base_url: str, token: str) -> list[Ch
         ]
 
     provider_session = payload.get("provider_session")
-    required_fields = ["ws_url", "api_key", "app_key", "resource_id"]
+    required_fields = ["ws_url", "api_key", "resource_id"]
     missing: list[str] = []
     if isinstance(provider_session, dict):
         missing = [field for field in required_fields if not provider_session.get(field)]
@@ -450,24 +450,22 @@ async def check_listening_record_provider_handshake(base_url: str, token: str) -
 
     ws_url = str(provider_session.get("ws_url") or "")
     api_key = str(provider_session.get("api_key") or "")
-    app_key = str(provider_session.get("app_key") or "")
     resource_id = str(provider_session.get("resource_id") or "")
-    if not ws_url or not api_key or not app_key or not resource_id:
+    if not ws_url or not api_key or not resource_id:
         return [
             CheckResult(
                 name="listening_record.provider_handshake",
                 ok=False,
-                detail="bootstrap payload missing ws_url/api_key/app_key/resource_id",
+                detail="bootstrap payload missing ws_url/api_key/resource_id",
                 fatal=True,
             )
         ]
 
     headers = {
-        "X-Api-Access-Key": api_key,
-        "X-Api-App-Key": app_key,
+        "X-Api-Key": api_key,
         "X-Api-Resource-Id": resource_id,
         "X-Api-Request-Id": "harmonix-sauc-probe",
-        "X-Api-Sequence": "1",
+        "X-Api-Sequence": "-1",
     }
 
     try:

@@ -93,34 +93,41 @@ final class RealtimeAudioPlayer {
 
     func enqueueAudio(_ data: Data) {
         let format = playerNode.outputFormat(forBus: 0)
-
         let bytesPerFrame = 2
-        let frameCount = AVAudioFrameCount(data.count / bytesPerFrame)
-        guard frameCount > 0 else { return }
+        let totalSamples = data.count / bytesPerFrame
+        let microWindowSamples = 1440
+        let bytesPerSample = bytesPerFrame
 
-        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount) else { return }
-        buffer.frameLength = frameCount
+        var offset = 0
+        while offset < data.count {
+            let remainingSamples = totalSamples - offset / bytesPerSample
+            let windowSamples = min(microWindowSamples, remainingSamples)
+            let windowByteCount = windowSamples * bytesPerSample
+            let windowData = data.subdata(in: offset..<offset + windowByteCount)
+            let peak = PlaybackAudioLevel.rawPeak(fromPCM16: windowData)
 
-        data.withUnsafeBytes { ptr in
-            guard let base = ptr.baseAddress else { return }
-            buffer.int16ChannelData?.pointee.update(from: base.assumingMemoryBound(to: Int16.self), count: Int(frameCount))
-        }
-
-        let peak = PlaybackAudioLevel.rawPeak(fromPCM16: data)
-        DispatchQueue.main.async {
-            self.onPlaybackLevel?(peak)
-        }
-
-        scheduledCount += 1
-        hasBufferedAudio = true
-        playerNode.scheduleBuffer(buffer) { [weak self] in
-            guard let self else { return }
-            self.scheduledCount -= 1
-            if self.scheduledCount <= 0 {
-                self.scheduledCount = 0
-                self.hasBufferedAudio = false
-                self.onPlaybackFinished?()
+            guard let microBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(windowSamples)) else { break }
+            microBuffer.frameLength = AVAudioFrameCount(windowSamples)
+            windowData.withUnsafeBytes { ptr in
+                guard let base = ptr.baseAddress else { return }
+                microBuffer.int16ChannelData?.pointee.update(from: base.assumingMemoryBound(to: Int16.self), count: windowSamples)
             }
+
+            scheduledCount += 1
+            hasBufferedAudio = true
+            playerNode.scheduleBuffer(microBuffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+                guard let self else { return }
+                DispatchQueue.main.async {
+                    self.onPlaybackLevel?(peak)
+                    self.scheduledCount -= 1
+                    if self.scheduledCount <= 0 {
+                        self.scheduledCount = 0
+                        self.hasBufferedAudio = false
+                        self.onPlaybackFinished?()
+                    }
+                }
+            }
+            offset += windowByteCount
         }
     }
 

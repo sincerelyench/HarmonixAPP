@@ -37,6 +37,9 @@ def _parse_sse_meta(sse_text: str) -> dict:
 
 
 class _DummyDB:
+    async def scalar(self, *_args, **_kwargs):
+        return None
+
     async def scalars(self, *_args, **_kwargs):
         return []
 
@@ -728,6 +731,83 @@ def test_voice_turn_commit_duplicate_payload_is_accepted(monkeypatch) -> None:
         data = resp.json()
         assert data["accepted"] is True
         assert data["memory_version"] == 8
+    finally:
+        _clear_overrides()
+
+
+def test_voice_turn_commit_mirror_failure_does_not_break_response(monkeypatch) -> None:
+    monkeypatch.setattr("app.main.init_db", _noop)
+    monkeypatch.setattr("app.main.init_redis", _noop)
+    monkeypatch.setattr("app.main.close_db", _noop)
+    monkeypatch.setattr("app.main.close_redis", _noop)
+
+    async def _get_session(**_kwargs):
+        return _FakeSession(
+            session_id="vs_test_mirror_1",
+            user_id=101,
+            mode="companion",
+            provider="doubao-realtime",
+            match_id=None,
+            status="active",
+            started_at=datetime.now(UTC),
+            finalized_at=None,
+        )
+
+    class _RollbackAwareDB(_DummyDB):
+        def __init__(self) -> None:
+            self.rollback_called = False
+
+        async def rollback(self) -> None:
+            self.rollback_called = True
+
+    db = _RollbackAwareDB()
+
+    async def _db_override():
+        yield db
+
+    async def _commit_turn(**_kwargs):
+        return TurnCommitResult(accepted=True, extraction_status="pending", created=True)
+
+    async def _memory_version(**kwargs):
+        assert kwargs["db"].rollback_called is True
+        return 10
+
+    async def _get_conversation_session(**_kwargs):
+        return None
+
+    async def _create_conversation_session(**_kwargs):
+        raise RuntimeError("mirror write failed")
+
+    monkeypatch.setattr("app.api.voice.voice_ledger_service.get_session", _get_session)
+    monkeypatch.setattr("app.api.voice.voice_ledger_service.commit_turn", _commit_turn)
+    monkeypatch.setattr("app.api.voice.voice_memory_service.get_memory_version", _memory_version)
+    monkeypatch.setattr("app.api.voice.conversation_service.get_session", _get_conversation_session)
+    monkeypatch.setattr("app.api.voice.conversation_service.create_session", _create_conversation_session)
+
+    _install_overrides()
+    app.dependency_overrides[get_db_session] = _db_override
+    try:
+        with TestClient(app) as client:
+            resp = client.post(
+                "/api/v1/voice/turns",
+                json={
+                    "session_id": "vs_test_mirror_1",
+                    "turn_id": "turn_mirror_1",
+                    "sequence_no": 4,
+                    "user_transcript_final": "我想先记下来",
+                    "assistant_response_final": "我在听。",
+                    "interrupted": False,
+                    "started_at": "2026-04-22T10:04:00Z",
+                    "ended_at": "2026-04-22T10:04:03Z",
+                    "provider_meta": {"latency_ms": 80},
+                },
+            )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["accepted"] is True
+        assert data["memory_version"] == 10
+        assert data["extraction_status"] == "pending"
+        assert db.rollback_called is True
     finally:
         _clear_overrides()
 

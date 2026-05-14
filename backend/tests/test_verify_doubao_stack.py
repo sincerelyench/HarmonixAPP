@@ -59,9 +59,8 @@ def test_check_listening_record_bootstrap_requires_sauc_fields() -> None:
     async def _fake_request_json(**_kwargs):
         return 200, {
             "provider_session": {
-                "ws_url": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream",
+                "ws_url": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async",
                 "api_key": "sauc-key",
-                "app_key": "app-key",
             }
         }
 
@@ -80,9 +79,8 @@ def test_check_listening_record_bootstrap_accepts_complete_sauc_fields() -> None
     async def _fake_request_json(**_kwargs):
         return 200, {
             "provider_session": {
-                "ws_url": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream",
+                "ws_url": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async",
                 "api_key": "sauc-key",
-                "app_key": "app-key",
                 "resource_id": "volc.seedasr.sauc.duration",
             }
         }
@@ -117,7 +115,7 @@ def test_check_listening_record_provider_handshake_reports_missing_fields() -> N
     async def _fake_request_json(**_kwargs):
         return 200, {
             "provider_session": {
-                "ws_url": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream",
+                "ws_url": "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async",
                 "api_key": "sauc-key",
             }
         }
@@ -128,4 +126,4 @@ def test_check_listening_record_provider_handshake_reports_missing_fields() -> N
     assert len(results) == 1
     assert results[0].name == "listening_record.provider_handshake"
     assert not results[0].ok
-    assert results[0].detail == "bootstrap payload missing ws_url/api_key/app_key/resource_id"
+    assert results[0].detail == "bootstrap payload missing ws_url/api_key/resource_id"

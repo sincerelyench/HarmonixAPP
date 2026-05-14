@@ -134,7 +134,7 @@ async def test_issue_session_listening_record_returns_sauc_asr_params(restore_pr
     settings.doubao_realtime_access_token = "token_123"
     settings.doubao_realtime_resource_id = "volc.speech.dialog"
     settings.doubao_realtime_dialog_model = "dialog-model-abc"
-    settings.doubao_sauc_asr_ws_url = "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream"
+    settings.doubao_sauc_asr_ws_url = "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async"
     settings.doubao_sauc_asr_api_key = "sauc_api_key_456"
     settings.doubao_sauc_asr_resource_id = "volc.seedasr.sauc.duration"
 
@@ -146,11 +146,11 @@ async def test_issue_session_listening_record_returns_sauc_asr_params(restore_pr
     )
 
     assert session.connection_mode == "direct_websocket_asr"
-    assert session.ws_url == "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream"
+    assert session.ws_url == "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async"
     assert session.ws_uri is None
     assert session.api_key == "sauc_api_key_456"
     assert session.app_id is None
-    assert session.app_key == "key_123"
+    assert session.app_key is None
     assert session.access_token is None
     assert session.resource_id == "volc.seedasr.sauc.duration"
     assert session.start_engine_payload is None
@@ -165,7 +165,7 @@ async def test_issue_session_three_modes_different_transport(restore_provider_se
     settings.doubao_realtime_access_token = "token_123"
     settings.doubao_realtime_resource_id = "volc.speech.dialog"
     settings.doubao_realtime_dialog_model = "dialog-model-abc"
-    settings.doubao_sauc_asr_ws_url = "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_nostream"
+    settings.doubao_sauc_asr_ws_url = "wss://openspeech.bytedance.com/api/v3/sauc/bigmodel_async"
     settings.doubao_sauc_asr_api_key = "sauc_api_key_456"
     settings.doubao_sauc_asr_resource_id = "volc.seedasr.sauc.duration"
 

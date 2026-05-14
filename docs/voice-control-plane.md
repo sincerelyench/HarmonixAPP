@@ -109,10 +109,12 @@ Response body:
 
 Provider bootstrap hard requirement:
 
-- If any required provider field is missing (`ws_url`, `ws_uri`, `app_id`, `app_key`, `access_token`, `resource_id`), backend must return `503 PROVIDER_NOT_CONFIGURED`.
+- If any required realtime-dialogue provider field is missing (`ws_url`, `ws_uri`, `app_id`, `app_key`, `access_token`, `resource_id`), backend must return `503 PROVIDER_NOT_CONFIGURED`.
 - Doubao iOS SDK path should use backend-provided `start_engine_payload` with `SEDirectiveStartEngine`, instead of constructing ad hoc `StartSession` payloads on-device.
 - `start_engine_payload` is transport-safe for the realtime dialogue transport (`onboarding` / `companion` share the same payload).
 - `listening_record` uses SAUC streaming ASR direct websocket transport instead, so it does not return `start_engine_payload` and requires `DOUBAO_SAUC_ASR_*` config.
+- SAUC bootstrap requires `ws_url`, `api_key`, and `resource_id`; missing any of them must return `503 PROVIDER_NOT_CONFIGURED`.
+- Newer SAUC console flow uses `DOUBAO_SAUC_ASR_API_KEY` as `X-Api-Key` and websocket headers `X-Api-Key`, `X-Api-Resource-Id`, `X-Api-Request-Id`, `X-Api-Sequence: -1`.
 - iOS must not enter fake listening state when bootstrap fails.
 
 ### 1.5) Open Logical Session (No Provider Re-Bootstrap)

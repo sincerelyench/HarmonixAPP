@@ -9,16 +9,31 @@ Purpose: compact but actionable architecture and implementation notes for agents
 - Input: `user_id`, chat history
 - Service: `user_modeling.run_onboarding`
 - Writes: `users.onboarding_stage=active`, `user_traits`, `user_embeddings`
+- Structured archive:
+  - `GET /api/v1/user/relationship-profile`
+  - `PATCH /api/v1/user/relationship-profile`
+  - Stores user-editable self profile, ideal partner profile, relationship priorities, and growth plan in `user_relationship_profiles`.
 
 2) Matching:
 - `GET /api/v1/match/{user_id}`
 - Service: `match_engine.get_matches`
 - Steps: load traits -> recall candidates (ANN or fallback) -> deterministic scoring -> upsert matches -> cache
+- Preferences:
+  - `GET /api/v1/match/preferences`
+  - `PATCH /api/v1/match/preferences`
+  - Stores age range, preferred locations, dealbreakers, and priority tags in `match_preferences`.
+  - Current engine does not consume these yet; matching remains deterministic and trait-score based.
 
 3) Mutual + heartbeat:
 - `POST /api/v1/match/{match_id}/confirm`
 - `GET /api/v1/decision/{match_id}` for eligibility checks
 - `POST /api/v1/decision/{match_id}/heartbeat` from both users
+- Real bilateral heartbeat chat:
+  - `GET /api/v1/heartbeat/matches`
+  - `GET /api/v1/heartbeat/{match_id}/messages`
+  - `POST /api/v1/heartbeat/{match_id}/messages`
+  - `POST /api/v1/heartbeat/{match_id}/ai-suggestions`
+  - `heartbeat_messages` stores real user-user messages only; AI suggestions are sidecar text and are never auto-sent.
 
 ## 2. Data model essentials
 
@@ -27,6 +42,9 @@ Purpose: compact but actionable architecture and implementation notes for agents
 - `user_embeddings`: pgvector embedding row per user
 - `matches`: canonical pair (`user_low`, `user_high`), score, status, breakdown, `interest_priority` (INT), `wait_deadline` (TIMESTAMPTZ)
 - `conversations`: per-match chat history
+- `user_relationship_profiles`: structured onboarding/profile archive for iOS review/profile pages
+- `match_preferences`: user-editable matching constraints and priority tags
+- `heartbeat_messages`: bilateral user-user heartbeat messages; do not store these in `ai_sessions` / `ai_turns`
 
 ## 3. Deterministic matching contract
 
@@ -86,6 +104,8 @@ Purpose: compact but actionable architecture and implementation notes for agents
   - one live voice/subtitle surface
   - `VoiceChatView` should not be a second history page long-term
   - companion voice may start with an assistant opening line, but must never inject a fake user first turn such as `"你好"`
+  - current iOS `RelationshipChatView` uses real bilateral heartbeat messages for the main thread
+  - heartbeat AI suggestions are sidecar drafts only; do not present assistant-generated coaching replies as if they came from the real matched user
 
 ## 5.2 Service boundary during migration
 

@@ -1,7 +1,6 @@
-import json
 from datetime import UTC, datetime
 
-from sqlalchemy import and_, select, text
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.redis import cache_delete, cache_get_json, cache_set_json
@@ -34,11 +33,20 @@ _HEARTBEAT_ELIGIBLE_STAGES = {"active", "confirmed"}
 
 class DecisionEngineService:
     async def analyze_match(
-        self, db: AsyncSession, match_id: int
+        self,
+        db: AsyncSession,
+        match_id: int,
+        requesting_user_id: int | None = None,
     ) -> DecisionAnalysisResponse:
         match = await db.scalar(select(Match).where(Match.id == match_id))
         if match is None:
             raise ValueError("Match not found")
+        # A1: enforce match membership so non-members cannot read decision data.
+        if (
+            requesting_user_id is not None
+            and requesting_user_id not in {match.user_low, match.user_high}
+        ):
+            raise PermissionError("User is not part of this match")
 
         user_low = await db.scalar(select(User).where(User.id == match.user_low))
         user_high = await db.scalar(select(User).where(User.id == match.user_high))

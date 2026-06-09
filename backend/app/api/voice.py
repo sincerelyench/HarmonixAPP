@@ -149,6 +149,19 @@ async def _build_session_detail_response(
         match_id=session.match_id,
     )
 
+    conversation_context: dict | None = None
+    if session.mode in ("onboarding", "listening_record"):
+        onboard_state = await onboard_chat_service.get_state(user_id=current_user_id, db=db)
+        if onboard_state is not None:
+            conversation_context = {
+                "session_id": onboard_state.session_id,
+                "opening_message": "",
+                "covered_topics": onboard_state.covered_topics,
+                "can_extract": onboard_state.can_extract,
+                "phase": onboard_state.phase,
+                "message_count": onboard_state.message_count,
+            }
+
     return VoiceSessionDetailResponse(
         session_id=session.session_id,
         user_id=session.user_id,
@@ -162,6 +175,7 @@ async def _build_session_detail_response(
         summary_text=summary_text,
         latest_discovery=latest_discovery,
         discovery_count=discovery_count,
+        conversation_context=conversation_context,
         turns=[
             VoiceSessionTurnItem(
                 turn_id=t.turn_id,
@@ -382,6 +396,17 @@ async def bootstrap_session(
             "phase": onboard_session.phase,
             "message_count": onboard_session.message_count,
         }
+    elif payload.mode == "listening_record":
+        onboard_state = await onboard_chat_service.get_state(user_id=current_user_id, db=db)
+        if onboard_state is not None:
+            conversation_context = {
+                "session_id": onboard_state.session_id,
+                "opening_message": "",
+                "covered_topics": onboard_state.covered_topics,
+                "can_extract": onboard_state.can_extract,
+                "phase": onboard_state.phase,
+                "message_count": onboard_state.message_count,
+            }
 
     _voice_log(
         "voice.bootstrap.succeeded",
@@ -604,6 +629,22 @@ async def commit_turn(
         except Exception as exc:
             logger.warning(
                 "voice.turn_onboard_session_bridge_failed session_id=%s turn_id=%s error=%s",
+                session.session_id,
+                payload.turn_id,
+                exc,
+            )
+            await db.rollback()
+    elif session.mode == "listening_record":
+        try:
+            await onboard_chat_service.record_topics_from_turn(
+                user_id=current_user_id,
+                user_message=payload.user_transcript_final,
+                assistant_message=payload.assistant_response_final,
+                db=db,
+            )
+        except Exception as exc:
+            logger.warning(
+                "voice.turn_listening_topic_track_failed session_id=%s turn_id=%s error=%s",
                 session.session_id,
                 payload.turn_id,
                 exc,

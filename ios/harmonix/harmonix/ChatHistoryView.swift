@@ -99,21 +99,11 @@ struct ChatHistoryView: View {
     }
 
     private var emptyState: some View {
-        VStack(alignment: .center, spacing: 10) {
-            Image(systemName: "clock.arrow.circlepath")
-                .font(.system(size: 24, weight: .medium))
-                .foregroundStyle(HXColor.textTertiary)
-
-            Text("还没有历史会话")
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
-                .foregroundStyle(HXColor.textPrimary)
-
-            Text("开始聊天后，这里会保留可切换的完整记录。")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(HXColor.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
+        HXEmptyState(
+            systemImage: "clock.arrow.circlepath",
+            title: "还没有历史会话",
+            message: "开始聊天后，这里会保留可切换的完整记录。"
+        )
     }
 
     private func historyRow(_ session: ConversationSessionItem) -> some View {

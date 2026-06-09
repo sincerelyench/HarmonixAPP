@@ -8,6 +8,7 @@ struct IntroView: View {
     @State private var ageText = ""
     @State private var gender: String?
     @State private var showConsent = false
+    @State private var showPrivacyInfo = false
     @State private var isSubmitting = false
 
     @FocusState private var focusedField: Field?
@@ -73,7 +74,7 @@ struct IntroView: View {
                     Text("简单认识一下你")
                         .font(.title2.weight(.bold))
                         .foregroundStyle(HXColor.textPrimary)
-                    Text("合拍语音助手会用这些信息为你生成专属开场白，你可以之后随时修改")
+                    Text("你的 AI 恋爱咨询师会先记住这些基本信息，再通过后续对话帮你梳理婚恋需求、理想对象和成长方向")
                         .font(.footnote)
                         .foregroundStyle(HXColor.textSecondary)
 
@@ -107,6 +108,18 @@ struct IntroView: View {
             }
 
             Spacer()
+
+            Button {
+                showPrivacyInfo = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "lock.shield")
+                    Text("查看隐私与数据说明")
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(HXColor.textSecondary)
+            }
+            .buttonStyle(.plain)
 
             Button(step < 3 ? "下一步" : "开始我的故事 →") {
                 if step < 3 {
@@ -143,6 +156,10 @@ struct IntroView: View {
                 }
             }
             .presentationDetents([.height(380)])
+        }
+        .sheet(isPresented: $showPrivacyInfo) {
+            PrivacyInfoSheet()
+                .presentationDetents([.medium, .large])
         }
         .overlay {
             if isSubmitting {
@@ -186,7 +203,7 @@ struct ConsentSheet: View {
                 .font(.title3.weight(.bold))
                 .foregroundStyle(HXColor.textPrimary)
 
-            Text("合拍实验室将使用你的对话内容来提取性格特质，用于匹配计算。原始对话不会被存储或展示给他人。")
+            Text("合拍实验室会用你的对话来帮助你更了解自己、整理理想对象画像，并生成匹配与成长建议。我们不会把原始对话直接展示给其他人。")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
 
@@ -217,5 +234,74 @@ struct ConsentSheet: View {
             .buttonStyle(HXSecondaryButtonStyle())
         }
         .padding(20)
+    }
+}
+
+private struct PrivacyInfoSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    privacyCard(
+                        title: "你会得到什么",
+                        icon: "sparkles.rectangle.stack",
+                        lines: [
+                            "AI 会帮助你梳理婚恋需求、自我认知和理想对象画像",
+                            "AI 会给出匹配解释、表达建议和成长方向",
+                            "这些结果之后可以继续查看和调整",
+                        ]
+                    )
+
+                    privacyCard(
+                        title: "我们不会做什么",
+                        icon: "hand.raised",
+                        lines: [
+                            "不会把你的原始对话直接展示给别人",
+                            "不会让 AI 决定匹配分、排序或关系状态",
+                            "不会在你不知情的情况下替你给别人发消息",
+                        ]
+                    )
+
+                    privacyCard(
+                        title: "你的数据如何使用",
+                        icon: "lock.shield",
+                        lines: [
+                            "昵称、年龄、性别用于建立基础档案和生成开场信息",
+                            "对话内容用于提炼画像、偏好和成长建议",
+                            "你可以在应用里删除历史或后续调整档案结果",
+                        ]
+                    )
+                }
+                .padding(16)
+            }
+            .background(HXColor.pageBackground)
+            .navigationTitle("隐私与数据说明")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func privacyCard(title: String, icon: String, lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(title, systemImage: icon)
+                .font(.headline)
+                .foregroundStyle(HXColor.textPrimary)
+
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(lines, id: \.self) { line in
+                    Text("• \(line)")
+                        .font(.subheadline)
+                        .foregroundStyle(HXColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .hxCard()
     }
 }

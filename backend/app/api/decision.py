@@ -22,7 +22,17 @@ async def get_decision_analysis(
     db: AsyncSession = Depends(get_db_session),
 ) -> DecisionAnalysisResponse:
     try:
-        return await decision_engine_service.analyze_match(db=db, match_id=match_id)
+        return await decision_engine_service.analyze_match(
+            db=db,
+            match_id=match_id,
+            requesting_user_id=current_user_id,
+        )
+    except PermissionError as exc:
+        raise_http_error(
+            status_code=403,
+            code="DECISION_FORBIDDEN",
+            message=str(exc),
+        )
     except ValueError as exc:
         raise_http_error(
             status_code=404,
@@ -39,7 +49,17 @@ async def confirm_heartbeat(
 ) -> HeartbeatConfirmResponse:
     # H11: Verify the match is eligible before allowing the transition.
     try:
-        analysis = await decision_engine_service.analyze_match(db=db, match_id=match_id)
+        analysis = await decision_engine_service.analyze_match(
+            db=db,
+            match_id=match_id,
+            requesting_user_id=current_user_id,
+        )
+    except PermissionError as exc:
+        raise_http_error(
+            status_code=403,
+            code="DECISION_FORBIDDEN",
+            message=str(exc),
+        )
     except ValueError as exc:
         raise_http_error(
             status_code=404,

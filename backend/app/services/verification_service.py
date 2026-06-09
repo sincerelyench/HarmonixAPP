@@ -72,6 +72,32 @@ class VerificationService:
         await db.refresh(doc)
         return doc
 
+    async def upload_avatar(
+        self,
+        db: AsyncSession,
+        user_id: int,
+        filename: str,
+        content_type: str,
+        payload: bytes,
+    ) -> str:
+        """Store an avatar image in object storage and persist its URL on the user."""
+        user = await db.scalar(select(User).where(User.id == user_id))
+        if user is None:
+            raise ValueError("User not found")
+
+        object_name = f"{user_id}/avatar/{uuid4().hex}-{filename}"
+        file_url = await self._upload_to_minio(
+            object_name=object_name,
+            payload=payload,
+            content_type=content_type,
+        )
+
+        user.avatar_url = file_url
+        user.updated_at = datetime.now(UTC)
+        await db.commit()
+        await db.refresh(user)
+        return file_url
+
     async def get_status(
         self, db: AsyncSession, user_id: int
     ) -> list[VerificationStatusItem]:

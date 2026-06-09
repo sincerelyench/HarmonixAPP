@@ -29,15 +29,28 @@ struct MatchesView: View {
     @State private var feedbackText = ""
     @State private var feedbackSelectedTags: Set<String> = []
     @State private var isSubmittingFeedback = false
+    @State private var isPreferencesPresented = false
+    @State private var isLoadingPreferences = false
+    @State private var isSavingPreferences = false
+    @State private var preferencesMinAge = ""
+    @State private var preferencesMaxAge = ""
+    @State private var preferencesLocations = ""
+    @State private var preferencesDealbreakers = ""
+    @State private var preferencesPriorityTags = ""
+    @State private var preferencesError: String?
 
     private let feedbackTagOptions = [
         "性格不符", "距离太远", "年龄差距大", "价值观不同",
         "兴趣爱好差异", "外貌不符合偏好", "生活方式不同", "暂时不想恋爱",
     ]
 
+    @State private var feedbackTags: [String] = []
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 12) {
+                overviewCard
+
                 Picker("tab", selection: $subTab) {
                     ForEach(MatchesSubTab.allCases) { tab in
                         Text(tab.title).tag(tab)
@@ -59,6 +72,7 @@ struct MatchesView: View {
             .task {
                 await loadCandidates()
                 await loadReceivedIfNeeded()
+                await loadFeedbackTags()
             }
             .onChange(of: subTab) { _, next in
                 if next == .received {
@@ -77,7 +91,41 @@ struct MatchesView: View {
             )) {
                 feedbackSheet
             }
+            .sheet(isPresented: $isPreferencesPresented) {
+                preferencesSheet
+            }
         }
+    }
+
+    private var overviewCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(store.hasHeartbeat
+                 ? "继续承接新的候选与已进入关系推进的人。"
+                 : "结构化画像 + 确定性匹配，不是随机刷卡。"
+            )
+            .font(.footnote)
+            .foregroundStyle(HXColor.textSecondary)
+            .lineLimit(1)
+
+            HStack(alignment: .center, spacing: 10) {
+                summaryBadge(title: "候选", value: "\(candidates.count)")
+                summaryBadge(title: "收到的心动", value: "\(receivedItems.count)")
+
+                Spacer(minLength: 8)
+
+                Button {
+                    isPreferencesPresented = true
+                } label: {
+                    Label("匹配偏好", systemImage: "slider.horizontal.3")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(HXSecondaryButtonStyle())
+                .fixedSize()
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: HXRadius.card, style: .continuous))
     }
 
     private var candidatesSection: some View {
@@ -88,10 +136,10 @@ struct MatchesView: View {
                     .padding(.top, 50)
                     .tint(HXColor.accent)
             } else if orderedCandidates.isEmpty {
-                ContentUnavailableView(
-                    "暂时没有候选",
-                    systemImage: "person.2.slash",
-                    description: Text("完成更多表达后会出现新的匹配候选")
+                HXEmptyState(
+                    systemImage: "person.2.badge.gearshape",
+                    title: "暂时没有候选",
+                    message: "完成更多表达后会出现新的匹配候选。"
                 )
             } else {
                 ScrollView {
@@ -105,6 +153,90 @@ struct MatchesView: View {
                 .scrollIndicators(.hidden)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var preferencesSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("告诉系统你想优先看见什么样的人。偏好会被持久保存，但当前匹配排序仍保持确定性评分，不由 AI 决定。")
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textSecondary)
+                        .lineSpacing(3)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("年龄范围")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(HXColor.textPrimary)
+
+                        HStack(spacing: 10) {
+                            preferenceField(title: "最小", text: $preferencesMinAge, placeholder: "18")
+                                .keyboardType(.numberPad)
+                            preferenceField(title: "最大", text: $preferencesMaxAge, placeholder: "40")
+                                .keyboardType(.numberPad)
+                        }
+                    }
+                    .hxCard()
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        preferenceMultilineField(
+                            title: "偏好城市",
+                            text: $preferencesLocations,
+                            placeholder: "上海，北京，深圳"
+                        )
+                        preferenceMultilineField(
+                            title: "明确不接受",
+                            text: $preferencesDealbreakers,
+                            placeholder: "异地，长期冷战，婚育目标不一致"
+                        )
+                        preferenceMultilineField(
+                            title: "优先标签",
+                            text: $preferencesPriorityTags,
+                            placeholder: "成长型，稳定沟通，家庭观一致"
+                        )
+                    }
+                    .hxCard()
+
+                    if let preferencesError {
+                        Text(preferencesError)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(HXColor.statusRed)
+                    }
+
+                    Button {
+                        Task { await savePreferences() }
+                    } label: {
+                        Text(isSavingPreferences ? "保存中..." : "保存匹配偏好")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(HXPrimaryButtonStyle())
+                    .disabled(isLoadingPreferences || isSavingPreferences)
+                }
+                .padding(16)
+            }
+            .background(HXColor.pageBackground)
+            .navigationTitle("匹配偏好")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("关闭") {
+                        isPreferencesPresented = false
+                    }
+                    .foregroundStyle(HXColor.accent)
+                }
+            }
+            .task {
+                await loadPreferences()
+            }
+            .overlay {
+                if isLoadingPreferences {
+                    ProgressView("正在加载偏好...")
+                        .padding(16)
+                        .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+            }
+        }
     }
 
     private var receivedSection: some View {
@@ -115,10 +247,10 @@ struct MatchesView: View {
                     .padding(.top, 50)
                     .tint(HXColor.accent)
             } else if receivedItems.isEmpty {
-                ContentUnavailableView(
-                    "还没有收到心动",
-                    systemImage: "heart.slash",
-                    description: Text("当对方先确认感兴趣后，会显示在这里")
+                HXEmptyState(
+                    systemImage: "heart.text.square",
+                    title: "还没有收到心动",
+                    message: "当对方先确认感兴趣后，会显示在这里。"
                 )
             } else {
                 ScrollView {
@@ -132,15 +264,15 @@ struct MatchesView: View {
                 .scrollIndicators(.hidden)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func candidateCard(_ match: MatchItem, index: Int) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("用户 \(match.candidateUserId)")
-                        .font(.headline)
-                        .foregroundStyle(HXColor.textPrimary)
+                    profileHeaderTitle(profile: match.profile, fallbackUserID: match.candidateUserId)
+                    profileMetaLine(match.profile)
 
                     HStack(spacing: 6) {
                         Text("匹配度")
@@ -151,8 +283,13 @@ struct MatchesView: View {
                     .foregroundStyle(HXColor.textSecondary)
                 }
                 Spacer()
-                Text(statusLabel(match.status))
-                    .hxStatusBadge(color: statusColor(match.status))
+                VStack(alignment: .trailing, spacing: 8) {
+                    Text(statusLabel(match.status))
+                        .hxStatusBadge(color: statusColor(match.status))
+                    Text("意向顺位 #\(index + 1)")
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textTertiary)
+                }
             }
 
             if let reason = match.aiReasonText, !reason.isEmpty {
@@ -161,6 +298,10 @@ struct MatchesView: View {
                     .foregroundStyle(HXColor.textSecondary)
                     .lineLimit(3)
             }
+
+            preferenceChips(match.profile)
+
+            scoreBreakdownStrip(match.scoreBreakdown)
 
             if let deadlineLine = deadlineText(match.waitDeadline) {
                 HStack(spacing: 4) {
@@ -222,16 +363,15 @@ struct MatchesView: View {
                 }
             }
         }
-        .hxCard()
+        .hxElevatedCard()
     }
 
     private func receivedCard(_ item: ReceivedInterestItem) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("用户 \(item.requesterUserId)")
-                        .font(.headline)
-                        .foregroundStyle(HXColor.textPrimary)
+                    profileHeaderTitle(profile: item.profile, fallbackUserID: item.requesterUserId)
+                    profileMetaLine(item.profile)
 
                     HStack(spacing: 6) {
                         Text("匹配度")
@@ -253,6 +393,8 @@ struct MatchesView: View {
                     .lineLimit(3)
             }
 
+            preferenceChips(item.profile)
+
             if let deadlineLine = deadlineText(item.waitDeadline) {
                 HStack(spacing: 4) {
                     Image(systemName: deadlineLine.urgent ? "exclamationmark.triangle.fill" : "clock")
@@ -271,7 +413,63 @@ struct MatchesView: View {
             }
             .buttonStyle(HXPrimaryButtonStyleCompact())
         }
-        .hxCard()
+        .hxElevatedCard()
+    }
+
+    // MARK: - B1 candidate / requester profile rendering
+
+    @ViewBuilder
+    private func profileHeaderTitle(profile: CandidateProfile?, fallbackUserID: Int) -> some View {
+        HStack(spacing: 6) {
+            Text(profileDisplayName(profile, fallbackUserID: fallbackUserID))
+                .font(.headline)
+                .foregroundStyle(HXColor.textPrimary)
+            if profile?.isVerified == true {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.caption)
+                    .foregroundStyle(HXColor.accent)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func profileMetaLine(_ profile: CandidateProfile?) -> some View {
+        if let profile, let meta = profileMetaText(profile) {
+            Text(meta)
+                .font(.caption)
+                .foregroundStyle(HXColor.textTertiary)
+        }
+    }
+
+    @ViewBuilder
+    private func preferenceChips(_ profile: CandidateProfile?) -> some View {
+        if let profile,
+           !profile.matchedPreferences.isEmpty || !profile.riskFlags.isEmpty {
+            HXChipFlow(spacing: 6) {
+                ForEach(profile.matchedPreferences, id: \.self) { text in
+                    HXTagChip(text: text, kind: .matched)
+                }
+                ForEach(profile.riskFlags, id: \.self) { text in
+                    HXTagChip(text: text, kind: .risk)
+                }
+            }
+        }
+    }
+
+    private func profileDisplayName(_ profile: CandidateProfile?, fallbackUserID: Int) -> String {
+        if let name = profile?.nickname, !name.isEmpty {
+            return name
+        }
+        return "用户 \(fallbackUserID)"
+    }
+
+    private func profileMetaText(_ profile: CandidateProfile) -> String? {
+        var parts: [String] = []
+        if let age = profile.age { parts.append("\(age)岁") }
+        if let occupation = profile.occupation, !occupation.isEmpty { parts.append(occupation) }
+        if let location = profile.location, !location.isEmpty { parts.append(location) }
+        if let distance = profile.distanceLabel, !distance.isEmpty { parts.append(distance) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private var feedbackSheet: some View {
@@ -287,7 +485,7 @@ struct MatchesView: View {
 
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(feedbackTagOptions, id: \.self) { tag in
+                        ForEach(resolvedFeedbackTags, id: \.self) { tag in
                             Button {
                                 toggleFeedbackTag(tag)
                             } label: {
@@ -390,6 +588,23 @@ struct MatchesView: View {
         }
     }
 
+    private var resolvedFeedbackTags: [String] {
+        feedbackTags.isEmpty ? feedbackTagOptions : feedbackTags
+    }
+
+    private func loadFeedbackTags() async {
+        // Non-critical: keep the built-in defaults if the server list is unavailable.
+        guard feedbackTags.isEmpty else { return }
+        do {
+            let response = try await store.matchService.feedbackTags()
+            if !response.tags.isEmpty {
+                feedbackTags = response.tags
+            }
+        } catch {
+            // Silently fall back to feedbackTagOptions.
+        }
+    }
+
     private func loadReceivedIfNeeded(force: Bool = false) async {
         if isLoadingReceived { return }
         if !force && !receivedItems.isEmpty { return }
@@ -400,6 +615,61 @@ struct MatchesView: View {
             receivedItems = response.received
         } catch {
             store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func loadPreferences() async {
+        if isLoadingPreferences { return }
+        isLoadingPreferences = true
+        preferencesError = nil
+        defer { isLoadingPreferences = false }
+
+        do {
+            let response = try await store.matchService.preferences()
+            preferencesMinAge = response.minAge.map(String.init) ?? ""
+            preferencesMaxAge = response.maxAge.map(String.init) ?? ""
+            preferencesLocations = response.preferredLocations.joined(separator: "，")
+            preferencesDealbreakers = response.dealbreakers.joined(separator: "，")
+            preferencesPriorityTags = response.priorityTags.joined(separator: "，")
+        } catch {
+            preferencesError = error.localizedDescription
+        }
+    }
+
+    private func savePreferences() async {
+        if isSavingPreferences { return }
+        preferencesError = nil
+
+        let minAge = parseAge(preferencesMinAge)
+        let maxAge = parseAge(preferencesMaxAge)
+        if minAge == -1 || maxAge == -1 {
+            preferencesError = "年龄只能填写 18-100 之间的数字"
+            return
+        }
+        if minAge > 0, maxAge > 0, minAge > maxAge {
+            preferencesError = "最小年龄不能大于最大年龄"
+            return
+        }
+
+        isSavingPreferences = true
+        defer { isSavingPreferences = false }
+
+        do {
+            let response = try await store.matchService.patchPreferences(MatchPreferencesPatch(
+                minAge: minAge > 0 ? minAge : nil,
+                maxAge: maxAge > 0 ? maxAge : nil,
+                preferredLocations: parsePreferenceList(preferencesLocations),
+                dealbreakers: parsePreferenceList(preferencesDealbreakers),
+                priorityTags: parsePreferenceList(preferencesPriorityTags)
+            ))
+            preferencesMinAge = response.minAge.map(String.init) ?? ""
+            preferencesMaxAge = response.maxAge.map(String.init) ?? ""
+            preferencesLocations = response.preferredLocations.joined(separator: "，")
+            preferencesDealbreakers = response.dealbreakers.joined(separator: "，")
+            preferencesPriorityTags = response.priorityTags.joined(separator: "，")
+            isPreferencesPresented = false
+        } catch {
+            preferencesError = error.localizedDescription
         }
     }
 
@@ -539,5 +809,193 @@ struct MatchesView: View {
             return ("等待回应截止：今天", true)
         }
         return ("等待回应截止：\(days) 天后", days <= 2)
+    }
+
+    private func scoreBreakdownStrip(_ breakdown: [String: Double]) -> some View {
+        let ordered = breakdown
+            .sorted { lhs, rhs in lhs.value > rhs.value }
+            .prefix(3)
+
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(Array(ordered), id: \.key) { item in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(scoreLabel(item.key))
+                            .font(.caption2)
+                            .foregroundStyle(HXColor.textTertiary)
+                        Text(String(format: "%.0f%%", max(0, min(item.value, 1)) * 100))
+                            .font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(HXColor.textPrimary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(HXColor.cardBackgroundMuted, in: Capsule())
+                }
+            }
+        }
+    }
+
+    private func scoreLabel(_ key: String) -> String {
+        switch key {
+        case "attachment": return "依恋"
+        case "values": return "价值观"
+        case "communication": return "沟通"
+        case "lifestyle": return "生活方式"
+        case "family": return "家庭观"
+        default: return key
+        }
+    }
+
+    private func parseAge(_ raw: String) -> Int {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.isEmpty { return 0 }
+        guard let age = Int(value), (18 ... 100).contains(age) else { return -1 }
+        return age
+    }
+
+    private func parsePreferenceList(_ raw: String) -> [String] {
+        raw
+            .replacingOccurrences(of: "，", with: ",")
+            .replacingOccurrences(of: "、", with: ",")
+            .split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    private func preferenceField(title: String, text: Binding<String>, placeholder: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(HXColor.textTertiary)
+            TextField("", text: text, prompt: Text(placeholder).foregroundStyle(HXColor.textTertiary))
+                .font(.subheadline)
+                .padding(10)
+                .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+    }
+
+    private func preferenceMultilineField(title: String, text: Binding<String>, placeholder: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(HXColor.textPrimary)
+            TextField("", text: text, prompt: Text(placeholder).foregroundStyle(HXColor.textTertiary), axis: .vertical)
+                .lineLimit(2 ... 4)
+                .font(.subheadline)
+                .padding(10)
+                .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Text("用逗号或顿号分隔")
+                .font(.caption2)
+                .foregroundStyle(HXColor.textTertiary)
+        }
+    }
+
+    private func summaryBadge(title: String, value: String) -> some View {
+        HStack(spacing: 4) {
+            Text(value)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(HXColor.textPrimary)
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(HXColor.textTertiary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(HXColor.cardBackgroundMuted, in: Capsule())
+    }
+}
+
+// MARK: - B1 chip rendering
+
+private struct HXTagChip: View {
+    enum Kind {
+        case matched
+        case risk
+
+        var icon: String {
+            switch self {
+            case .matched: return "checkmark.circle.fill"
+            case .risk: return "exclamationmark.triangle.fill"
+            }
+        }
+
+        var foreground: Color {
+            switch self {
+            case .matched: return HXColor.statusGreen
+            case .risk: return HXColor.statusRed
+            }
+        }
+
+        var background: Color {
+            switch self {
+            case .matched: return HXColor.statusGreenBg
+            case .risk: return HXColor.statusRedBg
+            }
+        }
+    }
+
+    let text: String
+    let kind: Kind
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: kind.icon)
+                .font(.caption2)
+            Text(text)
+                .font(.caption2.weight(.medium))
+                .lineLimit(1)
+        }
+        .foregroundStyle(kind.foreground)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(kind.background, in: Capsule())
+    }
+}
+
+/// Lightweight wrapping flow layout for chips (iOS 16+).
+private struct HXChipFlow: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let maxWidth = proposal.width ?? .infinity
+        var rowWidth: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var totalHeight: CGFloat = 0
+        var totalWidth: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if rowWidth > 0, rowWidth + spacing + size.width > maxWidth {
+                totalHeight += rowHeight + spacing
+                totalWidth = max(totalWidth, rowWidth)
+                rowWidth = size.width
+                rowHeight = size.height
+            } else {
+                rowWidth += (rowWidth > 0 ? spacing : 0) + size.width
+                rowHeight = max(rowHeight, size.height)
+            }
+        }
+        totalHeight += rowHeight
+        totalWidth = max(totalWidth, rowWidth)
+        return CGSize(width: min(totalWidth, maxWidth), height: totalHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let maxWidth = bounds.width
+        var x = bounds.minX
+        var y = bounds.minY
+        var rowHeight: CGFloat = 0
+
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width - bounds.minX > maxWidth {
+                x = bounds.minX
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
     }
 }

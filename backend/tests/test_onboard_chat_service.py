@@ -109,6 +109,72 @@ async def test_stream_chat_turn_mirrors_final_turns_to_conversation(monkeypatch)
 
 
 @pytest.mark.asyncio
+async def test_record_topics_from_turn_updates_coverage_without_history(monkeypatch) -> None:
+    session = OnboardSession(session_id="onboard_listening_1", user_id=101)
+    saved: list[OnboardSession] = []
+
+    async def _load_session(_user_id: int):
+        return session
+
+    async def _save_session(s: OnboardSession) -> None:
+        saved.append(s)
+
+    async def _detect_topics(_user_message: str, _ai_reply: str, _session: OnboardSession):
+        return ["work_identity"]
+
+    async def _update_canonical_metadata(**_kwargs):
+        return None
+
+    monkeypatch.setattr("app.services.onboard_chat_service._load_session", _load_session)
+    monkeypatch.setattr("app.services.onboard_chat_service._save_session", _save_session)
+    monkeypatch.setattr("app.services.onboard_chat_service._detect_topics", _detect_topics)
+    monkeypatch.setattr(onboard_chat_service, "_update_canonical_metadata", _update_canonical_metadata)
+
+    await onboard_chat_service.record_topics_from_turn(
+        user_id=101,
+        user_message="我平时做产品经理，节奏挺快的。",
+        assistant_message="",
+        db=object(),
+    )
+
+    assert "work_identity" in session.covered_topics
+    assert session.can_extract is False
+    # Listening must not append the turn into the onboarding history.
+    assert session.history == []
+    assert session.message_count == 0
+    assert saved and saved[0] is session
+
+
+@pytest.mark.asyncio
+async def test_record_topics_from_turn_skips_when_no_new_topics(monkeypatch) -> None:
+    session = OnboardSession(session_id="onboard_listening_2", user_id=101)
+    saved: list[OnboardSession] = []
+
+    async def _load_session(_user_id: int):
+        return session
+
+    async def _save_session(s: OnboardSession) -> None:
+        saved.append(s)
+
+    async def _detect_topics(_user_message: str, _ai_reply: str, _session: OnboardSession):
+        return []
+
+    monkeypatch.setattr("app.services.onboard_chat_service._load_session", _load_session)
+    monkeypatch.setattr("app.services.onboard_chat_service._save_session", _save_session)
+    monkeypatch.setattr("app.services.onboard_chat_service._detect_topics", _detect_topics)
+
+    await onboard_chat_service.record_topics_from_turn(
+        user_id=101,
+        user_message="嗯嗯。",
+        assistant_message="",
+        db=object(),
+    )
+
+    assert session.covered_topics == []
+    assert saved == []
+
+
+@pytest.mark.asyncio
 async def test_get_or_create_session_restores_from_canonical_when_redis_missing(monkeypatch) -> None:
     now = datetime.now(UTC)
     canonical_session = SimpleNamespace(

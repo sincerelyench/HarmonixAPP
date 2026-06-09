@@ -1,8 +1,8 @@
 from app.models.conversation import AISession, AITurn
 from app.models.chat import Conversation
 from app.models.event import Event
-from app.models.match import Match
-from app.models.user import User, UserEmbedding, UserTrait, UserTraitRefreshCandidate
+from app.models.match import HeartbeatMessage, Match
+from app.models.user import MatchPreferences, User, UserEmbedding, UserRelationshipProfile, UserTrait, UserTraitRefreshCandidate
 from app.models.verification import UserDocument
 from app.models.voice import UserMemorySummary, VoiceSession, VoiceTurn
 
@@ -14,10 +14,13 @@ __all__ = [
     "AISession",
     "AITurn",
     "Match",
+    "HeartbeatMessage",
     "Conversation",
     "Event",
     "UserDocument",
     "VoiceSession",
     "VoiceTurn",
     "UserMemorySummary",
+    "UserRelationshipProfile",
+    "MatchPreferences",
 ]

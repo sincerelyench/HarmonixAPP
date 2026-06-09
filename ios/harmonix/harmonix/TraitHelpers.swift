@@ -1,5 +1,13 @@
 import Foundation
 
+struct StructuredReviewSection: Identifiable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let emptyText: String
+    let tags: [String]
+}
+
 func classifyTraits(_ traits: [UserTraitItem]) -> [String: [String]] {
     var result: [String: [String]] = [
         "strength": [],
@@ -62,4 +70,38 @@ func translatedValue(for trait: UserTraitItem) -> String {
         return translated
     }
     return trait.traitText ?? trait.traitKey
+}
+
+func buildStructuredReviewSections(from traits: [UserTraitItem]) -> [StructuredReviewSection] {
+    let grouped = classifyTraits(traits)
+    return [
+        StructuredReviewSection(
+            id: "self_profile",
+            title: "我理解的你",
+            subtitle: "帮助你更清楚自己在关系里的真实样子",
+            emptyText: "继续多聊一些，我会更了解你的特质和状态",
+            tags: grouped["strength"] ?? []
+        ),
+        StructuredReviewSection(
+            id: "ideal_partner_profile",
+            title: "你的理想对象画像",
+            subtitle: "我会把你真正看重的特质慢慢收敛出来",
+            emptyText: "目前还缺少理想对象线索，可以在后续继续补充",
+            tags: grouped["ideal"] ?? []
+        ),
+        StructuredReviewSection(
+            id: "relationship_priorities",
+            title: "你的婚恋优先级",
+            subtitle: "这些会影响后续推荐和关系推进建议",
+            emptyText: "目前优先级信息还不够完整",
+            tags: grouped["priority"] ?? []
+        ),
+        StructuredReviewSection(
+            id: "growth_plan",
+            title: "给你的提升建议",
+            subtitle: "先从最值得优先调整的方向开始",
+            emptyText: "我还需要更多上下文才能形成更稳定的建议",
+            tags: grouped["challenge"] ?? []
+        ),
+    ]
 }

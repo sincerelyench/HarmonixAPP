@@ -10,14 +10,39 @@ from app.schemas.match import (
     MatchFeedbackRequest,
     MatchFeedbackResponse,
     MatchListResponse,
+    MatchPreferencesPatch,
+    MatchPreferencesResponse,
     MatchPriorityRequest,
     MatchPriorityResponse,
     ReceivedInterestsResponse,
 )
+from app.schemas.match import FeedbackTagsResponse
 from app.services.match_engine import match_engine_service
+from app.services.match_preferences_service import match_preferences_service
 from app.utils.errors import raise_http_error
 
 router = APIRouter(prefix="/match", tags=["match"])
+
+# Canonical feedback reasons shown to users when they pass on a candidate.
+# Centralised here so the client renders a consistent, server-owned list.
+FEEDBACK_TAGS: list[str] = [
+    "性格不符",
+    "距离太远",
+    "年龄差距大",
+    "价值观不同",
+    "兴趣爱好差异",
+    "外貌不符合偏好",
+    "生活方式不同",
+    "暂时不想恋爱",
+]
+
+
+@router.get("/feedback-tags", response_model=FeedbackTagsResponse)
+async def get_feedback_tags(
+    current_user_id: Annotated[int, Depends(get_current_user)],
+) -> FeedbackTagsResponse:
+    """Return the canonical list of feedback reasons for passing on a candidate."""
+    return FeedbackTagsResponse(tags=FEEDBACK_TAGS)
 
 
 @router.get("/received-interests", response_model=ReceivedInterestsResponse)
@@ -54,6 +79,41 @@ async def get_matches(
         )
 
     return MatchListResponse(user_id=current_user_id, matches=matches)
+
+
+@router.get("/preferences", response_model=MatchPreferencesResponse)
+async def get_match_preferences(
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> MatchPreferencesResponse:
+    try:
+        return await match_preferences_service.get_preferences(db=db, user_id=current_user_id)
+    except ValueError as exc:
+        raise_http_error(
+            status_code=404,
+            code="MATCH_PREFERENCES_NOT_FOUND",
+            message=str(exc),
+        )
+
+
+@router.patch("/preferences", response_model=MatchPreferencesResponse)
+async def patch_match_preferences(
+    payload: MatchPreferencesPatch,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> MatchPreferencesResponse:
+    try:
+        return await match_preferences_service.patch_preferences(
+            db=db,
+            user_id=current_user_id,
+            payload=payload.model_dump(exclude_unset=True, exclude_none=True),
+        )
+    except ValueError as exc:
+        raise_http_error(
+            status_code=404,
+            code="MATCH_PREFERENCES_PATCH_FAILED",
+            message=str(exc),
+        )
 
 
 @router.post("/{match_id}/confirm", response_model=MatchConfirmResponse)

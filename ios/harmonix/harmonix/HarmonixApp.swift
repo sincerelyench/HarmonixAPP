@@ -53,15 +53,16 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if !store.isBootstrapped {
+            switch store.rootRoute {
+            case .loading:
                 ProgressView("正在连接服务...")
-            } else if !store.hasCompletedIntro {
+            case .intro:
                 IntroView(store: store)
-            } else if !store.hasCompletedOnboarding {
+            case .onboarding:
                 OnboardingView(store: store)
-            } else if store.needsOnboardingReview {
+            case .onboardingReview:
                 OnboardingReviewView(store: store)
-            } else {
+            case .main:
                 MainTabShellView(store: store)
             }
         }

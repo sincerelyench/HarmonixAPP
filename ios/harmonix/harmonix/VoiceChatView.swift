@@ -1,9 +1,11 @@
 import AVFoundation
 import OSLog
 import SwiftUI
+import UIKit
 
 struct VoiceChatView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let logger = Logger(subsystem: "com.harmonix.ios", category: "VoiceChat")
 
@@ -88,6 +90,69 @@ struct VoiceChatView: View {
     private struct DiscoveredItem: Identifiable, Equatable {
         let id = UUID()
         let text: String
+    }
+
+    /// The six canonical onboarding topic domains tracked by the backend.
+    static let onboardingAllTopics = [
+        "work_identity",
+        "relationship_vision",
+        "conflict_approach",
+        "lifestyle_values",
+        "family_timeline",
+        "self_awareness",
+    ]
+
+    /// A user-facing facet that aggregates real backend `covered_topics` into a
+    /// single progress row. Each facet is "captured" topic-by-topic.
+    private enum OnboardingFacet: String, CaseIterable, Identifiable {
+        case understanding
+        case idealPartner
+        case priorities
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .understanding: return "对你的了解"
+            case .idealPartner: return "理想对象画像"
+            case .priorities: return "婚恋优先级"
+            }
+        }
+
+        var icon: String {
+            switch self {
+            case .understanding: return "person.text.rectangle.fill"
+            case .idealPartner: return "heart.fill"
+            case .priorities: return "list.star"
+            }
+        }
+
+        var tint: Color {
+            switch self {
+            case .understanding: return Color(red: 0.31, green: 0.71, blue: 0.52)
+            case .idealPartner: return Color(red: 0.98, green: 0.68, blue: 0.31)
+            case .priorities: return Color(red: 0.72, green: 0.53, blue: 0.92)
+            }
+        }
+
+        /// Backend `covered_topics` keys that count toward this facet.
+        var topics: [String] {
+            switch self {
+            case .understanding: return ["work_identity", "self_awareness"]
+            case .idealPartner: return ["relationship_vision", "lifestyle_values"]
+            case .priorities: return ["conflict_approach", "family_timeline"]
+            }
+        }
+    }
+
+    private struct OnboardingFacetState: Identifiable {
+        let facet: OnboardingFacet
+        let captured: Int
+        let total: Int
+
+        var id: String { facet.id }
+        var isComplete: Bool { captured >= total && total > 0 }
+        var isStarted: Bool { captured > 0 }
     }
 
     private enum CurrentSpeaker {
@@ -194,6 +259,8 @@ struct VoiceChatView: View {
     @State private var onboardingCanExtract = false
     @State private var onboardingPhase = "rapport"
     @State private var onboardingMessageCount = 0
+    @State private var onboardingDisplayedTopicCount = 0
+    @State private var onboardingCelebratedExtract = false
     @State private var discoveredItems: [DiscoveredItem] = []
     @State private var isAnalyzing = false
     @State private var lastDisplayedMemoryVersion = 0
@@ -210,6 +277,37 @@ struct VoiceChatView: View {
 
     private var availableModes: [Mode] {
         entryContext.isOnboarding ? [.onboarding] : [.companion, .listeningRecord]
+    }
+
+    /// Whether this screen tracks profile coverage (`covered_topics`). True for the
+    /// dedicated onboarding entry and for listening-record mode — both accumulate the
+    /// same user-level topic coverage, rendered with different visual treatments
+    /// (onboarding = progress ring, listening = "increase" pills).
+    private var showsProfileProgress: Bool {
+        entryContext.isOnboarding || mode == .listeningRecord
+    }
+
+    private var onboardingCoveredSet: Set<String> {
+        Set(onboardingCoveredTopics)
+    }
+
+    private var onboardingTotalCovered: Int {
+        onboardingCoveredSet.intersection(Self.onboardingAllTopics).count
+    }
+
+    private var onboardingFacetStates: [OnboardingFacetState] {
+        let covered = onboardingCoveredSet
+        return OnboardingFacet.allCases.map { facet in
+            OnboardingFacetState(
+                facet: facet,
+                captured: covered.intersection(facet.topics).count,
+                total: facet.topics.count
+            )
+        }
+    }
+
+    private var onboardingProgressFraction: Double {
+        Double(onboardingTotalCovered) / Double(Self.onboardingAllTopics.count)
     }
 
     var body: some View {
@@ -295,6 +393,34 @@ struct VoiceChatView: View {
                 resetAssistantRevealState()
             }
         }
+        .onChange(of: discoveryCount) { oldValue, newValue in
+            guard showsProfileProgress else { return }
+            if newValue > oldValue {
+                onboardingHaptic(.soft)
+            }
+        }
+        .onChange(of: onboardingCoveredTopics) { oldValue, newValue in
+            guard showsProfileProgress else { return }
+            let oldCount = Set(oldValue).intersection(Self.onboardingAllTopics).count
+            let newCount = Set(newValue).intersection(Self.onboardingAllTopics).count
+            if newCount > oldCount {
+                onboardingHaptic(.light)
+            }
+            withAnimation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.85)) {
+                onboardingDisplayedTopicCount = newCount
+            }
+        }
+        .onChange(of: onboardingCanExtract) { _, canExtract in
+            guard showsProfileProgress, canExtract, !onboardingCelebratedExtract else { return }
+            onboardingCelebratedExtract = true
+            onboardingHaptic(.medium)
+        }
+    }
+
+    private func onboardingHaptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
+        guard showsProfileProgress, !reduceMotion else { return }
+        let generator = UIImpactFeedbackGenerator(style: style)
+        generator.impactOccurred()
     }
 
     // MARK: - Top bar (centered two-tone title + mode switcher)
@@ -329,26 +455,36 @@ struct VoiceChatView: View {
     private var topBar: some View {
         HStack {
             VStack(alignment: .leading, spacing: 8) {
-                Text("合拍语音助手")
+                Text(entryContext.isOnboarding ? "AI 倾听模式" : "合拍语音助手")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(HXColor.textSecondary)
 
-                HStack(spacing: 6) {
-                    ForEach(availableModes, id: \.id) { candidate in
-                        modeTab(candidate)
+                if entryContext.isOnboarding {
+                    Text("先像倾诉一样自然地说。你每多讲一点，我就会更理解你的需求、理想对象和婚恋优先级。")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(HXColor.textPrimary)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    HStack(spacing: 6) {
+                        ForEach(availableModes, id: \.id) { candidate in
+                            modeTab(candidate)
+                        }
                     }
+                    .padding(5)
+                    .background(HXColor.surfaceGlassTertiary, in: Capsule())
+                    .overlay(
+                        Capsule()
+                            .stroke(HXColor.glassStroke, lineWidth: 1)
+                    )
                 }
-                .padding(5)
-                .background(HXColor.surfaceGlassTertiary, in: Capsule())
-                .overlay(
-                    Capsule()
-                        .stroke(HXColor.glassStroke, lineWidth: 1)
-                )
             }
 
             Spacer()
 
-            voiceSettingsButton
+            if !entryContext.isOnboarding {
+                voiceSettingsButton
+            }
 
             closeButton
         }
@@ -393,26 +529,16 @@ struct VoiceChatView: View {
                     .font(.system(size: 24, weight: .bold, design: .rounded))
                     .foregroundStyle(HXColor.textPrimary)
 
-                if mode != .listeningRecord {
-                    Text(livePanelSubtitle)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(HXColor.textSecondary)
-                        .lineSpacing(3)
-                }
+                Text(livePanelSubtitle)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(HXColor.textSecondary)
+                    .lineSpacing(3)
             }
 
-            if mode == .listeningRecord {
-                transcriptBlock(
-                    label: speakerState == .user ? "你正在说" : "你刚刚说",
-                    text: speakerState == .user ? (activeUserTranscript ?? latestCommittedUserTranscript) : latestCommittedUserTranscript,
-                    emphasis: .secondary,
-                    compressed: true
-                )
-
-                Divider()
-                    .background(HXColor.glassStroke)
-
-                listeningAnalysisSection
+            if entryContext.isOnboarding {
+                onboardingListeningSection
+            } else if mode == .listeningRecord {
+                listeningRecordSection
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     transcriptBlock(
@@ -441,26 +567,365 @@ struct VoiceChatView: View {
         )
     }
 
+    private var onboardingListeningSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if let transcript = activeUserTranscript ?? latestCommittedUserTranscript {
+                transcriptBlock(
+                    label: speakerState == .user ? "你正在说" : "你刚刚说",
+                    text: transcript,
+                    emphasis: .primary,
+                    scrollsWhenOverflowing: speakerState == .user
+                )
+            } else if let assistant = activeAssistantTranscript ?? latestCommittedAssistantTranscript {
+                transcriptBlock(
+                    label: speakerState == .assistant || speakerState == .assistantOpening ? "AI 正在回应" : "AI 最近回应",
+                    text: assistant,
+                    emphasis: .secondary,
+                    scrollsWhenOverflowing: speakerState == .assistant || speakerState == .assistantOpening
+                )
+            }
+
+            VStack(alignment: .leading, spacing: 12) {
+                Text("建档进度")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(HXColor.textTertiary)
+
+                onboardingProgressPanel
+            }
+        }
+    }
+
+    private var onboardingProgressPanel: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 18) {
+                onboardingProgressRing
+
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(onboardingFacetStates) { state in
+                        facetRow(state)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            onboardingSuggestionPill
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HXColor.cardBackground.opacity(0.55), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(HXColor.glassStroke, lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("建档进度，已覆盖 \(onboardingTotalCovered) 个话题，共 \(Self.onboardingAllTopics.count) 个，已记住 \(discoveryCount) 个细节")
+    }
+
+    private var onboardingProgressRing: some View {
+        ZStack {
+            Circle()
+                .stroke(HXColor.surfaceGlassTertiary, lineWidth: 7)
+
+            Circle()
+                .trim(from: 0, to: max(0.001, onboardingProgressFraction))
+                .stroke(
+                    AngularGradient(
+                        colors: [
+                            Color(red: 0.98, green: 0.68, blue: 0.31),
+                            Color(red: 0.92, green: 0.39, blue: 0.48),
+                            Color(red: 0.72, green: 0.53, blue: 0.92),
+                            Color(red: 0.31, green: 0.71, blue: 0.52),
+                        ],
+                        center: .center
+                    ),
+                    style: StrokeStyle(lineWidth: 7, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+                .animation(reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.85), value: onboardingProgressFraction)
+
+            VStack(spacing: 1) {
+                Text("\(onboardingDisplayedTopicCount)/\(Self.onboardingAllTopics.count)")
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .foregroundStyle(HXColor.textPrimary)
+                    .contentTransition(.numericText())
+                    .monospacedDigit()
+                Text("个话题")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(HXColor.textTertiary)
+            }
+        }
+        .frame(width: 92, height: 92)
+    }
+
+    private func facetRow(_ state: OnboardingFacetState) -> some View {
+        let tint = state.facet.tint
+        return HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(state.isStarted ? tint.opacity(0.16) : HXColor.surfaceGlassTertiary)
+                    .frame(width: 30, height: 30)
+                Image(systemName: state.isComplete ? "checkmark" : state.facet.icon)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(state.isStarted ? tint : HXColor.textTertiary)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+
+            Text(state.facet.title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(state.isStarted ? HXColor.textPrimary : HXColor.textSecondary)
+                .lineLimit(1)
+
+            Spacer(minLength: 8)
+
+            HStack(spacing: 4) {
+                ForEach(0..<state.total, id: \.self) { index in
+                    Capsule(style: .continuous)
+                        .fill(index < state.captured ? tint : tint.opacity(0.16))
+                        .frame(width: index < state.captured ? 16 : 10, height: 5)
+                }
+            }
+            .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.7), value: state.captured)
+        }
+    }
+
+    private var onboardingSuggestionPill: some View {
+        HStack(spacing: 8) {
+            Image(systemName: onboardingCanExtract ? "sparkles" : "hourglass")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(onboardingCanExtract ? HXColor.statusGreen : HXColor.textTertiary)
+                .symbolEffect(.bounce, value: onboardingCanExtract)
+
+            Text(onboardingCanExtract ? "提升建议已可生成，可随时结束建档" : "继续多聊一些，提升建议会自动浮现")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(onboardingCanExtract ? HXColor.textPrimary : HXColor.textSecondary)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            onboardingCanExtract ? HXColor.statusGreen.opacity(0.12) : HXColor.surfaceGlassTertiary,
+            in: Capsule(style: .continuous)
+        )
+    }
+
+    // MARK: - Listening record section (separate visual language from onboarding)
+
+    private var listeningRecordSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            listeningTranscriptBox
+
+            listeningProgressSection
+
+            listeningAnalysisSection
+        }
+    }
+
+    private var listeningTranscriptBox: some View {
+        let isSpeaking = speakerState == .user
+        let text = isSpeaking ? (activeUserTranscript ?? latestCommittedUserTranscript) : latestCommittedUserTranscript
+        let hasText = (text?.isEmpty == false)
+
+        return VStack(alignment: .leading, spacing: 0) {
+            if let text, hasText {
+                ScrollViewReader { proxy in
+                    ScrollView(.vertical, showsIndicators: false) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(text)
+                                .font(.system(size: 16, weight: .medium, design: .rounded))
+                                .foregroundStyle(HXColor.textPrimary)
+                                .lineSpacing(3)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Color.clear
+                                .frame(height: 1)
+                                .id("listening-bottom")
+                        }
+                    }
+                    .frame(maxHeight: 88)
+                    .onChange(of: text) { _, _ in
+                        withAnimation(.easeOut(duration: 0.12)) {
+                            proxy.scrollTo("listening-bottom", anchor: .bottom)
+                        }
+                    }
+                }
+            } else {
+                Text("你正在说")
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                    .foregroundStyle(HXColor.textTertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, minHeight: 60, alignment: .topLeading)
+        .background(HXColor.cardBackground.opacity(0.85), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(HXColor.glassStroke, lineWidth: 1)
+        )
+    }
+
+    private var listeningProgressSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 7) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(HXColor.statusGreen)
+                    .symbolEffect(.bounce, value: onboardingTotalCovered)
+
+                Text("我对你的了解正在增加")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(HXColor.textSecondary)
+            }
+
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(onboardingFacetStates) { state in
+                    listeningFacetPill(state)
+                }
+                listeningSuggestionPill
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("我对你的了解正在增加，已覆盖 \(onboardingTotalCovered) 个话题，共 \(Self.onboardingAllTopics.count) 个")
+    }
+
+    private func listeningFacetPill(_ state: OnboardingFacetState) -> some View {
+        let tint = state.facet.tint
+        let active = state.isStarted
+        return HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(active ? tint.opacity(0.16) : HXColor.surfaceGlassTertiary)
+                    .frame(width: 26, height: 26)
+                Image(systemName: state.isComplete ? "checkmark" : state.facet.icon)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(active ? tint : HXColor.textTertiary)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+
+            Text(state.facet.title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(active ? HXColor.textPrimary : HXColor.textSecondary)
+                .lineLimit(1)
+
+            Text("+\(state.captured)")
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .contentTransition(.numericText())
+                .foregroundStyle(active ? tint : HXColor.textTertiary)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(active ? tint.opacity(0.16) : HXColor.surfaceGlassTertiary)
+                )
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 10)
+        .padding(.vertical, 8)
+        .fixedSize(horizontal: true, vertical: false)
+        .background(HXColor.cardBackground.opacity(0.7), in: Capsule(style: .continuous))
+        .overlay(
+            Capsule(style: .continuous)
+                .stroke(active ? tint.opacity(0.35) : HXColor.glassStroke, lineWidth: 1)
+        )
+        .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.72), value: state.captured)
+    }
+
+    private var listeningSuggestionPill: some View {
+        let pink = Color(red: 0.94, green: 0.45, blue: 0.62)
+        let ready = onboardingCanExtract
+        return HStack(spacing: 10) {
+            ZStack {
+                Circle()
+                    .fill(pink.opacity(ready ? 0.18 : 0.12))
+                    .frame(width: 26, height: 26)
+                Image(systemName: ready ? "sparkles" : "hourglass")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(ready ? pink : HXColor.textTertiary)
+                    .symbolEffect(.bounce, value: ready)
+            }
+
+            Text("提升建议")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(ready ? HXColor.textPrimary : HXColor.textSecondary)
+                .lineLimit(1)
+
+            Text(ready ? "可生成" : "累积中")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(ready ? pink : HXColor.textTertiary)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(ready ? pink.opacity(0.16) : HXColor.surfaceGlassTertiary)
+                )
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, 10)
+        .padding(.vertical, 8)
+        .fixedSize(horizontal: true, vertical: false)
+        .background(HXColor.cardBackground.opacity(0.7), in: Capsule(style: .continuous))
+        .overlay(
+            Capsule(style: .continuous)
+                .stroke(ready ? pink.opacity(0.35) : HXColor.glassStroke, lineWidth: 1)
+        )
+        .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.72), value: ready)
+    }
+
     @ViewBuilder
     private var listeningAnalysisSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("AI 分析")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(HXColor.textTertiary)
+            HStack(spacing: 7) {
+                Image(systemName: "waveform.and.magnifyingglass")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(HXColor.accent.opacity(0.85))
+
+                Text("AI 分析")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(HXColor.textSecondary)
+
+                Spacer(minLength: 0)
+
+                if discoveryCount > 0 {
+                    Text("已发现 \(discoveryCount) 个特质")
+                        .font(.system(size: 11, weight: .semibold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .foregroundStyle(HXColor.accent)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(HXColor.accent.opacity(0.12))
+                        )
+                }
+            }
 
             if discoveredItems.isEmpty && !isAnalyzing {
-                Text("AI 会在你分享时分析并提炼特质")
+                Text("AI 会在你分享时默默分析并提炼特质")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(HXColor.textTertiary)
                     .lineSpacing(3)
             } else {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 7) {
                     ForEach(discoveredItems) { item in
-                        Text(item.text)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(HXColor.textSecondary)
-                            .lineSpacing(3)
-                            .lineLimit(2)
+                        HStack(alignment: .top, spacing: 8) {
+                            Circle()
+                                .fill(HXColor.accent.opacity(0.7))
+                                .frame(width: 5, height: 5)
+                                .padding(.top, 6)
+                            Text(item.text)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(HXColor.textSecondary)
+                                .lineSpacing(3)
+                                .lineLimit(2)
+                        }
                     }
                     if isAnalyzing {
                         HStack(spacing: 6) {
@@ -471,15 +936,16 @@ struct VoiceChatView: View {
                                 .foregroundStyle(HXColor.textTertiary)
                         }
                     }
-                    if discoveryCount > 0 {
-                        Text("已发现 \(discoveryCount) 个特质")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(HXColor.accent.opacity(0.8))
-                            .padding(.top, 4)
-                    }
                 }
             }
         }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HXColor.surfaceGlassTertiary.opacity(0.6), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(HXColor.glassStroke, lineWidth: 1)
+        )
     }
 
     private var activeUserTranscript: String? {
@@ -505,6 +971,30 @@ struct VoiceChatView: View {
     }
 
     private var livePanelEyebrow: String {
+        if entryContext.isOnboarding {
+            switch voiceState {
+            case .processing:
+                return "正在整理这一轮表达"
+            case .speaking:
+                return "AI 正在回应"
+            case .error:
+                return "倾听中断"
+            default:
+                return "建立档案"
+            }
+        }
+
+        if mode == .listeningRecord {
+            switch voiceState {
+            case .processing:
+                return "正在整理这一段"
+            case .error:
+                return "倾听中断"
+            default:
+                return "倾听记录"
+            }
+        }
+
         switch voiceState {
         case .processing:
             return "实时字幕"
@@ -525,6 +1015,32 @@ struct VoiceChatView: View {
     }
 
     private var livePanelTitle: String {
+        if entryContext.isOnboarding {
+            if activeUserTranscript != nil {
+                return "正在听取中..."
+            }
+            if activeAssistantTranscript != nil {
+                return "我对你的了解增加了"
+            }
+            if latestCommittedUserTranscript != nil || latestCommittedAssistantTranscript != nil {
+                return "继续说，我会记住重点"
+            }
+            return "先从你最近最在意的故事开始"
+        }
+
+        if mode == .listeningRecord {
+            if voiceState == .error {
+                return "倾听中断了"
+            }
+            if activeUserTranscript != nil {
+                return "正在听取中..."
+            }
+            if latestCommittedUserTranscript != nil {
+                return "我都记下了"
+            }
+            return "开始这一段倾诉"
+        }
+
         if activeAssistantTranscript != nil {
             return "专注听这一轮"
         }
@@ -545,9 +1061,33 @@ struct VoiceChatView: View {
     }
 
     private var livePanelSubtitle: String {
+        if entryContext.isOnboarding {
+            if voiceState == .error {
+                return errorHeadline.isEmpty ? "语音连接暂时中断，你也可以先用文字补充。" : errorHeadline
+            }
+            if activeUserTranscript != nil {
+                return "不用组织答案，像倾诉一样自然表达就可以。"
+            }
+            if activeAssistantTranscript != nil {
+                return "我会顺着你的表达继续追问，帮助你梳理需求、理想对象和成长方向。"
+            }
+            return "你说得越真实，我越能帮你形成更准确的婚恋档案。"
+        }
+
         if voiceState == .error {
             return errorHeadline.isEmpty ? "请检查网络或重试连接。" : errorHeadline
         }
+
+        if mode == .listeningRecord {
+            if activeUserTranscript != nil {
+                return "不用组织答案，像倾诉一样自然表达就可以。"
+            }
+            if latestCommittedUserTranscript != nil {
+                return "我已经记到这里了，想到什么都可以继续说。"
+            }
+            return "开口后我会实时记录，并默默整理对你的了解。"
+        }
+
         if activeAssistantTranscript != nil {
             return "这里不会展开历史记录，只保留当前这轮实时字幕。"
         }
@@ -646,6 +1186,8 @@ struct VoiceChatView: View {
         lastDisplayedMemoryVersion = 0
         lastDisplayedDiscoveryText = ""
         discoveryCount = 0
+        onboardingDisplayedTopicCount = 0
+        onboardingCelebratedExtract = false
         if !keepError {
             errorHeadline = ""
         }
@@ -707,6 +1249,16 @@ struct VoiceChatView: View {
     }
 
     private var micStatusText: String {
+        if entryContext.isOnboarding {
+            if !realtimeEngineConnected && !streamingConnected {
+                return voiceState == .error ? "倾听中断" : "正在连接倾听模式"
+            }
+            if isMicCapturing {
+                return "正在听取中"
+            }
+            return "麦克风已打开，等你开口"
+        }
+
         if !realtimeEngineConnected && !streamingConnected {
             if isSwitchingMode {
                 return "正在切换到\(mode.tabTitle)"
@@ -750,6 +1302,9 @@ struct VoiceChatView: View {
         if isSwitchingMode {
             return "正在切换到\(mode.tabTitle)…"
         }
+        if entryContext.isOnboarding, voiceState == .listening {
+            return "说完这一轮后，点“我说完了”，我会整理出更完整的认识。"
+        }
         switch voiceState {
         case .error:
             return errorHeadline.isEmpty ? "连接异常，请重试" : errorHeadline
@@ -773,38 +1328,58 @@ struct VoiceChatView: View {
     // MARK: - Bottom controls
 
     private var composerBar: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "message.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(HXColor.textTertiary)
-
-                TextField(
-                    "",
-                    text: $inputText,
-                    prompt: Text("发消息…")
-                        .foregroundStyle(HXColor.textTertiary)
-                )
-                    .focused($inputFocused)
-                    .font(.system(size: 16, weight: .regular))
-                    .foregroundStyle(HXColor.textPrimary)
-                    .tint(HXColor.accent)
-                    .submitLabel(.send)
-                    .onSubmit {
-                        Task { await sendTextQuery() }
-                    }
+        VStack(spacing: 10) {
+            if entryContext.isOnboarding {
+                Button {
+                    Task { await closeAndDismiss() }
+                } label: {
+                    Text("我说完了")
+                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .foregroundStyle(HXColor.textPrimary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                        .background(HXColor.cardBackground, in: Capsule(style: .continuous))
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .stroke(HXColor.glassStroke, lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
             }
-            .padding(.horizontal, 14)
-            .frame(height: 44)
-            .frame(maxWidth: .infinity)
-            .background(HXColor.surfaceGlassPrimary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(HXColor.glassStroke, lineWidth: 1)
-            )
 
-            micButton
-            sendButton
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: entryContext.isOnboarding ? "square.and.pencil" : "message.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(HXColor.textTertiary)
+
+                    TextField(
+                        "",
+                        text: $inputText,
+                        prompt: Text(entryContext.isOnboarding ? "也可以补充一小段文字…" : "发消息…")
+                            .foregroundStyle(HXColor.textTertiary)
+                    )
+                        .focused($inputFocused)
+                        .font(.system(size: 16, weight: .regular))
+                        .foregroundStyle(HXColor.textPrimary)
+                        .tint(HXColor.accent)
+                        .submitLabel(.send)
+                        .onSubmit {
+                            Task { await sendTextQuery() }
+                        }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .frame(maxWidth: .infinity)
+                .background(HXColor.surfaceGlassPrimary, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(HXColor.glassStroke, lineWidth: 1)
+                )
+
+                micButton
+                sendButton
+            }
         }
         .padding(.horizontal, 14)
         .padding(.top, 10)
@@ -1410,6 +1985,8 @@ struct VoiceChatView: View {
         lastDisplayedMemoryVersion = 0
         lastDisplayedDiscoveryText = ""
         discoveryCount = 0
+        onboardingDisplayedTopicCount = 0
+        onboardingCelebratedExtract = false
 
         store.errorMessage = nil
 
@@ -1437,6 +2014,7 @@ struct VoiceChatView: View {
                 matchID: nil
             )
             sessionID = bootstrap.sessionID
+            applyConversationContext(bootstrap.conversationContext, targetMode: .listeningRecord)
 
             let session = bootstrap.providerSession
             guard let wsURL = session.wsURL, !wsURL.isEmpty,
@@ -1656,6 +2234,9 @@ struct VoiceChatView: View {
                     liveUserTranscript = ""
                     liveAssistantTranscript = ""
                     speakerState = .none
+                    if entryContext.isOnboarding {
+                        startDiscoveryPolling()
+                    }
                     if realtimeEngineConnected || streamingConnected {
                         voiceState = .listening
                         applyOrbEvent(.userListening)
@@ -1777,6 +2358,7 @@ struct VoiceChatView: View {
         lastDisplayedMemoryVersion = 0
         lastDisplayedDiscoveryText = ""
         discoveryCount = 0
+        onboardingDisplayedTopicCount = 0
         if voiceState != .error {
             voiceState = .idle
         }
@@ -2028,7 +2610,10 @@ struct VoiceChatView: View {
                 "voice.turn.commit.succeeded",
                 fields: ["session": sessionID, "turn": turn.turnID, "seq": "\(turn.sequenceNo)", "trigger": trigger]
             )
-            if mode == .listeningRecord {
+            // Hand the freshly-written session to the AI tab so its transcript reloads
+            // and switches to this session, letting committed voice turns accumulate.
+            store.pendingSessionID = sessionID
+            if mode == .listeningRecord || entryContext.isOnboarding {
                 startDiscoveryPolling()
             }
         } catch {
@@ -2086,6 +2671,7 @@ struct VoiceChatView: View {
         isAnalyzing = true
         let sid = sessionID
         guard !sid.isEmpty else { return }
+        let tracksProfile = entryContext.isOnboarding || mode == .listeningRecord
         discoveryPollTask = Task {
             let maxPolls = 8
             for _ in 0..<maxPolls {
@@ -2093,10 +2679,30 @@ struct VoiceChatView: View {
                 do {
                     let detail = try await store.voiceControlPlaneClient.getSession(sessionID: sid)
                     let version = detail.memoryVersion
-                    if version > lastDisplayedMemoryVersion,
-                       let discovery = detail.latestDiscovery,
-                       !discovery.isEmpty,
-                       discovery != lastDisplayedDiscoveryText {
+
+                    if tracksProfile {
+                        // Onboarding & listening: refresh real signals on every poll.
+                        // covered_topics / can_extract are updated synchronously at turn
+                        // commit, and discovery_count grows as backend memory extraction
+                        // lands. Keep polling the full window so late updates are picked up.
+                        await MainActor.run {
+                            applyConversationContext(detail.conversationContext, targetMode: mode)
+                            discoveryCount = detail.discoveryCount
+                            if version > lastDisplayedMemoryVersion {
+                                lastDisplayedMemoryVersion = version
+                                if let discovery = detail.latestDiscovery,
+                                   !discovery.isEmpty,
+                                   discovery != lastDisplayedDiscoveryText {
+                                    lastDisplayedDiscoveryText = discovery
+                                    discoveredItems.append(DiscoveredItem(text: discovery))
+                                }
+                            }
+                            isAnalyzing = false
+                        }
+                    } else if version > lastDisplayedMemoryVersion,
+                              let discovery = detail.latestDiscovery,
+                              !discovery.isEmpty,
+                              discovery != lastDisplayedDiscoveryText {
                         await MainActor.run {
                             lastDisplayedMemoryVersion = version
                             lastDisplayedDiscoveryText = discovery
@@ -2118,7 +2724,7 @@ struct VoiceChatView: View {
     }
 
     private func applyConversationContext(_ context: VoiceConversationContextPayload?, targetMode: Mode) {
-        guard targetMode == .onboarding else {
+        guard targetMode == .onboarding || targetMode == .listeningRecord else {
             appendDebugEvent("[opening] applyConversationContext: skipped targetMode=\(targetMode.rawValue)")
             return
         }

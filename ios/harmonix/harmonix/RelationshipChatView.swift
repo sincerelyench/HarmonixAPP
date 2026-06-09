@@ -7,6 +7,15 @@ private struct RelationshipMessage: Identifiable {
     var streaming: Bool
 }
 
+/// D2: a single heartbeat AI-toolbox tool. Each tool maps to a backend
+/// `intent` and, when tapped, fills the composer draft only — it never
+/// auto-sends. The AI stays a sidecar.
+private struct HeartbeatTool: Identifiable {
+    let id: String      // backend intent value
+    let title: String
+    let icon: String
+}
+
 struct RelationshipChatView: View {
     @Bindable var store: AppStore
     var preselectedMatchID: Int? = nil
@@ -19,31 +28,31 @@ struct RelationshipChatView: View {
 
     private let iso8601Formatter = ISO8601DateFormatter()
 
-    private let suggestions = [
-        "聊聊彼此的周末安排",
-        "问问对方最近最有成就感的事",
-        "分享一个你重视的关系价值观",
+    // D2: full toolbox — 开场白 / 回复 / 冷场急救 / 约会建议 / 关系推进建议.
+    private let tools: [HeartbeatTool] = [
+        HeartbeatTool(id: "opening", title: "开场白", icon: "text.bubble"),
+        HeartbeatTool(id: "reply", title: "回复", icon: "arrowshape.turn.up.left"),
+        HeartbeatTool(id: "repair", title: "冷场急救", icon: "bolt.heart"),
+        HeartbeatTool(id: "date_idea", title: "约会建议", icon: "calendar.badge.plus"),
+        HeartbeatTool(id: "relationship_advice", title: "关系推进建议", icon: "arrow.up.heart"),
     ]
 
     @State private var isLoading = false
     @State private var isSending = false
     @State private var isLoadingSession = false
-    @State private var matches: [MatchItem] = []
+    @State private var matches: [HeartbeatMatchItem] = []
     @State private var selectedMatchID: Int?
     @State private var draft = ""
     @State private var messages: [RelationshipMessage] = []
     @State private var showRelationshipBoard = false
-    @State private var sessionIDByMatchID: [Int: String] = [:]
-    @State private var sessionsByMatchID: [Int: [ConversationSessionItem]] = [:]
-    @State private var activeSessionID: String?
-    @State private var showSessionHistory = false
-    @State private var isGeneratingOpening = false
+    // D2: which tool intent is currently generating (nil when idle).
+    @State private var generatingIntent: String?
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 10) {
+                workspaceOverview
                 matchSelector
-                sessionSelector
                 chatList
                 suggestionRow
                 composer
@@ -69,25 +78,44 @@ struct RelationshipChatView: View {
         }
     }
 
+    private var workspaceOverview: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("和真实的人慢慢靠近")
+                .font(.system(size: 24, weight: .bold, design: .rounded))
+                .foregroundStyle(HXColor.textPrimary)
+
+            Text("这里是你和心动对象的真实双边消息。AI 只在旁边给你建议，不会替你发送，也不会伪装成对方。")
+                .font(.subheadline)
+                .foregroundStyle(HXColor.textSecondary)
+                .lineSpacing(3)
+
+            HStack(spacing: 8) {
+                overviewChip(title: "心动对象", value: "\(matches.count)")
+                overviewChip(title: "当前能力", value: "真实聊天")
+            }
+        }
+        .hxCard()
+    }
+
     private var matchSelector: some View {
         Group {
             if isLoading {
                 ProgressView("加载心动对象...")
                     .frame(maxWidth: .infinity)
             } else if matches.isEmpty {
-                ContentUnavailableView(
-                    "暂无心动对话",
-                    systemImage: "heart.slash",
-                    description: Text("当双方确认后，这里会出现专属对话")
+                HXEmptyState(
+                    systemImage: "heart.text.square",
+                    title: "暂无心动对象",
+                    message: "当双方确认后，这里会出现关系推进工作台。"
                 )
             } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
-                        ForEach(matches, id: \.id) { match in
+                        ForEach(matches) { match in
                             Button {
                                 Task { await selectMatch(match.id) }
                             } label: {
-                                Text("用户 \(match.candidateUserId)")
+                                Text(match.peerNickname?.isEmpty == false ? match.peerNickname ?? "对象 \(match.peerUserId)" : "对象 \(match.peerUserId)")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(selectedMatchID == match.id ? HXColor.inverseTextPrimary : HXColor.textPrimary)
                                     .padding(.horizontal, 10)
@@ -113,37 +141,19 @@ struct RelationshipChatView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     if selectedMatchID == nil, !matches.isEmpty {
-                        Text("请选择一个心动对象开始聊天")
+                        Text("请选择一个心动对象，先整理你真正想发给对方的话")
                             .font(.subheadline)
                             .foregroundStyle(HXColor.textSecondary)
                     }
 
                     if isLoadingSession {
-                        ProgressView("加载对话中...")
+                        ProgressView("加载消息中...")
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 20)
                     }
 
                     ForEach(messages) { message in
-                        HStack {
-                            if message.role == "user" {
-                                Spacer(minLength: 30)
-                                Text(message.text)
-                                    .font(.subheadline)
-                                    .foregroundStyle(HXColor.inverseTextPrimary)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 10)
-                                    .background(HXColor.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            } else {
-                                Text(message.text)
-                                    .font(.subheadline)
-                                    .foregroundStyle(HXColor.textPrimary)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 10)
-                                    .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                Spacer(minLength: 30)
-                            }
-                        }
+                        messageBubble(message)
                         .id(message.id)
                     }
                 }
@@ -161,110 +171,42 @@ struct RelationshipChatView: View {
         }
     }
 
-    private var sessionSelector: some View {
-        Group {
-            if selectedMatchID != nil {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 14) {
-                        if !historicalSessions.isEmpty {
-                            Button {
-                                showSessionHistory.toggle()
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: showSessionHistory ? "chevron.up" : "chevron.down")
-                                    Text(showSessionHistory ? "隐藏历史会话" : "查看历史会话")
-                                    Text("(\(historicalSessions.count))")
-                                }
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(HXColor.textSecondary)
-                            }
-                            .buttonStyle(.plain)
-                        }
-
-                        Button {
-                            startNewSession()
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "plus.bubble")
-                                Text("新建会话")
-                            }
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(HXColor.textSecondary)
-                        }
-                        .buttonStyle(.plain)
-                    }
-
-                    if showSessionHistory {
-                        ScrollView(.horizontal) {
-                            HStack(spacing: 8) {
-                                ForEach(historicalSessions, id: \.sessionId) { session in
-                                    Button {
-                                        activeSessionID = session.sessionId
-                                        Task { await loadSession(sessionID: session.sessionId) }
-                                    } label: {
-                                        Text(sessionChipTitle(session))
-                                            .font(.caption.weight(.semibold))
-                                            .foregroundStyle(activeSessionID == session.sessionId ? HXColor.inverseTextPrimary : HXColor.textSecondary)
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 7)
-                                            .background(
-                                                activeSessionID == session.sessionId
-                                                    ? HXColor.accent
-                                                    : HXColor.cardBackground,
-                                                in: Capsule()
-                                            )
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                        .scrollIndicators(.hidden)
-                    }
-                }
-            }
-        }
-    }
-
     private var suggestionRow: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                Button {
-                    Task { await generateOpening() }
-                } label: {
-                    HStack(spacing: 4) {
-                        if isGeneratingOpening {
-                            ProgressView()
-                                .scaleEffect(0.7)
-                        } else {
-                            Text("✨")
-                        }
-                        Text(isGeneratingOpening ? "生成中…" : "助手开场白")
-                    }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color(red: 0.84, green: 0.36, blue: 0.36))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(Color(red: 0.99, green: 0.96, blue: 0.96), in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(isGeneratingOpening || selectedMatchID == nil)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("AI 工具箱 · 只写入草稿，不会替你发送")
+                .font(.caption2)
+                .foregroundStyle(HXColor.textTertiary)
 
-                ForEach(suggestions, id: \.self) { text in
-                    Button {
-                        draft = text
-                    } label: {
-                        Text(text)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(tools) { tool in
+                        Button {
+                            Task { await generateSuggestion(tool.id) }
+                        } label: {
+                            HStack(spacing: 4) {
+                                if generatingIntent == tool.id {
+                                    ProgressView()
+                                        .scaleEffect(0.7)
+                                } else {
+                                    Image(systemName: tool.icon)
+                                        .font(.caption2.weight(.bold))
+                                }
+                                Text(tool.title)
+                            }
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(HXColor.textPrimary)
+                            .foregroundStyle(HXColor.accent)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 7)
-                            .background(HXColor.cardBackgroundMuted, in: Capsule())
+                            .background(HXColor.accentSoftFill, in: Capsule())
+                            .overlay(Capsule().stroke(HXColor.accent.opacity(0.25), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(selectedMatchID == nil || generatingIntent != nil)
                     }
-                    .buttonStyle(.plain)
                 }
             }
+            .scrollIndicators(.hidden)
         }
-        .scrollIndicators(.hidden)
     }
 
     private var composer: some View {
@@ -272,7 +214,7 @@ struct RelationshipChatView: View {
             TextField(
                 "",
                 text: $draft,
-                prompt: Text("说点什么...")
+                prompt: Text("输入要发给对方的消息...")
                     .foregroundStyle(HXColor.textTertiary)
             )
                 .textFieldStyle(.plain)
@@ -299,26 +241,23 @@ struct RelationshipChatView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            let response = try await store.matchService.getMatches()
-            let heartbeatMatches = response.matches.filter { $0.status == "heartbeat" }
-            matches = heartbeatMatches
-            await refreshSessionMapping(for: heartbeatMatches)
+            let response = try await store.heartbeatService.listMatches()
+            matches = response.matches
 
             if let preferred = preselectedMatchID,
-               heartbeatMatches.contains(where: { $0.id == preferred }) {
+               response.matches.contains(where: { $0.id == preferred }) {
                 await selectMatch(preferred)
                 return
             }
 
-            if let current = selectedMatchID, heartbeatMatches.contains(where: { $0.id == current }) {
+            if let current = selectedMatchID, response.matches.contains(where: { $0.id == current }) {
                 await selectMatch(current)
                 return
             }
-            if let first = heartbeatMatches.first {
+            if let first = response.matches.first {
                 await selectMatch(first.id)
             } else {
                 selectedMatchID = nil
-                activeSessionID = nil
                 messages = []
             }
         } catch {
@@ -326,63 +265,21 @@ struct RelationshipChatView: View {
         }
     }
 
-    private func refreshSessionMapping(for currentMatches: [MatchItem]) async {
-        do {
-            let sessions = try await store.conversationService.listSessions(mode: "companion", limit: 100)
-            let matchIDs = Set(currentMatches.map(\.id))
-            var mapping: [Int: ConversationSessionItem] = [:]
-            var grouped: [Int: [ConversationSessionItem]] = [:]
-            for session in sessions {
-                guard let matchID = session.matchId, matchIDs.contains(matchID) else { continue }
-                grouped[matchID, default: []].append(session)
-                if let existing = mapping[matchID] {
-                    if session.updatedAt > existing.updatedAt {
-                        mapping[matchID] = session
-                    }
-                } else {
-                    mapping[matchID] = session
-                }
-            }
-
-            for key in grouped.keys {
-                grouped[key]?.sort { $0.updatedAt > $1.updatedAt }
-            }
-
-            sessionIDByMatchID = mapping.mapValues { $0.sessionId }
-            sessionsByMatchID = grouped
-        } catch {
-            // Non-blocking for chat UI.
-        }
-    }
-
     private func selectMatch(_ matchID: Int) async {
         selectedMatchID = matchID
-        showSessionHistory = false
-        activeSessionID = sessionIDByMatchID[matchID]
-        guard let sessionID = activeSessionID else {
-            messages = [
-                RelationshipMessage(
-                    id: UUID().uuidString,
-                    role: "assistant",
-                    text: "你们已进入心动阶段，发条消息开始认识彼此吧。",
-                    streaming: false
-                ),
-            ]
-            return
-        }
-        await loadSession(sessionID: sessionID)
+        await loadMessages(matchID: matchID)
     }
 
-    private func loadSession(sessionID: String) async {
+    private func loadMessages(matchID: Int) async {
         isLoadingSession = true
         defer { isLoadingSession = false }
         do {
-            let detail = try await store.conversationService.getSession(sessionID)
-            messages = detail.turns.enumerated().map { index, turn in
+            let response = try await store.heartbeatService.listMessages(matchID: matchID)
+            messages = response.messages.map { item in
                 RelationshipMessage(
-                    id: "\(turn.turnId)-\(index)",
-                    role: turn.role,
-                    text: turn.content,
+                    id: "heartbeat-\(item.id)",
+                    role: item.senderUserId == store.currentUserID ? "user" : "peer",
+                    text: item.content,
                     streaming: false
                 )
             }
@@ -401,111 +298,32 @@ struct RelationshipChatView: View {
         isSending = true
         draft = ""
 
-        let userMessage = RelationshipMessage(id: UUID().uuidString, role: "user", text: text, streaming: false)
-        messages.append(userMessage)
-        let pendingID = UUID().uuidString
-        messages.append(RelationshipMessage(id: pendingID, role: "assistant", text: "", streaming: true))
-
         do {
-            let stream = try store.companionService.streamChat(message: text, sessionID: activeSessionID, matchID: matchID)
-            for try await event in stream {
-                switch event {
-                case let .delta(chunk):
-                    appendChunk(chunk, pendingID: pendingID)
-                case let .meta(meta):
-                    if let sid = meta.sessionId, !sid.isEmpty {
-                        activeSessionID = sid
-                        sessionIDByMatchID[matchID] = sid
-                    }
-                case .done:
-                    finishStream(pendingID: pendingID)
-                case let .error(message):
-                    replacePending(text: message, pendingID: pendingID)
-                    finishStream(pendingID: pendingID)
-                }
-            }
-            finishStream(pendingID: pendingID)
-            if let sid = activeSessionID {
-                await refreshSessionMapping(for: matches)
-                await loadSession(sessionID: sid)
-            }
+            let response = try await store.heartbeatService.sendMessage(matchID: matchID, content: text)
+            messages.append(message(from: response.message))
+            await loadHeartbeatMatches()
         } catch {
-            replacePending(text: "AI 暂时不可用，请稍后重试", pendingID: pendingID)
-            finishStream(pendingID: pendingID)
             store.errorMessage = error.localizedDescription
         }
 
         isSending = false
     }
 
-    private func generateOpening() async {
-        guard let matchID = selectedMatchID, !isGeneratingOpening else { return }
-        isGeneratingOpening = true
+    private func generateSuggestion(_ intent: String) async {
+        guard let matchID = selectedMatchID, generatingIntent == nil else { return }
+        generatingIntent = intent
+        defer { generatingIntent = nil }
         do {
-            let stream = try store.companionService.streamCoaching(matchID: matchID, prompt: "给我一个自然开场白")
-            var result = ""
-            for try await token in stream {
-                result += token
-            }
-            draft = result.trimmingCharacters(in: .whitespacesAndNewlines)
+            let response = try await store.heartbeatService.suggestReply(
+                matchID: matchID,
+                intent: intent,
+                draft: draft.isEmpty ? nil : draft
+            )
+            // D2: AI is a sidecar — fill the draft only, never auto-send.
+            draft = response.suggestion.trimmingCharacters(in: .whitespacesAndNewlines)
         } catch {
             store.errorMessage = error.localizedDescription
         }
-        isGeneratingOpening = false
-    }
-
-    private func appendChunk(_ chunk: String, pendingID: String) {
-        guard let idx = messages.firstIndex(where: { $0.id == pendingID }) else { return }
-        messages[idx].text += chunk
-        messages[idx].streaming = true
-    }
-
-    private func replacePending(text: String, pendingID: String) {
-        guard let idx = messages.firstIndex(where: { $0.id == pendingID }) else { return }
-        messages[idx].text = text
-        messages[idx].streaming = false
-    }
-
-    private func finishStream(pendingID: String) {
-        guard let idx = messages.firstIndex(where: { $0.id == pendingID }) else { return }
-        messages[idx].streaming = false
-    }
-
-    private func startNewSession() {
-        guard let selectedMatchID else { return }
-        activeSessionID = nil
-        sessionIDByMatchID.removeValue(forKey: selectedMatchID)
-        showSessionHistory = false
-        messages = [
-            RelationshipMessage(
-                id: UUID().uuidString,
-                role: "assistant",
-                text: "我们开启一段新的对话吧，你最近最想聊什么？",
-                streaming: false
-            ),
-        ]
-    }
-
-    private var activeSessions: [ConversationSessionItem] {
-        guard let selectedMatchID else { return [] }
-        return sessionsByMatchID[selectedMatchID] ?? []
-    }
-
-    private var historicalSessions: [ConversationSessionItem] {
-        guard !activeSessions.isEmpty else { return [] }
-        if let activeSessionID {
-            return activeSessions.filter { $0.sessionId != activeSessionID }
-        }
-        return Array(activeSessions.dropFirst())
-    }
-
-    private func sessionChipTitle(_ session: ConversationSessionItem) -> String {
-        let title = session.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let relative = relativeTimeText(from: session.lastTurnAt ?? session.updatedAt)
-        if let title, !title.isEmpty {
-            return "\(String(title.prefix(10))) · \(relative)"
-        }
-        return "历史会话 · \(relative)"
     }
 
     private func relativeTimeText(from raw: String) -> String {
@@ -519,5 +337,76 @@ struct RelationshipChatView: View {
         }
         let fallback = ISO8601DateFormatter()
         return fallback.date(from: raw)
+    }
+
+    private func messageBubble(_ message: RelationshipMessage) -> some View {
+        HStack {
+            if message.role == "user" {
+                Spacer(minLength: 30)
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text("我")
+                        .font(.caption2)
+                        .foregroundStyle(HXColor.textTertiary)
+
+                    Text(message.text)
+                        .font(.subheadline)
+                        .foregroundStyle(HXColor.inverseTextPrimary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(HXColor.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+            } else if message.role == "peer" {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("对方")
+                        .font(.caption2)
+                        .foregroundStyle(HXColor.textTertiary)
+
+                    Text(message.text)
+                        .font(.subheadline)
+                        .foregroundStyle(HXColor.textPrimary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                Spacer(minLength: 30)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("AI 辅助建议")
+                        .font(.caption2)
+                        .foregroundStyle(HXColor.textTertiary)
+
+                    Text(message.text)
+                        .font(.subheadline)
+                        .foregroundStyle(HXColor.textPrimary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                Spacer(minLength: 30)
+            }
+        }
+    }
+
+    private func message(from item: HeartbeatMessageItem) -> RelationshipMessage {
+        RelationshipMessage(
+            id: "heartbeat-\(item.id)",
+            role: item.senderUserId == store.currentUserID ? "user" : "peer",
+            text: item.content,
+            streaming: false
+        )
+    }
+
+    private func overviewChip(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(HXColor.textTertiary)
+            Text(value)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(HXColor.textPrimary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(HXColor.cardBackgroundMuted, in: Capsule())
     }
 }

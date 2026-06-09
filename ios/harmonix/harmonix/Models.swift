@@ -43,6 +43,7 @@ struct UserProfilePatch: Encodable {
     let gender: String?
     let age: Int?
     let location: String?
+    let occupation: String?
 }
 
 struct UserTraitItem: Decodable, Identifiable, Hashable {
@@ -66,6 +67,9 @@ struct UserProfileResponse: Decodable {
     let gender: String?
     let age: Int?
     let location: String?
+    let occupation: String?
+    let avatarUrl: String?
+    let verificationStatus: String?
     let onboardingStage: String
     let traits: [UserTraitItem]
 
@@ -75,8 +79,101 @@ struct UserProfileResponse: Decodable {
         case gender
         case age
         case location
+        case occupation
+        case avatarUrl = "avatar_url"
+        case verificationStatus = "verification_status"
         case onboardingStage = "onboarding_stage"
         case traits
+    }
+}
+
+struct AvatarUploadResponse: Decodable {
+    let avatarUrl: String
+
+    enum CodingKeys: String, CodingKey {
+        case avatarUrl = "avatar_url"
+    }
+}
+
+struct FeedbackTagsResponse: Decodable {
+    let tags: [String]
+}
+
+struct RelationshipProfilePatch: Encodable {
+    let selfProfile: [String]?
+    let idealPartnerProfile: [String]?
+    let relationshipPriorities: [String]?
+    let growthPlan: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case selfProfile = "self_profile"
+        case idealPartnerProfile = "ideal_partner_profile"
+        case relationshipPriorities = "relationship_priorities"
+        case growthPlan = "growth_plan"
+    }
+}
+
+struct RelationshipProfileResponse: Decodable {
+    let userId: Int
+    let selfProfile: [String]
+    let idealPartnerProfile: [String]
+    let relationshipPriorities: [String]
+    let growthPlan: [String]
+    let source: String
+    let updatedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case selfProfile = "self_profile"
+        case idealPartnerProfile = "ideal_partner_profile"
+        case relationshipPriorities = "relationship_priorities"
+        case growthPlan = "growth_plan"
+        case source
+        case updatedAt = "updated_at"
+    }
+}
+
+/// C2: a recent AI-detected cognitive update (trait-refresh candidate) surfaced
+/// in the AI Tab so the user can see how the system's understanding is evolving.
+struct TraitRefreshCandidateItem: Decodable, Identifiable {
+    let id: Int
+    let sessionId: String
+    let sourceMode: String
+    let traitKey: String
+    let proposedValueText: String?
+    let proposedValueNumber: Double?
+    let confidence: Double
+    let evidenceSnippet: String
+    let status: String
+    let firstSeenAt: String
+    let lastSeenAt: String
+    let updatedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case sessionId = "session_id"
+        case sourceMode = "source_mode"
+        case traitKey = "trait_key"
+        case proposedValueText = "proposed_value_text"
+        case proposedValueNumber = "proposed_value_number"
+        case confidence
+        case evidenceSnippet = "evidence_snippet"
+        case status
+        case firstSeenAt = "first_seen_at"
+        case lastSeenAt = "last_seen_at"
+        case updatedAt = "updated_at"
+    }
+}
+
+struct TraitRefreshCandidateListResponse: Decodable {
+    let userId: Int
+    let total: Int
+    let candidates: [TraitRefreshCandidateItem]
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case total
+        case candidates
     }
 }
 
@@ -575,6 +672,7 @@ struct VoiceSessionDetailResponse: Decodable {
     let summaryText: String
     let latestDiscovery: String?
     let discoveryCount: Int
+    let conversationContext: VoiceConversationContextPayload?
     let turns: [VoiceSessionTurnItem]
 
     enum CodingKeys: String, CodingKey {
@@ -590,6 +688,7 @@ struct VoiceSessionDetailResponse: Decodable {
         case summaryText = "summary_text"
         case latestDiscovery = "latest_discovery"
         case discoveryCount = "discovery_count"
+        case conversationContext = "conversation_context"
         case turns
     }
 }
@@ -704,6 +803,45 @@ struct ChatMessage: Identifiable, Hashable {
     }
 }
 
+struct CandidateProfile: Decodable {
+    let nickname: String?
+    let age: Int?
+    let occupation: String?
+    let location: String?
+    let photoURL: String?
+    let distanceLabel: String?
+    let verificationStatus: String
+    let matchedPreferences: [String]
+    let riskFlags: [String]
+
+    var isVerified: Bool { verificationStatus == "verified" }
+
+    enum CodingKeys: String, CodingKey {
+        case nickname
+        case age
+        case occupation
+        case location
+        case photoURL = "photo_url"
+        case distanceLabel = "distance_label"
+        case verificationStatus = "verification_status"
+        case matchedPreferences = "matched_preferences"
+        case riskFlags = "risk_flags"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        nickname = try c.decodeIfPresent(String.self, forKey: .nickname)
+        age = try c.decodeIfPresent(Int.self, forKey: .age)
+        occupation = try c.decodeIfPresent(String.self, forKey: .occupation)
+        location = try c.decodeIfPresent(String.self, forKey: .location)
+        photoURL = try c.decodeIfPresent(String.self, forKey: .photoURL)
+        distanceLabel = try c.decodeIfPresent(String.self, forKey: .distanceLabel)
+        verificationStatus = try c.decodeIfPresent(String.self, forKey: .verificationStatus) ?? "unverified"
+        matchedPreferences = try c.decodeIfPresent([String].self, forKey: .matchedPreferences) ?? []
+        riskFlags = try c.decodeIfPresent([String].self, forKey: .riskFlags) ?? []
+    }
+}
+
 struct MatchItem: Decodable, Identifiable {
     let id: Int
     let candidateUserId: Int
@@ -713,6 +851,7 @@ struct MatchItem: Decodable, Identifiable {
     let aiReasonText: String?
     let interestPriority: Int?
     let waitDeadline: String?
+    let profile: CandidateProfile?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -723,6 +862,7 @@ struct MatchItem: Decodable, Identifiable {
         case aiReasonText = "ai_reason_text"
         case interestPriority = "interest_priority"
         case waitDeadline = "wait_deadline"
+        case profile
     }
 }
 
@@ -745,6 +885,7 @@ struct ReceivedInterestItem: Decodable, Identifiable {
     let aiReasonText: String?
     let status: String
     let waitDeadline: String?
+    let profile: CandidateProfile?
 
     enum CodingKeys: String, CodingKey {
         case matchId = "match_id"
@@ -753,6 +894,7 @@ struct ReceivedInterestItem: Decodable, Identifiable {
         case aiReasonText = "ai_reason_text"
         case status
         case waitDeadline = "wait_deadline"
+        case profile
     }
 }
 
@@ -807,6 +949,125 @@ struct MatchFeedbackResponse: Decodable {
     enum CodingKeys: String, CodingKey {
         case matchId = "match_id"
         case feedbackSaved = "feedback_saved"
+    }
+}
+
+struct MatchPreferencesPatch: Encodable {
+    let minAge: Int?
+    let maxAge: Int?
+    let preferredLocations: [String]?
+    let dealbreakers: [String]?
+    let priorityTags: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case minAge = "min_age"
+        case maxAge = "max_age"
+        case preferredLocations = "preferred_locations"
+        case dealbreakers
+        case priorityTags = "priority_tags"
+    }
+}
+
+struct MatchPreferencesResponse: Decodable {
+    let userId: Int
+    let minAge: Int?
+    let maxAge: Int?
+    let preferredLocations: [String]
+    let dealbreakers: [String]
+    let priorityTags: [String]
+    let updatedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case minAge = "min_age"
+        case maxAge = "max_age"
+        case preferredLocations = "preferred_locations"
+        case dealbreakers
+        case priorityTags = "priority_tags"
+        case updatedAt = "updated_at"
+    }
+}
+
+struct HeartbeatMatchItem: Decodable, Identifiable {
+    var id: Int { matchId }
+
+    let matchId: Int
+    let peerUserId: Int
+    let peerNickname: String?
+    let status: String
+    let lastMessage: String?
+    let lastMessageAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case matchId = "match_id"
+        case peerUserId = "peer_user_id"
+        case peerNickname = "peer_nickname"
+        case status
+        case lastMessage = "last_message"
+        case lastMessageAt = "last_message_at"
+    }
+}
+
+struct HeartbeatMatchListResponse: Decodable {
+    let userId: Int
+    let matches: [HeartbeatMatchItem]
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case matches
+    }
+}
+
+struct HeartbeatMessageItem: Decodable, Identifiable {
+    let id: Int
+    let matchId: Int
+    let senderUserId: Int
+    let content: String
+    let createdAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case matchId = "match_id"
+        case senderUserId = "sender_user_id"
+        case content
+        case createdAt = "created_at"
+    }
+}
+
+struct HeartbeatMessageListResponse: Decodable {
+    let matchId: Int
+    let messages: [HeartbeatMessageItem]
+
+    enum CodingKeys: String, CodingKey {
+        case matchId = "match_id"
+        case messages
+    }
+}
+
+struct HeartbeatMessageRequest: Encodable {
+    let content: String
+}
+
+struct HeartbeatMessageResponse: Decodable {
+    let message: HeartbeatMessageItem
+}
+
+struct HeartbeatAISuggestionRequest: Encodable {
+    let intent: String
+    let draft: String?
+}
+
+struct HeartbeatAISuggestionResponse: Decodable {
+    let matchId: Int
+    let intent: String?
+    let suggestion: String
+    let source: String
+
+    enum CodingKeys: String, CodingKey {
+        case matchId = "match_id"
+        case intent
+        case suggestion
+        case source
     }
 }
 

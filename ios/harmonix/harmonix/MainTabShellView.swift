@@ -30,6 +30,7 @@ struct MainTabShellView: View {
                     Label("我的", systemImage: "person.crop.circle")
                 }
         }
+        .tint(HXColor.accent)
         .task {
             await store.refreshHeartbeatState()
         }

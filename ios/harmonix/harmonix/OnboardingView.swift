@@ -69,6 +69,7 @@ struct OnboardingView: View {
     @State private var extractionStage: ExtractionStage = .collecting
     @State private var recordingLevel: CGFloat = 0.18
     @State private var waveformPhase: CGFloat = 0
+    @State private var showVoiceEntry = false
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -107,9 +108,19 @@ struct OnboardingView: View {
             .onTapGesture {
                 inputFocused = false
             }
+            .fullScreenCover(isPresented: $showVoiceEntry) {
+                VoiceChatView(
+                    store: store,
+                    initialMode: .onboarding,
+                    entryContext: .onboarding(openingMessage: onboardingOpeningMessage)
+                )
+            }
         }
         .task {
             await loadSession()
+            if !showVoiceEntry {
+                showVoiceEntry = true
+            }
         }
         .onChange(of: store.voiceSyncStatus) { _, newValue in
             switch newValue {
@@ -381,6 +392,7 @@ struct OnboardingView: View {
         if isTranscribing { return "正在整理你的语音" }
         if store.voiceSyncStatus == .syncing { return "正在同步语音记录..." }
         if isExtracting { return "正为你生成特质档案" }
+        if messages.isEmpty { return "建议直接从语音开始，更容易自然表达" }
         if canExtract { return "聊得很深入了，可以生成画像了" }
         return "已聊 \(messageCount) 条，慢慢来"
     }
@@ -393,33 +405,33 @@ struct OnboardingView: View {
                         .font(.system(size: 26, weight: .bold, design: .rounded))
                         .foregroundStyle(HXColor.textPrimary)
 
-                    Text("语音助手会从你的表达里理解你的性格和关系期待")
+                    Text("默认从语音开始，让 AI 先认真听你说，再慢慢理解你的需求、故事和理想对象")
                         .font(.subheadline)
                         .foregroundStyle(HXColor.textSecondary)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Spacer(minLength: 8)
 
-                NavigationLink {
-                    VoiceChatView(
-                        store: store,
-                        initialMode: .onboarding,
-                        entryContext: .onboarding(openingMessage: onboardingOpeningMessage)
-                    )
+                Button {
+                    showVoiceEntry = true
                 } label: {
-                    Image(systemName: "phone.connection.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(HXColor.textPrimary)
-                        .frame(width: 38, height: 38)
-                        .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(HXColor.cardStroke, lineWidth: 1)
-                        )
+                    HStack(spacing: 6) {
+                        Image(systemName: "phone.connection.fill")
+                        Text("进入语音")
+                    }
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(HXColor.textPrimary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(HXColor.cardStroke, lineWidth: 1)
+                    )
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("打开语音")
+                .accessibilityLabel("进入语音倾听模式")
 
                 #if DEBUG
                 Button {
@@ -487,7 +499,7 @@ struct OnboardingView: View {
 
     private var guidanceBanner: some View {
         HStack(spacing: 10) {
-            Text("真实最重要 · 我们不需要过度推销你，只给你合适的人。说越准确，匹配越精准。")
+            Text("建议先从语音开始。像倾诉一样自然表达，AI 会更容易理解你的故事、需求和理想对象。")
         }
         .font(.subheadline)
         .foregroundStyle(HXColor.textSecondary)
@@ -512,22 +524,34 @@ struct OnboardingView: View {
 
     private var emptyStateView: some View {
         VStack(spacing: 12) {
-            Image(systemName: "heart.text.square")
+            Image(systemName: "waveform.and.mic")
                 .font(.system(size: 28, weight: .medium))
                 .foregroundStyle(Color(red: 0.81, green: 0.45, blue: 0.43).opacity(0.7))
 
-            Text("从一个真实的小片段开始")
+            Text("先用语音说一段真实的自己")
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(HXColor.textPrimary)
 
-            Text("比如：最近一次让你心动，或者有点失落的相处经历")
+            Text("比如：最近一次让你心动，或者一段你反复在意的相处经历")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
                 .multilineTextAlignment(.center)
 
-            Text("不用组织答案，像聊天一样说就好")
+            Text("如果你更习惯打字，也可以继续在下面输入")
                 .font(.caption)
                 .foregroundStyle(HXColor.textTertiary)
+
+            Button {
+                showVoiceEntry = true
+            } label: {
+                Text("进入语音倾听模式")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(HXColor.inverseTextPrimary)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 11)
+                    .background(HXColor.accent, in: Capsule(style: .continuous))
+            }
+            .buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 34)
@@ -703,9 +727,6 @@ struct OnboardingView: View {
             }
         } catch {
             store.errorMessage = error.localizedDescription
-            if messages.isEmpty {
-                messages = [ChatMessage(id: "fb", role: "assistant", content: "你好！很高兴认识你，随便聊聊就好。")]
-            }
         }
     }
 

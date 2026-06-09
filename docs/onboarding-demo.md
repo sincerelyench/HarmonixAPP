@@ -105,6 +105,11 @@ Decision 页改进（P1）:
 - 心动按钮在 mutual 状态显示"确认心动，开始专属旅程"
 - 未满足条件时 hint 以 · 分隔多条原因
 
+当前 iOS 心动页说明:
+- 产品目标是双边真实聊天 + AI 辅助
+- iOS 当前通过 heartbeat API 展示真实双方消息流
+- AI 只生成开场或回复草稿，用户确认前不会自动发送，也不能冒充匹配对象
+
 ## 2.1) P2 UI additions (Week 3) — superseded in Discover tab by P3
 
 Note: the Discover tab P2 layout (婚恋进度卡 / 今日一题 / AI陪伴入口 / 情绪疏导卡) was **replaced** in P3 by the companion chat overlay + topic cards design. The P2 backend endpoints (`/ai/daily-question`, `/ai/daily-question/answer`) still exist but are no longer surfaced in the Discover UI.
@@ -344,3 +349,23 @@ These three scripts provide detailed narratives covering different relationship 
 - `docs/system-context-l1.md`
 - `docs/system-context-l2.md`
 - `docs/agent-error-prevention.md`
+- `docs/ios-revamp-regression-checklist.md`
+
+## 8) iOS revamp addendum (native app)
+
+The native iOS app is the active client. Behavior changes relevant to demoing it:
+
+- Root routing is server-authoritative (E1): the screen on launch is decided by the
+  server `users.onboarding_stage` (+ whether a nickname exists), reconciled into the
+  local cache in both directions. A stale/corrupted local flag no longer strands the
+  user on the wrong page. Stages: `init -> active -> confirmed`.
+- Match cards show an extended profile (B1): nickname, age/occupation/location/distance,
+  verification badge, and rule-derived matched-preference (green) / risk (red) chips.
+  `收到的心动` uses `GET /match/received-interests` exclusively.
+- AI Tab first screen shows a structured profile summary + 最近认知更新 + a 提升计划
+  entry (C2). The improvement plan detail page is reachable from both the AI Tab and 我的.
+- Heartbeat AI toolbox has 5 tools (D2): 开场白 / 回复 / 冷场急救 / 约会建议 / 关系推进建议.
+  Tools fill the composer draft only and never auto-send; the AI stays a sidecar.
+- Decision access is membership-gated (A1): non-members get 403; blank heartbeat messages
+  are rejected with an explicit 4xx code.
+

@@ -53,19 +53,24 @@ struct DecisionView: View {
     }
 
     private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("用户 \(candidateUserID)")
                 .font(.title3.weight(.bold))
                 .foregroundStyle(HXColor.textPrimary)
-            Text("查看当前阶段是否满足进入心动条件")
+            Text("查看当前关系是否已经进入心动推进阶段")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
+
+            Text("进入心动后，你可以在心动工作台与对方真实双向聊天，并随时调用 AI 辅助做开场、润色与关系推进建议。")
+                .font(.caption)
+                .foregroundStyle(HXColor.textTertiary)
+                .lineSpacing(2)
         }
-        .hxCard()
+        .hxElevatedCard()
     }
 
     private var mutualBanner: some View {
-        Text("对方已回应心动，可以开启专属旅程")
+        Text("对方已回应心动，可以进入心动工作台继续推进")
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(HXColor.statusGreen)
             .padding(12)
@@ -104,7 +109,7 @@ struct DecisionView: View {
                 }
             }
         }
-        .hxCard()
+        .hxElevatedCard()
     }
 
     private func reasonCard(_ decision: MatchDecisionResponse) -> some View {
@@ -129,7 +134,7 @@ struct DecisionView: View {
                     .foregroundStyle(HXColor.statusRed)
             }
         }
-        .hxCard()
+        .hxElevatedCard()
     }
 
     private func checksCard(_ decision: MatchDecisionResponse) -> some View {
@@ -149,7 +154,7 @@ struct DecisionView: View {
                 }
             }
         }
-        .hxCard()
+        .hxElevatedCard()
     }
 
     private func heartbeatButton(_ decision: MatchDecisionResponse) -> some View {
@@ -174,7 +179,7 @@ struct DecisionView: View {
         NavigationLink {
             RelationshipChatView(store: store, preselectedMatchID: matchID)
         } label: {
-            Text("进入心动对话")
+            Text("进入心动工作台")
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(HXSecondaryButtonStyle())
@@ -210,7 +215,7 @@ struct DecisionView: View {
             let response = try await store.decisionService.confirmHeartbeat(matchID: matchID)
             if response.status == "heartbeat" {
                 store.setHasHeartbeat(true)
-                actionMessage = "已进入心动阶段，可以开始专属对话。"
+                actionMessage = "已进入心动阶段，可以开始关系推进准备。"
                 actionMessageIsError = false
                 navigateToHeartbeatChat = true
             } else {

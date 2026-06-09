@@ -70,6 +70,7 @@ _EXTRACT_MIN_NEW_MESSAGES = 8       # don't run unless ≥ 8 new msgs since last
 _EXTRACT_MIN_INTERVAL_SECONDS = 60  # at least 60 s between runs per user
 _EXTRACT_MAX_MEMORIES_PER_RUN = 5   # cap so one noisy session doesn't flood DB
 _EXTRACT_MIN_CONFIDENCE = 0.5       # discard anything below this
+_LISTENING_MIN_CHARS = 200          # listening_record: run when ≥ 200 user chars accumulated
 
 # Memory caps per user
 _MAX_MEMORIES_PER_USER = 300
@@ -425,11 +426,36 @@ def _extract_state_key(user_id: int) -> str:
     return f"{_EXTRACT_STATE_PREFIX}:{user_id}"
 
 
-async def _should_run_extraction(user_id: int, new_message_count: int) -> bool:
+def _extract_state_key_for_session(session_id: str) -> str:
+    return f"{_EXTRACT_STATE_PREFIX}:listening:{session_id}"
+
+
+async def _should_run_extraction(
+    user_id: int,
+    new_message_count: int,
+    char_count: int | None = None,
+    session_id: str | None = None,
+) -> bool:
     """
-    Throttle gate: returns True only if we have enough new messages AND
+    Throttle gate: returns True only if enough new content exists AND
     enough time has passed since the last extraction run.
+
+    For listening_record mode (char_count + session_id provided):
+    uses character-count threshold per session.
+    For other modes: uses message-count threshold per user.
     """
+    if char_count is not None and session_id is not None:
+        state = await cache_get_json(_extract_state_key_for_session(session_id))
+        if not isinstance(state, dict):
+            return char_count >= _LISTENING_MIN_CHARS
+        chars_since = char_count - state.get("last_char_count", 0)
+        last_run_at = state.get("last_run_at", 0.0)
+        time_since = time() - last_run_at
+        return (
+            chars_since >= _LISTENING_MIN_CHARS
+            and time_since >= _EXTRACT_MIN_INTERVAL_SECONDS
+        )
+
     state = await cache_get_json(_extract_state_key(user_id))
     if not isinstance(state, dict):
         return new_message_count >= _EXTRACT_MIN_NEW_MESSAGES
@@ -444,9 +470,20 @@ async def _should_run_extraction(user_id: int, new_message_count: int) -> bool:
     )
 
 
-async def _mark_extraction_ran(user_id: int, current_msg_count: int) -> None:
-    state = {"last_msg_count": current_msg_count, "last_run_at": time()}
-    await cache_set_json(_extract_state_key(user_id), state, _EXTRACT_STATE_TTL_SECONDS)
+async def _mark_extraction_ran(
+    user_id: int,
+    current_msg_count: int,
+    char_count: int | None = None,
+    session_id: str | None = None,
+) -> None:
+    if char_count is not None and session_id is not None:
+        state = {"last_char_count": char_count, "last_run_at": time()}
+        await cache_set_json(
+            _extract_state_key_for_session(session_id), state, _EXTRACT_STATE_TTL_SECONDS
+        )
+    else:
+        state = {"last_msg_count": current_msg_count, "last_run_at": time()}
+        await cache_set_json(_extract_state_key(user_id), state, _EXTRACT_STATE_TTL_SECONDS)
 
 
 _EXTRACTION_SCHEMA: dict[str, Any] = {
@@ -666,6 +703,8 @@ async def extract_memories_from_chat(
     current_msg_count: int,
     existing_index: str = "",
     match_id: int | None = None,
+    current_char_count: int | None = None,
+    session_id: str | None = None,
 ) -> list[UserMemory]:
     """
     Async extraction pipeline.  Designed to be called as a background task
@@ -679,7 +718,11 @@ async def extract_memories_from_chat(
     4. Validate + write each memory
     5. Update throttle state
     """
-    if not await _should_run_extraction(user_id, current_msg_count):
+    if not await _should_run_extraction(
+        user_id, current_msg_count,
+        char_count=current_char_count,
+        session_id=session_id,
+    ):
         return []
 
     # Build a compact view of the recent conversation (last 20 messages)
@@ -739,7 +782,11 @@ async def extract_memories_from_chat(
         )
         written.extend(rel_written)
 
-    await _mark_extraction_ran(user_id, current_msg_count)
+    await _mark_extraction_ran(
+        user_id, current_msg_count,
+        char_count=current_char_count,
+        session_id=session_id,
+    )
     if written:
         logger.info(
             "memory.extracted user_id=%s match_id=%s count=%s",

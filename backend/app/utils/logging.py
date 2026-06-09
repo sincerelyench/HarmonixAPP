@@ -12,8 +12,9 @@ class _JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
-        request_id = get_request_id()
+        request_id = getattr(record, "request_id", None) or get_request_id()
         if request_id:
+            record.request_id = request_id
             payload["request_id"] = request_id
         fields = getattr(record, "fields", None)
         if isinstance(fields, dict):

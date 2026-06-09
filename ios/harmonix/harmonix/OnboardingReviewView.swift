@@ -8,82 +8,40 @@ struct OnboardingReviewView: View {
     @State private var editingText = ""
     @State private var addingSection: String?
     @State private var addingText = ""
-
-    private let sections: [(String, String)] = [
-        ("strength", "你的优势 ✨"),
-        ("challenge", "需要留意 🔍"),
-        ("ideal", "理想画像 💫"),
-        ("priority", "关系优先级 🎯"),
-    ]
+    @State private var isSaving = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("你的特质档案")
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(HXColor.textPrimary)
+                VStack(alignment: .leading, spacing: 18) {
+                    headerCard
 
-                    Text("AI 已提炼出以下洞察，你可以编辑或删除")
-                        .font(.subheadline)
-                        .foregroundStyle(HXColor.textSecondary)
-
-                    ForEach(sections, id: \.0) { section in
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                Text(section.1).font(.headline)
-                                    .foregroundStyle(HXColor.textPrimary)
-                                Spacer()
-                                Button("+ 添加") {
-                                    addingSection = section.0
-                                    addingText = ""
-                                }
-                                .font(.caption)
-                                .foregroundStyle(HXColor.accent)
-                            }
-                            let tags = tagsBySection[section.0] ?? []
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), alignment: .leading)], alignment: .leading, spacing: 8) {
-                                ForEach(tags, id: \.self) { tag in
-                                    HStack(spacing: 6) {
-                                        Button(tag) {
-                                            editingSection = section.0
-                                            editingOriginalTag = tag
-                                            editingText = tag
-                                        }
-                                        .buttonStyle(.plain)
-                                        .foregroundStyle(HXColor.textPrimary.opacity(0.72))
-                                        .lineLimit(1)
-                                        Button("×") {
-                                            removeTag(tag, from: section.0)
-                                        }
-                                        .foregroundStyle(HXColor.textTertiary)
-                                    }
-                                    .font(.caption.weight(.semibold))
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 8)
-                                    .background(HXColor.accent.opacity(0.08))
-                                    .clipShape(Capsule())
-                                }
-                            }
-                        }
-                        .hxCard()
+                    ForEach(reviewSections) { section in
+                        sectionCard(section)
                     }
 
-                    Text("这些内容只用于内部匹配计算，不会直接展示给对方")
-                        .font(.footnote)
-                        .foregroundStyle(HXColor.textTertiary)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("这些内容用于帮助 AI 理解你，并支持后续匹配解释。")
+                        Text("确认后会保存到长期婚恋档案，你后续仍可以继续补充和修正。")
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(HXColor.textTertiary)
+                    .padding(.horizontal, 2)
 
-                    Button("确认并进入主页 →") {
-                        store.completeOnboardingReview()
+                    Button(isSaving ? "保存中..." : "确认这份档案并进入主页") {
+                        Task { await saveAndContinue() }
                     }
                     .buttonStyle(HXPrimaryButtonStyle())
+                    .disabled(isSaving)
                 }
                 .padding(16)
             }
             .background(HXColor.pageBackground)
             .onAppear {
                 if tagsBySection.isEmpty {
-                    tagsBySection = classifyTraits(store.extractedTraits)
+                    tagsBySection = Dictionary(
+                        uniqueKeysWithValues: buildStructuredReviewSections(from: store.extractedTraits).map { ($0.id, $0.tags) }
+                    )
                 }
             }
             .alert("编辑标签", isPresented: Binding(
@@ -124,7 +82,156 @@ struct OnboardingReviewView: View {
         }
     }
 
+    private var reviewSections: [StructuredReviewSection] {
+        let seeded = buildStructuredReviewSections(from: store.extractedTraits)
+        return seeded.map { section in
+            StructuredReviewSection(
+                id: section.id,
+                title: section.title,
+                subtitle: section.subtitle,
+                emptyText: section.emptyText,
+                tags: tagsBySection[section.id] ?? section.tags
+            )
+        }
+    }
+
+    private var headerCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("你的婚恋档案初稿")
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .foregroundStyle(HXColor.textPrimary)
+
+            Text("这不是简单标签墙，而是一份可以帮你看清自己、理解偏好、明确关系方向的第一版结构化总结。")
+                .font(.subheadline)
+                .foregroundStyle(HXColor.textSecondary)
+                .lineSpacing(3)
+
+            HStack(spacing: 8) {
+                statChip(title: "4 个板块", value: "已生成")
+                statChip(title: "可编辑", value: "可删改")
+            }
+        }
+        .hxCard()
+    }
+
+    private func sectionCard(_ section: StructuredReviewSection) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(section.title)
+                        .font(.headline)
+                        .foregroundStyle(HXColor.textPrimary)
+
+                    Text(section.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(HXColor.textSecondary)
+                        .lineSpacing(2)
+                }
+
+                Spacer(minLength: 12)
+
+                VStack(alignment: .trailing, spacing: 8) {
+                    Text("\(section.tags.filter { !$0.isEmpty }.count) 条")
+                        .hxStatusBadge(color: HXColor.accent)
+
+                    Button("添加") {
+                        addingSection = section.id
+                        addingText = ""
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(HXColor.accent)
+                }
+            }
+
+            if section.tags.isEmpty {
+                Text(section.emptyText)
+                    .font(.subheadline)
+                    .foregroundStyle(HXColor.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 14)
+                    .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), alignment: .leading)], alignment: .leading, spacing: 10) {
+                    ForEach(section.tags, id: \.self) { tag in
+                        tagChip(tag, sectionID: section.id)
+                    }
+                }
+            }
+        }
+        .hxCard()
+    }
+
+    private func tagChip(_ tag: String, sectionID: String) -> some View {
+        HStack(spacing: 8) {
+            Button(tag) {
+                editingSection = sectionID
+                editingOriginalTag = tag
+                editingText = tag
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(HXColor.textPrimary.opacity(0.78))
+            .lineLimit(2)
+            .multilineTextAlignment(.leading)
+
+            Spacer(minLength: 0)
+
+            Button {
+                removeTag(tag, from: sectionID)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(HXColor.textTertiary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("删除标签")
+        }
+        .font(.caption.weight(.semibold))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .background(HXColor.accentSoftFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(HXColor.accent.opacity(0.15), lineWidth: 1)
+        )
+    }
+
+    private func statChip(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(HXColor.textTertiary)
+            Text(value)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(HXColor.textPrimary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(HXColor.cardBackgroundMuted, in: Capsule())
+    }
+
     private func removeTag(_ tag: String, from section: String) {
         tagsBySection[section] = (tagsBySection[section] ?? []).filter { $0 != tag }
+    }
+
+    private func saveAndContinue() async {
+        guard !isSaving else { return }
+        isSaving = true
+        defer { isSaving = false }
+
+        do {
+            _ = try await store.userService.patchRelationshipProfile(
+                RelationshipProfilePatch(
+                    selfProfile: tagsBySection["self_profile"] ?? [],
+                    idealPartnerProfile: tagsBySection["ideal_partner_profile"] ?? [],
+                    relationshipPriorities: tagsBySection["relationship_priorities"] ?? [],
+                    growthPlan: tagsBySection["growth_plan"] ?? []
+                )
+            )
+            store.completeOnboardingReview()
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
     }
 }

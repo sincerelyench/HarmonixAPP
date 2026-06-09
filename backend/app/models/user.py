@@ -35,6 +35,10 @@ class User(Base):
     gender: Mapped[str] = mapped_column(Text, nullable=True)
     age: Mapped[int] = mapped_column(Integer, nullable=True)
     location: Mapped[str] = mapped_column(Text, nullable=True)
+    # B1: match-card profile fields. Nullable until provided by the user.
+    occupation: Mapped[str] = mapped_column(Text, nullable=True)
+    avatar_url: Mapped[str] = mapped_column(Text, nullable=True)
+    verification_status: Mapped[str] = mapped_column(Text, default="unverified")
     onboarding_stage: Mapped[str] = mapped_column(Text, default="init")
     # Set when a user has confirmed heartbeat; uses BigInteger to match BIGSERIAL PKs.
     heartbeat_match_id: Mapped[int] = mapped_column(BigInteger, nullable=True)
@@ -77,6 +81,36 @@ class UserEmbedding(Base):
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )
+
+
+class UserRelationshipProfile(Base):
+    __tablename__ = "user_relationship_profiles"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    self_profile: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    ideal_partner_profile: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    relationship_priorities: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    growth_plan: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="derived")
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+
+
+class MatchPreferences(Base):
+    __tablename__ = "match_preferences"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    min_age: Mapped[int] = mapped_column(Integer, nullable=True)
+    max_age: Mapped[int] = mapped_column(Integer, nullable=True)
+    preferred_locations: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    dealbreakers: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    priority_tags: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
 
 
 class UserMemory(Base):

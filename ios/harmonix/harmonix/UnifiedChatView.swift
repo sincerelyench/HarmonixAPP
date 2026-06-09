@@ -14,6 +14,11 @@ struct UnifiedChatView: View {
     @State private var subtitle = "把想说的话留在这里，语音页只负责实时交流。"
     @State private var draft = ""
     @State private var selectionGeneration = 0
+    // C2: structured profile summary + recent cognitive updates shown above the chat.
+    @State private var relationshipProfile: RelationshipProfileResponse?
+    @State private var recentUpdates: [TraitRefreshCandidateItem] = []
+    @State private var showCompanionVoice = false
+    @State private var showListeningVoice = false
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -28,6 +33,7 @@ struct UnifiedChatView: View {
 
                 VStack(spacing: 14) {
                     topBar
+                    profileSummaryCard
                     conversationCard
                     composerSection
                 }
@@ -40,9 +46,22 @@ struct UnifiedChatView: View {
             .onTapGesture {
                 inputFocused = false
             }
+            .fullScreenCover(isPresented: $showCompanionVoice) {
+                VoiceChatView(store: store, companionSessionID: voiceEntrySessionID, initialMode: .companion)
+            }
+            .fullScreenCover(isPresented: $showListeningVoice) {
+                VoiceChatView(store: store, initialMode: .listeningRecord)
+            }
         }
         .task {
-            await loadSessions(selecting: nil)
+            // Consume any session handoff (e.g. from a voice session) set before this
+            // view became active, so we open directly on the latest written session.
+            let pending = store.pendingSessionID
+            store.pendingSessionID = nil
+            await loadSessions(selecting: pending)
+        }
+        .task {
+            await loadProfileSummary()
         }
         .onChange(of: store.pendingSessionID) { _, newValue in
             if let sessionID = newValue {
@@ -50,38 +69,53 @@ struct UnifiedChatView: View {
                 Task { await loadSessions(selecting: sessionID) }
             }
         }
+        .onAppear {
+            // Re-fetch the current session on reappear (tab switch / pop back) so turns
+            // added elsewhere (e.g. a voice session) show without a manual refresh.
+            Task { await reloadCurrentSessionIfPossible() }
+        }
     }
 
     private var topBar: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title)
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundStyle(HXColor.textPrimary)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title)
+                        .font(.system(size: 28, weight: .bold, design: .rounded))
+                        .foregroundStyle(HXColor.textPrimary)
 
-                Text(subtitle)
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(HXColor.textSecondary)
-                    .lineSpacing(2)
+                    Text(subtitle)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(HXColor.textSecondary)
+                        .lineSpacing(2)
+                }
+
+                Spacer(minLength: 12)
+
+                Button {
+                    showCompanionVoice = true
+                } label: {
+                    Label("通话", systemImage: "phone.connection.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(HXColor.textPrimary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(HXColor.surfaceGlassSecondary, in: Capsule())
+                        .overlay(
+                            Capsule()
+                                .stroke(HXColor.glassStroke, lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
             }
 
-            Spacer(minLength: 12)
-
-            NavigationLink {
-                VoiceChatView(store: store, companionSessionID: voiceEntrySessionID, initialMode: .companion)
-            } label: {
-                Label("通话", systemImage: "phone.connection.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(HXColor.textPrimary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .background(HXColor.surfaceGlassSecondary, in: Capsule())
-                    .overlay(
-                        Capsule()
-                            .stroke(HXColor.glassStroke, lineWidth: 1)
-                    )
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    insightPill(title: activeSessionBadgeTitle, value: activeSessionBadgeValue)
+                    insightPill(title: "历史会话", value: "\(sessions.count)")
+                    insightPill(title: "当前消息", value: "\(messages.count)")
+                }
             }
-            .buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
@@ -90,6 +124,151 @@ struct UnifiedChatView: View {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .stroke(HXColor.glassStroke, lineWidth: 1)
         )
+    }
+
+    // MARK: - C2: structured profile summary
+
+    private var profileSummaryCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center) {
+                Text("婚恋档案摘要")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(HXColor.textPrimary)
+                Spacer(minLength: 8)
+                NavigationLink {
+                    ImprovementPlanView(store: store)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chart.line.uptrend.xyaxis")
+                            .font(.system(size: 12, weight: .bold))
+                        Text("提升计划")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .foregroundStyle(HXColor.accent)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(HXColor.surfaceGlassSecondary, in: Capsule())
+                    .overlay(Capsule().stroke(HXColor.glassStroke, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+
+            if hasSummaryContent, let profile = relationshipProfile {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 10) {
+                        summaryTagGroup(title: "我理解的你", tags: profile.selfProfile)
+                        summaryTagGroup(title: "理想对象", tags: profile.idealPartnerProfile)
+                        summaryTagGroup(title: "婚恋优先级", tags: profile.relationshipPriorities)
+                    }
+                    .padding(.vertical, 2)
+                }
+            } else {
+                Text("完成档案建立后，这里会展示你的结构化画像，而不只是会话统计。")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(HXColor.textSecondary)
+                    .lineSpacing(2)
+            }
+
+            if let latest = recentUpdates.first {
+                recentUpdateRow(latest: latest, moreCount: max(0, recentUpdates.count - 1))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(HXColor.surfaceGlassPrimary, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(HXColor.glassStroke, lineWidth: 1)
+        )
+    }
+
+    private func summaryTagGroup(title: String, tags: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(HXColor.textTertiary)
+            if tags.isEmpty {
+                Text("待补充")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(HXColor.textTertiary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(HXColor.surfaceGlassSecondary, in: Capsule())
+            } else {
+                HStack(spacing: 6) {
+                    ForEach(Array(tags.prefix(3)), id: \.self) { tag in
+                        Text(tag)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(HXColor.textPrimary)
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(HXColor.surfaceGlassSecondary, in: Capsule())
+                            .overlay(Capsule().stroke(HXColor.glassStroke, lineWidth: 1))
+                    }
+                }
+            }
+        }
+        .frame(minWidth: 120, alignment: .leading)
+    }
+
+    private func recentUpdateRow(latest: TraitRefreshCandidateItem, moreCount: Int) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(HXColor.accent)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text("最近认知更新")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(HXColor.textTertiary)
+                    if moreCount > 0 {
+                        Text("+\(moreCount)")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(HXColor.accent)
+                    }
+                }
+                Text(recentUpdateText(latest))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(HXColor.textSecondary)
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 2)
+    }
+
+    private func recentUpdateText(_ item: TraitRefreshCandidateItem) -> String {
+        let value = item.proposedValueText?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let value, !value.isEmpty {
+            return "\(traitKeyLabel(item.traitKey)): \(value)"
+        }
+        if let number = item.proposedValueNumber {
+            return "\(traitKeyLabel(item.traitKey)): \(String(format: "%.0f%%", max(0, min(number, 1)) * 100))"
+        }
+        return traitKeyLabel(item.traitKey)
+    }
+
+    private func traitKeyLabel(_ key: String) -> String {
+        let map: [String: String] = [
+            "attachment": "依恋风格",
+            "extroversion": "性格倾向",
+            "communication": "沟通风格",
+            "values": "价值观",
+            "marriage_priority": "婚恋优先级",
+            "love_language": "爱的语言",
+            "conflict_style": "冲突处理",
+            "financial": "金钱观",
+        ]
+        return map[key.lowercased()] ?? key
+    }
+
+    private var hasSummaryContent: Bool {
+        guard let profile = relationshipProfile else { return false }
+        return !profile.selfProfile.isEmpty
+            || !profile.idealPartnerProfile.isEmpty
+            || !profile.relationshipPriorities.isEmpty
     }
 
     private var conversationCard: some View {
@@ -139,6 +318,9 @@ struct UnifiedChatView: View {
             .onChange(of: messages.count) { _, _ in
                 scrollConversationToBottom(using: proxy)
             }
+            .refreshable {
+                await reloadCurrentSessionIfPossible()
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(
@@ -181,8 +363,8 @@ struct UnifiedChatView: View {
                         .stroke(HXColor.cardStroke, lineWidth: 1)
                 )
 
-                NavigationLink {
-                    VoiceChatView(store: store, initialMode: .listeningRecord)
+                Button {
+                    showListeningVoice = true
                 } label: {
                     Image(systemName: "waveform")
                         .font(.system(size: 18, weight: .semibold))
@@ -201,9 +383,10 @@ struct UnifiedChatView: View {
                 } label: {
                     Image(systemName: isStreaming ? "ellipsis" : "arrow.up")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(HXColor.inverseTextPrimary)
+                        .foregroundStyle(.white)
                         .frame(width: 46, height: 46)
-                        .background(HXColor.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .background(HXColor.accentGradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .shadow(color: HXColor.accent.opacity(0.3), radius: 8, x: 0, y: 4)
                 }
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isStreaming || isLoadingConversation)
             }
@@ -222,20 +405,20 @@ struct UnifiedChatView: View {
 
     private var emptyTitle: String {
         if selectedSessionID == nil {
-            return "想聊点什么？"
+            return "把今天真实的状态说出来"
         }
         if activeSessionMode == "onboarding" {
-            return "这是 onboarding 历史"
+            return "这是你的 onboarding 成长记录"
         }
         if activeSessionMode == "listening_record" {
-            return "这是倾听记录历史"
+            return "这是你的倾听记录历史"
         }
         return "这个会话里还没有消息"
     }
 
     private var emptySubtitle: String {
         if selectedSessionID == nil {
-            return "直接发一条消息，或者用右侧语音入口开始实时对话。"
+            return "这里承载你和 AI 的长期对话。可以直接打字，也可以从右侧语音入口进入实时交流。"
         }
         if activeSessionMode == "onboarding" || activeSessionMode == "listening_record" {
             return "这里保留历史查看；发送新消息会开始新的陪伴对话。"
@@ -247,15 +430,15 @@ struct UnifiedChatView: View {
         if activeSessionMode == "onboarding" || activeSessionMode == "listening_record" {
             return "发新消息会开始新的陪伴对话…"
         }
-        return "继续说点什么…"
+        return "把你现在最真实的想法发给我…"
     }
 
     private var continuationHintText: String? {
         switch activeSessionMode {
         case "onboarding":
-            return "你现在查看的是 onboarding 历史。发送新消息会开启新的陪伴对话，原有成长记录会继续保留。"
+            return "你现在查看的是 onboarding 历史。这里保留的是你建立婚恋档案的过程，新消息会开启新的陪伴对话。"
         case "listening_record":
-            return "你现在查看的是倾听记录历史。发送新消息会开启新的陪伴对话，原有记录会继续保留。"
+            return "你现在查看的是倾听记录历史。语音页负责实时交流，这里负责沉淀真正需要回看的内容。"
         default:
             return nil
         }
@@ -275,10 +458,11 @@ struct UnifiedChatView: View {
                 Spacer(minLength: 40)
                 Text(msg.content)
                     .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(HXColor.inverseTextPrimary)
+                    .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 11)
-                    .background(HXColor.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .background(HXColor.accentGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .shadow(color: HXColor.accent.opacity(0.28), radius: 8, x: 0, y: 4)
             } else {
                 Text(msg.content)
                     .font(.system(size: 17, weight: .medium, design: .rounded))
@@ -290,6 +474,7 @@ struct UnifiedChatView: View {
                         RoundedRectangle(cornerRadius: 18, style: .continuous)
                             .stroke(HXColor.cardStroke, lineWidth: 1)
                     )
+                    .shadow(color: HXColor.cardShadow, radius: 6, x: 0, y: 3)
                 Spacer(minLength: 40)
             }
         }
@@ -312,11 +497,25 @@ struct UnifiedChatView: View {
         .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
+    private func loadProfileSummary() async {
+        // C2: load the structured profile + recent cognitive updates for the AI Tab
+        // summary. Both are non-critical; failures degrade gracefully to the
+        // "档案建立后展示" empty state without surfacing an error alert.
+        async let profileTask = store.userService.relationshipProfile()
+        async let updatesTask = store.userService.traitRefreshCandidates(status: "pending", limit: 5)
+
+        if let profile = try? await profileTask {
+            relationshipProfile = profile
+        }
+        if let updates = try? await updatesTask {
+            recentUpdates = updates.candidates
+        }
+    }
+
     private func loadSessions(selecting preferredSessionID: String?) async {
         isLoadingSessions = true
         let gen = selectionGeneration
         defer { if selectionGeneration == gen { isLoadingSessions = false } }
-
         do {
             let loadedSessions = try await store.conversationService.listSessions(limit: 20)
             guard selectionGeneration == gen else { return }
@@ -372,8 +571,8 @@ struct UnifiedChatView: View {
         selectedSessionID = nil
         activeSessionMode = "companion"
         messages.removeAll()
-        title = "合拍语音助手"
-        subtitle = "把想说的话留在这里，语音页只负责实时交流。"
+        title = "AI 陪伴对话"
+        subtitle = "这里负责长期聊天和关系梳理，语音页只负责实时交流。"
         if clearDraft {
             draft = ""
         }
@@ -445,7 +644,14 @@ struct UnifiedChatView: View {
         if let title = detail.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
             return title
         }
-        return detail.mode == "onboarding" ? "认识真实的你" : "合拍语音助手"
+        switch detail.mode {
+        case "onboarding":
+            return "认识真实的你"
+        case "listening_record":
+            return "AI 倾听记录"
+        default:
+            return "AI 陪伴对话"
+        }
     }
 
     private func detailSubtitle(for detail: ConversationSessionDetailResponse) -> String {
@@ -462,6 +668,46 @@ struct UnifiedChatView: View {
             return "这是当前选中的 \(modeText)，还没有可展示的消息。"
         }
         return "当前查看 \(modeText)，共 \(detail.turns.count) 条消息。"
+    }
+
+    private var activeSessionBadgeTitle: String {
+        switch activeSessionMode {
+        case "onboarding":
+            return "当前视角"
+        case "listening_record":
+            return "当前视角"
+        default:
+            return "对话模式"
+        }
+    }
+
+    private var activeSessionBadgeValue: String {
+        switch activeSessionMode {
+        case "onboarding":
+            return "档案建立"
+        case "listening_record":
+            return "倾听沉淀"
+        default:
+            return "长期陪伴"
+        }
+    }
+
+    private func insightPill(title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(HXColor.textTertiary)
+            Text(value)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(HXColor.textPrimary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(HXColor.surfaceGlassSecondary, in: Capsule())
+        .overlay(
+            Capsule()
+                .stroke(HXColor.glassStroke, lineWidth: 1)
+        )
     }
 
     private func scrollConversationToBottom(using proxy: ScrollViewProxy, animated: Bool = true) {

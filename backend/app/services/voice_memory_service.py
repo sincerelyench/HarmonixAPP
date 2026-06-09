@@ -134,8 +134,10 @@ class VoiceMemoryService:
             .limit(20)
         )
         turn_rows = list(turns)
+        total_user_chars = 0
         for row in turn_rows:
             fallback_history.append({"role": "user", "content": row.user_transcript_final})
+            total_user_chars += len(row.user_transcript_final)
             if row.assistant_response_final:
                 fallback_history.append({"role": "assistant", "content": row.assistant_response_final})
 
@@ -148,6 +150,7 @@ class VoiceMemoryService:
                 match_id=session.match_id,
                 fallback_history=fallback_history,
                 fallback_msg_count=max(len([m for m in fallback_history if m.get("role") == "user"]), 1),
+                current_char_count=total_user_chars if session.mode == "listening_record" else None,
             )
             turn.extraction_status = VOICE_TURN_EXTRACTION_DONE
             await db.commit()

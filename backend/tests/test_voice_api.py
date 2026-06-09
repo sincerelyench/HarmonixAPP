@@ -1353,3 +1353,223 @@ def test_voice_text_turn_listening_record_does_not_generate_assistant_reply(monk
         assert mirrored_turns[0]["content"] == "今天开会时我有点紧张"
     finally:
         _clear_overrides()
+
+
+def test_voice_turn_commit_listening_record_tracks_topics(monkeypatch) -> None:
+    monkeypatch.setattr("app.main.init_db", _noop)
+    monkeypatch.setattr("app.main.init_redis", _noop)
+    monkeypatch.setattr("app.main.close_db", _noop)
+    monkeypatch.setattr("app.main.close_redis", _noop)
+
+    async def _get_session(**_kwargs):
+        return _FakeSession(
+            session_id="vs_listening_topics_1",
+            user_id=101,
+            mode="listening_record",
+            provider="doubao-realtime",
+            match_id=None,
+            status="active",
+            started_at=datetime.now(UTC),
+            finalized_at=None,
+        )
+
+    async def _commit_turn(**_kwargs):
+        return TurnCommitResult(accepted=True, extraction_status="pending", created=False)
+
+    async def _memory_version(**_kwargs):
+        return 9
+
+    async def _get_conversation_session(**_kwargs):
+        return None
+
+    async def _create_conversation_session(**kwargs):
+        return _FakeSession(
+            session_id=kwargs["session_id"],
+            user_id=kwargs["user_id"],
+            mode=kwargs["mode"],
+            provider="canonical",
+            match_id=kwargs["match_id"],
+            status="active",
+            started_at=datetime.now(UTC),
+            finalized_at=None,
+        )
+
+    async def _append_turn(**_kwargs):
+        return None
+
+    recorded: list[dict] = []
+
+    async def _record_topics_from_turn(**kwargs):
+        recorded.append(kwargs)
+        return None
+
+    # Listening must NOT bridge into the onboarding history.
+    async def _append_voice_turn(**_kwargs):
+        raise AssertionError("append_voice_turn must not run for listening_record")
+
+    monkeypatch.setattr("app.api.voice.voice_ledger_service.get_session", _get_session)
+    monkeypatch.setattr("app.api.voice.voice_ledger_service.commit_turn", _commit_turn)
+    monkeypatch.setattr("app.api.voice.voice_memory_service.get_memory_version", _memory_version)
+    monkeypatch.setattr("app.api.voice.conversation_service.get_session", _get_conversation_session)
+    monkeypatch.setattr("app.api.voice.conversation_service.create_session", _create_conversation_session)
+    monkeypatch.setattr("app.api.voice.conversation_service.append_turn", _append_turn)
+    monkeypatch.setattr("app.api.voice.onboard_chat_service.record_topics_from_turn", _record_topics_from_turn)
+    monkeypatch.setattr("app.api.voice.onboard_chat_service.append_voice_turn", _append_voice_turn)
+
+    _install_overrides()
+    try:
+        with TestClient(app) as client:
+            resp = client.post(
+                "/api/v1/voice/turns",
+                json={
+                    "session_id": "vs_listening_topics_1",
+                    "turn_id": "turn_l1",
+                    "sequence_no": 1,
+                    "user_transcript_final": "我平时做产品经理，周末喜欢爬山。",
+                    "assistant_response_final": "",
+                    "interrupted": False,
+                    "started_at": "2026-04-22T10:01:00Z",
+                    "ended_at": "2026-04-22T10:01:05Z",
+                    "provider_meta": {"latency_ms": 100},
+                },
+            )
+        assert resp.status_code == 200
+        assert resp.json()["accepted"] is True
+        assert len(recorded) == 1
+        assert recorded[0]["user_message"] == "我平时做产品经理，周末喜欢爬山。"
+    finally:
+        _clear_overrides()
+
+
+def test_voice_session_detail_listening_record_includes_conversation_context(monkeypatch) -> None:
+    monkeypatch.setattr("app.main.init_db", _noop)
+    monkeypatch.setattr("app.main.init_redis", _noop)
+    monkeypatch.setattr("app.main.close_db", _noop)
+    monkeypatch.setattr("app.main.close_redis", _noop)
+
+    async def _get_session(**_kwargs):
+        return _FakeSession(
+            session_id="vs_listening_detail_1",
+            user_id=101,
+            mode="listening_record",
+            provider="doubao-realtime",
+            match_id=None,
+            status="active",
+            started_at=datetime.now(UTC),
+            finalized_at=None,
+        )
+
+    async def _list_turns(**_kwargs):
+        return []
+
+    async def _bootstrap_context(**_kwargs):
+        return ("- 最近在适应新节奏", 5, "")
+
+    async def _discovery_info(**_kwargs):
+        return ("- 喜欢户外运动", 1)
+
+    async def _get_state(**_kwargs):
+        return SimpleNamespace(
+            session_id="onboard_listening",
+            covered_topics=["work_identity", "lifestyle_values"],
+            can_extract=False,
+            phase="exploration",
+            message_count=3,
+        )
+
+    monkeypatch.setattr("app.api.voice.voice_ledger_service.get_session", _get_session)
+    monkeypatch.setattr("app.api.voice.voice_ledger_service.list_recent_turns", _list_turns)
+    monkeypatch.setattr("app.api.voice.voice_memory_service.get_bootstrap_context", _bootstrap_context)
+    monkeypatch.setattr("app.api.voice.voice_memory_service.get_discovery_info", _discovery_info)
+    monkeypatch.setattr("app.api.voice.onboard_chat_service.get_state", _get_state)
+
+    _install_overrides()
+    try:
+        with TestClient(app) as client:
+            resp = client.get("/api/v1/voice/session/vs_listening_detail_1")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["mode"] == "listening_record"
+        assert data["conversation_context"]["covered_topics"] == ["work_identity", "lifestyle_values"]
+        assert data["conversation_context"]["can_extract"] is False
+        assert data["discovery_count"] == 1
+    finally:
+        _clear_overrides()
+
+
+def test_voice_bootstrap_listening_record_surfaces_existing_topics(monkeypatch) -> None:
+    monkeypatch.setattr("app.main.init_db", _noop)
+    monkeypatch.setattr("app.main.init_redis", _noop)
+    monkeypatch.setattr("app.main.close_db", _noop)
+    monkeypatch.setattr("app.main.close_redis", _noop)
+
+    async def _issue_session(**_kwargs):
+        return ProviderSession(
+            provider="doubao-realtime",
+            connection_mode="client_managed_sdk",
+            ws_url="wss://openspeech.bytedance.com",
+            ws_uri="/api/v3/realtime/dialogue",
+            api_key=None,
+            app_id="test_app_id",
+            app_key="test_app_key",
+            access_token="test_access_token",
+            resource_id="volc.speech.dialog",
+            session_token=None,
+            expires_at=None,
+            provider_session_id=None,
+            start_engine_payload={
+                "dialog": {"bot_name": "合拍语音助手", "extra": {"model": "1.2.1.1", "input_mod": "default"}},
+                "asr": {"audio_info": {"format": "pcm", "sample_rate": 16000, "channel": 1}},
+                "tts": {"audio_config": {"format": "pcm", "sample_rate": 24000, "channel": 1}},
+            },
+        )
+
+    async def _create_session(**_kwargs):
+        return _FakeSession(
+            session_id="vs_listening_bootstrap_1",
+            user_id=101,
+            mode="listening_record",
+            provider="doubao-realtime",
+            match_id=None,
+            status="active",
+            started_at=datetime.now(UTC),
+            finalized_at=None,
+        )
+
+    async def _bootstrap_context(**_kwargs):
+        return ("- memory summary", 5, "")
+
+    async def _get_state(**_kwargs):
+        return SimpleNamespace(
+            session_id="onboard_listening_bootstrap",
+            covered_topics=["work_identity"],
+            can_extract=False,
+            phase="rapport",
+            message_count=1,
+        )
+
+    # Listening bootstrap must use the read-only get_state, never get_or_create_session.
+    async def _get_or_create_onboard_session(**_kwargs):
+        raise AssertionError("get_or_create_session must not run for listening_record bootstrap")
+
+    monkeypatch.setattr("app.api.voice.provider_session_broker.issue_session", _issue_session)
+    monkeypatch.setattr("app.api.voice.voice_ledger_service.create_session", _create_session)
+    monkeypatch.setattr("app.api.voice.voice_memory_service.get_bootstrap_context", _bootstrap_context)
+    monkeypatch.setattr("app.api.voice.onboard_chat_service.get_state", _get_state)
+    monkeypatch.setattr("app.api.voice.onboard_chat_service.get_or_create_session", _get_or_create_onboard_session)
+
+    _install_overrides()
+    try:
+        with TestClient(app) as client:
+            resp = client.post(
+                "/api/v1/voice/session/bootstrap",
+                json={"mode": "listening_record", "provider": "doubao-realtime", "match_id": None},
+            )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["mode"] == "listening_record"
+        assert data["conversation_context"]["covered_topics"] == ["work_identity"]
+        assert data["conversation_context"]["opening_message"] == ""
+    finally:
+        _clear_overrides()
+

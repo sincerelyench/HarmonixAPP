@@ -9,6 +9,7 @@ class UserProfilePatch(BaseModel):
     gender: str | None = None
     age: int | None = Field(default=None, ge=18, le=100)
     location: str | None = None
+    occupation: str | None = Field(default=None, max_length=60)
 
 
 class UserOnboardRequest(BaseModel):
@@ -90,5 +91,29 @@ class UserProfileResponse(BaseModel):
     gender: str | None
     age: int | None
     location: str | None
+    occupation: str | None = None
+    avatar_url: str | None = None
+    verification_status: str = "unverified"
     onboarding_stage: str
     traits: list[UserTraitItem]
+
+
+class AvatarUploadResponse(BaseModel):
+    avatar_url: str
+
+
+class RelationshipProfilePatch(BaseModel):
+    self_profile: list[str] | None = Field(default=None, max_length=20)
+    ideal_partner_profile: list[str] | None = Field(default=None, max_length=20)
+    relationship_priorities: list[str] | None = Field(default=None, max_length=20)
+    growth_plan: list[str] | None = Field(default=None, max_length=20)
+
+
+class RelationshipProfileResponse(BaseModel):
+    user_id: int
+    self_profile: list[str]
+    ideal_partner_profile: list[str]
+    relationship_priorities: list[str]
+    growth_plan: list[str]
+    source: str
+    updated_at: datetime | None = None

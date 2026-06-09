@@ -1,6 +1,26 @@
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, model_validator
+
+
+class CandidateProfile(BaseModel):
+    """B1: shared profile fields rendered on match / received-interest cards.
+
+    All fields are deterministic. `matched_preferences` and `risk_flags` are
+    computed by rule (no LLM) so the deterministic ranking/decision boundary
+    is preserved. Missing source data stays null/empty rather than fabricated.
+    """
+
+    nickname: str | None = None
+    age: int | None = None
+    occupation: str | None = None
+    location: str | None = None
+    photo_url: str | None = None
+    # Deterministic, city-based only: "同城" / "异地" / null when unknown.
+    distance_label: str | None = None
+    verification_status: str = "unverified"
+    matched_preferences: list[str] = Field(default_factory=list)
+    risk_flags: list[str] = Field(default_factory=list)
 
 
 class MatchItem(BaseModel):
@@ -13,6 +33,8 @@ class MatchItem(BaseModel):
     # P1-5: Priority ordering and wait deadline
     interest_priority: int | None = None
     wait_deadline: datetime | None = None
+    # B1: extended candidate profile for richer match cards.
+    profile: CandidateProfile = Field(default_factory=CandidateProfile)
 
 
 class MatchListResponse(BaseModel):
@@ -42,6 +64,9 @@ class ReceivedInterestItem(BaseModel):
     ai_reason_text: str | None = None
     status: str
     wait_deadline: datetime | None = None
+    # B1: extended requester profile. Kept as an independent contract from the
+    # main match list — same shape, but populated for the *requester*, not a candidate.
+    profile: CandidateProfile = Field(default_factory=CandidateProfile)
 
 
 class ReceivedInterestsResponse(BaseModel):
@@ -58,3 +83,31 @@ class MatchFeedbackRequest(BaseModel):
 class MatchFeedbackResponse(BaseModel):
     match_id: int
     feedback_saved: bool
+
+
+class FeedbackTagsResponse(BaseModel):
+    tags: list[str]
+
+
+class MatchPreferencesPatch(BaseModel):
+    min_age: int | None = Field(default=None, ge=18, le=100)
+    max_age: int | None = Field(default=None, ge=18, le=100)
+    preferred_locations: list[str] | None = Field(default=None, max_length=20)
+    dealbreakers: list[str] | None = Field(default=None, max_length=20)
+    priority_tags: list[str] | None = Field(default=None, max_length=20)
+
+    @model_validator(mode="after")
+    def _validate_age_range(self) -> "MatchPreferencesPatch":
+        if self.min_age is not None and self.max_age is not None and self.min_age > self.max_age:
+            raise ValueError("min_age must be less than or equal to max_age")
+        return self
+
+
+class MatchPreferencesResponse(BaseModel):
+    user_id: int
+    min_age: int | None = None
+    max_age: int | None = None
+    preferred_locations: list[str]
+    dealbreakers: list[str]
+    priority_tags: list[str]
+    updated_at: datetime | None = None

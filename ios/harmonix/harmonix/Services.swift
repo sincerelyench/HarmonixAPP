@@ -163,6 +163,36 @@ final class APIClient {
         return try await send(request)
     }
 
+    func uploadData<T: Decodable>(
+        path: String,
+        data: Data,
+        fieldName: String = "file",
+        mimeType: String,
+        fileName: String
+    ) async throws -> T {
+        let endpoint = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        let url = baseURL.appendingPathComponent(endpoint)
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+
+        if let token = tokenProvider() {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+
+        let boundary = "Boundary-\(UUID().uuidString)"
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+
+        var body = Data()
+        body.append("--\(boundary)\r\n".data(using: .utf8)!)
+        body.append("Content-Disposition: form-data; name=\"\(fieldName)\"; filename=\"\(fileName)\"\r\n".data(using: .utf8)!)
+        body.append("Content-Type: \(mimeType)\r\n\r\n".data(using: .utf8)!)
+        body.append(data)
+        body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+        request.httpBody = body
+
+        return try await send(request)
+    }
+
     func send<T: Decodable>(_ request: URLRequest) async throws -> T {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
@@ -485,6 +515,35 @@ final class UserService {
         let req = try api.makeRequest(path: "user/me", method: "GET")
         return try await api.send(req)
     }
+
+    func uploadAvatar(data: Data, mimeType: String, fileName: String) async throws -> AvatarUploadResponse {
+        try await api.uploadData(
+            path: "user/avatar",
+            data: data,
+            mimeType: mimeType,
+            fileName: fileName
+        )
+    }
+
+    func relationshipProfile() async throws -> RelationshipProfileResponse {
+        let req = try api.makeRequest(path: "user/relationship-profile", method: "GET")
+        return try await api.send(req)
+    }
+
+    func patchRelationshipProfile(_ patch: RelationshipProfilePatch) async throws -> RelationshipProfileResponse {
+        let req = try api.makeRequest(path: "user/relationship-profile", method: "PATCH", body: patch)
+        return try await api.send(req)
+    }
+
+    /// C2: recent AI-detected cognitive updates (trait-refresh candidates).
+    func traitRefreshCandidates(status: String? = nil, limit: Int = 20) async throws -> TraitRefreshCandidateListResponse {
+        var queryItems = [URLQueryItem(name: "limit", value: "\(limit)")]
+        if let status, !status.isEmpty {
+            queryItems.append(URLQueryItem(name: "status", value: status))
+        }
+        let req = try api.makeRequest(path: "user/trait-refresh-candidates", method: "GET", queryItems: queryItems)
+        return try await api.send(req)
+    }
 }
 
 final class OnboardService {
@@ -674,6 +733,11 @@ final class MatchService {
         return try await api.send(req)
     }
 
+    func feedbackTags() async throws -> FeedbackTagsResponse {
+        let req = try api.makeRequest(path: "match/feedback-tags", method: "GET")
+        return try await api.send(req)
+    }
+
     func confirmMatch(matchID: Int) async throws -> ConfirmMatchResponse {
         let req = try api.makeRequest(path: "match/\(matchID)/confirm", method: "POST")
         return try await api.send(req)
@@ -693,6 +757,52 @@ final class MatchService {
             path: "match/\(matchID)/feedback",
             method: "POST",
             body: MatchFeedbackRequest(feedbackText: text, feedbackTags: tags)
+        )
+        return try await api.send(req)
+    }
+
+    func preferences() async throws -> MatchPreferencesResponse {
+        let req = try api.makeRequest(path: "match/preferences", method: "GET")
+        return try await api.send(req)
+    }
+
+    func patchPreferences(_ patch: MatchPreferencesPatch) async throws -> MatchPreferencesResponse {
+        let req = try api.makeRequest(path: "match/preferences", method: "PATCH", body: patch)
+        return try await api.send(req)
+    }
+}
+
+final class HeartbeatService {
+    private let api: APIClient
+
+    init(api: APIClient) {
+        self.api = api
+    }
+
+    func listMatches() async throws -> HeartbeatMatchListResponse {
+        let req = try api.makeRequest(path: "heartbeat/matches", method: "GET")
+        return try await api.send(req)
+    }
+
+    func listMessages(matchID: Int) async throws -> HeartbeatMessageListResponse {
+        let req = try api.makeRequest(path: "heartbeat/\(matchID)/messages", method: "GET")
+        return try await api.send(req)
+    }
+
+    func sendMessage(matchID: Int, content: String) async throws -> HeartbeatMessageResponse {
+        let req = try api.makeRequest(
+            path: "heartbeat/\(matchID)/messages",
+            method: "POST",
+            body: HeartbeatMessageRequest(content: content)
+        )
+        return try await api.send(req)
+    }
+
+    func suggestReply(matchID: Int, intent: String, draft: String?) async throws -> HeartbeatAISuggestionResponse {
+        let req = try api.makeRequest(
+            path: "heartbeat/\(matchID)/ai-suggestions",
+            method: "POST",
+            body: HeartbeatAISuggestionRequest(intent: intent, draft: draft)
         )
         return try await api.send(req)
     }

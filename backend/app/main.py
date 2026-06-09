@@ -14,6 +14,7 @@ from app.api import (
     companion_router,
     conversation_router,
     decision_router,
+    heartbeat_router,
     match_router,
     memory_router,
     system_router,
@@ -60,6 +61,7 @@ app.include_router(trait_refresh_router, prefix=settings.api_prefix)
 app.include_router(user_router, prefix=settings.api_prefix)
 app.include_router(match_router, prefix=settings.api_prefix)
 app.include_router(decision_router, prefix=settings.api_prefix)
+app.include_router(heartbeat_router, prefix=settings.api_prefix)
 app.include_router(chat_router, prefix=settings.api_prefix)
 app.include_router(conversation_router, prefix=settings.api_prefix)
 app.include_router(verification_router, prefix=settings.api_prefix)

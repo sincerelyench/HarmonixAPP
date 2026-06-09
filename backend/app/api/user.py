@@ -1,27 +1,55 @@
 from collections.abc import AsyncGenerator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.db.database import get_db_session
+from app.models.user import User
 from app.schemas.user import (
+    AvatarUploadResponse,
     OnboardChatRequest,
     OnboardSessionHistoryItem,
     OnboardSessionResponse,
+    RelationshipProfilePatch,
+    RelationshipProfileResponse,
     UserOnboardRequest,
     UserOnboardResponse,
     UserProfilePatch,
     UserProfileResponse,
 )
+from app.schemas.user import UserTraitItem
 from app.services.onboard_chat_service import onboard_chat_service
+from app.services.relationship_profile_service import relationship_profile_service
 from app.services.user_modeling import user_modeling_service
+from app.services.verification_service import verification_service
 from app.utils.errors import raise_http_error
 
 router = APIRouter(prefix="/user", tags=["user"])
+
+# H5: image avatars capped to keep object storage tidy and uploads fast.
+_MAX_AVATAR_BYTES = 5 * 1024 * 1024  # 5 MB
+_ALLOWED_AVATAR_TYPES = {"image/jpeg", "image/png", "image/heic", "image/webp"}
+
+
+def _build_profile_response(
+    user: User, traits: list[UserTraitItem]
+) -> UserProfileResponse:
+    return UserProfileResponse(
+        id=user.id,
+        nickname=user.nickname,
+        gender=user.gender,
+        age=user.age,
+        location=user.location,
+        occupation=user.occupation,
+        avatar_url=user.avatar_url,
+        verification_status=user.verification_status or "unverified",
+        onboarding_stage=user.onboarding_stage,
+        traits=traits,
+    )
 
 
 # ── Counsellor-paced live chat endpoints ─────────────────────────────────────
@@ -173,15 +201,88 @@ async def get_current_user_profile(
             message=str(exc),
         )
 
-    return UserProfileResponse(
-        id=user.id,
-        nickname=user.nickname,
-        gender=user.gender,
-        age=user.age,
-        location=user.location,
-        onboarding_stage=user.onboarding_stage,
-        traits=traits,
-    )
+    return _build_profile_response(user, traits)
+
+
+@router.post("/avatar", response_model=AvatarUploadResponse)
+async def upload_avatar(
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db_session),
+) -> AvatarUploadResponse:
+    content_type = file.content_type or "application/octet-stream"
+    if content_type not in _ALLOWED_AVATAR_TYPES:
+        raise_http_error(
+            status_code=415,
+            code="AVATAR_UNSUPPORTED_TYPE",
+            message="头像仅支持 JPEG / PNG / HEIC / WebP 图片",
+        )
+
+    payload = await file.read(_MAX_AVATAR_BYTES + 1)
+    if len(payload) > _MAX_AVATAR_BYTES:
+        raise_http_error(
+            status_code=413,
+            code="AVATAR_FILE_TOO_LARGE",
+            message=f"头像过大，最大支持 {_MAX_AVATAR_BYTES // (1024 * 1024)} MB",
+        )
+    if not payload:
+        raise_http_error(
+            status_code=400,
+            code="AVATAR_FILE_EMPTY",
+            message="上传的头像文件为空",
+        )
+
+    try:
+        avatar_url = await verification_service.upload_avatar(
+            db=db,
+            user_id=current_user_id,
+            filename=file.filename or "avatar.jpg",
+            content_type=content_type,
+            payload=payload,
+        )
+    except ValueError as exc:
+        raise_http_error(
+            status_code=400,
+            code="AVATAR_UPLOAD_FAILED",
+            message=str(exc),
+        )
+
+    return AvatarUploadResponse(avatar_url=avatar_url)
+
+
+@router.get("/relationship-profile", response_model=RelationshipProfileResponse)
+async def get_relationship_profile(
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> RelationshipProfileResponse:
+    try:
+        return await relationship_profile_service.get_profile(db=db, user_id=current_user_id)
+    except ValueError as exc:
+        raise_http_error(
+            status_code=404,
+            code="RELATIONSHIP_PROFILE_NOT_FOUND",
+            message=str(exc),
+        )
+
+
+@router.patch("/relationship-profile", response_model=RelationshipProfileResponse)
+async def patch_relationship_profile(
+    payload: RelationshipProfilePatch,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> RelationshipProfileResponse:
+    try:
+        return await relationship_profile_service.patch_profile(
+            db=db,
+            user_id=current_user_id,
+            payload=payload.model_dump(exclude_unset=True, exclude_none=True),
+        )
+    except ValueError as exc:
+        raise_http_error(
+            status_code=404,
+            code="RELATIONSHIP_PROFILE_PATCH_FAILED",
+            message=str(exc),
+        )
 
 
 @router.get("/{user_id}", response_model=UserProfileResponse)
@@ -201,15 +302,7 @@ async def get_user(
             message=str(exc),
         )
 
-    return UserProfileResponse(
-        id=user.id,
-        nickname=user.nickname,
-        gender=user.gender,
-        age=user.age,
-        location=user.location,
-        onboarding_stage=user.onboarding_stage,
-        traits=traits,
-    )
+    return _build_profile_response(user, traits)
 
 
 @router.patch("/me", response_model=UserProfileResponse)
@@ -230,15 +323,7 @@ async def patch_current_user(
             message=str(exc),
         )
 
-    return UserProfileResponse(
-        id=user.id,
-        nickname=user.nickname,
-        gender=user.gender,
-        age=user.age,
-        location=user.location,
-        onboarding_stage=user.onboarding_stage,
-        traits=traits,
-    )
+    return _build_profile_response(user, traits)
 
 
 @router.patch("/{user_id}", response_model=UserProfileResponse)
@@ -266,12 +351,4 @@ async def patch_user(
             message=str(exc),
         )
 
-    return UserProfileResponse(
-        id=user.id,
-        nickname=user.nickname,
-        gender=user.gender,
-        age=user.age,
-        location=user.location,
-        onboarding_stage=user.onboarding_stage,
-        traits=traits,
-    )
+    return _build_profile_response(user, traits)

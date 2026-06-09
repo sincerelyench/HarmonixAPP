@@ -154,7 +154,9 @@ class UserModelingService:
             raise ValueError("User not found")
 
         allowed = {
-            k: v for k, v in payload.items() if k in {"nickname", "gender", "age", "location"}
+            k: v
+            for k, v in payload.items()
+            if k in {"nickname", "gender", "age", "location", "occupation", "avatar_url"}
         }
         if not allowed:
             return user

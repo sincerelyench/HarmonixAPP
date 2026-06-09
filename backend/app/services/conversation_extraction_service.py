@@ -20,6 +20,7 @@ class ConversationExtractionService:
         match_id: int | None,
         fallback_history: list[dict[str, str]] | None = None,
         fallback_msg_count: int | None = None,
+        current_char_count: int | None = None,
     ) -> dict[str, Any]:
         """Run memory + trait-candidate extraction with canonical-first history."""
         chat_history: list[dict[str, str]] = []
@@ -57,6 +58,8 @@ class ConversationExtractionService:
             current_msg_count=current_msg_count,
             existing_index=existing_index,
             match_id=match_id,
+            current_char_count=current_char_count,
+            session_id=session_id if current_char_count is not None else None,
         )
         trait_candidates = await trait_refresh_service.extract_from_chat(
             user_id=user_id,

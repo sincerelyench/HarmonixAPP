@@ -7,6 +7,9 @@ CREATE TABLE IF NOT EXISTS users (
   gender TEXT,
   age INT,
   location TEXT,
+  occupation TEXT,                     -- B1: shown on match cards; NULL until provided
+  avatar_url TEXT,                     -- B1: profile photo URL; NULL until provided
+  verification_status TEXT DEFAULT 'unverified',  -- B1: 'unverified' | 'verified'
   onboarding_stage TEXT DEFAULT 'init',
   heartbeat_match_id BIGINT,          -- set when this user has confirmed heartbeat; references matches(id)
   created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -37,6 +40,30 @@ BEGIN
 END
 $$;
 
+-- Migration guard: add B1 match-card profile columns to pre-existing tables.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'users' AND column_name = 'occupation'
+  ) THEN
+    ALTER TABLE users ADD COLUMN occupation TEXT;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'users' AND column_name = 'avatar_url'
+  ) THEN
+    ALTER TABLE users ADD COLUMN avatar_url TEXT;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'users' AND column_name = 'verification_status'
+  ) THEN
+    ALTER TABLE users ADD COLUMN verification_status TEXT DEFAULT 'unverified';
+  END IF;
+END
+$$;
+
 CREATE TABLE IF NOT EXISTS user_traits (
   id BIGSERIAL PRIMARY KEY,
   user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
@@ -52,6 +79,31 @@ CREATE TABLE IF NOT EXISTS user_embeddings (
   user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   embedding VECTOR(2048),
   updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS user_relationship_profiles (
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  self_profile JSONB NOT NULL DEFAULT '[]'::jsonb,
+  ideal_partner_profile JSONB NOT NULL DEFAULT '[]'::jsonb,
+  relationship_priorities JSONB NOT NULL DEFAULT '[]'::jsonb,
+  growth_plan JSONB NOT NULL DEFAULT '[]'::jsonb,
+  source VARCHAR(32) NOT NULL DEFAULT 'derived',
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS match_preferences (
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  min_age INT,
+  max_age INT,
+  preferred_locations JSONB NOT NULL DEFAULT '[]'::jsonb,
+  dealbreakers JSONB NOT NULL DEFAULT '[]'::jsonb,
+  priority_tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  CONSTRAINT chk_match_preferences_age_range CHECK (
+    min_age IS NULL OR max_age IS NULL OR min_age <= max_age
+  )
 );
 
 -- Migration guard: reset embedding column to VECTOR(2048) for clean provider unification.
@@ -103,6 +155,14 @@ CREATE TABLE IF NOT EXISTS conversations (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS heartbeat_messages (
+  id BIGSERIAL PRIMARY KEY,
+  match_id BIGINT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  sender_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS events (
   id BIGSERIAL PRIMARY KEY,
   user_id BIGINT REFERENCES users(id),
@@ -124,9 +184,12 @@ CREATE TABLE IF NOT EXISTS user_documents (
 );
 
 CREATE INDEX IF NOT EXISTS idx_user_traits_user_id ON user_traits(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_relationship_profiles_user_id ON user_relationship_profiles(user_id);
+CREATE INDEX IF NOT EXISTS idx_match_preferences_user_id ON match_preferences(user_id);
 CREATE INDEX IF NOT EXISTS idx_matches_user_low ON matches(user_low);
 CREATE INDEX IF NOT EXISTS idx_matches_user_high ON matches(user_high);
 CREATE INDEX IF NOT EXISTS idx_conversations_match_id ON conversations(match_id);
+CREATE INDEX IF NOT EXISTS idx_heartbeat_messages_match_created ON heartbeat_messages(match_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_events_user_event ON events(user_id, event_type);
 CREATE INDEX IF NOT EXISTS idx_user_documents_user_doc_type ON user_documents(user_id, doc_type);
 -- Note: pgvector ANN indexes (hnsw/ivfflat) have dimension limits below 2048.
@@ -399,11 +462,22 @@ BEGIN
   ALTER TABLE user_embeddings
     ALTER COLUMN updated_at TYPE TIMESTAMPTZ USING updated_at AT TIME ZONE 'UTC';
 
+  ALTER TABLE user_relationship_profiles
+    ALTER COLUMN created_at TYPE TIMESTAMPTZ USING created_at AT TIME ZONE 'UTC',
+    ALTER COLUMN updated_at TYPE TIMESTAMPTZ USING updated_at AT TIME ZONE 'UTC';
+
+  ALTER TABLE match_preferences
+    ALTER COLUMN created_at TYPE TIMESTAMPTZ USING created_at AT TIME ZONE 'UTC',
+    ALTER COLUMN updated_at TYPE TIMESTAMPTZ USING updated_at AT TIME ZONE 'UTC';
+
   ALTER TABLE matches
     ALTER COLUMN created_at TYPE TIMESTAMPTZ USING created_at AT TIME ZONE 'UTC',
     ALTER COLUMN updated_at TYPE TIMESTAMPTZ USING updated_at AT TIME ZONE 'UTC';
 
   ALTER TABLE conversations
+    ALTER COLUMN created_at TYPE TIMESTAMPTZ USING created_at AT TIME ZONE 'UTC';
+
+  ALTER TABLE heartbeat_messages
     ALTER COLUMN created_at TYPE TIMESTAMPTZ USING created_at AT TIME ZONE 'UTC';
 
   ALTER TABLE events

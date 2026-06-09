@@ -114,6 +114,7 @@ class VoiceSessionDetailResponse(BaseModel):
     summary_text: str
     latest_discovery: str | None = None
     discovery_count: int = 0
+    conversation_context: dict[str, Any] | None = None
     turns: list[VoiceSessionTurnItem]
 
 

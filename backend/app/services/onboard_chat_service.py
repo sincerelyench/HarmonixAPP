@@ -504,6 +504,18 @@ class OnboardChatService:
             provider_meta_json={"source": "onboard_chat"},
         )
 
+    async def get_state(self, *, user_id: int, db: AsyncSession) -> OnboardSession | None:
+        """Read-only onboarding state lookup.
+
+        Returns the live Redis session if present, otherwise restores from the
+        canonical conversation. Never creates a new session or calls the LLM, so
+        it is safe to call on hot polling paths (e.g. session detail refresh).
+        """
+        session = await _load_session(user_id)
+        if session is not None:
+            return session
+        return await self._get_canonical_session(db=db, user_id=user_id)
+
     async def get_or_create_session(
         self, user_id: int, db: AsyncSession
     ) -> tuple[OnboardSession, str]:
@@ -607,6 +619,73 @@ class OnboardChatService:
                 session.session_id,
                 exc,
             )
+
+    async def record_topics_from_turn(
+        self,
+        *,
+        user_id: int,
+        user_message: str,
+        assistant_message: str | None,
+        db: AsyncSession,
+    ) -> None:
+        """Update the shared user-level ``covered_topics`` from a non-onboarding
+        voice turn (e.g. ``listening_record``).
+
+        Detects which profile domains the user just covered and persists them on the
+        same per-user onboarding state that real onboarding uses, so the profile
+        progress indicator advances consistently across both modes. Unlike
+        :meth:`append_voice_turn`, this does NOT append the turn to the onboarding
+        history or mirror it into the onboarding conversation transcript, so listening
+        content never pollutes the onboarding chat. Topic detection is pure LLM
+        classification (allowed), never scoring/ranking/state transitions.
+        """
+        if not (user_message or "").strip():
+            return
+
+        session = await _load_session(user_id)
+        if session is None:
+            session = await self._get_canonical_session(db=db, user_id=user_id)
+        if session is None:
+            session = OnboardSession(session_id=str(uuid.uuid4()), user_id=user_id)
+
+        newly_covered = await _detect_topics(user_message, assistant_message or "", session)
+        if not newly_covered:
+            return
+
+        for topic in newly_covered:
+            if topic not in session.covered_topics:
+                session.covered_topics.append(topic)
+
+        session.phase = _calculate_phase(session.message_count, len(session.covered_topics))
+        session.can_extract = _calculate_can_extract(session.message_count, len(session.covered_topics))
+
+        await _save_session(session)
+
+        try:
+            await self._update_canonical_metadata(db=db, session=session)
+        except Exception as exc:
+            logger.warning(
+                "onboard_chat.listening_metadata_mirror_failed user_id=%s error=%s",
+                user_id,
+                exc,
+            )
+
+    async def _update_canonical_metadata(self, *, db: AsyncSession, session: OnboardSession) -> None:
+        """Persist covered_topics/phase/can_extract onto an existing canonical
+        onboarding conversation so progress survives Redis expiry. No-op when no
+        canonical session exists yet (Redis remains the live source of truth)."""
+        canonical = await conversation_service.get_session(db=db, session_id=session.session_id)
+        if canonical is None:
+            return
+        canonical.metadata_json = {
+            **(canonical.metadata_json or {}),
+            "phase": session.phase,
+            "covered_topics": session.covered_topics,
+            "can_extract": session.can_extract,
+            "message_count": session.message_count,
+        }
+        await db.flush()
+        await db.commit()
 
     async def _generate_opening(self, user: User | None) -> str:
         """Generate a personalized opening message from user profile."""

@@ -7,8 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.redis import cache_delete, cache_get_json, cache_set_json
 from app.config import get_settings
 from app.models.match import Match
-from app.models.user import User, UserEmbedding, UserTrait
-from app.schemas.match import MatchItem, ReceivedInterestItem
+from app.models.user import MatchPreferences, User, UserEmbedding, UserTrait
+from app.schemas.match import CandidateProfile, MatchItem, ReceivedInterestItem
 from app.schemas.user import UserTraitItem
 from app.services.event_service import event_service
 from app.utils.logging import get_logger
@@ -28,6 +28,87 @@ _REASON_TTL_SECONDS = 3600  # 1 hour
 
 def _is_deterministic_reason(text: str | None) -> bool:
     return text is None or text.startswith(_DETERMINISTIC_PREFIX)
+
+
+def _build_candidate_profile(
+    *,
+    viewer_location: str | None,
+    prefs: MatchPreferences | None,
+    candidate: User | None,
+    candidate_traits: list[UserTraitItem],
+) -> CandidateProfile:
+    """Build the B1 match-card profile for a candidate/requester.
+
+    Purely deterministic (no LLM): `matched_preferences` and `risk_flags` are
+    derived by rule from the viewer's MatchPreferences and the candidate's
+    stored attributes, so the deterministic ranking boundary is preserved.
+    Missing source data stays null/empty rather than fabricated.
+    """
+    if candidate is None:
+        return CandidateProfile()
+
+    matched: list[str] = []
+    risks: list[str] = []
+
+    preferred = list(prefs.preferred_locations) if prefs else []
+    priority_tags = list(prefs.priority_tags) if prefs else []
+    dealbreakers = list(prefs.dealbreakers) if prefs else []
+    min_age = prefs.min_age if prefs else None
+    max_age = prefs.max_age if prefs else None
+
+    # Age vs preference band.
+    if candidate.age is not None and (min_age is not None or max_age is not None):
+        if min_age is not None and candidate.age < min_age:
+            risks.append(f"年龄低于你的偏好（{min_age}+）")
+        elif max_age is not None and candidate.age > max_age:
+            risks.append(f"年龄高于你的偏好（≤{max_age}）")
+        else:
+            matched.append("年龄符合预期")
+
+    # Location vs preferred locations.
+    if candidate.location and preferred:
+        if candidate.location in preferred:
+            matched.append(f"地点符合偏好（{candidate.location}）")
+        else:
+            risks.append("所在地不在你的偏好范围")
+
+    # Priority tags / dealbreakers vs candidate traits.
+    trait_tokens: list[str] = []
+    for trait in candidate_traits:
+        if trait.trait_key:
+            trait_tokens.append(trait.trait_key)
+        if trait.trait_text:
+            trait_tokens.append(trait.trait_text)
+    trait_blob = " ".join(trait_tokens)
+    for tag in priority_tags:
+        if tag and tag in trait_blob:
+            matched.append(f"命中你看重的「{tag}」")
+    for tag in dealbreakers:
+        if tag and tag in trait_blob:
+            risks.append(f"触及你的排雷项「{tag}」")
+
+    # Verification.
+    verification_status = candidate.verification_status or "unverified"
+    if verification_status != "verified":
+        risks.append("对方资料未完成认证")
+
+    # Distance: deterministic, city-based only.
+    distance_label: str | None = None
+    if viewer_location and candidate.location:
+        distance_label = "同城" if viewer_location == candidate.location else "异地"
+
+    return CandidateProfile(
+        nickname=candidate.nickname,
+        age=candidate.age,
+        occupation=candidate.occupation,
+        location=candidate.location,
+        photo_url=candidate.avatar_url,
+        distance_label=distance_label,
+        verification_status=verification_status,
+        matched_preferences=matched,
+        risk_flags=risks,
+    )
+
 
 
 async def _generate_ai_reason(
@@ -122,6 +203,13 @@ class MatchEngineService:
                 key = (row.user_low, row.user_high)
                 existing_matches[key] = row
 
+        # B1: load the viewer's preferences and candidate profile rows once so
+        # the match-card profile fields can be built deterministically.
+        prefs = await db.scalar(
+            select(MatchPreferences).where(MatchPreferences.user_id == user_id)
+        )
+        candidate_users = await self._load_users_batch(db=db, user_ids=top_ids)
+
         results: list[MatchItem] = []
         for candidate_id, score, breakdown in top:
             candidate_traits = all_trait_rows.get(candidate_id, [])
@@ -151,6 +239,13 @@ class MatchEngineService:
                     match.ai_reason_text = ai_reason
                     await db.flush()
 
+            profile = _build_candidate_profile(
+                viewer_location=user.location,
+                prefs=prefs,
+                candidate=candidate_users.get(candidate_id),
+                candidate_traits=candidate_traits,
+            )
+
             results.append(
                 MatchItem(
                     id=match.id,
@@ -161,6 +256,7 @@ class MatchEngineService:
                     ai_reason_text=ai_reason,
                     interest_priority=match.interest_priority,
                     wait_deadline=match.wait_deadline,
+                    profile=profile,
                 )
             )
 
@@ -280,6 +376,15 @@ class MatchEngineService:
             )
             for row in rows
         ]
+
+    async def _load_users_batch(
+        self, db: AsyncSession, user_ids: list[int]
+    ) -> dict[int, User]:
+        """Batch-load User rows for multiple ids in a single SQL query (avoids N+1)."""
+        if not user_ids:
+            return {}
+        rows = await db.scalars(select(User).where(User.id.in_(user_ids)))
+        return {row.id: row for row in rows}
 
     async def _load_traits_batch(
         self, db: AsyncSession, user_ids: list[int]
@@ -471,13 +576,34 @@ class MatchEngineService:
                 )
             )
         )
+        match_rows = list(rows)
+
+        # B1: load the viewer, their preferences, and requester profiles/traits so
+        # the received-interest cards carry the same deterministic profile fields.
+        viewer = await db.scalar(select(User).where(User.id == user_id))
+        prefs = await db.scalar(
+            select(MatchPreferences).where(MatchPreferences.user_id == user_id)
+        )
+        requester_ids = [
+            (row.user_high if row.user_low == user_id else row.user_low)
+            for row in match_rows
+        ]
+        requester_users = await self._load_users_batch(db=db, user_ids=requester_ids)
+        requester_traits = await self._load_traits_batch(db=db, user_ids=requester_ids)
+
         items: list[ReceivedInterestItem] = []
-        for row in rows:
+        for row in match_rows:
             # Determine who the "requester" is (the one who expressed interest)
             if row.user_low == user_id:
                 requester_id = row.user_high
             else:
                 requester_id = row.user_low
+            profile = _build_candidate_profile(
+                viewer_location=viewer.location if viewer else None,
+                prefs=prefs,
+                candidate=requester_users.get(requester_id),
+                candidate_traits=requester_traits.get(requester_id, []),
+            )
             items.append(
                 ReceivedInterestItem(
                     match_id=row.id,
@@ -486,6 +612,7 @@ class MatchEngineService:
                     ai_reason_text=row.ai_reason_text,
                     status=row.status,
                     wait_deadline=row.wait_deadline,
+                    profile=profile,
                 )
             )
         return items

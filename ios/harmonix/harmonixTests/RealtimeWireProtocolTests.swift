@@ -9,6 +9,12 @@ private extension FixedWidthInteger {
 }
 
 private extension Data {
+    func testInt32BE(at offset: Int) -> Int32 {
+        var value: Int32 = 0
+        (self as NSData).getBytes(&value, range: NSRange(location: offset, length: 4))
+        return Int32(bigEndian: value)
+    }
+
     func testUInt32BE(at offset: Int) -> UInt32 {
         var value: UInt32 = 0
         (self as NSData).getBytes(&value, range: NSRange(location: offset, length: 4))
@@ -77,7 +83,7 @@ final class RealtimeWireProtocolTests: XCTestCase {
             jsonPayload: jsonPayload
         )
 
-        let seq = Int32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: 4, as: Int32.self) })
+        let seq = frame.testInt32BE(at: 4)
         XCTAssertEqual(seq, 42)
     }
 
@@ -88,7 +94,7 @@ final class RealtimeWireProtocolTests: XCTestCase {
             audioData: Data([0x01, 0x02])
         )
 
-        let seq = Int32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: 4, as: Int32.self) })
+        let seq = frame.testInt32BE(at: 4)
         XCTAssertEqual(seq, 7)
     }
 
@@ -113,7 +119,7 @@ final class RealtimeWireProtocolTests: XCTestCase {
             jsonPayload: jsonPayload
         )
 
-        let event = Int32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: 8, as: Int32.self) })
+        let event = frame.testInt32BE(at: 8)
         XCTAssertEqual(event, 100)
     }
 
@@ -124,7 +130,7 @@ final class RealtimeWireProtocolTests: XCTestCase {
             audioData: Data([0x01])
         )
 
-        let event = Int32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: 8, as: Int32.self) })
+        let event = frame.testInt32BE(at: 8)
         XCTAssertEqual(event, 200)
     }
 
@@ -142,7 +148,7 @@ final class RealtimeWireProtocolTests: XCTestCase {
         )
 
         let idSizeOffset = 12
-        let idSize = UInt32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: idSizeOffset, as: UInt32.self) })
+        let idSize = frame.testUInt32BE(at: idSizeOffset)
         XCTAssertEqual(idSize, UInt32(sessionID.utf8.count))
 
         let idStart = idSizeOffset + 4
@@ -392,18 +398,18 @@ final class RealtimeWireProtocolTests: XCTestCase {
         XCTAssertEqual(frame[2], 0x10, "ser=0x1(JSON) comp=0x0")
         XCTAssertEqual(frame[3], 0x00, "reserved")
 
-        let event = Int32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: 4, as: Int32.self) })
+        let event = frame.testInt32BE(at: 4)
         XCTAssertEqual(event, 300)
 
         let idSizeOffset = 8
-        let idSize = UInt32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: idSizeOffset, as: UInt32.self) })
+        let idSize = frame.testUInt32BE(at: idSizeOffset)
         XCTAssertEqual(idSize, UInt32(sessionID.utf8.count))
         let idStart = idSizeOffset + 4
         let decodedSessionID = String(data: frame[idStart..<idStart + Int(idSize)], encoding: .utf8)
         XCTAssertEqual(decodedSessionID, sessionID)
 
         let payloadSizeOffset = idStart + Int(idSize)
-        let payloadSize = UInt32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: payloadSizeOffset, as: UInt32.self) })
+        let payloadSize = frame.testUInt32BE(at: payloadSizeOffset)
         XCTAssertEqual(Int(payloadSize), jsonPayload.count)
 
         let decodedPayload = String(data: frame.suffix(jsonPayload.count), encoding: .utf8)
@@ -419,11 +425,11 @@ final class RealtimeWireProtocolTests: XCTestCase {
             event: 300
         )
 
-        let event = Int32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: 4, as: Int32.self) })
+        let event = frame.testInt32BE(at: 4)
         XCTAssertEqual(event, 300)
 
         let idSizeOffset = 8
-        let idSize = UInt32(bigEndian: frame.withUnsafeBytes { $0.load(fromByteOffset: idSizeOffset, as: UInt32.self) })
+        let idSize = frame.testUInt32BE(at: idSizeOffset)
         XCTAssertEqual(idSize, UInt32(sessionID.utf8.count))
     }
 

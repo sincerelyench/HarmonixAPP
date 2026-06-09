@@ -32,6 +32,7 @@ final class AppStore {
     let speechService: SpeechService
     let voiceControlPlaneClient: VoiceControlPlaneClient
     let matchService: MatchService
+    let heartbeatService: HeartbeatService
     let decisionService: DecisionService
     let verifyService: VerifyService
 
@@ -55,6 +56,7 @@ final class AppStore {
         self.speechService = SpeechService(api: api)
         self.voiceControlPlaneClient = VoiceControlPlaneClient(api: api)
         self.matchService = MatchService(api: api)
+        self.heartbeatService = HeartbeatService(api: api)
         self.decisionService = DecisionService(api: api)
         self.verifyService = VerifyService(api: api)
 
@@ -80,6 +82,7 @@ final class AppStore {
             speechService: SpeechService(api: api),
             voiceControlPlaneClient: VoiceControlPlaneClient(api: api),
             matchService: MatchService(api: api),
+            heartbeatService: HeartbeatService(api: api),
             decisionService: DecisionService(api: api),
             verifyService: VerifyService(api: api)
         )
@@ -95,6 +98,7 @@ final class AppStore {
         speechService: SpeechService,
         voiceControlPlaneClient: VoiceControlPlaneClient,
         matchService: MatchService,
+        heartbeatService: HeartbeatService,
         decisionService: DecisionService,
         verifyService: VerifyService
     ) {
@@ -107,6 +111,7 @@ final class AppStore {
         self.speechService = speechService
         self.voiceControlPlaneClient = voiceControlPlaneClient
         self.matchService = matchService
+        self.heartbeatService = heartbeatService
         self.decisionService = decisionService
         self.verifyService = verifyService
 
@@ -134,32 +139,64 @@ final class AppStore {
             }
         }
 
+        await refreshProfileState()
         Task { await refreshHeartbeatState() }
+    }
+
+    func refreshProfileState() async {
+        guard authService.getToken() != nil else { return }
+
+        do {
+            let profile = try await userService.me()
+            syncFlowState(from: profile)
+        } catch APIError.unauthorized {
+            await recoverAuthSession()
+            guard authService.getToken() != nil else { return }
+            do {
+                let profile = try await userService.me()
+                syncFlowState(from: profile)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        } catch {
+            // Keep local fallback state when profile sync fails.
+        }
+    }
+
+    private func recoverAuthSession() async {
+        authService.clear()
+        currentUserID = nil
+
+        do {
+            let resp = try await authService.loginDev()
+            currentUserID = resp.userId
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     func completeIntro(nickname: String, age: Int?, gender: String?) async {
         do {
-            _ = try await userService.patchMe(
-                UserProfilePatch(nickname: nickname, gender: gender, age: age, location: nil)
+            let profile = try await userService.patchMe(
+                UserProfilePatch(nickname: nickname, gender: gender, age: age, location: nil, occupation: nil)
             )
+            syncFlowState(from: profile)
         } catch {
             errorMessage = error.localizedDescription
         }
-        defaults.set("1", forKey: introKey)
-        hasCompletedIntro = true
+        // Advance locally even if the server patch failed (offline resilience);
+        // the next authoritative sync will reconcile against the real profile.
+        setIntroCompleted(true)
     }
 
     func completeOnboarding(with traits: [UserTraitItem]) {
         extractedTraits = traits
-        defaults.set(true, forKey: onboardKey)
-        defaults.set(true, forKey: onboardReviewPendingKey)
-        hasCompletedOnboarding = true
-        needsOnboardingReview = true
+        setOnboardingCompleted(true)
+        setReviewPending(true)
     }
 
     func completeOnboardingReview() {
-        defaults.set(false, forKey: onboardReviewPendingKey)
-        needsOnboardingReview = false
+        setReviewPending(false)
     }
 
     func resetOnboardingProgressAfterHistoryClear() {
@@ -172,10 +209,8 @@ final class AppStore {
 
     #if DEBUG
     func skipOnboardingForDebug() {
-        defaults.set(true, forKey: onboardKey)
-        defaults.set(false, forKey: onboardReviewPendingKey)
-        hasCompletedOnboarding = true
-        needsOnboardingReview = false
+        setOnboardingCompleted(true)
+        setReviewPending(false)
     }
     #endif
 
@@ -196,6 +231,63 @@ final class AppStore {
             setHasHeartbeat(has)
         } catch {
             // Keep last known state when refresh fails.
+        }
+    }
+
+    // MARK: - Routing (E1: server stage is the source of truth, local is cache)
+
+    /// Centralized root routing decision derived from the flow gates.
+    var rootRoute: RootRoute {
+        RootRouting.route(
+            isBootstrapped: isBootstrapped,
+            hasCompletedIntro: hasCompletedIntro,
+            hasCompletedOnboarding: hasCompletedOnboarding,
+            needsOnboardingReview: needsOnboardingReview
+        )
+    }
+
+    private func setIntroCompleted(_ value: Bool) {
+        if value {
+            defaults.set("1", forKey: introKey)
+        } else {
+            defaults.removeObject(forKey: introKey)
+        }
+        hasCompletedIntro = value
+    }
+
+    private func setOnboardingCompleted(_ value: Bool) {
+        defaults.set(value, forKey: onboardKey)
+        hasCompletedOnboarding = value
+    }
+
+    private func setReviewPending(_ value: Bool) {
+        defaults.set(value, forKey: onboardReviewPendingKey)
+        needsOnboardingReview = value
+    }
+
+    /// Reconcile the local routing cache against the authoritative server profile.
+    ///
+    /// E1: the server's `onboarding_stage` (plus whether a nickname exists) is the
+    /// single source of truth for the Intro and Onboarding routing gates. Local
+    /// UserDefaults is only a fast-paint cache, so here we overwrite it in BOTH
+    /// directions — a stale or corrupted local flag can no longer strand the user
+    /// on the wrong screen. This covers cold start, history clear, re-login, and
+    /// multi-device conflicts (whichever device syncs last wins, matching server).
+    func syncFlowState(from profile: UserProfileResponse) {
+        let gates = RootRouting.reconcile(
+            nickname: profile.nickname,
+            onboardingStage: profile.onboardingStage
+        )
+
+        setIntroCompleted(gates.introCompleted)
+        setOnboardingCompleted(gates.onboardingCompleted)
+
+        // The review screen is a client-only sub-step with no server stage. It can
+        // only be pending once onboarding is actually complete; if the server says
+        // onboarding is not done (e.g. account reset / history cleared elsewhere),
+        // force the flag off so it can never block routing.
+        if gates.forceReviewPendingOff {
+            setReviewPending(false)
         }
     }
 }

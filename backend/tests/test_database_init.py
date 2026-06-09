@@ -10,9 +10,13 @@ from app.db import database
 class _FakeConn:
     def __init__(self) -> None:
         self.executed: list[object] = []
+        self.driver_connection = self
 
     async def execute(self, statement) -> None:
         self.executed.append(statement)
+
+    async def get_raw_connection(self) -> "_FakeConn":
+        return self
 
     async def exec_driver_sql(self, statement: str) -> None:
         self.executed.append(statement)

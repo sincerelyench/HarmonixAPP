@@ -169,8 +169,17 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Root cause: mixing live voice interaction responsibilities with canonical history responsibilities in one page.
 - Prevention:
   - unified history should appear in the primary chat page only
-  - `VoiceChatView` should be a live voice/subtitle surface, not a second transcript/history product
-  - committed final turns may be stored canonically, but live partials should remain presentation-only
+- `VoiceChatView` should be a live voice/subtitle surface, not a second transcript/history product
+- committed final turns may be stored canonically, but live partials should remain presentation-only
+
+### 18) Mistake: iOS stale token never recovers after backend token invalidation
+
+- Symptom: app repeatedly shows "登录状态失效，请重新登录" on every authenticated API call.
+- Root cause: bootstrap only checked whether token exists, not whether token is still valid.
+- Prevention:
+  - during bootstrap profile sync, treat `401` as recoverable and auto re-login once
+  - clear stale keychain token before re-login, then retry profile fetch
+  - keep non-auth network failures as soft-fail so local flow state still works offline
 
 - For onboarding/matching/decision changes:
   - check deterministic boundary is preserved

@@ -1,4 +1,4 @@
-# Harmonix（合拍实验室）
+# HarmonixAPP（合拍实验室）
 
 ## Start Here (for agents and contributors)
 

@@ -50,15 +50,15 @@ struct RelationshipChatView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 10) {
+            VStack(spacing: HXSpacing.md) {
                 workspaceOverview
                 matchSelector
                 chatList
                 suggestionRow
                 composer
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
+            .padding(.horizontal, HXSpacing.md)
+            .padding(.top, HXSpacing.sm)
             .background(HXColor.pageBackground)
             .navigationTitle("心动")
             .navigationBarTitleDisplayMode(.inline)
@@ -79,17 +79,16 @@ struct RelationshipChatView: View {
     }
 
     private var workspaceOverview: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: HXSpacing.md) {
             Text("和真实的人慢慢靠近")
-                .font(.system(size: 24, weight: .bold, design: .rounded))
-                .foregroundStyle(HXColor.textPrimary)
+                .hxHeadline()
 
             Text("这里是你和心动对象的真实双边消息。AI 只在旁边给你建议，不会替你发送，也不会伪装成对方。")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
                 .lineSpacing(3)
 
-            HStack(spacing: 8) {
+            HStack(spacing: HXSpacing.sm) {
                 overviewChip(title: "心动对象", value: "\(matches.count)")
                 overviewChip(title: "当前能力", value: "真实聊天")
             }
@@ -350,10 +349,11 @@ struct RelationshipChatView: View {
 
                     Text(message.text)
                         .font(.subheadline)
-                        .foregroundStyle(HXColor.inverseTextPrimary)
+                        .foregroundStyle(HXColor.userBubbleText)
+                        .lineSpacing(3)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
-                        .background(HXColor.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(HXColor.userBubbleGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
             } else if message.role == "peer" {
                 VStack(alignment: .leading, spacing: 4) {
@@ -364,9 +364,10 @@ struct RelationshipChatView: View {
                     Text(message.text)
                         .font(.subheadline)
                         .foregroundStyle(HXColor.textPrimary)
+                        .lineSpacing(3)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
-                        .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(HXColor.assistantBubbleFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
                 Spacer(minLength: 30)
             } else {
@@ -378,9 +379,10 @@ struct RelationshipChatView: View {
                     Text(message.text)
                         .font(.subheadline)
                         .foregroundStyle(HXColor.textPrimary)
+                        .lineSpacing(3)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
-                        .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
                 Spacer(minLength: 30)
             }

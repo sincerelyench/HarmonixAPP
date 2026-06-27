@@ -94,14 +94,12 @@ struct OnboardingView: View {
                     .blur(radius: 32)
                     .offset(x: 100, y: 300)
 
-                VStack(spacing: 12) {
-                    headerPanel
+                VStack(spacing: 0) {
+                    headerBar
                     conversationPanel
                     bottomComposerArea
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 10)
-                .padding(.bottom, 10)
+                .padding(.top, HXSpacing.sm)
             }
             .toolbar(.hidden, for: .navigationBar)
             .contentShape(Rectangle())
@@ -153,20 +151,22 @@ struct OnboardingView: View {
     private var conversationPanel: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
+                LazyVStack(alignment: .leading, spacing: HXSpacing.sm) {
                     if store.voiceSyncStatus == .syncing {
                         syncBanner
                     }
                     if messages.count <= 1 {
-                        guidanceBanner
+                        coachCard
                     }
-                    ForEach(messages) { msg in
-                        bubble(msg)
+                    ForEach(Array(messages.enumerated()), id: \.element.id) { index, msg in
+                        let next = index + 1 < messages.count ? messages[index + 1] : nil
+                        bubble(msg, showTime: next == nil || next?.role != msg.role)
                             .id(msg.id)
                     }
                 }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 14)
+                .padding(.horizontal, HXSpacing.lg)
+                .padding(.top, HXSpacing.sm)
+                .padding(.bottom, HXSpacing.lg)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -181,25 +181,17 @@ struct OnboardingView: View {
                 inputFocused = false
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .fill(HXColor.surfaceGlassPrimary)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .stroke(HXColor.glassStroke, lineWidth: 1)
-            )
             .overlay {
                 if messages.isEmpty {
                     emptyStateView
-                        .padding(.horizontal, 24)
+                        .padding(.horizontal, HXSpacing.xl)
                 }
             }
         }
     }
 
     private var bottomComposerArea: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: HXSpacing.md) {
             if isExtracting {
                 extractionCard
             } else if case .failed = extractionStage {
@@ -210,14 +202,14 @@ struct OnboardingView: View {
                 Button {
                     Task { await extract() }
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: HXSpacing.md) {
                         Image(systemName: "sparkles")
                         Text("✨ 提炼我的特质，开始匹配")
                     }
                 }
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(HXColor.inverseTextPrimary)
-                .padding(.vertical, 12)
+                .padding(.vertical, HXSpacing.md)
                 .frame(maxWidth: .infinity)
                 .background(HXColor.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
@@ -233,8 +225,8 @@ struct OnboardingView: View {
                 recordingStatusCard
             }
 
-            HStack(spacing: 10) {
-                HStack(spacing: 8) {
+            HStack(spacing: HXSpacing.md) {
+                HStack(spacing: HXSpacing.sm) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(HXColor.accent)
@@ -256,10 +248,7 @@ struct OnboardingView: View {
                 .padding(.horizontal, 14)
                 .frame(height: 48)
                 .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(HXColor.cardStroke, lineWidth: 1)
-                )
+                .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 7, x: 0, y: 3)
 
                 Button {
                     Task { await toggleRecording() }
@@ -272,10 +261,7 @@ struct OnboardingView: View {
                             isRecording ? HXColor.statusRed : HXColor.cardBackground,
                             in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                         )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .stroke(HXColor.cardStroke, lineWidth: 1)
-                        )
+                        .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 7, x: 0, y: 3)
                 }
                 .disabled(isStreaming || isTranscribing || isExtracting)
 
@@ -371,14 +357,12 @@ struct OnboardingView: View {
                     } label: {
                         Text(chip)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(HXColor.textPrimary)
+                            .foregroundStyle(HXColor.accent)
+                            .lineLimit(1)
+                            .fixedSize()
                             .padding(.vertical, 9)
                             .padding(.horizontal, 14)
-                            .background(HXColor.cardBackground, in: Capsule(style: .continuous))
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .stroke(HXColor.cardStroke, lineWidth: 1)
-                            )
+                            .background(HXColor.accentSoftFill, in: Capsule(style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
@@ -387,48 +371,27 @@ struct OnboardingView: View {
         }
     }
 
-    private var statusText: String {
-        if isStreaming { return "我在认真听你说" }
-        if isTranscribing { return "正在整理你的语音" }
-        if store.voiceSyncStatus == .syncing { return "正在同步语音记录..." }
-        if isExtracting { return "正为你生成特质档案" }
-        if messages.isEmpty { return "建议直接从语音开始，更容易自然表达" }
-        if canExtract { return "聊得很深入了，可以生成画像了" }
-        return "已聊 \(messageCount) 条，慢慢来"
-    }
-
-    private var headerPanel: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("认识真实的你")
-                        .font(.system(size: 26, weight: .bold, design: .rounded))
-                        .foregroundStyle(HXColor.textPrimary)
-
-                    Text("默认从语音开始，让 AI 先认真听你说，再慢慢理解你的需求、故事和理想对象")
-                        .font(.subheadline)
-                        .foregroundStyle(HXColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                Spacer(minLength: 8)
-
+    private var headerBar: some View {
+        HXChatNavBar(
+            "认识真实的你",
+            progress: Double(coveredTopics.count) / Double(max(1, allOnboardingTopics.count)),
+            progressLabel: "\(coveredTopics.count)/\(allOnboardingTopics.count)"
+        ) {
+            HStack(spacing: HXSpacing.sm) {
                 Button {
                     showVoiceEntry = true
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Image(systemName: "phone.connection.fill")
+                            .font(.system(size: 12, weight: .bold))
                         Text("进入语音")
+                            .font(.system(size: 13, weight: .semibold))
                     }
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(HXColor.textPrimary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .stroke(HXColor.cardStroke, lineWidth: 1)
-                    )
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 8)
+                    .background(HXColor.accentGradient, in: Capsule(style: .continuous))
+                    .shadow(color: HXColor.accent.opacity(0.25), radius: 6, x: 0, y: 3)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("进入语音倾听模式")
@@ -440,72 +403,32 @@ struct OnboardingView: View {
                 } label: {
                     Text("跳过")
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(HXColor.textSecondary)
+                        .foregroundStyle(HXColor.textTertiary)
                         .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                        .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(HXColor.cardStroke, lineWidth: 1)
-                        )
+                        .padding(.vertical, 7)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("跳过（调试）")
                 #endif
             }
-
-            HStack(spacing: 8) {
-                Text(statusText)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(HXColor.textSecondary)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(HXColor.cardBackgroundMuted, in: Capsule(style: .continuous))
-
-                topicProgressPill
-
-                Spacer(minLength: 0)
-            }
         }
-        .padding(16)
-        .background(HXColor.surfaceGlassSecondary, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(HXColor.glassStroke, lineWidth: 1)
-        )
     }
 
-    private var topicProgressPill: some View {
-        HStack(spacing: 5) {
-            let count = coveredTopics.count
-            let total = allOnboardingTopics.count
-            ForEach(0..<total, id: \.self) { i in
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(i < count ? HXColor.accent : HXColor.textTertiary.opacity(0.3))
-                    .frame(width: 10, height: 4)
-            }
-            Text("\(count)/\(total)")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(HXColor.textPrimary)
+    private var coachCard: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "ear")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(HXColor.accent)
+                .padding(.top, 2)
+            Text("默认从语音开始，像倾诉一样自然地说。你每多讲一点，我就更懂你的需求、故事和理想对象。")
+                .font(.subheadline)
+                .foregroundStyle(HXColor.textSecondary)
+                .lineSpacing(3)
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(HXColor.cardBackground, in: Capsule(style: .continuous))
-        .overlay(
-            Capsule(style: .continuous)
-                .stroke(HXColor.cardStroke, lineWidth: 1)
-        )
-    }
-
-    private var guidanceBanner: some View {
-        HStack(spacing: 10) {
-            Text("建议先从语音开始。像倾诉一样自然表达，AI 会更容易理解你的故事、需求和理想对象。")
-        }
-        .font(.subheadline)
-        .foregroundStyle(HXColor.textSecondary)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 15)
+        .padding(.vertical, 13)
+        .background(HXColor.accentSoftFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private var syncBanner: some View {
@@ -523,38 +446,21 @@ struct OnboardingView: View {
     }
 
     private var emptyStateView: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "waveform.and.mic")
-                .font(.system(size: 28, weight: .medium))
-                .foregroundStyle(Color(red: 0.81, green: 0.45, blue: 0.43).opacity(0.7))
+        VStack(spacing: 10) {
+            Image(systemName: "waveform")
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(HXColor.accent.opacity(0.8))
 
             Text("先用语音说一段真实的自己")
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(HXColor.textPrimary)
 
-            Text("比如：最近一次让你心动，或者一段你反复在意的相处经历")
-                .font(.subheadline)
-                .foregroundStyle(HXColor.textSecondary)
-                .multilineTextAlignment(.center)
-
-            Text("如果你更习惯打字，也可以继续在下面输入")
+            Text("也可以直接在下面打字")
                 .font(.caption)
                 .foregroundStyle(HXColor.textTertiary)
-
-            Button {
-                showVoiceEntry = true
-            } label: {
-                Text("进入语音倾听模式")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(HXColor.inverseTextPrimary)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 11)
-                    .background(HXColor.accent, in: Capsule(style: .continuous))
-            }
-            .buttonStyle(.plain)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 34)
+        .padding(.vertical, 24)
     }
 
     private var extractionCard: some View {
@@ -661,46 +567,44 @@ struct OnboardingView: View {
         return Array(missing.prefix(2).compactMap { onboardingNudgeMap[$0] })
     }
 
-    private func bubble(_ msg: ChatMessage) -> some View {
+    private func bubble(_ msg: ChatMessage, showTime: Bool) -> some View {
         HStack {
             if msg.role == "assistant" {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .bottom, spacing: 5) {
                         Text(msg.content)
-                            .font(.system(size: 17, weight: .medium, design: .rounded))
+                            .font(.system(size: 16.5, weight: .regular))
                             .foregroundStyle(HXColor.textPrimary)
+                            .lineSpacing(3)
                         if msg.streaming {
                             Circle()
                                 .fill(HXColor.accent.opacity(0.7))
                                 .frame(width: 6, height: 6)
                         }
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 11)
-                    .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(HXColor.cardStroke, lineWidth: 1)
-                    )
-                    Text(timeText(msg.createdAt))
-                        .font(.caption2)
-                        .foregroundStyle(HXColor.textTertiary)
-                        .padding(.leading, 6)
+                    .hxChatBubble(isUser: false)
+                    if showTime {
+                        Text(timeText(msg.createdAt))
+                            .font(.caption2)
+                            .foregroundStyle(HXColor.textTertiary)
+                            .padding(.leading, 6)
+                    }
                 }
-                Spacer(minLength: 40)
+                Spacer(minLength: 44)
             } else {
-                Spacer(minLength: 40)
+                Spacer(minLength: 44)
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(msg.content)
-                        .foregroundStyle(HXColor.inverseTextPrimary)
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 11)
-                        .background(HXColor.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    Text(timeText(msg.createdAt))
-                        .font(.caption2)
-                        .foregroundStyle(HXColor.textTertiary)
-                        .padding(.trailing, 6)
+                        .font(.system(size: 16.5, weight: .regular))
+                        .foregroundStyle(HXColor.userBubbleText)
+                        .lineSpacing(3)
+                        .hxChatBubble(isUser: true)
+                    if showTime {
+                        Text(timeText(msg.createdAt))
+                            .font(.caption2)
+                            .foregroundStyle(HXColor.textTertiary)
+                            .padding(.trailing, 6)
+                    }
                 }
             }
         }

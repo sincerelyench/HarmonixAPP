@@ -14,7 +14,7 @@ struct DecisionView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: HXSpacing.md) {
                 headerCard
 
                 if let decision {
@@ -39,7 +39,7 @@ struct DecisionView: View {
                         .padding(.vertical, 40)
                 }
             }
-            .padding(16)
+            .padding(HXSpacing.lg)
         }
         .background(HXColor.pageBackground)
         .navigationTitle("匹配决策")
@@ -70,21 +70,24 @@ struct DecisionView: View {
     }
 
     private var mutualBanner: some View {
-        Text("对方已回应心动，可以进入心动工作台继续推进")
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(HXColor.statusGreen)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(HXColor.statusGreenBg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        HStack(spacing: HXSpacing.sm) {
+            Image(systemName: "heart.fill")
+                .font(.subheadline)
+                .foregroundStyle(HXColor.statusGreen)
+            Text("对方已回应心动，可以进入心动工作台继续推进")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(HXColor.statusGreen)
+        }
+        .padding(HXSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HXColor.statusGreenBg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func scoreCard(_ decision: MatchDecisionResponse) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("匹配分")
-                .font(.headline)
-                .foregroundStyle(HXColor.textPrimary)
+        VStack(alignment: .leading, spacing: HXSpacing.md) {
+            Text("匹配分").hxSectionTitle()
 
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: HXSpacing.sm) {
                 Text(scoreText(decision.score ?? 0))
                     .font(.system(size: 36, weight: .bold, design: .rounded))
                     .foregroundStyle(scoreColor(decision.score ?? 0))
@@ -95,16 +98,19 @@ struct DecisionView: View {
             }
 
             if let breakdown = decision.scoreBreakdown, !breakdown.isEmpty {
-                HStack(spacing: 10) {
+                HStack(spacing: HXSpacing.sm) {
                     ForEach(breakdown.keys.sorted(), id: \.self) { key in
-                        VStack(spacing: 2) {
+                        VStack(spacing: HXSpacing.xs) {
                             Text(scoreBreakdownLabel(key))
                                 .font(.caption2)
                                 .foregroundStyle(HXColor.textTertiary)
                             Text(String(format: "%.0f%%", (breakdown[key] ?? 0) * 100))
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(HXColor.textSecondary)
+                                .font(.caption.weight(.bold).monospacedDigit())
+                                .foregroundStyle(HXColor.textPrimary)
                         }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, HXSpacing.sm)
+                        .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: HXRadius.capsule, style: .continuous))
                     }
                 }
             }
@@ -113,10 +119,8 @@ struct DecisionView: View {
     }
 
     private func reasonCard(_ decision: MatchDecisionResponse) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("AI 解释")
-                .font(.headline)
-                .foregroundStyle(HXColor.textPrimary)
+        VStack(alignment: .leading, spacing: HXSpacing.md) {
+            Text("AI 解释").hxSectionTitle()
 
             Text(decision.explanation.whyCompatible)
                 .font(.subheadline)
@@ -138,10 +142,8 @@ struct DecisionView: View {
     }
 
     private func checksCard(_ decision: MatchDecisionResponse) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("规则检查")
-                .font(.headline)
-                .foregroundStyle(HXColor.textPrimary)
+        VStack(alignment: .leading, spacing: HXSpacing.md) {
+            Text("规则检查").hxSectionTitle()
 
             ForEach(decision.ruleChecks.keys.sorted(), id: \.self) { key in
                 HStack {

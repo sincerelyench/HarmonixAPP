@@ -37,82 +37,97 @@ struct IntroView: View {
     ]
 
     var body: some View {
-        VStack(spacing: 24) {
-            HStack(spacing: 8) {
+        VStack(spacing: HXSpacing.xl) {
+            // Progress indicator
+            HStack(spacing: HXSpacing.md) {
                 ForEach(0..<4, id: \.self) { idx in
                     Capsule()
-                        .fill(idx <= step ? HXColor.accent : HXColor.textTertiary)
-                        .frame(width: idx == step ? 40 : 14, height: 8)
+                        .fill(idx <= step ? HXColor.accent : HXColor.textTertiary.opacity(0.3))
+                        .frame(width: idx == step ? 40 : 14, height: 6)
                 }
             }
-            .padding(.top, 24)
+            .padding(.top, HXSpacing.lg)
 
+            // Step content
             if step < 3 {
                 let item = slides[step]
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(item.0).font(.caption.weight(.semibold))
+                VStack(alignment: .leading, spacing: HXSpacing.lg) {
+                    Text(item.0)
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(HXColor.textTertiary)
                     Text(item.1)
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(HXColor.textPrimary)
-                    ForEach(item.2, id: \.self) { line in
-                        Text("• \(line)")
-                            .foregroundStyle(line.hasPrefix("✗") ? HXColor.textTertiary : HXColor.textSecondary)
+                        .hxHeadline()
+                    VStack(alignment: .leading, spacing: HXSpacing.md) {
+                        ForEach(item.2, id: \.self) { line in
+                            HStack(alignment: .top, spacing: HXSpacing.md) {
+                                Text("•")
+                                    .foregroundStyle(line.hasPrefix("✗") ? HXColor.statusRed : HXColor.accent)
+                                Text(line.hasPrefix("✗") || line.hasPrefix("✓") ? String(line.dropFirst()) : line)
+                                    .foregroundStyle(line.hasPrefix("✗") ? HXColor.textTertiary : HXColor.textSecondary)
+                                Spacer(minLength: 0)
+                            }
+                        }
                     }
                     Text(item.3)
+                        .font(.subheadline)
                         .foregroundStyle(HXColor.textSecondary)
-                        .padding(.top, 6)
+                        .padding(.top, HXSpacing.md)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(24)
-                .hxCard()
+                .hxElevatedCard(padding: HXSpacing.lg)
             } else {
-                VStack(alignment: .leading, spacing: 14) {
+                // Step 4: Basic info collection
+                VStack(alignment: .leading, spacing: HXSpacing.lg) {
                     Text("4/4")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(HXColor.textTertiary)
                     Text("简单认识一下你")
-                        .font(.title2.weight(.bold))
-                        .foregroundStyle(HXColor.textPrimary)
+                        .hxHeadline()
                     Text("你的 AI 恋爱咨询师会先记住这些基本信息，再通过后续对话帮你梳理婚恋需求、理想对象和成长方向")
-                        .font(.footnote)
+                        .font(.subheadline)
                         .foregroundStyle(HXColor.textSecondary)
+                        .lineSpacing(2)
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("昵称*")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(HXColor.textSecondary)
-                        TextField("填一个你喜欢的名字", text: $nickname)
-                            .focused($focusedField, equals: .nickname)
-                            .textFieldStyle(.roundedBorder)
-                    }
+                    VStack(alignment: .leading, spacing: HXSpacing.md) {
+                        // Nickname input
+                        VStack(alignment: .leading, spacing: HXSpacing.sm) {
+                            Text("昵称*")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(HXColor.textSecondary)
+                            TextField("填一个你喜欢的名字", text: $nickname)
+                                .focused($focusedField, equals: .nickname)
+                                .textFieldStyle(.roundedBorder)
+                        }
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("年龄")
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(HXColor.textSecondary)
-                        TextField("你的年龄", text: $ageText)
-                            .keyboardType(.numberPad)
-                            .focused($focusedField, equals: .age)
-                            .textFieldStyle(.roundedBorder)
-                    }
+                        // Age input
+                        VStack(alignment: .leading, spacing: HXSpacing.sm) {
+                            Text("年龄")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(HXColor.textSecondary)
+                            TextField("你的年龄", text: $ageText)
+                                .keyboardType(.numberPad)
+                                .focused($focusedField, equals: .age)
+                                .textFieldStyle(.roundedBorder)
+                        }
 
-                    HStack(spacing: 12) {
-                        genderButton(title: "男", value: "male")
-                        genderButton(title: "女", value: "female")
+                        // Gender selector
+                        HStack(spacing: HXSpacing.md) {
+                            genderButton(title: "男", value: "male")
+                            genderButton(title: "女", value: "female")
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(24)
-                .hxCard()
+                .hxElevatedCard(padding: HXSpacing.lg)
             }
 
             Spacer()
 
+            // Privacy info button
             Button {
                 showPrivacyInfo = true
             } label: {
-                HStack(spacing: 6) {
+                HStack(spacing: HXSpacing.sm) {
                     Image(systemName: "lock.shield")
                     Text("查看隐私与数据说明")
                 }
@@ -121,6 +136,7 @@ struct IntroView: View {
             }
             .buttonStyle(.plain)
 
+            // Primary action button
             Button(step < 3 ? "下一步" : "开始我的故事 →") {
                 if step < 3 {
                     step += 1
@@ -129,11 +145,10 @@ struct IntroView: View {
                 }
             }
             .buttonStyle(HXPrimaryButtonStyle())
-            .padding(.horizontal, 20)
             .disabled(step == 3 && nickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .padding(.bottom, 16)
+            .padding(.bottom, HXSpacing.lg)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, HXSpacing.lg)
         .background(HXColor.pageBackground.ignoresSafeArea())
         .contentShape(Rectangle())
         .onTapGesture { focusedField = nil }

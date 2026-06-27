@@ -16,13 +16,13 @@ enum HXColor {
     }
 
     static let pageBackground = dynamic(
-        light: UIColor(red: 0.97, green: 0.96, blue: 0.94, alpha: 1),
-        dark: UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1)
+        light: UIColor(red: 0.969, green: 0.953, blue: 0.937, alpha: 1),
+        dark: UIColor(red: 0.09, green: 0.085, blue: 0.085, alpha: 1)
     )
 
     static let elevatedBackground = dynamic(
-        light: UIColor(red: 0.99, green: 0.98, blue: 0.97, alpha: 1),
-        dark: UIColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1)
+        light: UIColor(red: 0.984, green: 0.973, blue: 0.957, alpha: 1),
+        dark: UIColor(red: 0.12, green: 0.115, blue: 0.113, alpha: 1)
     )
 
     static let cardBackground = dynamic(
@@ -31,8 +31,8 @@ enum HXColor {
     )
 
     static let cardBackgroundMuted = dynamic(
-        light: UIColor(red: 0.99, green: 0.97, blue: 0.96, alpha: 1),
-        dark: UIColor(red: 0.18, green: 0.18, blue: 0.20, alpha: 1)
+        light: UIColor(red: 0.949, green: 0.929, blue: 0.902, alpha: 1),
+        dark: UIColor(red: 0.18, green: 0.175, blue: 0.17, alpha: 1)
     )
 
     static let cardStroke = dynamic(
@@ -60,71 +60,109 @@ enum HXColor {
         dark: UIColor(white: 0.0, alpha: 0.90)
     )
 
-    static let accent = Color(red: 0.85, green: 0.39, blue: 0.34)
+    // Soft dusty rose — lightened to feel calm and welcoming (less abrupt/heavy).
+    static let accent = Color(red: 0.74, green: 0.47, blue: 0.51)
 
-    // Deeper, more saturated coral for emphasis (headings, key CTAs).
-    static let accentStrong = Color(red: 0.78, green: 0.29, blue: 0.27)
+    // Deeper rose for emphasis (still restrained, not dark wine-red).
+    static let accentStrong = Color(red: 0.60, green: 0.35, blue: 0.40)
 
-    // Warm coral -> rose gradient end stop for filled surfaces / CTAs.
-    static let accentGradientEnd = Color(red: 0.91, green: 0.47, blue: 0.50)
+    // Lighter blush stop used for soft fades and highlights.
+    static let accentGradientEnd = Color(red: 0.86, green: 0.66, blue: 0.69)
 
-    // Primary brand gradient (top-leading coral -> bottom-trailing rose).
+    // Champagne / soft gold secondary used for hairline metallic accents (premium touch).
+    static let accentSecondary = Color(red: 0.722, green: 0.608, blue: 0.431)
+
+    // Restrained primary fill: a subtle single-hue rose darken (no loud diagonal flame).
     static let accentGradient = LinearGradient(
-        colors: [accentStrong, accentGradientEnd],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
+        colors: [accent, accentStrong],
+        startPoint: .top,
+        endPoint: .bottom
     )
 
-    // Soft warm wash used behind hero headers (cream -> faint coral).
-    static let heroGradient = LinearGradient(
+    // The user's own chat bubble — a soft rose fill with ink text (used where not on the gradient).
+    static let userBubbleFill = dynamic(
+        light: UIColor(red: 0.95, green: 0.88, blue: 0.89, alpha: 1),
+        dark: UIColor(red: 0.39, green: 0.28, blue: 0.31, alpha: 1)
+    )
+    static let userBubbleText = dynamic(
+        light: UIColor(red: 0.36, green: 0.18, blue: 0.22, alpha: 1),
+        dark: UIColor(white: 1.0, alpha: 0.95)
+    )
+
+    // User bubble gradient: lighter at top, normal at bottom (more inviting and less abrupt).
+    static let userBubbleGradient = LinearGradient(
         colors: [
             dynamic(
-                light: UIColor(red: 0.99, green: 0.93, blue: 0.90, alpha: 1),
-                dark: UIColor(red: 0.20, green: 0.13, blue: 0.13, alpha: 1)
+                light: UIColor(red: 0.96, green: 0.89, blue: 0.90, alpha: 1),
+                dark: UIColor(red: 0.44, green: 0.33, blue: 0.36, alpha: 1)
             ),
             dynamic(
-                light: UIColor(red: 0.99, green: 0.97, blue: 0.95, alpha: 1),
-                dark: UIColor(red: 0.12, green: 0.12, blue: 0.14, alpha: 1)
+                light: UIColor(red: 0.85, green: 0.66, blue: 0.70, alpha: 1),
+                dark: UIColor(red: 0.35, green: 0.25, blue: 0.29, alpha: 1)
             ),
         ],
         startPoint: .top,
         endPoint: .bottom
     )
 
-    // Soft ambient shadow tuned per appearance (kept subtle in dark mode).
+    // Assistant / other-party chat bubble — a warm oat gray for a calm, cohesive thread.
+    static let assistantBubbleFill = dynamic(
+        light: UIColor(red: 0.925, green: 0.906, blue: 0.882, alpha: 1),
+        dark: UIColor(red: 0.21, green: 0.205, blue: 0.20, alpha: 1)
+    )
+
+    // Soft warm wash used behind hero headers (cream -> faint rose).
+    static let heroGradient = LinearGradient(
+        colors: [
+            dynamic(
+                light: UIColor(red: 0.969, green: 0.918, blue: 0.918, alpha: 1),
+                dark: UIColor(red: 0.20, green: 0.14, blue: 0.15, alpha: 1)
+            ),
+            dynamic(
+                light: UIColor(red: 0.984, green: 0.969, blue: 0.953, alpha: 1),
+                dark: UIColor(red: 0.12, green: 0.115, blue: 0.113, alpha: 1)
+            ),
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+    )
+
+    // Soft ambient shadow — a warm taupe, kept subtle (no glow).
     static let cardShadow = dynamic(
-        light: UIColor(red: 0.55, green: 0.34, blue: 0.30, alpha: 0.16),
+        light: UIColor(red: 0.40, green: 0.30, blue: 0.28, alpha: 0.12),
         dark: UIColor(white: 0.0, alpha: 0.55)
     )
 
     static let accentLight = dynamic(
-        light: UIColor(red: 0.99, green: 0.90, blue: 0.87, alpha: 1),
-        dark: UIColor(red: 0.33, green: 0.17, blue: 0.16, alpha: 1)
+        light: UIColor(red: 0.97, green: 0.91, blue: 0.92, alpha: 1),
+        dark: UIColor(red: 0.34, green: 0.23, blue: 0.27, alpha: 1)
     )
 
     static let accentSoftFill = dynamic(
-        light: UIColor(red: 0.85, green: 0.39, blue: 0.34, alpha: 0.08),
-        dark: UIColor(red: 0.85, green: 0.39, blue: 0.34, alpha: 0.18)
+        light: UIColor(red: 0.74, green: 0.47, blue: 0.51, alpha: 0.10),
+        dark: UIColor(red: 0.74, green: 0.47, blue: 0.51, alpha: 0.22)
     )
 
+    // Surfaces formerly "glass" — now near-solid paper cards (de-glassed to drop the AI/dreamy feel).
     static let surfaceGlassPrimary = dynamic(
-        light: UIColor(white: 1.0, alpha: 0.84),
-        dark: UIColor(red: 0.16, green: 0.16, blue: 0.18, alpha: 0.84)
+        light: UIColor(red: 1.0, green: 0.995, blue: 0.99, alpha: 0.97),
+        dark: UIColor(red: 0.16, green: 0.16, blue: 0.18, alpha: 0.97)
     )
 
     static let surfaceGlassSecondary = dynamic(
-        light: UIColor(white: 1.0, alpha: 0.62),
-        dark: UIColor(red: 0.18, green: 0.18, blue: 0.21, alpha: 0.74)
+        light: UIColor(red: 1.0, green: 0.99, blue: 0.985, alpha: 0.92),
+        dark: UIColor(red: 0.18, green: 0.18, blue: 0.21, alpha: 0.92)
     )
 
     static let surfaceGlassTertiary = dynamic(
-        light: UIColor(white: 1.0, alpha: 0.34),
-        dark: UIColor(red: 0.23, green: 0.23, blue: 0.26, alpha: 0.58)
+        light: UIColor(red: 1.0, green: 0.99, blue: 0.98, alpha: 0.74),
+        dark: UIColor(red: 0.23, green: 0.23, blue: 0.26, alpha: 0.74)
     )
 
+    // Hairline for paper surfaces — a subtle warm ink line, not a bright white rim.
     static let glassStroke = dynamic(
-        light: UIColor(white: 1.0, alpha: 0.78),
-        dark: UIColor(white: 1.0, alpha: 0.12)
+        light: UIColor(white: 0.0, alpha: 0.05),
+        dark: UIColor(white: 1.0, alpha: 0.10)
     )
 
     static let statusRed = Color(red: 0.82, green: 0.30, blue: 0.36)
@@ -142,8 +180,35 @@ enum HXColor {
 
 enum HXRadius {
     static let card: CGFloat = 16
+    static let cardLarge: CGFloat = 22  // Hero / photo cards
     static let capsule: CGFloat = 10
     static let button: CGFloat = 12
+}
+
+// MARK: - Spacing Scale
+
+enum HXSpacing {
+    static let xs: CGFloat = 4
+    static let sm: CGFloat = 8
+    static let md: CGFloat = 12
+    static let lg: CGFloat = 16
+    static let xl: CGFloat = 24
+    static let xxl: CGFloat = 32
+}
+
+// MARK: - Elevation & Shadow Presets
+
+struct HXElevationStyle {
+    let color: Color
+    let radius: CGFloat
+    let x: CGFloat
+    let y: CGFloat
+}
+
+enum HXElevation {
+    static let flat = HXElevationStyle(color: .clear, radius: 0, x: 0, y: 0)
+    static let raised = HXElevationStyle(color: HXColor.cardShadow, radius: 8, x: 0, y: 4)
+    static let floating = HXElevationStyle(color: HXColor.cardShadow, radius: 14, x: 0, y: 8)
 }
 
 // MARK: - Card Modifier
@@ -188,8 +253,8 @@ struct HXPrimaryButtonStyle: ButtonStyle {
                     .opacity(isEnabled ? 1 : 0.45)
             }
             .shadow(
-                color: HXColor.accent.opacity(isEnabled ? 0.32 : 0),
-                radius: 10, x: 0, y: 5
+                color: HXColor.cardShadow.opacity(isEnabled ? 1 : 0),
+                radius: 7, x: 0, y: 4
             )
             .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
@@ -292,7 +357,6 @@ struct HXElevatedCard: ViewModifier {
                 RoundedRectangle(cornerRadius: HXRadius.card, style: .continuous)
                     .stroke(HXColor.cardStroke, lineWidth: 1)
             )
-            .shadow(color: HXColor.cardShadow, radius: 14, x: 0, y: 8)
     }
 }
 
@@ -305,26 +369,44 @@ extension View {
 // MARK: - Typography Scale
 
 extension Text {
+    /// Display / hero title — large editorial serif (sincere, considered, not cute/rounded).
+    func hxDisplay() -> some View {
+        self
+            .font(.system(size: 34, weight: .semibold, design: .serif))
+            .foregroundStyle(HXColor.textPrimary)
+            .lineSpacing(4)
+    }
+
+    /// Editorial headline — expressive serif for screen / card heroes.
+    func hxHeadline() -> some View {
+        self
+            .font(.system(size: 24, weight: .medium, design: .serif))
+            .foregroundStyle(HXColor.textPrimary)
+            .lineSpacing(3)
+    }
+
     /// Large screen / hero title.
     func hxTitle() -> some View {
         self
-            .font(.system(size: 28, weight: .bold, design: .rounded))
+            .font(.system(size: 28, weight: .semibold, design: .serif))
             .foregroundStyle(HXColor.textPrimary)
+            .lineSpacing(3)
     }
 
-    /// Section heading inside a card.
+    /// Section heading inside a card — clean default sans for legible structure.
     func hxSectionTitle() -> some View {
         self
-            .font(.system(size: 17, weight: .semibold, design: .rounded))
+            .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(HXColor.textPrimary)
+            .lineSpacing(2)
     }
 
-    /// Standard body copy.
+    /// Standard body copy — optimized for Chinese text with increased line spacing.
     func hxBody() -> some View {
         self
             .font(.subheadline)
             .foregroundStyle(HXColor.textSecondary)
-            .lineSpacing(3)
+            .lineSpacing(4)  // Increased for better Chinese readability
     }
 
     /// Small supporting caption.
@@ -332,6 +414,7 @@ extension Text {
         self
             .font(.caption)
             .foregroundStyle(HXColor.textTertiary)
+            .lineSpacing(2)
     }
 }
 
@@ -547,6 +630,342 @@ struct HXChip: View {
         } else {
             label
         }
+    }
+}
+
+// MARK: - Screen Header
+
+/// Large, editorial screen header with title, optional subtitle, and trailing accessory.
+/// Primary heading for screens; establishes visual hierarchy per Hinge-style editorial design.
+struct HXScreenHeader<Trailing: View>: View {
+    let title: String
+    var subtitle: String?
+    @ViewBuilder var trailing: () -> Trailing
+
+    init(
+        _ title: String,
+        subtitle: String? = nil,
+        @ViewBuilder trailing: @escaping () -> Trailing = { EmptyView() }
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.trailing = trailing
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: HXSpacing.sm) {
+            HStack(alignment: .top, spacing: HXSpacing.lg) {
+                VStack(alignment: .leading, spacing: HXSpacing.xs) {
+                    Text(title)
+                        .hxDisplay()
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(HXColor.textSecondary)
+                    }
+                }
+                Spacer(minLength: HXSpacing.lg)
+                trailing()
+            }
+        }
+        .padding(.horizontal, HXSpacing.lg)
+        .padding(.vertical, HXSpacing.lg)
+    }
+}
+
+// MARK: - Content Card
+
+/// Photo-forward editorial card: image, title, subtitle, optional badge + action.
+/// Primary pattern for candidate profiles, sessions, etc. (Hinge-style content cards).
+struct HXContentCard: View {
+    let imageURL: String?
+    let imageName: String?  // SF Symbol fallback
+    let title: String
+    var subtitle: String?
+    var badge: String?
+    var badgeColor: Color = HXColor.accent
+    var action: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // Image is optional — only render the media block when there's something to show,
+            // so the card degrades to a clean text card (restrained, not forced photo-forward).
+            if hasImage {
+                ZStack(alignment: .topTrailing) {
+                    imageContent
+                    if let badge {
+                        badgeView(badge)
+                            .padding(HXSpacing.lg)
+                    }
+                }
+                .frame(height: 160)
+                .clipped()
+            }
+
+            VStack(alignment: .leading, spacing: HXSpacing.sm) {
+                if let badge, !hasImage {
+                    badgeView(badge)
+                }
+
+                Text(title)
+                    .hxSectionTitle()
+                    .lineLimit(2)
+
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textSecondary)
+                        .lineLimit(2)
+                }
+
+                if let action {
+                    Button(action: action) {
+                        Text("查看").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(HXSecondaryButtonStyle())
+                    .padding(.top, HXSpacing.xs)
+                }
+            }
+            .padding(HXSpacing.lg)
+        }
+        .background(
+            HXColor.cardBackground,
+            in: RoundedRectangle(cornerRadius: HXRadius.cardLarge, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: HXRadius.cardLarge, style: .continuous)
+                .stroke(HXColor.cardStroke, lineWidth: 1)
+        )
+    }
+
+    private var hasImage: Bool {
+        (imageURL.map { !$0.isEmpty } ?? false) || imageName != nil
+    }
+
+    @ViewBuilder
+    private var imageContent: some View {
+        if let imageURL, let url = URL(string: imageURL), !imageURL.isEmpty {
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().scaledToFill()
+                case .failure, .empty:
+                    fallbackImage
+                @unknown default:
+                    fallbackImage
+                }
+            }
+        } else if let imageName {
+            // SF Symbols must not be stretched to fill — center at a fixed size on a tinted field.
+            ZStack {
+                HXColor.accentSoftFill
+                Image(systemName: imageName)
+                    .font(.system(size: 40, weight: .light))
+                    .foregroundStyle(HXColor.accent)
+            }
+        } else {
+            fallbackImage
+        }
+    }
+
+    private func badgeView(_ badge: String) -> some View {
+        Text(badge)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, HXSpacing.md)
+            .padding(.vertical, HXSpacing.xs)
+            .background(badgeColor, in: Capsule())
+    }
+
+    private var fallbackImage: some View {
+        ZStack {
+            HXColor.accentSoftFill
+            Image(systemName: "photo")
+                .font(.system(size: 28, weight: .light))
+                .foregroundStyle(HXColor.accent)
+        }
+    }
+}
+
+// MARK: - Segmented Control (Refined)
+
+/// Refined segmented/tab control with on-brand styling and smooth animation.
+struct HXSegmented<T: Hashable>: View {
+    @Binding var selection: T
+    let options: [(label: String, value: T)]
+
+    var body: some View {
+        HStack(spacing: HXSpacing.xs) {
+            ForEach(options, id: \.value) { option in
+                VStack {
+                    Button(action: { withAnimation(.easeInOut(duration: 0.2)) { selection = option.value } }) {
+                        Text(option.label)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(selection == option.value ? .white : HXColor.textSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, HXSpacing.md)
+                    }
+                    .background {
+                        if selection == option.value {
+                            Capsule().fill(HXColor.accentGradient)
+                        } else {
+                            Capsule().fill(HXColor.cardBackgroundMuted)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(HXSpacing.sm)
+        .background(HXColor.cardBackgroundMuted, in: Capsule())
+    }
+}
+
+// MARK: - List Row
+
+/// Consistent list row for table-like layouts: leading icon/avatar, title/subtitle, trailing accessory.
+/// Used in history, preference lists, archives, etc.
+struct HXListRow<Leading: View, Trailing: View>: View {
+    @ViewBuilder var leading: () -> Leading
+    let title: String
+    var subtitle: String?
+    @ViewBuilder var trailing: () -> Trailing
+    var action: (() -> Void)?
+
+    var body: some View {
+        let content = HStack(alignment: .center, spacing: HXSpacing.lg) {
+            leading()
+                .frame(width: 44, height: 44)
+                .clipped()
+
+            VStack(alignment: .leading, spacing: HXSpacing.xs) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(HXColor.textPrimary)
+                    .lineLimit(1)
+
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textTertiary)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: HXSpacing.md)
+
+            trailing()
+        }
+        .padding(HXSpacing.lg)
+        .background(HXColor.cardBackground)
+        .cornerRadius(HXRadius.card)
+
+        if let action {
+            Button(action: action) { content }
+                .buttonStyle(.plain)
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - Chat-first shared language (nav bar + bubble)
+
+/// Slim serif masthead with an optional hairline progress bar — replaces heavy header cards
+/// on the chat-first screens (onboarding / unified chat).
+struct HXChatNavBar<Trailing: View>: View {
+    private let title: String
+    private let progress: Double?
+    private let progressLabel: String?
+    @ViewBuilder private let trailing: () -> Trailing
+
+    init(
+        _ title: String,
+        progress: Double? = nil,
+        progressLabel: String? = nil,
+        @ViewBuilder trailing: @escaping () -> Trailing
+    ) {
+        self.title = title
+        self.progress = progress
+        self.progressLabel = progressLabel
+        self.trailing = trailing
+    }
+
+    var body: some View {
+        VStack(spacing: HXSpacing.sm) {
+            HStack(alignment: .center, spacing: HXSpacing.md) {
+                Text(title)
+                    .font(.system(size: 23, weight: .medium, design: .serif))
+                    .foregroundStyle(HXColor.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+
+                Spacer(minLength: HXSpacing.sm)
+
+                trailing()
+            }
+
+            if let progress {
+                HStack(spacing: HXSpacing.sm) {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(HXColor.cardStroke)
+                                .frame(height: 3)
+                            Capsule()
+                                .fill(HXColor.accentGradient)
+                                .frame(
+                                    width: max(0, min(1, progress)) * geo.size.width,
+                                    height: 3
+                                )
+                        }
+                    }
+                    .frame(height: 3)
+
+                    if let progressLabel {
+                        Text(progressLabel)
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(HXColor.textTertiary)
+                            .fixedSize()
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, HXSpacing.lg)
+        .padding(.top, HXSpacing.sm)
+        .padding(.bottom, HXSpacing.sm)
+    }
+}
+
+/// Messenger/iMessage-style chat bubble: flat fill with a small tail corner toward the speaker.
+/// User = soft top-fade rose gradient; assistant = neutral gray.
+/// Caller is responsible for text foreground color.
+struct HXChatBubble: ViewModifier {
+    let isUser: Bool
+
+    func body(content: Content) -> some View {
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: 20,
+            bottomLeadingRadius: isUser ? 20 : 6,
+            bottomTrailingRadius: isUser ? 6 : 20,
+            topTrailingRadius: 20,
+            style: .continuous
+        )
+        return content
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background {
+                if isUser {
+                    shape.fill(HXColor.userBubbleGradient)
+                } else {
+                    shape.fill(HXColor.assistantBubbleFill)
+                }
+            }
+    }
+}
+
+extension View {
+    func hxChatBubble(isUser: Bool) -> some View {
+        modifier(HXChatBubble(isUser: isUser))
     }
 }
 

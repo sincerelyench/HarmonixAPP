@@ -46,10 +46,9 @@ struct ImprovementPlanView: View {
     }
 
     private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: HXSpacing.sm) {
             Text("你的关系提升计划")
-                .font(.title3.weight(.bold))
-                .foregroundStyle(HXColor.textPrimary)
+                .hxHeadline()
 
             Text("这些建议来自你的结构化婚恋档案，按优先级排序。先从靠前的方向开始，会更高效地改善你的关系体验。")
                 .font(.subheadline)

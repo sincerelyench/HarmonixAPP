@@ -260,6 +260,7 @@ struct VoiceChatView: View {
     @State private var onboardingPhase = "rapport"
     @State private var onboardingMessageCount = 0
     @State private var onboardingDisplayedTopicCount = 0
+    @State private var onboardingProgressExpanded = false
     @State private var onboardingCelebratedExtract = false
     @State private var discoveredItems: [DiscoveredItem] = []
     @State private var isAnalyzing = false
@@ -315,19 +316,23 @@ struct VoiceChatView: View {
             backgroundLayer
 
             VStack(spacing: 0) {
-                topBar
-                    .padding(.top, 10)
-                    .padding(.horizontal, 16)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        topBar
+                            .padding(.top, HXSpacing.lg)
+                            .padding(.horizontal, HXSpacing.lg)
 
-                liveTranscriptPanel
-                    .padding(.top, 12)
-                    .padding(.horizontal, 16)
-
-                Spacer(minLength: 12)
+                        liveTranscriptPanel
+                            .padding(.top, HXSpacing.md)
+                            .padding(.horizontal, HXSpacing.lg)
+                    }
+                    .padding(.bottom, HXSpacing.lg)
+                }
+                .scrollIndicators(.hidden)
 
                 micStatusBadge
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 14)
+                    .padding(.horizontal, HXSpacing.lg)
+                    .padding(.bottom, HXSpacing.md)
 
                 VoiceOrbView(
                     visualMode: orbMode,
@@ -337,18 +342,18 @@ struct VoiceChatView: View {
                     .padding(.bottom, 4)
 
                 statusHint
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 6)
+                    .padding(.horizontal, HXSpacing.xl)
+                    .padding(.bottom, HXSpacing.xs)
                     .frame(minHeight: 18)
 
                 composerBar
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 8)
+                    .padding(.horizontal, HXSpacing.md)
+                    .padding(.bottom, HXSpacing.sm)
 
                 Text("内容由 AI 生成")
                     .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(HXColor.textTertiary)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, HXSpacing.md)
             }
         }
         .navigationBarBackButtonHidden(true)
@@ -428,33 +433,29 @@ struct VoiceChatView: View {
     private var backgroundLayer: some View {
         ZStack {
             LinearGradient(
-                colors: [
-                    Color(red: 0.98, green: 0.84, blue: 0.89),
-                    Color(red: 0.98, green: 0.93, blue: 0.95),
-                    Color(red: 0.92, green: 0.94, blue: 0.99),
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+                colors: [HXColor.pageBackground, HXColor.elevatedBackground],
+                startPoint: .top,
+                endPoint: .bottom
             )
             .ignoresSafeArea()
 
             Circle()
-                .fill(Color(red: 0.97, green: 0.69, blue: 0.81).opacity(0.22))
+                .fill(HXColor.accent.opacity(0.08))
                 .frame(width: 360, height: 360)
-                .blur(radius: 80)
+                .blur(radius: 90)
                 .offset(x: -140, y: -260)
 
             Circle()
-                .fill(Color(red: 0.66, green: 0.67, blue: 0.96).opacity(0.18))
+                .fill(HXColor.accentSecondary.opacity(0.07))
                 .frame(width: 320, height: 320)
-                .blur(radius: 90)
+                .blur(radius: 100)
                 .offset(x: 90, y: 180)
         }
     }
 
     private var topBar: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 8) {
+        HStack(alignment: .top, spacing: HXSpacing.md) {
+            VStack(alignment: .leading, spacing: HXSpacing.sm) {
                 Text(entryContext.isOnboarding ? "AI 倾听模式" : "合拍语音助手")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(HXColor.textSecondary)
@@ -466,7 +467,7 @@ struct VoiceChatView: View {
                         .lineSpacing(3)
                         .fixedSize(horizontal: false, vertical: true)
                 } else {
-                    HStack(spacing: 6) {
+                    HStack(spacing: HXSpacing.xs + 2) {
                         ForEach(availableModes, id: \.id) { candidate in
                             modeTab(candidate)
                         }
@@ -519,14 +520,14 @@ struct VoiceChatView: View {
     // MARK: - Live subtitle panel
 
     private var liveTranscriptPanel: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: HXSpacing.lg) {
+            VStack(alignment: .leading, spacing: HXSpacing.xs + 2) {
                 Text(livePanelEyebrow)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(HXColor.textTertiary)
 
                 Text(livePanelTitle)
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .hxHeadline()
                     .foregroundStyle(HXColor.textPrimary)
 
                 Text(livePanelSubtitle)
@@ -557,8 +558,8 @@ struct VoiceChatView: View {
                 }
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 20)
+        .padding(.horizontal, HXSpacing.lg + 2)
+        .padding(.vertical, HXSpacing.lg + 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(HXColor.surfaceGlassSecondary, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(
@@ -568,49 +569,73 @@ struct VoiceChatView: View {
     }
 
     private var onboardingListeningSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: HXSpacing.md) {
             if let transcript = activeUserTranscript ?? latestCommittedUserTranscript {
                 transcriptBlock(
                     label: speakerState == .user ? "你正在说" : "你刚刚说",
                     text: transcript,
                     emphasis: .primary,
-                    scrollsWhenOverflowing: speakerState == .user
+                    scrollsWhenOverflowing: true,
+                    maxHeightOverride: 96
                 )
             } else if let assistant = activeAssistantTranscript ?? latestCommittedAssistantTranscript {
                 transcriptBlock(
                     label: speakerState == .assistant || speakerState == .assistantOpening ? "AI 正在回应" : "AI 最近回应",
                     text: assistant,
                     emphasis: .secondary,
-                    scrollsWhenOverflowing: speakerState == .assistant || speakerState == .assistantOpening
+                    scrollsWhenOverflowing: true,
+                    maxHeightOverride: 96
                 )
             }
 
-            VStack(alignment: .leading, spacing: 12) {
-                Text("建档进度")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(HXColor.textTertiary)
-
-                onboardingProgressPanel
-            }
+            onboardingProgressPanel
         }
     }
 
     private var onboardingProgressPanel: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 18) {
-                onboardingProgressRing
-
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(onboardingFacetStates) { state in
-                        facetRow(state)
-                    }
+        VStack(alignment: .leading, spacing: HXSpacing.md) {
+            Button {
+                withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.85)) {
+                    onboardingProgressExpanded.toggle()
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            } label: {
+                HStack(spacing: 8) {
+                    Text("建档进度")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(HXColor.textTertiary)
 
-            onboardingSuggestionPill
+                    Spacer(minLength: 8)
+
+                    Text(onboardingProgressExpanded ? "收起" : "展开")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(HXColor.textTertiary)
+
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(HXColor.textTertiary)
+                        .rotationEffect(.degrees(onboardingProgressExpanded ? 180 : 0))
+                }
+            }
+            .buttonStyle(.plain)
+
+            if onboardingProgressExpanded {
+                HStack(alignment: .center, spacing: 18) {
+                    onboardingProgressRing
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(onboardingFacetStates) { state in
+                            facetRow(state)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                onboardingSuggestionPill
+            } else {
+                onboardingCollapsedBar
+            }
         }
-        .padding(14)
+        .padding(HXSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(HXColor.cardBackground.opacity(0.55), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
@@ -618,7 +643,30 @@ struct VoiceChatView: View {
                 .stroke(HXColor.glassStroke, lineWidth: 1)
         )
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(onboardingProgressExpanded ? "轻点收起详情" : "轻点展开详情")
         .accessibilityLabel("建档进度，已覆盖 \(onboardingTotalCovered) 个话题，共 \(Self.onboardingAllTopics.count) 个，已记住 \(discoveryCount) 个细节")
+    }
+
+    private var onboardingCollapsedBar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 5) {
+                ForEach(0..<Self.onboardingAllTopics.count, id: \.self) { index in
+                    Capsule(style: .continuous)
+                        .fill(index < onboardingTotalCovered ? HXColor.accent : HXColor.accent.opacity(0.16))
+                        .frame(height: 6)
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.7), value: onboardingTotalCovered)
+
+            Text("\(onboardingDisplayedTopicCount)/\(Self.onboardingAllTopics.count) 话题")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(HXColor.textSecondary)
+                .contentTransition(.numericText())
+                .monospacedDigit()
+                .fixedSize()
+        }
     }
 
     private var onboardingProgressRing: some View {
@@ -631,10 +679,10 @@ struct VoiceChatView: View {
                 .stroke(
                     AngularGradient(
                         colors: [
-                            Color(red: 0.98, green: 0.68, blue: 0.31),
-                            Color(red: 0.92, green: 0.39, blue: 0.48),
-                            Color(red: 0.72, green: 0.53, blue: 0.92),
-                            Color(red: 0.31, green: 0.71, blue: 0.52),
+                            Color(red: 0.84, green: 0.74, blue: 0.58),
+                            Color(red: 0.80, green: 0.56, blue: 0.59),
+                            Color(red: 0.66, green: 0.42, blue: 0.47),
+                            Color(red: 0.84, green: 0.74, blue: 0.58),
                         ],
                         center: .center
                     ),
@@ -715,7 +763,7 @@ struct VoiceChatView: View {
     // MARK: - Listening record section (separate visual language from onboarding)
 
     private var listeningRecordSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: HXSpacing.lg) {
             listeningTranscriptBox
 
             listeningProgressSection
@@ -760,8 +808,8 @@ struct VoiceChatView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
+        .padding(.horizontal, HXSpacing.lg)
+        .padding(.vertical, HXSpacing.lg)
         .frame(maxWidth: .infinity, minHeight: 60, alignment: .topLeading)
         .background(HXColor.cardBackground.opacity(0.85), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
@@ -771,7 +819,7 @@ struct VoiceChatView: View {
     }
 
     private var listeningProgressSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: HXSpacing.md) {
             HStack(spacing: 7) {
                 Image(systemName: "sparkles")
                     .font(.system(size: 12, weight: .bold))
@@ -783,7 +831,7 @@ struct VoiceChatView: View {
                     .foregroundStyle(HXColor.textSecondary)
             }
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: HXSpacing.sm + 2) {
                 ForEach(onboardingFacetStates) { state in
                     listeningFacetPill(state)
                 }
@@ -838,7 +886,7 @@ struct VoiceChatView: View {
     }
 
     private var listeningSuggestionPill: some View {
-        let pink = Color(red: 0.94, green: 0.45, blue: 0.62)
+        let pink = HXColor.accent
         let ready = onboardingCanExtract
         return HStack(spacing: 10) {
             ZStack {
@@ -880,7 +928,7 @@ struct VoiceChatView: View {
 
     @ViewBuilder
     private var listeningAnalysisSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: HXSpacing.sm + 2) {
             HStack(spacing: 7) {
                 Image(systemName: "waveform.and.magnifyingglass")
                     .font(.system(size: 12, weight: .bold))
@@ -913,7 +961,7 @@ struct VoiceChatView: View {
                     .foregroundStyle(HXColor.textTertiary)
                     .lineSpacing(3)
             } else {
-                VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: HXSpacing.sm - 1) {
                     ForEach(discoveredItems) { item in
                         HStack(alignment: .top, spacing: 8) {
                             Circle()
@@ -939,7 +987,7 @@ struct VoiceChatView: View {
                 }
             }
         }
-        .padding(14)
+        .padding(HXSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(HXColor.surfaceGlassTertiary.opacity(0.6), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
@@ -1113,7 +1161,8 @@ struct VoiceChatView: View {
         text: String?,
         emphasis: TranscriptEmphasis,
         scrollsWhenOverflowing: Bool = false,
-        compressed: Bool = false
+        compressed: Bool = false,
+        maxHeightOverride: CGFloat? = nil
     ) -> some View {
         if let text {
             VStack(alignment: .leading, spacing: compressed ? 4 : 7) {
@@ -1137,7 +1186,7 @@ struct VoiceChatView: View {
                                     .id("transcript-bottom")
                             }
                         }
-                        .frame(maxHeight: compressed ? 40 : (emphasis == .secondary ? 96 : 150))
+                        .frame(maxHeight: maxHeightOverride ?? (compressed ? 40 : (emphasis == .secondary ? 96 : 150)))
                         .onAppear {
                             proxy.scrollTo("transcript-bottom", anchor: .bottom)
                         }
@@ -3171,7 +3220,7 @@ private struct VoiceOrbView: View {
             .frame(width: orbSize, height: orbSize)
             .scaleEffect(x: totalScale, y: totalScale)
             .offset(x: offsetX, y: offsetY)
-            .shadow(color: Color(red: 0.26, green: 0.38, blue: 0.66).opacity(0.12), radius: 9, x: 0, y: 6)
+            .shadow(color: Color(red: 0.40, green: 0.30, blue: 0.28).opacity(0.18), radius: 11, x: 0, y: 7)
         }
         .animation(.interpolatingSpring(duration: 0.35, bounce: 0.15), value: visualMode)
         .animation(.interpolatingSpring(duration: 0.2, bounce: 0.0), value: playbackEnergy)
@@ -3192,11 +3241,11 @@ private struct VoiceOrbView: View {
         case .assistantActive:
             let activity = max(0.2, min(energyProxy, 1))
             return OrbConfiguration(
-                topColor: Color(red: 0.78, green: 0.86, blue: 0.99),
-                midColor: Color(red: 0.63, green: 0.76, blue: 0.97),
-                bottomColor: Color(red: 0.44, green: 0.62, blue: 0.9),
-                coreGlow: Color(red: 0.88, green: 0.93, blue: 1.0),
-                haloColor: Color(red: 0.58, green: 0.72, blue: 0.96),
+                topColor: Color(red: 0.92, green: 0.79, blue: 0.80),
+                midColor: Color(red: 0.80, green: 0.56, blue: 0.59),
+                bottomColor: Color(red: 0.66, green: 0.42, blue: 0.47),
+                coreGlow: Color(red: 0.97, green: 0.92, blue: 0.91),
+                haloColor: Color(red: 0.78, green: 0.54, blue: 0.58),
                 haloOpacity: 0.14 + activity * 0.04,
                 haloScale: 1.28 + activity * 0.04,
                 haloBlur: 20 + activity * 4,
@@ -3216,11 +3265,11 @@ private struct VoiceOrbView: View {
             )
         case .userActive:
             return OrbConfiguration(
-                topColor: Color(red: 0.8, green: 0.88, blue: 1.0),
-                midColor: Color(red: 0.66, green: 0.79, blue: 0.98),
-                bottomColor: Color(red: 0.47, green: 0.64, blue: 0.92),
-                coreGlow: Color(red: 0.9, green: 0.95, blue: 1.0),
-                haloColor: Color(red: 0.58, green: 0.74, blue: 0.97),
+                topColor: Color(red: 0.94, green: 0.90, blue: 0.80),
+                midColor: Color(red: 0.84, green: 0.74, blue: 0.58),
+                bottomColor: Color(red: 0.70, green: 0.60, blue: 0.44),
+                coreGlow: Color(red: 0.97, green: 0.94, blue: 0.88),
+                haloColor: Color(red: 0.84, green: 0.74, blue: 0.58),
                 haloOpacity: 0.14,
                 haloScale: 1.2,
                 haloBlur: 18,
@@ -3240,11 +3289,11 @@ private struct VoiceOrbView: View {
             )
         case .error:
             return OrbConfiguration(
-                topColor: Color(red: 0.84, green: 0.89, blue: 0.98),
-                midColor: Color(red: 0.7, green: 0.79, blue: 0.95),
-                bottomColor: Color(red: 0.54, green: 0.67, blue: 0.9),
-                coreGlow: Color(red: 0.9, green: 0.94, blue: 1.0),
-                haloColor: Color(red: 0.66, green: 0.75, blue: 0.95),
+                topColor: Color(red: 0.90, green: 0.86, blue: 0.84),
+                midColor: Color(red: 0.78, green: 0.72, blue: 0.69),
+                bottomColor: Color(red: 0.62, green: 0.55, blue: 0.52),
+                coreGlow: Color(red: 0.95, green: 0.92, blue: 0.90),
+                haloColor: Color(red: 0.74, green: 0.67, blue: 0.64),
                 haloOpacity: 0.08,
                 haloScale: 1.12,
                 haloBlur: 14,
@@ -3264,11 +3313,11 @@ private struct VoiceOrbView: View {
             )
         default:
             return OrbConfiguration(
-                topColor: Color(red: 0.82, green: 0.89, blue: 1.0),
-                midColor: Color(red: 0.68, green: 0.8, blue: 0.98),
-                bottomColor: Color(red: 0.5, green: 0.67, blue: 0.93),
-                coreGlow: Color(red: 0.9, green: 0.95, blue: 1.0),
-                haloColor: Color(red: 0.62, green: 0.76, blue: 0.98),
+                topColor: Color(red: 0.92, green: 0.80, blue: 0.81),
+                midColor: Color(red: 0.82, green: 0.58, blue: 0.61),
+                bottomColor: Color(red: 0.68, green: 0.44, blue: 0.49),
+                coreGlow: Color(red: 0.97, green: 0.92, blue: 0.91),
+                haloColor: Color(red: 0.80, green: 0.56, blue: 0.60),
                 haloOpacity: 0.1,
                 haloScale: 1.16,
                 haloBlur: 15,

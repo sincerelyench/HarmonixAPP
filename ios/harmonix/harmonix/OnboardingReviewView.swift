@@ -96,17 +96,16 @@ struct OnboardingReviewView: View {
     }
 
     private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: HXSpacing.md) {
             Text("你的婚恋档案初稿")
-                .font(.system(size: 28, weight: .bold, design: .rounded))
-                .foregroundStyle(HXColor.textPrimary)
+                .hxTitle()
 
             Text("这不是简单标签墙，而是一份可以帮你看清自己、理解偏好、明确关系方向的第一版结构化总结。")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
                 .lineSpacing(3)
 
-            HStack(spacing: 8) {
+            HStack(spacing: HXSpacing.sm) {
                 statChip(title: "4 个板块", value: "已生成")
                 statChip(title: "可编辑", value: "可删改")
             }

@@ -161,6 +161,19 @@ struct RelationshipChatView: View {
                 }
                 .padding(.vertical, 12)
             }
+            .mask(
+                GeometryReader { geo in
+                    LinearGradient(
+                        stops: [
+                            .init(color: .white.opacity(0.15), location: 0),
+                            .init(color: .white, location: min(36 / max(geo.size.height, 1), 1)),
+                            .init(color: .white, location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+            )
             .onChange(of: messages.count) { _, _ in
                 if let last = messages.last {
                     withAnimation(.easeOut(duration: 0.2)) {

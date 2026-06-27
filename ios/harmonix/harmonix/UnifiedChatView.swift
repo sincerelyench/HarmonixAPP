@@ -20,6 +20,7 @@ struct UnifiedChatView: View {
     @State private var discoverTopics: [DiscoverTopic] = []
     @State private var showCompanionVoice = false
     @State private var showListeningVoice = false
+    @State private var showHistory = false
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -35,6 +36,7 @@ struct UnifiedChatView: View {
                 VStack(spacing: HXSpacing.sm) {
                     headerBar
                     profileSummaryStrip
+                    quickSwitcher
                     conversationCard
                     composerSection
                 }
@@ -51,6 +53,32 @@ struct UnifiedChatView: View {
             }
             .fullScreenCover(isPresented: $showListeningVoice) {
                 VoiceChatView(store: store, initialMode: .listeningRecord)
+            }
+            .sheet(isPresented: $showHistory) {
+                NavigationStack {
+                    ChatHistoryView(
+                        sessions: $sessions,
+                        selectedSessionID: selectedSessionID,
+                        onSelect: { sessionID in
+                            await selectSession(sessionID)
+                        },
+                        onDeleteRisk: { sessionID in
+                            try await store.conversationService.checkDeleteRisk(for: sessionID)
+                        },
+                        onDelete: { sessionID in
+                            await deleteSessionFromHistory(sessionID)
+                        },
+                        onFetchClearStats: {
+                            try await store.conversationService.getClearStats()
+                        },
+                        onClearAll: {
+                            await clearAllSessionsFromHistory()
+                        },
+                        onError: { message in
+                            store.errorMessage = message
+                        }
+                    )
+                }
             }
         }
         .task {
@@ -84,22 +112,104 @@ struct UnifiedChatView: View {
 
     private var headerBar: some View {
         HXChatNavBar(title) {
-            Button {
-                showCompanionVoice = true
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "phone.connection.fill")
-                        .font(.system(size: 12, weight: .bold))
-                    Text("通话")
-                        .font(.system(size: 13, weight: .semibold))
+            HStack(spacing: HXSpacing.sm) {
+                Button {
+                    showHistory = true
+                } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(HXColor.textPrimary)
+                        .frame(width: 36, height: 36)
+                        .background(HXColor.cardBackground, in: Circle())
+                        .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 6, x: 0, y: 3)
                 }
-                .foregroundStyle(HXColor.textPrimary)
-                .padding(.horizontal, 13)
-                .padding(.vertical, 8)
-                .background(HXColor.cardBackground, in: Capsule(style: .continuous))
-                .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 6, x: 0, y: 3)
+                .buttonStyle(.plain)
+                .accessibilityLabel("会话历史")
+
+                Button {
+                    showCompanionVoice = true
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "phone.connection.fill")
+                            .font(.system(size: 12, weight: .bold))
+                        Text("通话")
+                            .font(.system(size: 13, weight: .semibold))
+                    }
+                    .foregroundStyle(HXColor.textPrimary)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 8)
+                    .background(HXColor.cardBackground, in: Capsule(style: .continuous))
+                    .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 6, x: 0, y: 3)
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - Inline quick switcher (recent sessions across all modes)
+
+    @ViewBuilder private var quickSwitcher: some View {
+        if !sessions.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: HXSpacing.sm) {
+                    ForEach(sessions) { session in
+                        sessionChip(session)
+                    }
+                }
+                .padding(.horizontal, HXSpacing.lg)
+                .padding(.vertical, 2)
+            }
+        }
+    }
+
+    private func sessionChip(_ session: ConversationSessionItem) -> some View {
+        let selected = selectedSessionID == session.sessionId
+        return Button {
+            guard !selected else { return }
+            Task { await selectSession(session.sessionId) }
+        } label: {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(modeColor(for: session.mode))
+                    .frame(width: 6, height: 6)
+                Text(modeLabel(for: session.mode))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(selected ? HXColor.accent : HXColor.textSecondary)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(
+                selected ? HXColor.accentLight : HXColor.cardBackground,
+                in: Capsule(style: .continuous)
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .stroke(selected ? HXColor.accent.opacity(0.25) : HXColor.cardStroke, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func modeLabel(for mode: String) -> String {
+        switch mode {
+        case "onboarding":
+            return "建立档案"
+        case "listening_record":
+            return "倾听记录"
+        default:
+            return "陪聊"
+        }
+    }
+
+    private func modeColor(for mode: String) -> Color {
+        switch mode {
+        case "onboarding":
+            return Color(red: 0.66, green: 0.45, blue: 0.85)
+        case "listening_record":
+            return Color(red: 0.30, green: 0.59, blue: 0.79)
+        default:
+            return HXColor.accent
         }
     }
 
@@ -593,6 +703,32 @@ struct UnifiedChatView: View {
     private func reloadCurrentSessionIfPossible() async {
         guard let selectedSessionID, !selectedSessionID.isEmpty else { return }
         await selectSession(selectedSessionID)
+    }
+
+    // MARK: - History management (shared with ChatHistoryView)
+
+    private func deleteSessionFromHistory(_ sessionID: String) async {
+        do {
+            _ = try await store.conversationService.deleteSession(sessionID)
+            sessions.removeAll { $0.sessionId == sessionID }
+            if selectedSessionID == sessionID {
+                startNewConversation(clearDraft: false)
+            }
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func clearAllSessionsFromHistory() async {
+        do {
+            _ = try await store.conversationService.clearAllSessions()
+            store.resetOnboardingProgressAfterHistoryClear()
+            sessions.removeAll()
+            startNewConversation(clearDraft: false)
+            await loadSessions(selecting: nil)
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
     }
 
     // MARK: - Draft persistence (companion)

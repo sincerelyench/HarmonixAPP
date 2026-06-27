@@ -290,4 +290,40 @@ final class AppStore {
             setReviewPending(false)
         }
     }
+
+    // MARK: - Account session lifecycle
+
+    /// Clears the local session and routes back to a fresh start.
+    ///
+    /// Auth is dev-only (no real login screen yet), so logging out drops the
+    /// stored token + cached flow flags and re-bootstraps, which mints a fresh
+    /// demo identity and lands the user on Intro.
+    func logout() async {
+        resetLocalSession()
+        await bootstrap()
+    }
+
+    /// Permanently deletes the account on the server, then resets local session.
+    func deleteAccount() async {
+        do {
+            try await userService.deleteAccount()
+        } catch {
+            errorMessage = error.localizedDescription
+            return
+        }
+        resetLocalSession()
+        await bootstrap()
+    }
+
+    private func resetLocalSession() {
+        authService.clear()
+        currentUserID = nil
+        extractedTraits = []
+        pendingSessionID = nil
+        setIntroCompleted(false)
+        setOnboardingCompleted(false)
+        setReviewPending(false)
+        setHasHeartbeat(false)
+        isBootstrapped = false
+    }
 }

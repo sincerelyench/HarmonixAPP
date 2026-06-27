@@ -18,7 +18,7 @@ struct ProfileView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: HXSpacing.lg) {
                     headerCard
                     archiveOverviewCard
                     traitsCard
@@ -39,13 +39,21 @@ struct ProfileView: View {
                     }
                     .buttonStyle(HXPrimaryButtonStyle())
                 }
-                .padding(16)
+                .padding(HXSpacing.lg)
             }
             .scrollIndicators(.hidden)
             .background(HXColor.pageBackground)
             .navigationTitle("我的")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        SettingsView(store: store)
+                    } label: {
+                        Image(systemName: "gearshape")
+                            .foregroundStyle(HXColor.accent)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         isEditingBasic = true
@@ -92,7 +100,7 @@ struct ProfileView: View {
     }
 
     private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: HXSpacing.lg) {
             if isLoading && profile == nil {
                 HStack {
                     ProgressView()
@@ -102,9 +110,9 @@ struct ProfileView: View {
                         .foregroundStyle(HXColor.textSecondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.vertical, 24)
+                .padding(.vertical, HXSpacing.xl)
             } else {
-                HStack(alignment: .center, spacing: 16) {
+                HStack(alignment: .center, spacing: HXSpacing.lg) {
                     PhotosPicker(selection: $avatarItem, matching: .images) {
                         ZStack(alignment: .bottomTrailing) {
                             HXAvatar(
@@ -131,10 +139,9 @@ struct ProfileView: View {
                     }
                     .disabled(isUploadingAvatar)
 
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: HXSpacing.sm) {
                         Text(displayName)
-                            .font(.system(size: 24, weight: .bold, design: .rounded))
-                            .foregroundStyle(HXColor.textPrimary)
+                            .hxHeadline()
                         Text(profileMetaLine)
                             .font(.subheadline)
                             .foregroundStyle(HXColor.textSecondary)
@@ -147,13 +154,13 @@ struct ProfileView: View {
                     .foregroundStyle(HXColor.textSecondary)
                     .lineSpacing(3)
 
-                HStack(spacing: 10) {
+                HStack(spacing: HXSpacing.md) {
                     summaryChip(title: "档案状态", value: profileStageTitle, icon: "doc.text")
                     summaryChip(title: "真实性", value: verifyHeadline, icon: "checkmark.shield")
                 }
             }
         }
-        .padding(18)
+        .padding(HXSpacing.lg + 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             HXColor.heroGradient,
@@ -167,7 +174,7 @@ struct ProfileView: View {
     }
 
     private var archiveOverviewCard: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: HXSpacing.md) {
             HXMetricTile(
                 title: "结构化板块",
                 value: "\(filledBlockCount)",
@@ -184,7 +191,7 @@ struct ProfileView: View {
     }
 
     private var traitsCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: HXSpacing.lg) {
             HXSectionHeader(
                 "婚恋档案概览",
                 subtitle: "AI 整理的 4 个关系板块",
@@ -201,9 +208,9 @@ struct ProfileView: View {
             }
 
             if hasAnyStructuredContent {
-                VStack(spacing: 12) {
+                VStack(spacing: HXSpacing.md) {
                     ForEach(structuredTraitSections) { section in
-                        VStack(alignment: .leading, spacing: 8) {
+                        VStack(alignment: .leading, spacing: HXSpacing.md) {
                             Text(section.title)
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(HXColor.textPrimary)
@@ -216,7 +223,7 @@ struct ProfileView: View {
                                 LazyVGrid(
                                     columns: [GridItem(.adaptive(minimum: 96), alignment: .leading)],
                                     alignment: .leading,
-                                    spacing: 8
+                                    spacing: HXSpacing.md
                                 ) {
                                     ForEach(Array(section.tags.prefix(6)), id: \.self) { tag in
                                         HXChip(text: tag)
@@ -225,7 +232,7 @@ struct ProfileView: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(12)
+                        .padding(HXSpacing.md)
                         .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                 }

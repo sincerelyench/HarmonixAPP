@@ -133,6 +133,47 @@ struct RelationshipProfileResponse: Decodable {
     }
 }
 
+/// Account-level notification + privacy toggles (我的 → 设置).
+struct UserSettingsResponse: Decodable {
+    let userId: Int
+    let notifyNewMatch: Bool
+    let notifyMessage: Bool
+    let notifySystem: Bool
+    let privacyDiscoverable: Bool
+    let privacyShowAvatarToUnmatched: Bool
+    let privacyShowOnlineStatus: Bool
+    let updatedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case notifyNewMatch = "notify_new_match"
+        case notifyMessage = "notify_message"
+        case notifySystem = "notify_system"
+        case privacyDiscoverable = "privacy_discoverable"
+        case privacyShowAvatarToUnmatched = "privacy_show_avatar_to_unmatched"
+        case privacyShowOnlineStatus = "privacy_show_online_status"
+        case updatedAt = "updated_at"
+    }
+}
+
+struct UserSettingsPatch: Encodable {
+    var notifyNewMatch: Bool?
+    var notifyMessage: Bool?
+    var notifySystem: Bool?
+    var privacyDiscoverable: Bool?
+    var privacyShowAvatarToUnmatched: Bool?
+    var privacyShowOnlineStatus: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case notifyNewMatch = "notify_new_match"
+        case notifyMessage = "notify_message"
+        case notifySystem = "notify_system"
+        case privacyDiscoverable = "privacy_discoverable"
+        case privacyShowAvatarToUnmatched = "privacy_show_avatar_to_unmatched"
+        case privacyShowOnlineStatus = "privacy_show_online_status"
+    }
+}
+
 /// C2: a recent AI-detected cognitive update (trait-refresh candidate) surfaced
 /// in the AI Tab so the user can see how the system's understanding is evolving.
 struct TraitRefreshCandidateItem: Decodable, Identifiable {
@@ -955,6 +996,7 @@ struct MatchFeedbackResponse: Decodable {
 struct MatchPreferencesPatch: Encodable {
     let minAge: Int?
     let maxAge: Int?
+    let preferredGender: String?
     let preferredLocations: [String]?
     let dealbreakers: [String]?
     let priorityTags: [String]?
@@ -962,6 +1004,7 @@ struct MatchPreferencesPatch: Encodable {
     enum CodingKeys: String, CodingKey {
         case minAge = "min_age"
         case maxAge = "max_age"
+        case preferredGender = "preferred_gender"
         case preferredLocations = "preferred_locations"
         case dealbreakers
         case priorityTags = "priority_tags"
@@ -972,6 +1015,7 @@ struct MatchPreferencesResponse: Decodable {
     let userId: Int
     let minAge: Int?
     let maxAge: Int?
+    let preferredGender: String?
     let preferredLocations: [String]
     let dealbreakers: [String]
     let priorityTags: [String]
@@ -981,6 +1025,7 @@ struct MatchPreferencesResponse: Decodable {
         case userId = "user_id"
         case minAge = "min_age"
         case maxAge = "max_age"
+        case preferredGender = "preferred_gender"
         case preferredLocations = "preferred_locations"
         case dealbreakers
         case priorityTags = "priority_tags"

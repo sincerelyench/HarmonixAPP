@@ -212,6 +212,21 @@ final class APIClient {
         }
     }
 
+    /// Sends a request that returns no decodable body (e.g. 204 No Content).
+    func sendNoContent(_ request: URLRequest) async throws {
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.invalidResponse
+        }
+        if http.statusCode == 401 {
+            throw APIError.unauthorized
+        }
+        guard (200 ... 299).contains(http.statusCode) else {
+            let message = String(data: data, encoding: .utf8) ?? ""
+            throw APIError.httpStatus(http.statusCode, message)
+        }
+    }
+
     func streamTokens(_ request: URLRequest) -> AsyncThrowingStream<String, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
@@ -533,6 +548,21 @@ final class UserService {
     func patchRelationshipProfile(_ patch: RelationshipProfilePatch) async throws -> RelationshipProfileResponse {
         let req = try api.makeRequest(path: "user/relationship-profile", method: "PATCH", body: patch)
         return try await api.send(req)
+    }
+
+    func settings() async throws -> UserSettingsResponse {
+        let req = try api.makeRequest(path: "user/settings", method: "GET")
+        return try await api.send(req)
+    }
+
+    func patchSettings(_ patch: UserSettingsPatch) async throws -> UserSettingsResponse {
+        let req = try api.makeRequest(path: "user/settings", method: "PATCH", body: patch)
+        return try await api.send(req)
+    }
+
+    func deleteAccount() async throws {
+        let req = try api.makeRequest(path: "user/me", method: "DELETE")
+        try await api.sendNoContent(req)
     }
 
     /// C2: recent AI-detected cognitive updates (trait-refresh candidates).

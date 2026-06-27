@@ -440,13 +440,13 @@ struct VoiceChatView: View {
             .ignoresSafeArea()
 
             Circle()
-                .fill(HXColor.accent.opacity(0.08))
+                .fill(Color(red: 0.58, green: 0.72, blue: 0.92).opacity(0.07))
                 .frame(width: 360, height: 360)
                 .blur(radius: 90)
                 .offset(x: -140, y: -260)
 
             Circle()
-                .fill(HXColor.accentSecondary.opacity(0.07))
+                .fill(Color(red: 0.60, green: 0.80, blue: 0.92).opacity(0.06))
                 .frame(width: 320, height: 320)
                 .blur(radius: 100)
                 .offset(x: 90, y: 180)
@@ -3220,7 +3220,7 @@ private struct VoiceOrbView: View {
             .frame(width: orbSize, height: orbSize)
             .scaleEffect(x: totalScale, y: totalScale)
             .offset(x: offsetX, y: offsetY)
-            .shadow(color: Color(red: 0.40, green: 0.30, blue: 0.28).opacity(0.18), radius: 11, x: 0, y: 7)
+            .shadow(color: Color(red: 0.42, green: 0.52, blue: 0.70).opacity(0.16), radius: 11, x: 0, y: 7)
         }
         .animation(.interpolatingSpring(duration: 0.35, bounce: 0.15), value: visualMode)
         .animation(.interpolatingSpring(duration: 0.2, bounce: 0.0), value: playbackEnergy)
@@ -3241,11 +3241,11 @@ private struct VoiceOrbView: View {
         case .assistantActive:
             let activity = max(0.2, min(energyProxy, 1))
             return OrbConfiguration(
-                topColor: Color(red: 0.92, green: 0.79, blue: 0.80),
-                midColor: Color(red: 0.80, green: 0.56, blue: 0.59),
-                bottomColor: Color(red: 0.66, green: 0.42, blue: 0.47),
-                coreGlow: Color(red: 0.97, green: 0.92, blue: 0.91),
-                haloColor: Color(red: 0.78, green: 0.54, blue: 0.58),
+                topColor: Color(red: 0.92, green: 0.93, blue: 0.99),
+                midColor: Color(red: 0.66, green: 0.72, blue: 0.92),
+                bottomColor: Color(red: 0.52, green: 0.60, blue: 0.85),
+                coreGlow: Color(red: 0.98, green: 0.98, blue: 1.00),
+                haloColor: Color(red: 0.70, green: 0.76, blue: 0.94),
                 haloOpacity: 0.14 + activity * 0.04,
                 haloScale: 1.28 + activity * 0.04,
                 haloBlur: 20 + activity * 4,
@@ -3265,11 +3265,11 @@ private struct VoiceOrbView: View {
             )
         case .userActive:
             return OrbConfiguration(
-                topColor: Color(red: 0.94, green: 0.90, blue: 0.80),
-                midColor: Color(red: 0.84, green: 0.74, blue: 0.58),
-                bottomColor: Color(red: 0.70, green: 0.60, blue: 0.44),
-                coreGlow: Color(red: 0.97, green: 0.94, blue: 0.88),
-                haloColor: Color(red: 0.84, green: 0.74, blue: 0.58),
+                topColor: Color(red: 0.91, green: 0.96, blue: 0.99),
+                midColor: Color(red: 0.64, green: 0.82, blue: 0.92),
+                bottomColor: Color(red: 0.48, green: 0.70, blue: 0.84),
+                coreGlow: Color(red: 0.97, green: 0.99, blue: 1.00),
+                haloColor: Color(red: 0.66, green: 0.84, blue: 0.94),
                 haloOpacity: 0.14,
                 haloScale: 1.2,
                 haloBlur: 18,
@@ -3289,11 +3289,11 @@ private struct VoiceOrbView: View {
             )
         case .error:
             return OrbConfiguration(
-                topColor: Color(red: 0.90, green: 0.86, blue: 0.84),
-                midColor: Color(red: 0.78, green: 0.72, blue: 0.69),
-                bottomColor: Color(red: 0.62, green: 0.55, blue: 0.52),
-                coreGlow: Color(red: 0.95, green: 0.92, blue: 0.90),
-                haloColor: Color(red: 0.74, green: 0.67, blue: 0.64),
+                topColor: Color(red: 0.86, green: 0.89, blue: 0.93),
+                midColor: Color(red: 0.64, green: 0.70, blue: 0.79),
+                bottomColor: Color(red: 0.48, green: 0.54, blue: 0.64),
+                coreGlow: Color(red: 0.93, green: 0.95, blue: 0.98),
+                haloColor: Color(red: 0.60, green: 0.66, blue: 0.76),
                 haloOpacity: 0.08,
                 haloScale: 1.12,
                 haloBlur: 14,
@@ -3313,11 +3313,11 @@ private struct VoiceOrbView: View {
             )
         default:
             return OrbConfiguration(
-                topColor: Color(red: 0.92, green: 0.80, blue: 0.81),
-                midColor: Color(red: 0.82, green: 0.58, blue: 0.61),
-                bottomColor: Color(red: 0.68, green: 0.44, blue: 0.49),
-                coreGlow: Color(red: 0.97, green: 0.92, blue: 0.91),
-                haloColor: Color(red: 0.80, green: 0.56, blue: 0.60),
+                topColor: Color(red: 0.93, green: 0.95, blue: 0.99),
+                midColor: Color(red: 0.70, green: 0.80, blue: 0.93),
+                bottomColor: Color(red: 0.56, green: 0.68, blue: 0.86),
+                coreGlow: Color(red: 0.98, green: 0.99, blue: 1.00),
+                haloColor: Color(red: 0.72, green: 0.82, blue: 0.94),
                 haloOpacity: 0.1,
                 haloScale: 1.16,
                 haloBlur: 15,

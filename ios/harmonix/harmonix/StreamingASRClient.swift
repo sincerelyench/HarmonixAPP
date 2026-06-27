@@ -3,12 +3,12 @@ import Foundation
 private final class StreamingASRSessionDelegate: NSObject, URLSessionWebSocketDelegate, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         if let httpResponse = task.response as? HTTPURLResponse {
-            print("[StreamingASR] HTTP \(httpResponse.statusCode)")
+            hxDebugLog("[StreamingASR] HTTP \(httpResponse.statusCode)")
             for (key, value) in httpResponse.allHeaderFields {
-                print("[StreamingASR]   \(key): \(value)")
+                hxDebugLog("[StreamingASR]   \(key): \(value)")
             }
         } else if let error {
-            print("[StreamingASR] task failed: \(error.localizedDescription)")
+            hxDebugLog("[StreamingASR] task failed: \(error.localizedDescription)")
         }
     }
 
@@ -78,7 +78,7 @@ actor StreamingASRClient {
             segment: data,
             isLast: isLast
         )
-        print("[StreamingASR] send audio seq=\(isLast ? -seq : seq) bytes=\(data.count) frame=\(frame.count) last=\(isLast)")
+        hxDebugLog("[StreamingASR] send audio seq=\(isLast ? -seq : seq) bytes=\(data.count) frame=\(frame.count) last=\(isLast)")
         do {
             try await webSocket?.send(.data(frame))
             if !isLast {
@@ -118,7 +118,7 @@ actor StreamingASRClient {
 
     private func sendFullClientRequest(uid: String) async throws {
         let frame = SAUCWireProtocol.encodeFullClientRequest(seq: seq, uid: uid)
-        print("[StreamingASR] send full seq=\(seq) uid=\(uid) frame=\(frame.count)")
+        hxDebugLog("[StreamingASR] send full seq=\(seq) uid=\(uid) frame=\(frame.count)")
         try await webSocket?.send(.data(frame))
         seq += 1
     }
@@ -128,7 +128,7 @@ actor StreamingASRClient {
         let message = try await webSocket.receive()
         switch message {
         case .data(let data):
-            print("[StreamingASR] recv one packet bytes=\(data.count)")
+            hxDebugLog("[StreamingASR] recv one packet bytes=\(data.count)")
             return try SAUCWireProtocol.parseResponse(data)
         case .string(let text):
             throw StreamingASRError.protocolError("unexpected text packet: \(text.prefix(120))")

@@ -187,7 +187,8 @@ CREATE TABLE IF NOT EXISTS heartbeat_messages (
   match_id BIGINT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
   sender_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   content TEXT NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  read_at TIMESTAMPTZ
 );
 
 CREATE TABLE IF NOT EXISTS events (
@@ -283,6 +284,18 @@ BEGIN
     WHERE table_name = 'user_traits' AND column_name = 'last_validated_at'
   ) THEN
     ALTER TABLE user_traits ADD COLUMN last_validated_at TIMESTAMPTZ;
+  END IF;
+END
+$$;
+
+-- Migration guard: add read_at column to heartbeat_messages (read receipts).
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'heartbeat_messages' AND column_name = 'read_at'
+  ) THEN
+    ALTER TABLE heartbeat_messages ADD COLUMN read_at TIMESTAMPTZ;
   END IF;
 END
 $$;

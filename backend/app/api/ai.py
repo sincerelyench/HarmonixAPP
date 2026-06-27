@@ -7,14 +7,17 @@ AI auxiliary endpoints:
 """
 
 import hashlib
-import random
 from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.db.database import get_db_session
 from app.db.redis import cache_get_json, cache_set_json
+from app.models.user import User
 from app.schemas.ai import (
     DailyQuestionAnswerRequest,
     DailyQuestionAnswerResponse,
@@ -261,33 +264,65 @@ _TOPIC_POOL: list[dict] = [
 ]
 
 
+def _deterministic_pick(items: list[dict], seed_key: str) -> dict:
+    """Pick one item deterministically from `items` using a hashed seed."""
+    if not items:
+        raise ValueError("cannot pick from empty list")
+    digest = hashlib.sha256(seed_key.encode()).digest()
+    idx = int.from_bytes(digest[:2], "big") % len(items)
+    return items[idx]
+
+
 def _sample_topics(
+    onboarding_stage: str | None = None,
+    seed_key: str = "",
     user_traits: dict | None = None,  # TODO: use for personalised scoring
     click_history: list[str] | None = None,  # TODO: use for down-ranking seen topics
 ) -> list[DiscoverTopic]:
     """
-    Sample 3 topics from the pool: 1 progress + 1 emotion/daily + 1 coach/daily.
-    Pure static random for now; signature preserved for future personalised upgrade.
+    Pick 3 topics deterministically for a given seed (user + day + time slot), so
+    suggestions stay stable within a slot instead of jittering on every request.
+
+    Selection is rule-based (no LLM, no scoring of match candidates), preserving the
+    deterministic product boundary:
+      - Before onboarding extraction: lead with a "progress" topic that nudges the
+        user back into the AI deep-dive.
+      - After onboarding: drop the back-to-onboarding nudges and lead with a
+        reflective "daily" topic instead.
+    The remaining two slots are an emotional/reflective topic and a coach/skill topic.
     """
     by_cat: dict[str, list[dict]] = {}
     for t in _TOPIC_POOL:
         by_cat.setdefault(t["category"], []).append(t)
 
-    # Guarantee at least one "progress" topic to guide new users back
-    progress_pick = random.choice(by_cat.get("progress", _TOPIC_POOL[:1]))
+    onboarding_done = onboarding_stage not in (None, "", "init")
 
-    # One emotional/reflective topic
-    emotional_pool = by_cat.get("emotion", []) + by_cat.get("daily", [])
-    emotional_pick = random.choice(emotional_pool)
+    if onboarding_done:
+        first_pool = by_cat.get("daily", []) or _TOPIC_POOL
+        first_pick = _deterministic_pick(first_pool, f"{seed_key}:lead-daily")
+    else:
+        first_pool = by_cat.get("progress", _TOPIC_POOL[:1])
+        first_pick = _deterministic_pick(first_pool, f"{seed_key}:lead-progress")
 
-    # One coach/skill topic
-    coach_pool = by_cat.get("coach", []) + by_cat.get("daily", [])
-    # Avoid duplicating the emotional pick
-    coach_pool = [t for t in coach_pool if t["id"] != emotional_pick["id"]]
-    coach_pick = random.choice(coach_pool) if coach_pool else random.choice(_TOPIC_POOL)
+    emotional_pool = [
+        t for t in (by_cat.get("emotion", []) + by_cat.get("daily", []))
+        if t["id"] != first_pick["id"]
+    ]
+    # Fallbacks always exclude already-picked ids so the 3 topics stay unique
+    # even if a category pool is unexpectedly empty.
+    emotional_fallback = [t for t in _TOPIC_POOL if t["id"] != first_pick["id"]]
+    emotional_pick = _deterministic_pick(emotional_pool or emotional_fallback, f"{seed_key}:emotion")
+
+    picked_ids = {first_pick["id"], emotional_pick["id"]}
+    coach_pool = [
+        t for t in (by_cat.get("coach", []) + by_cat.get("daily", []))
+        if t["id"] not in picked_ids
+    ]
+    coach_fallback = [t for t in _TOPIC_POOL if t["id"] not in picked_ids]
+    coach_pick = _deterministic_pick(coach_pool or coach_fallback, f"{seed_key}:coach")
 
     return [
-        DiscoverTopic(**progress_pick),
+        DiscoverTopic(**first_pick),
         DiscoverTopic(**emotional_pick),
         DiscoverTopic(**coach_pick),
     ]
@@ -308,15 +343,29 @@ def _time_slot() -> str:
 @router.get("/discover-topics", response_model=DiscoverTopicsResponse)
 async def get_discover_topics(
     current_user_id: Annotated[int, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> DiscoverTopicsResponse:
     """
     Return 3 curated conversation topic suggestions for the Discover tab.
-    Topics are sampled randomly from a static pool for now.
-    Each request may return different topics (non-deterministic by design).
 
-    TODO: Personalise using user_traits + click_history once onboarding extraction
-    is complete. See _sample_topics() for the planned upgrade path.
+    Selection is deterministic per (user, day, time slot) and rule-based:
+    topics are stage-aware (pre- vs post-onboarding) but never depend on the LLM
+    or on match scoring, preserving the deterministic product boundary.
+
+    TODO: Further personalise using user_traits + click_history once available.
+    See _sample_topics() for the planned upgrade path.
     """
-    topics = _sample_topics()
-    logger.info("discover_topics.served user_id=%s count=%s", current_user_id, len(topics))
-    return DiscoverTopicsResponse(topics=topics, time_slot=_time_slot())
+    onboarding_stage: str | None = None
+    result = await db.execute(select(User.onboarding_stage).where(User.id == current_user_id))
+    row = result.first()
+    if row is not None:
+        onboarding_stage = row[0]
+
+    slot = _time_slot()
+    seed_key = f"discover:{current_user_id}:{_today_str()}:{slot}"
+    topics = _sample_topics(onboarding_stage=onboarding_stage, seed_key=seed_key)
+    logger.info(
+        "discover_topics.served user_id=%s stage=%s count=%s",
+        current_user_id, onboarding_stage, len(topics),
+    )
+    return DiscoverTopicsResponse(topics=topics, time_slot=slot)

@@ -75,6 +75,8 @@ struct OnboardingReviewView: View {
                     guard let section = addingSection else { return }
                     let value = addingText.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !value.isEmpty else { return }
+                    let existing = tagsBySection[section] ?? []
+                    guard !existing.contains(value) else { addingSection = nil; return }
                     tagsBySection[section, default: []].append(value)
                     addingSection = nil
                 }
@@ -228,6 +230,7 @@ struct OnboardingReviewView: View {
                     growthPlan: tagsBySection["growth_plan"] ?? []
                 )
             )
+            store.showToast("档案已保存")
             store.completeOnboardingReview()
         } catch {
             store.errorMessage = error.localizedDescription

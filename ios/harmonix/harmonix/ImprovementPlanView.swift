@@ -29,7 +29,12 @@ struct ImprovementPlanView: View {
                         prioritiesCard(profile)
                     }
                 } else if loadError != nil {
-                    errorCard
+                    HXInlineRetry(
+                        title: "暂时无法加载提升计划",
+                        message: "请检查网络后重试"
+                    ) {
+                        Task { await load() }
+                    }
                 }
             }
             .padding(16)
@@ -133,19 +138,6 @@ struct ImprovementPlanView: View {
         .hxCard()
     }
 
-    private var errorCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("暂时无法加载提升计划")
-                .font(.headline)
-                .foregroundStyle(HXColor.textPrimary)
-            Text("请稍后下拉刷新重试。")
-                .font(.subheadline)
-                .foregroundStyle(HXColor.textSecondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .hxCard()
-    }
-
     private func priorityLabel(_ priority: Int) -> String {
         switch priority {
         case 1: return "最高优先"
@@ -172,7 +164,9 @@ struct ImprovementPlanView: View {
             loadError = nil
         } catch {
             loadError = error.localizedDescription
-            store.errorMessage = error.localizedDescription
+            if profile != nil {
+                store.errorMessage = error.localizedDescription
+            }
         }
     }
 }

@@ -218,6 +218,112 @@ struct TraitRefreshCandidateListResponse: Decodable {
     }
 }
 
+struct TraitRefreshActionResponse: Decodable {
+    let id: Int
+    let status: String
+}
+
+// MARK: - AI auxiliary (daily question + discover topics)
+
+struct DailyQuestionResponse: Decodable {
+    let question: String
+    let questionId: String
+    let answered: Bool
+    let userAnswer: String?
+
+    enum CodingKeys: String, CodingKey {
+        case question
+        case questionId = "question_id"
+        case answered
+        case userAnswer = "user_answer"
+    }
+}
+
+struct DailyQuestionAnswerResponse: Decodable {
+    let questionId: String
+    let reflection: String
+
+    enum CodingKeys: String, CodingKey {
+        case questionId = "question_id"
+        case reflection
+    }
+}
+
+struct DiscoverTopic: Decodable, Identifiable {
+    let id: String
+    let text: String
+    let category: String
+    let prompt: String
+}
+
+struct DiscoverTopicsResponse: Decodable {
+    let topics: [DiscoverTopic]
+    let timeSlot: String
+
+    enum CodingKeys: String, CodingKey {
+        case topics
+        case timeSlot = "time_slot"
+    }
+}
+
+// MARK: - Memory insights
+
+struct MemoryRecord: Decodable, Identifiable {
+    let id: Int
+    let userId: Int
+    let matchId: Int?
+    let layer: String
+    let memoryType: String
+    let name: String
+    let description: String
+    let source: String
+    let confidence: Double
+    let createdAt: String
+    let updatedAt: String
+    let lastValidatedAt: String?
+    let expiresAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case userId = "user_id"
+        case matchId = "match_id"
+        case layer
+        case memoryType = "memory_type"
+        case name
+        case description
+        case source
+        case confidence
+        case createdAt = "created_at"
+        case updatedAt = "updated_at"
+        case lastValidatedAt = "last_validated_at"
+        case expiresAt = "expires_at"
+    }
+}
+
+struct MemoryListResponse: Decodable {
+    let userId: Int
+    let total: Int
+    let memories: [MemoryRecord]
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case total
+        case memories
+    }
+}
+
+// MARK: - Chat coaching
+
+struct ChatSuggestResponse: Decodable {
+    let suggestion: String
+    let contextMessageCount: Int
+
+    enum CodingKeys: String, CodingKey {
+        case suggestion
+        case contextMessageCount = "context_message_count"
+    }
+}
+
 struct OnboardSessionResponse: Decodable {
     struct HistoryItem: Decodable {
         let role: String
@@ -1069,6 +1175,7 @@ struct HeartbeatMessageItem: Decodable, Identifiable {
     let senderUserId: Int
     let content: String
     let createdAt: String
+    let readAt: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -1076,6 +1183,7 @@ struct HeartbeatMessageItem: Decodable, Identifiable {
         case senderUserId = "sender_user_id"
         case content
         case createdAt = "created_at"
+        case readAt = "read_at"
     }
 }
 

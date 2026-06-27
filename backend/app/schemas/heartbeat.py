@@ -24,6 +24,7 @@ class HeartbeatMessageItem(BaseModel):
     sender_user_id: int
     content: str
     created_at: datetime
+    read_at: datetime | None = None
 
 
 class HeartbeatMessageListResponse(BaseModel):

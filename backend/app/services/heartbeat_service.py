@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.match import HeartbeatMessage, Match
@@ -65,6 +65,19 @@ class HeartbeatService:
         self, db: AsyncSession, match_id: int, user_id: int
     ) -> list[HeartbeatMessageItem]:
         await self._get_authorized_heartbeat_match(db=db, match_id=match_id, user_id=user_id)
+        # Mark the other party's previously-unread messages as read now that the
+        # current user is viewing the thread. The sender will then see a read receipt.
+        marked = await db.execute(
+            update(HeartbeatMessage)
+            .where(
+                HeartbeatMessage.match_id == match_id,
+                HeartbeatMessage.sender_user_id != user_id,
+                HeartbeatMessage.read_at.is_(None),
+            )
+            .values(read_at=datetime.now(UTC))
+        )
+        if marked.rowcount:
+            await db.commit()
         rows = await db.scalars(
             select(HeartbeatMessage)
             .where(HeartbeatMessage.match_id == match_id)
@@ -148,6 +161,7 @@ class HeartbeatService:
             sender_user_id=row.sender_user_id,
             content=row.content,
             created_at=row.created_at,
+            read_at=row.read_at,
         )
 
     @staticmethod

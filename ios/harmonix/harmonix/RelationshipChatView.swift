@@ -5,6 +5,7 @@ private struct RelationshipMessage: Identifiable {
     let role: String
     var text: String
     var streaming: Bool
+    var read: Bool = false
 }
 
 /// D2: a single heartbeat AI-toolbox tool. Each tool maps to a backend
@@ -47,6 +48,8 @@ struct RelationshipChatView: View {
     @State private var showRelationshipBoard = false
     // D2: which tool intent is currently generating (nil when idle).
     @State private var generatingIntent: String?
+    // Chat coaching: polishing the user's current draft via /chat/suggest.
+    @State private var isPolishing = false
 
     var body: some View {
         NavigationStack {
@@ -178,6 +181,7 @@ struct RelationshipChatView: View {
 
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
+                    polishChip
                     ForEach(tools) { tool in
                         Button {
                             Task { await generateSuggestion(tool.id) }
@@ -220,6 +224,11 @@ struct RelationshipChatView: View {
                 .padding(.horizontal, 12)
                 .frame(height: 44)
                 .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .onChange(of: draft) { _, newValue in
+                    if let id = selectedMatchID {
+                        saveDraft(newValue, for: id)
+                    }
+                }
 
             Button {
                 Task { await send() }
@@ -266,6 +275,7 @@ struct RelationshipChatView: View {
 
     private func selectMatch(_ matchID: Int) async {
         selectedMatchID = matchID
+        draft = loadDraft(for: matchID)
         await loadMessages(matchID: matchID)
     }
 
@@ -279,7 +289,8 @@ struct RelationshipChatView: View {
                     id: "heartbeat-\(item.id)",
                     role: item.senderUserId == store.currentUserID ? "user" : "peer",
                     text: item.content,
-                    streaming: false
+                    streaming: false,
+                    read: item.readAt != nil
                 )
             }
         } catch {
@@ -300,12 +311,78 @@ struct RelationshipChatView: View {
         do {
             let response = try await store.heartbeatService.sendMessage(matchID: matchID, content: text)
             messages.append(message(from: response.message))
+            clearDraft(for: matchID)
             await loadHeartbeatMatches()
         } catch {
+            // Restore the unsent draft so the user doesn't lose it on failure.
+            draft = text
             store.errorMessage = error.localizedDescription
         }
 
         isSending = false
+    }
+
+    // MARK: - Draft persistence (per match)
+
+    private func draftKey(for matchID: Int) -> String {
+        "harmonix_draft_heartbeat_\(matchID)"
+    }
+
+    private func saveDraft(_ text: String, for matchID: Int) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            UserDefaults.standard.removeObject(forKey: draftKey(for: matchID))
+        } else {
+            UserDefaults.standard.set(text, forKey: draftKey(for: matchID))
+        }
+    }
+
+    private func loadDraft(for matchID: Int) -> String {
+        UserDefaults.standard.string(forKey: draftKey(for: matchID)) ?? ""
+    }
+
+    private func clearDraft(for matchID: Int) {
+        UserDefaults.standard.removeObject(forKey: draftKey(for: matchID))
+    }
+
+    @ViewBuilder private var polishChip: some View {
+        if !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Button {
+                Task { await polishDraft() }
+            } label: {
+                HStack(spacing: 4) {
+                    if isPolishing {
+                        ProgressView().scaleEffect(0.7)
+                    } else {
+                        Image(systemName: "wand.and.stars")
+                            .font(.caption2.weight(.bold))
+                    }
+                    Text("润色草稿")
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(HXColor.inverseTextPrimary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(HXColor.accent, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .disabled(selectedMatchID == nil || isPolishing || generatingIntent != nil)
+        }
+    }
+
+    private func polishDraft() async {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let matchID = selectedMatchID, !text.isEmpty, !isPolishing else { return }
+        isPolishing = true
+        defer { isPolishing = false }
+        do {
+            let response = try await store.aiService.suggestReply(matchID: matchID, userMessage: text)
+            // Sidecar: write the refined text to the draft only, never auto-send.
+            draft = response.suggestion.trimmingCharacters(in: .whitespacesAndNewlines)
+            store.showToast("已根据你的草稿生成建议", style: .info)
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
     }
 
     private func generateSuggestion(_ intent: String) async {
@@ -338,6 +415,10 @@ struct RelationshipChatView: View {
         return fallback.date(from: raw)
     }
 
+    private var lastReadUserMessageID: String? {
+        messages.last { $0.role == "user" && $0.read }?.id
+    }
+
     private func messageBubble(_ message: RelationshipMessage) -> some View {
         HStack {
             if message.role == "user" {
@@ -354,6 +435,12 @@ struct RelationshipChatView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
                         .background(HXColor.userBubbleGradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+                    if message.id == lastReadUserMessageID {
+                        Text("已读")
+                            .font(.caption2)
+                            .foregroundStyle(HXColor.textTertiary)
+                    }
                 }
             } else if message.role == "peer" {
                 VStack(alignment: .leading, spacing: 4) {

@@ -6,6 +6,7 @@ struct DecisionView: View {
     let candidateUserID: Int
 
     @State private var isLoading = false
+    @State private var loadFailed = false
     @State private var isSubmittingHeartbeat = false
     @State private var decision: MatchDecisionResponse?
     @State private var actionMessage: String?
@@ -37,6 +38,11 @@ struct DecisionView: View {
                     ProgressView("正在加载决策信息...")
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 40)
+                } else if loadFailed {
+                    HXInlineRetry(message: "无法加载决策信息，请检查网络后重试") {
+                        Task { await loadDecision() }
+                    }
+                    .padding(.top, 20)
                 }
             }
             .padding(HXSpacing.lg)
@@ -204,8 +210,12 @@ struct DecisionView: View {
         defer { isLoading = false }
         do {
             decision = try await store.decisionService.getDecision(matchID: matchID)
+            loadFailed = false
         } catch {
-            store.errorMessage = error.localizedDescription
+            loadFailed = (decision == nil)
+            if decision != nil {
+                store.errorMessage = error.localizedDescription
+            }
         }
     }
 

@@ -7,13 +7,13 @@ private final class RealtimeSessionDelegate: NSObject, URLSessionWebSocketDelega
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         if let httpResponse = task.response as? HTTPURLResponse {
-            print("[RealtimeWS][\(connectionLabel)] HTTP \(httpResponse.statusCode)")
+            hxDebugLog("[RealtimeWS][\(connectionLabel)] HTTP \(httpResponse.statusCode)")
             for (key, value) in httpResponse.allHeaderFields {
-                print("[RealtimeWS][\(connectionLabel)]   \(key): \(value)")
+                hxDebugLog("[RealtimeWS][\(connectionLabel)]   \(key): \(value)")
             }
             onHandshakeResponse?(httpResponse.statusCode, httpResponse.allHeaderFields as? [String: String] ?? [:])
         } else if let error {
-            print("[RealtimeWS][\(connectionLabel)] task failed: \(error.localizedDescription)")
+            hxDebugLog("[RealtimeWS][\(connectionLabel)] task failed: \(error.localizedDescription)")
         }
     }
 
@@ -27,7 +27,7 @@ private final class RealtimeSessionDelegate: NSObject, URLSessionWebSocketDelega
         } else {
             reasonText = "-"
         }
-        print("[RealtimeWS][\(connectionLabel)] didClose code=\(closeCode.rawValue) reason=\(reasonText)")
+        hxDebugLog("[RealtimeWS][\(connectionLabel)] didClose code=\(closeCode.rawValue) reason=\(reasonText)")
     }
 }
 
@@ -255,7 +255,7 @@ actor RealtimeEngineController {
 
     private func sendStartConnection() async throws {
         let payload = try JSONSerialization.data(withJSONObject: [:])
-        print("[RealtimeWS] StartConnection connect_id=\(connectID) len=\(connectID.utf8.count)")
+        hxDebugLog("[RealtimeWS] StartConnection connect_id=\(connectID) len=\(connectID.utf8.count)")
         let frame = RealtimeWireProtocol.encodeFullClientRequest(
             sequence: clientSeq,
             event: 1,
@@ -315,7 +315,7 @@ actor RealtimeEngineController {
 
         let payloadData = try JSONSerialization.data(withJSONObject: payload)
         continuation?.yield(.debugTrace("[realtime] local StartSession payload=\(String(decoding: payloadData, as: UTF8.self))"))
-        print("[RealtimeWS] StartSession json_len=\(payloadData.count) session_id=\(currentSessionID)")
+        hxDebugLog("[RealtimeWS] StartSession json_len=\(payloadData.count) session_id=\(currentSessionID)")
         let frame = RealtimeWireProtocol.encodeFullClientRequest(
             sequence: clientSeq,
             event: 100,
@@ -512,6 +512,6 @@ actor RealtimeEngineController {
 
     private func logFrame(_ label: String, frame: Data) {
         let hex = frame.map { String(format: "%02x", $0) }.joined(separator: " ")
-        print("[RealtimeWS] \(label) len=\(frame.count) hex=\(hex.prefix(200))")
+        hxDebugLog("[RealtimeWS] \(label) len=\(frame.count) hex=\(hex.prefix(200))")
     }
 }

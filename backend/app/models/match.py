@@ -58,3 +58,4 @@ class HeartbeatMessage(Base):
     )
     content: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    read_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)

@@ -17,6 +17,14 @@ struct IntroView: View {
         case nickname, age
     }
 
+    /// Age is optional; if provided it must be a sensible 18-100.
+    private var ageIsValid: Bool {
+        let trimmed = ageText.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return true }
+        guard let age = Int(trimmed) else { return false }
+        return (18 ... 100).contains(age)
+    }
+
     private let slides: [(String, String, [String], String)] = [
         ("1/4", "相亲市场的三大困境", [
             "见面聊不深，不知道对方真实的价值观",
@@ -108,6 +116,15 @@ struct IntroView: View {
                                 .keyboardType(.numberPad)
                                 .focused($focusedField, equals: .age)
                                 .textFieldStyle(.roundedBorder)
+                                .onChange(of: ageText) { _, newValue in
+                                    let digits = newValue.filter(\.isNumber)
+                                    if digits != newValue { ageText = digits }
+                                }
+                            if !ageIsValid {
+                                Text("请填写 18-100 之间的年龄")
+                                    .font(.caption2)
+                                    .foregroundStyle(HXColor.danger)
+                            }
                         }
 
                         // Gender selector
@@ -145,7 +162,10 @@ struct IntroView: View {
                 }
             }
             .buttonStyle(HXPrimaryButtonStyle())
-            .disabled(step == 3 && nickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .disabled(
+                step == 3 &&
+                (nickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !ageIsValid)
+            )
             .padding(.bottom, HXSpacing.lg)
         }
         .padding(.horizontal, HXSpacing.lg)

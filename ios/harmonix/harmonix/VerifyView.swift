@@ -171,6 +171,7 @@ struct VerifyView: View {
                 fileName: "verify.\(fileType.fileExtension)"
             )
             await loadStatus()
+            store.showToast("材料已上传，等待审核")
         } catch {
             store.errorMessage = error.localizedDescription
         }

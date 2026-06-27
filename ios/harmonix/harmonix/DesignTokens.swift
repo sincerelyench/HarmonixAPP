@@ -72,6 +72,16 @@ enum HXColor {
     // Champagne / soft gold secondary used for hairline metallic accents (premium touch).
     static let accentSecondary = Color(red: 0.722, green: 0.608, blue: 0.431)
 
+    // Muted semantic colors for success / error feedback (toasts, banners).
+    static let success = dynamic(
+        light: UIColor(red: 0.24, green: 0.55, blue: 0.40, alpha: 1),
+        dark: UIColor(red: 0.44, green: 0.75, blue: 0.58, alpha: 1)
+    )
+    static let danger = dynamic(
+        light: UIColor(red: 0.74, green: 0.30, blue: 0.30, alpha: 1),
+        dark: UIColor(red: 0.88, green: 0.48, blue: 0.48, alpha: 1)
+    )
+
     // Restrained primary fill: a subtle single-hue rose darken (no loud diagonal flame).
     static let accentGradient = LinearGradient(
         colors: [accent, accentStrong],
@@ -966,6 +976,138 @@ struct HXChatBubble: ViewModifier {
 extension View {
     func hxChatBubble(isUser: Bool) -> some View {
         modifier(HXChatBubble(isUser: isUser))
+    }
+}
+
+// MARK: - Toast (transient success / error feedback)
+
+enum HXToastStyle: Equatable {
+    case success
+    case error
+    case info
+
+    var tint: Color {
+        switch self {
+        case .success: return HXColor.success
+        case .error: return HXColor.danger
+        case .info: return HXColor.accent
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .success: return "checkmark.circle.fill"
+        case .error: return "exclamationmark.triangle.fill"
+        case .info: return "info.circle.fill"
+        }
+    }
+}
+
+/// A lightweight transient toast payload. Set a new value to show; it auto-dismisses.
+struct HXToastData: Equatable, Identifiable {
+    let id = UUID()
+    var message: String
+    var style: HXToastStyle
+
+    static func == (lhs: HXToastData, rhs: HXToastData) -> Bool {
+        lhs.id == rhs.id
+    }
+}
+
+private struct HXToastModifier: ViewModifier {
+    @Binding var toast: HXToastData?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if let toast {
+                    banner(toast)
+                        .padding(.horizontal, HXSpacing.lg)
+                        .padding(.top, HXSpacing.sm)
+                        .transition(
+                            reduceMotion
+                                ? .opacity
+                                : .move(edge: .top).combined(with: .opacity)
+                        )
+                        .id(toast.id)
+                        .task(id: toast.id) {
+                            try? await Task.sleep(nanoseconds: 2_600_000_000)
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                self.toast = nil
+                            }
+                        }
+                }
+            }
+            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: toast)
+    }
+
+    private func banner(_ toast: HXToastData) -> some View {
+        HStack(spacing: HXSpacing.sm) {
+            Image(systemName: toast.style.systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(toast.style.tint)
+            Text(toast.message)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(HXColor.textPrimary)
+                .lineLimit(2)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, HXSpacing.lg)
+        .padding(.vertical, HXSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: HXRadius.card, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: HXRadius.card, style: .continuous)
+                .stroke(toast.style.tint.opacity(0.35), lineWidth: 1)
+        )
+        .shadow(color: HXColor.cardShadow, radius: 12, x: 0, y: 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(toast.message)
+    }
+}
+
+extension View {
+    /// Presents a transient, auto-dismissing toast anchored to the top of this view.
+    func hxToast(_ toast: Binding<HXToastData?>) -> some View {
+        modifier(HXToastModifier(toast: toast))
+    }
+}
+
+// MARK: - Inline Retry (recoverable load failure)
+
+/// Compact inline failure card with a retry button. Use in place of silent failures
+/// or alert-only error handling on content that can be reloaded.
+struct HXInlineRetry: View {
+    var title: String = "加载失败"
+    let message: String
+    var retryTitle: String = "重试"
+    let onRetry: () -> Void
+
+    var body: some View {
+        VStack(spacing: HXSpacing.md) {
+            Image(systemName: "wifi.exclamationmark")
+                .font(.system(size: 26, weight: .medium))
+                .foregroundStyle(HXColor.textTertiary)
+            VStack(spacing: HXSpacing.xs) {
+                Text(title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(HXColor.textPrimary)
+                Text(message)
+                    .font(.caption)
+                    .foregroundStyle(HXColor.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(2)
+            }
+            Button(action: onRetry) {
+                Text(retryTitle)
+            }
+            .buttonStyle(HXSecondaryButtonStyle())
+            .fixedSize()
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, HXSpacing.lg)
+        .padding(.vertical, HXSpacing.xl)
     }
 }
 

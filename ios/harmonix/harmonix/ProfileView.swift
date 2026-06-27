@@ -5,6 +5,7 @@ struct ProfileView: View {
     @Bindable var store: AppStore
 
     @State private var isLoading = false
+    @State private var loadFailed = false
     @State private var profile: UserProfileResponse?
     @State private var relationshipProfile: RelationshipProfileResponse?
     @State private var verifyStatus: VerifyStatusResponse?
@@ -14,30 +15,45 @@ struct ProfileView: View {
     @State private var isEditingRelationship = false
     @State private var avatarItem: PhotosPickerItem?
     @State private var isUploadingAvatar = false
+    @State private var pendingTraitRefreshCount = 0
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: HXSpacing.lg) {
-                    headerCard
-                    archiveOverviewCard
-                    traitsCard
-                    verifySummaryCard
-                    historyCard
-                    NavigationLink {
-                        ImprovementPlanView(store: store)
-                    } label: {
-                        Label("查看提升计划", systemImage: "chart.line.uptrend.xyaxis")
-                            .frame(maxWidth: .infinity)
+                    if profile == nil && loadFailed {
+                        HXInlineRetry(message: "无法加载个人资料，请检查网络后重试") {
+                            Task { await load() }
+                        }
+                    } else {
+                        headerCard
+                        archiveOverviewCard
+                        traitsCard
+                        traitRefreshEntry
+                        verifySummaryCard
+                        historyCard
+                        NavigationLink {
+                            ImprovementPlanView(store: store)
+                        } label: {
+                            Label("查看提升计划", systemImage: "chart.line.uptrend.xyaxis")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(HXSecondaryButtonStyle())
+                        NavigationLink {
+                            MemoryInsightsView(store: store)
+                        } label: {
+                            Label("查看记忆洞察", systemImage: "brain.head.profile")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(HXSecondaryButtonStyle())
+                        NavigationLink {
+                            VerifyView(store: store)
+                        } label: {
+                            Label("进入可信度管理", systemImage: "checkmark.seal")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(HXPrimaryButtonStyle())
                     }
-                    .buttonStyle(HXSecondaryButtonStyle())
-                    NavigationLink {
-                        VerifyView(store: store)
-                    } label: {
-                        Label("进入可信度管理", systemImage: "checkmark.seal")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(HXPrimaryButtonStyle())
                 }
                 .padding(HXSpacing.lg)
             }
@@ -247,6 +263,49 @@ struct ProfileView: View {
             }
         }
         .hxElevatedCard()
+    }
+
+    private var traitRefreshEntry: some View {
+        NavigationLink {
+            TraitRefreshReviewView(store: store)
+        } label: {
+            HStack(spacing: HXSpacing.md) {
+                Image(systemName: "sparkles")
+                    .font(.headline)
+                    .foregroundStyle(HXColor.accent)
+                    .frame(width: 36, height: 36)
+                    .background(HXColor.accentSoftFill, in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("认知更新")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(HXColor.textPrimary)
+                    Text(pendingTraitRefreshCount > 0 ? "AI 发现了新线索，点击确认是否写入档案" : "暂无待确认的更新")
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textSecondary)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: HXSpacing.sm)
+                if pendingTraitRefreshCount > 0 {
+                    Text("\(pendingTraitRefreshCount)")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(HXColor.accent, in: Capsule())
+                }
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(HXColor.textTertiary)
+            }
+            .padding(HXSpacing.lg)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: HXRadius.card, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: HXRadius.card, style: .continuous)
+                    .stroke(HXColor.cardStroke, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private var verifySummaryCard: some View {
@@ -506,8 +565,16 @@ struct ProfileView: View {
             relationshipProfile = try await relationshipProfileTask
             verifyStatus = try await verifyTask
             sessions = try await sessionsTask
+            loadFailed = false
         } catch {
-            store.errorMessage = error.localizedDescription
+            loadFailed = (profile == nil)
+            if profile != nil {
+                store.errorMessage = error.localizedDescription
+            }
+        }
+        // Non-critical: surface how many cognitive updates await confirmation.
+        if let refresh = try? await store.userService.traitRefreshCandidates(status: "pending", limit: 50) {
+            pendingTraitRefreshCount = refresh.candidates.count
         }
     }
 
@@ -538,6 +605,7 @@ struct ProfileView: View {
                     traits: current.traits
                 )
             }
+            store.showToast("头像已更新")
         } catch {
             store.errorMessage = error.localizedDescription
         }
@@ -546,6 +614,7 @@ struct ProfileView: View {
     private func saveBasicInfo(_ patch: UserProfilePatch) async {
         do {
             profile = try await store.userService.patchMe(patch)
+            store.showToast("资料已保存")
         } catch {
             store.errorMessage = error.localizedDescription
         }
@@ -554,6 +623,7 @@ struct ProfileView: View {
     private func saveRelationshipProfile(_ patch: RelationshipProfilePatch) async {
         do {
             relationshipProfile = try await store.userService.patchRelationshipProfile(patch)
+            store.showToast("关系档案已保存")
         } catch {
             store.errorMessage = error.localizedDescription
         }

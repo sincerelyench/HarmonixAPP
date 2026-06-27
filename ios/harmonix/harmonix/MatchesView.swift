@@ -57,6 +57,7 @@ struct MatchesView: View {
 
     @State private var subTab: MatchesSubTab = .candidates
     @State private var isLoadingCandidates = false
+    @State private var candidatesLoadFailed = false
     @State private var isLoadingReceived = false
     @State private var candidates: [MatchItem] = []
     @State private var receivedItems: [ReceivedInterestItem] = []
@@ -170,6 +171,12 @@ struct MatchesView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .padding(.top, 50)
                     .tint(HXColor.accent)
+            } else if orderedCandidates.isEmpty && candidatesLoadFailed {
+                HXInlineRetry(message: "无法加载匹配候选，请检查网络后重试") {
+                    Task { await loadCandidates() }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, 40)
             } else if orderedCandidates.isEmpty {
                 HXEmptyState(
                     systemImage: "person.2.badge.gearshape",
@@ -679,8 +686,12 @@ struct MatchesView: View {
             syncOrder(with: response.matches)
             let hasHeartbeat = response.matches.contains { $0.status == "heartbeat" }
             store.setHasHeartbeat(hasHeartbeat)
+            candidatesLoadFailed = false
         } catch {
-            store.errorMessage = error.localizedDescription
+            candidatesLoadFailed = candidates.isEmpty
+            if !candidates.isEmpty {
+                store.errorMessage = error.localizedDescription
+            }
         }
     }
 
@@ -767,6 +778,7 @@ struct MatchesView: View {
             preferencesDealbreakers = response.dealbreakers.joined(separator: "，")
             preferencesPriorityTags = response.priorityTags.joined(separator: "，")
             isPreferencesPresented = false
+            store.showToast("偏好已保存")
         } catch {
             preferencesError = error.localizedDescription
         }
@@ -866,6 +878,7 @@ struct MatchesView: View {
                 tags: tags
             )
             closeFeedback()
+            store.showToast("反馈已提交，谢谢你")
         } catch {
             store.errorMessage = error.localizedDescription
         }

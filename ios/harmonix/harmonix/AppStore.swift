@@ -14,6 +14,7 @@ final class AppStore {
     var isBootstrapped = false
     var isBusy = false
     var errorMessage: String?
+    var toast: HXToastData?
 
     var currentUserID: Int?
     var hasCompletedIntro: Bool
@@ -35,6 +36,7 @@ final class AppStore {
     let heartbeatService: HeartbeatService
     let decisionService: DecisionService
     let verifyService: VerifyService
+    let aiService: AIService
 
     private let defaults: UserDefaults
     private let introKey = "harmonix_intro_seen"
@@ -59,6 +61,7 @@ final class AppStore {
         self.heartbeatService = HeartbeatService(api: api)
         self.decisionService = DecisionService(api: api)
         self.verifyService = VerifyService(api: api)
+        self.aiService = AIService(api: api)
 
         hasCompletedIntro = defaults.string(forKey: introKey) == "1"
         hasCompletedOnboarding = defaults.bool(forKey: onboardKey)
@@ -84,7 +87,8 @@ final class AppStore {
             matchService: MatchService(api: api),
             heartbeatService: HeartbeatService(api: api),
             decisionService: DecisionService(api: api),
-            verifyService: VerifyService(api: api)
+            verifyService: VerifyService(api: api),
+            aiService: AIService(api: api)
         )
     }
 
@@ -100,7 +104,8 @@ final class AppStore {
         matchService: MatchService,
         heartbeatService: HeartbeatService,
         decisionService: DecisionService,
-        verifyService: VerifyService
+        verifyService: VerifyService,
+        aiService: AIService
     ) {
         self.defaults = defaults
         self.authService = authService
@@ -114,12 +119,18 @@ final class AppStore {
         self.heartbeatService = heartbeatService
         self.decisionService = decisionService
         self.verifyService = verifyService
+        self.aiService = aiService
 
         hasCompletedIntro = defaults.string(forKey: introKey) == "1"
         hasCompletedOnboarding = defaults.bool(forKey: onboardKey)
         needsOnboardingReview = defaults.bool(forKey: onboardReviewPendingKey)
         hasHeartbeat = defaults.bool(forKey: heartbeatKey)
         currentUserID = authService.getUserID()
+    }
+
+    /// Presents a transient toast. Use for non-blocking success / error feedback.
+    func showToast(_ message: String, style: HXToastStyle = .success) {
+        toast = HXToastData(message: message, style: style)
     }
 
     func bootstrap() async {

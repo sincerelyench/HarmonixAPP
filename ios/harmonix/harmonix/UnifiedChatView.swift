@@ -17,6 +17,7 @@ struct UnifiedChatView: View {
     // C2: structured profile summary + recent cognitive updates shown above the chat.
     @State private var relationshipProfile: RelationshipProfileResponse?
     @State private var recentUpdates: [TraitRefreshCandidateItem] = []
+    @State private var discoverTopics: [DiscoverTopic] = []
     @State private var showCompanionVoice = false
     @State private var showListeningVoice = false
     @FocusState private var inputFocused: Bool
@@ -61,6 +62,12 @@ struct UnifiedChatView: View {
         }
         .task {
             await loadProfileSummary()
+        }
+        .task {
+            await loadDiscoverTopics()
+        }
+        .task {
+            restoreCompanionDraft()
         }
         .onChange(of: store.pendingSessionID) { _, newValue in
             if let sessionID = newValue {
@@ -192,15 +199,21 @@ struct UnifiedChatView: View {
                             .frame(maxWidth: .infinity, alignment: .center)
                             .padding(.vertical, 24)
                     } else if messages.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(emptyTitle)
-                                .font(.system(size: 22, weight: .semibold, design: .serif))
-                                .foregroundStyle(HXColor.textPrimary)
+                        VStack(alignment: .leading, spacing: HXSpacing.lg) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(emptyTitle)
+                                    .font(.system(size: 22, weight: .semibold, design: .serif))
+                                    .foregroundStyle(HXColor.textPrimary)
 
-                            Text(emptySubtitle)
-                                .font(.subheadline)
-                                .foregroundStyle(HXColor.textSecondary)
-                                .lineSpacing(2)
+                                Text(emptySubtitle)
+                                    .font(.subheadline)
+                                    .foregroundStyle(HXColor.textSecondary)
+                                    .lineSpacing(2)
+                            }
+
+                            DailyQuestionCard(store: store)
+
+                            discoverTopicsSection
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 28)
@@ -232,6 +245,59 @@ struct UnifiedChatView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    @ViewBuilder private var discoverTopicsSection: some View {
+        if !discoverTopics.isEmpty {
+            VStack(alignment: .leading, spacing: HXSpacing.sm) {
+                Text("试试这些话题")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(HXColor.textSecondary)
+
+                ForEach(discoverTopics) { topic in
+                    Button {
+                        draft = topic.prompt
+                        inputFocused = true
+                    } label: {
+                        HStack(spacing: HXSpacing.sm) {
+                            Image(systemName: iconForTopicCategory(topic.category))
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(HXColor.accent)
+                            Text(topic.text)
+                                .font(.subheadline)
+                                .foregroundStyle(HXColor.textPrimary)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.up.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(HXColor.textTertiary)
+                        }
+                        .padding(HXSpacing.md)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(HXColor.accentSoftFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func iconForTopicCategory(_ category: String) -> String {
+        switch category {
+        case "progress": return "map"
+        case "emotion": return "heart.text.square"
+        case "coach": return "lightbulb"
+        default: return "bubble.left.and.bubble.right"
+        }
+    }
+
+    private func loadDiscoverTopics() async {
+        guard discoverTopics.isEmpty else { return }
+        // Non-critical conversation starters; stay silent on failure.
+        if let response = try? await store.aiService.discoverTopics() {
+            discoverTopics = response.topics
+        }
+    }
+
     private var composerSection: some View {
         VStack(alignment: .leading, spacing: HXSpacing.sm) {
             HStack(spacing: HXSpacing.sm) {
@@ -252,6 +318,9 @@ struct UnifiedChatView: View {
                     .foregroundStyle(HXColor.textPrimary)
                     .tint(HXColor.accent)
                     .focused($inputFocused)
+                    .onChange(of: draft) { _, newValue in
+                        persistCompanionDraft(newValue)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, HXSpacing.md)
@@ -524,6 +593,26 @@ struct UnifiedChatView: View {
     private func reloadCurrentSessionIfPossible() async {
         guard let selectedSessionID, !selectedSessionID.isEmpty else { return }
         await selectSession(selectedSessionID)
+    }
+
+    // MARK: - Draft persistence (companion)
+
+    private static let companionDraftKey = "harmonix_draft_companion"
+
+    private func persistCompanionDraft(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            UserDefaults.standard.removeObject(forKey: Self.companionDraftKey)
+        } else {
+            UserDefaults.standard.set(text, forKey: Self.companionDraftKey)
+        }
+    }
+
+    private func restoreCompanionDraft() {
+        guard draft.isEmpty,
+              let saved = UserDefaults.standard.string(forKey: Self.companionDraftKey),
+              !saved.isEmpty else { return }
+        draft = saved
     }
 
     private func displayTitle(for detail: ConversationSessionDetailResponse) -> String {

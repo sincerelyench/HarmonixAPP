@@ -194,7 +194,13 @@ final class APIClient {
     }
 
     func send<T: Decodable>(_ request: URLRequest) async throws -> T {
-        let (data, response) = try await session.data(for: request)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw APIError.classify(error)
+        }
         guard let http = response as? HTTPURLResponse else {
             throw APIError.invalidResponse
         }
@@ -214,7 +220,13 @@ final class APIClient {
 
     /// Sends a request that returns no decodable body (e.g. 204 No Content).
     func sendNoContent(_ request: URLRequest) async throws {
-        let (data, response) = try await session.data(for: request)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request)
+        } catch {
+            throw APIError.classify(error)
+        }
         guard let http = response as? HTTPURLResponse else {
             throw APIError.invalidResponse
         }
@@ -574,6 +586,39 @@ final class UserService {
         let req = try api.makeRequest(path: "user/trait-refresh-candidates", method: "GET", queryItems: queryItems)
         return try await api.send(req)
     }
+
+    /// Confirm an AI-detected cognitive update (moves candidate to `confirmed`).
+    func confirmTraitRefresh(candidateID: Int) async throws -> TraitRefreshActionResponse {
+        let req = try api.makeRequest(path: "user/trait-refresh-candidates/\(candidateID)/confirm", method: "POST")
+        return try await api.send(req)
+    }
+
+    /// Reject an AI-detected cognitive update.
+    func rejectTraitRefresh(candidateID: Int) async throws -> TraitRefreshActionResponse {
+        let req = try api.makeRequest(path: "user/trait-refresh-candidates/\(candidateID)/reject", method: "POST")
+        return try await api.send(req)
+    }
+
+    /// Apply a previously confirmed cognitive update into the user's profile.
+    func applyTraitRefresh(candidateID: Int) async throws -> TraitRefreshActionResponse {
+        let req = try api.makeRequest(path: "user/trait-refresh-candidates/\(candidateID)/apply", method: "POST")
+        return try await api.send(req)
+    }
+
+    /// List the user's own extracted memories (relationship / user / private layers).
+    func memories(userID: Int, layer: String? = nil, memoryType: String? = nil) async throws -> MemoryListResponse {
+        var queryItems: [URLQueryItem] = []
+        if let layer, !layer.isEmpty { queryItems.append(URLQueryItem(name: "layer", value: layer)) }
+        if let memoryType, !memoryType.isEmpty { queryItems.append(URLQueryItem(name: "memory_type", value: memoryType)) }
+        let req = try api.makeRequest(path: "memory/\(userID)", method: "GET", queryItems: queryItems)
+        return try await api.send(req)
+    }
+
+    /// Soft-delete one of the user's own memory records.
+    func deleteMemory(userID: Int, memoryID: Int) async throws {
+        let req = try api.makeRequest(path: "memory/\(userID)/\(memoryID)", method: "DELETE")
+        try await api.sendNoContent(req)
+    }
 }
 
 final class OnboardService {
@@ -852,6 +897,46 @@ final class DecisionService {
 
     func confirmHeartbeat(matchID: Int) async throws -> HeartbeatConfirmResponse {
         let req = try api.makeRequest(path: "decision/\(matchID)/heartbeat", method: "POST")
+        return try await api.send(req)
+    }
+}
+
+/// AI auxiliary surfaces: daily reflection question + discover topic suggestions.
+final class AIService {
+    private let api: APIClient
+
+    init(api: APIClient) {
+        self.api = api
+    }
+
+    func dailyQuestion() async throws -> DailyQuestionResponse {
+        let req = try api.makeRequest(path: "ai/daily-question", method: "GET")
+        return try await api.send(req)
+    }
+
+    func answerDailyQuestion(_ answer: String) async throws -> DailyQuestionAnswerResponse {
+        struct Body: Encodable { let answer: String }
+        let req = try api.makeRequest(path: "ai/daily-question/answer", method: "POST", body: Body(answer: answer))
+        return try await api.send(req)
+    }
+
+    func discoverTopics() async throws -> DiscoverTopicsResponse {
+        let req = try api.makeRequest(path: "ai/discover-topics", method: "GET")
+        return try await api.send(req)
+    }
+
+    /// Coaching: refine the user's current draft reply using conversation context.
+    /// Returns a suggestion only — the caller writes it to the draft, never auto-sends.
+    func suggestReply(matchID: Int, userMessage: String) async throws -> ChatSuggestResponse {
+        struct Body: Encodable {
+            let match_id: Int
+            let user_message: String
+        }
+        let req = try api.makeRequest(
+            path: "chat/suggest",
+            method: "POST",
+            body: Body(match_id: matchID, user_message: userMessage)
+        )
         return try await api.send(req)
     }
 }

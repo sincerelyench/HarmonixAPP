@@ -74,6 +74,7 @@ struct RootView: View {
         } message: {
             Text(localizedErrorMessage(store.errorMessage))
         }
+        .hxToast($store.toast)
     }
 
     private func localizedErrorMessage(_ message: String?) -> String {

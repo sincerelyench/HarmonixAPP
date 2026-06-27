@@ -57,20 +57,30 @@ class VerificationService:
             content_type=content_type,
         )
 
+        # Demo/dev environments have no human reviewer, so documents would otherwise
+        # stay "pending" forever. Auto-approve closes the loop to "已通过".
+        auto_approve = self._auto_approve_enabled()
         now = datetime.now(UTC)
         doc = UserDocument(
             user_id=user_id,
             doc_type=doc_type,
             file_url=file_url,
-            status="pending",
-            reviewer_note=None,
+            status="approved" if auto_approve else "pending",
+            reviewer_note="演示环境自动通过" if auto_approve else None,
             created_at=now,
             updated_at=now,
         )
         db.add(doc)
+        if auto_approve:
+            user.verification_status = "verified"
+            user.updated_at = now
         await db.commit()
         await db.refresh(doc)
         return doc
+
+    @staticmethod
+    def _auto_approve_enabled() -> bool:
+        return settings.verification_auto_approve or settings.app_env == "development"
 
     async def upload_avatar(
         self,
@@ -135,6 +145,22 @@ class VerificationService:
         doc.status = status
         doc.reviewer_note = reviewer_note
         doc.updated_at = datetime.now(UTC)
+
+        # Keep the user's profile-level badge in sync: any approved document marks
+        # the user "verified", otherwise fall back to "unverified".
+        user = await db.scalar(select(User).where(User.id == doc.user_id))
+        if user is not None:
+            approved_exists = await db.scalar(
+                select(UserDocument.id)
+                .where(
+                    UserDocument.user_id == doc.user_id,
+                    UserDocument.status == "approved",
+                )
+                .limit(1)
+            )
+            user.verification_status = "verified" if approved_exists else "unverified"
+            user.updated_at = doc.updated_at
+
         await db.commit()
         await db.refresh(doc)
         return doc

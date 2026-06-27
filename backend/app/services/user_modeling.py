@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.redis import cache_delete
+from app.models.event import Event
 from app.models.user import User, UserEmbedding, UserTrait
 from app.schemas.user import TraitExtractionResult, UserTraitItem
 from app.services.event_service import event_service
@@ -168,6 +169,24 @@ class UserModelingService:
         if refreshed is None:
             raise ValueError("User not found after update")
         return refreshed
+
+    async def delete_user(self, db: AsyncSession, user_id: int) -> None:
+        """Permanently delete a user and all associated data (account 注销).
+
+        Most user-referencing tables use ON DELETE CASCADE, so deleting the user
+        row removes traits, embeddings, relationship profile, match preferences,
+        settings, memories, matches, heartbeat messages, documents, etc.
+
+        The `events` table references users(id) WITHOUT cascade, so its rows must
+        be removed explicitly first to avoid a foreign-key violation.
+        """
+        user = await db.scalar(select(User).where(User.id == user_id))
+        if user is None:
+            raise ValueError("User not found")
+
+        await db.execute(delete(Event).where(Event.user_id == user_id))
+        await db.execute(delete(User).where(User.id == user_id))
+        await db.commit()
 
     async def _ensure_user_exists(self, db: AsyncSession, user_id: int) -> None:
         # Use INSERT ... ON CONFLICT DO NOTHING to handle concurrent calls safely.

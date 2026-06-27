@@ -117,3 +117,23 @@ class RelationshipProfileResponse(BaseModel):
     growth_plan: list[str]
     source: str
     updated_at: datetime | None = None
+
+
+class UserSettingsResponse(BaseModel):
+    user_id: int
+    notify_new_match: bool
+    notify_message: bool
+    notify_system: bool
+    privacy_discoverable: bool
+    privacy_show_avatar_to_unmatched: bool
+    privacy_show_online_status: bool
+    updated_at: datetime | None = None
+
+
+class UserSettingsPatch(BaseModel):
+    notify_new_match: bool | None = None
+    notify_message: bool | None = None
+    notify_system: bool | None = None
+    privacy_discoverable: bool | None = None
+    privacy_show_avatar_to_unmatched: bool | None = None
+    privacy_show_online_status: bool | None = None

@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     minio_secure: bool = False
 
     admin_review_key: str = "change-me"
+    # When true, verification documents are auto-approved on upload (no manual review).
+    # Auto-approve is also implicitly on in development so the demo flow can resolve to 已通过.
+    verification_auto_approve: bool = False
 
     # Doubao Speech file ASR (used by POST /ai/speech-to-text)
     doubao_speech_api_key: str = ""

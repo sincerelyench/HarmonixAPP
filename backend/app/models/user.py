@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import BigInteger, Float, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, Float, Integer, String, Text
 from sqlalchemy import ForeignKey
 from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP
 from sqlalchemy.orm import Mapped, mapped_column
@@ -106,9 +106,39 @@ class MatchPreferences(Base):
     )
     min_age: Mapped[int] = mapped_column(Integer, nullable=True)
     max_age: Mapped[int] = mapped_column(Integer, nullable=True)
+    preferred_gender: Mapped[str] = mapped_column(Text, nullable=True)
     preferred_locations: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     dealbreakers: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     priority_tags: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+
+
+class UserSettings(Base):
+    """Per-user account preferences: notifications + privacy toggles.
+
+    Stored separately from the dating profile so settings can evolve without
+    touching the modeling/onboarding tables. All toggles default to "on" so a
+    freshly created user has sensible, non-restrictive defaults.
+    """
+
+    __tablename__ = "user_settings"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Notifications
+    notify_new_match: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_message: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    notify_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Privacy
+    privacy_discoverable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    privacy_show_avatar_to_unmatched: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True
+    )
+    privacy_show_online_status: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True
+    )
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
 

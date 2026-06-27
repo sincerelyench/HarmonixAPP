@@ -119,6 +119,20 @@ BEGIN
 END
 $$;
 
+-- Per-user account settings: notification + privacy toggles. All default to TRUE
+-- so new users start non-restrictive; rows are created lazily on first read/patch.
+CREATE TABLE IF NOT EXISTS user_settings (
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  notify_new_match BOOLEAN NOT NULL DEFAULT TRUE,
+  notify_message BOOLEAN NOT NULL DEFAULT TRUE,
+  notify_system BOOLEAN NOT NULL DEFAULT TRUE,
+  privacy_discoverable BOOLEAN NOT NULL DEFAULT TRUE,
+  privacy_show_avatar_to_unmatched BOOLEAN NOT NULL DEFAULT TRUE,
+  privacy_show_online_status BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Migration guard: reset embedding column to VECTOR(2048) for clean provider unification.
 DO $$
 DECLARE

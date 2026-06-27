@@ -1,7 +1,7 @@
 from collections.abc import AsyncGenerator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, UploadFile, status
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -20,11 +20,14 @@ from app.schemas.user import (
     UserOnboardResponse,
     UserProfilePatch,
     UserProfileResponse,
+    UserSettingsPatch,
+    UserSettingsResponse,
 )
 from app.schemas.user import UserTraitItem
 from app.services.onboard_chat_service import onboard_chat_service
 from app.services.relationship_profile_service import relationship_profile_service
 from app.services.user_modeling import user_modeling_service
+from app.services.user_settings_service import user_settings_service
 from app.services.verification_service import verification_service
 from app.utils.errors import raise_http_error
 
@@ -281,6 +284,57 @@ async def patch_relationship_profile(
         raise_http_error(
             status_code=404,
             code="RELATIONSHIP_PROFILE_PATCH_FAILED",
+            message=str(exc),
+        )
+
+
+@router.get("/settings", response_model=UserSettingsResponse)
+async def get_user_settings(
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> UserSettingsResponse:
+    try:
+        return await user_settings_service.get_settings(db=db, user_id=current_user_id)
+    except ValueError as exc:
+        raise_http_error(
+            status_code=404,
+            code="USER_NOT_FOUND",
+            message=str(exc),
+        )
+
+
+@router.patch("/settings", response_model=UserSettingsResponse)
+async def patch_user_settings(
+    payload: UserSettingsPatch,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> UserSettingsResponse:
+    try:
+        return await user_settings_service.patch_settings(
+            db=db,
+            user_id=current_user_id,
+            payload=payload.model_dump(exclude_unset=True),
+        )
+    except ValueError as exc:
+        raise_http_error(
+            status_code=404,
+            code="USER_NOT_FOUND",
+            message=str(exc),
+        )
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_current_user(
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> None:
+    """Permanently delete the current user's account and all associated data."""
+    try:
+        await user_modeling_service.delete_user(db=db, user_id=current_user_id)
+    except ValueError as exc:
+        raise_http_error(
+            status_code=404,
+            code="USER_NOT_FOUND",
             message=str(exc),
         )
 

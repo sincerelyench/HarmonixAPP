@@ -102,6 +102,21 @@ struct VoiceChatView: View {
         "self_awareness",
     ]
 
+    /// User-facing Chinese labels for each backend `covered_topics` key. Shared by
+    /// the listening-mode facet detail sheet and the onboarding system role builder.
+    static let onboardingTopicLabels: [String: String] = [
+        "work_identity": "工作与日常",
+        "relationship_vision": "理想关系",
+        "conflict_approach": "处理矛盾",
+        "lifestyle_values": "生活方式与价值观",
+        "family_timeline": "家庭与婚姻期待",
+        "self_awareness": "自我认识",
+    ]
+
+    static func onboardingTopicLabel(_ key: String) -> String {
+        onboardingTopicLabels[key] ?? key
+    }
+
     /// A user-facing facet that aggregates real backend `covered_topics` into a
     /// single progress row. Each facet is "captured" topic-by-topic.
     private enum OnboardingFacet: String, CaseIterable, Identifiable {
@@ -132,6 +147,15 @@ struct VoiceChatView: View {
             case .understanding: return Color(red: 0.31, green: 0.71, blue: 0.52)
             case .idealPartner: return Color(red: 0.98, green: 0.68, blue: 0.31)
             case .priorities: return Color(red: 0.72, green: 0.53, blue: 0.92)
+            }
+        }
+
+        /// One-line explanation shown at the top of the facet detail sheet.
+        var summary: String {
+            switch self {
+            case .understanding: return "我从你的分享里逐步认识你的工作、节奏与性格。"
+            case .idealPartner: return "你希望的关系与对象画像，会随着聊天慢慢清晰。"
+            case .priorities: return "你在婚恋里最在意的事，决定了我为你匹配的方向。"
             }
         }
 
@@ -229,6 +253,7 @@ struct VoiceChatView: View {
     @State private var inputLevel: CGFloat = 0
     @State private var outputLevel: CGFloat = 0
     @State private var playbackEnergy: CGFloat = 0
+    @State private var listeningEnergy: CGFloat = 0
     @State private var orbDebugCount = 0
     @State private var interruptEnergyCounter = 0
     private let recentPeakWindowSize = 15
@@ -262,6 +287,9 @@ struct VoiceChatView: View {
     @State private var onboardingDisplayedTopicCount = 0
     @State private var onboardingProgressExpanded = false
     @State private var onboardingCelebratedExtract = false
+    @State private var presentedFacet: OnboardingFacet?
+    @State private var showImprovementPlan = false
+    @State private var showSuggestionHint = false
     @State private var discoveredItems: [DiscoveredItem] = []
     @State private var isAnalyzing = false
     @State private var lastDisplayedMemoryVersion = 0
@@ -334,9 +362,10 @@ struct VoiceChatView: View {
                     .padding(.horizontal, HXSpacing.lg)
                     .padding(.bottom, HXSpacing.md)
 
-                VoiceOrbView(
+                VoiceParticleFieldView(
                     visualMode: orbMode,
-                    playbackEnergy: playbackEnergy
+                    playbackEnergy: playbackEnergy,
+                    inputEnergy: listeningEnergy
                 )
                     .offset(y: 10)
                     .padding(.bottom, 4)
@@ -360,6 +389,24 @@ struct VoiceChatView: View {
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $showVoiceSettings) {
             voiceSettingsSheet
+        }
+        .sheet(item: $presentedFacet) { facet in
+            facetDetailSheet(facet)
+        }
+        .sheet(isPresented: $showImprovementPlan) {
+            NavigationStack {
+                ImprovementPlanView(store: store)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("关闭") { showImprovementPlan = false }
+                        }
+                    }
+            }
+        }
+        .alert("提升建议还在积累", isPresented: $showSuggestionHint) {
+            Button("好的", role: .cancel) {}
+        } message: {
+            Text("继续在倾听模式里多聊一些，等了解足够深入后，这里就能生成你的专属提升建议。")
         }
         .task {
             if mode == .listeningRecord {
@@ -845,85 +892,207 @@ struct VoiceChatView: View {
     private func listeningFacetPill(_ state: OnboardingFacetState) -> some View {
         let tint = state.facet.tint
         let active = state.isStarted
-        return HStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(active ? tint.opacity(0.16) : HXColor.surfaceGlassTertiary)
-                    .frame(width: 26, height: 26)
-                Image(systemName: state.isComplete ? "checkmark" : state.facet.icon)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(active ? tint : HXColor.textTertiary)
-                    .contentTransition(.symbolEffect(.replace))
-            }
-
-            Text(state.facet.title)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(active ? HXColor.textPrimary : HXColor.textSecondary)
-                .lineLimit(1)
-
-            Text("+\(state.captured)")
-                .font(.system(size: 13, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .foregroundStyle(active ? tint : HXColor.textTertiary)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(
-                    Capsule(style: .continuous)
+        return Button {
+            onboardingHaptic(.light)
+            presentedFacet = state.facet
+        } label: {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle()
                         .fill(active ? tint.opacity(0.16) : HXColor.surfaceGlassTertiary)
-                )
+                        .frame(width: 26, height: 26)
+                    Image(systemName: state.isComplete ? "checkmark" : state.facet.icon)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(active ? tint : HXColor.textTertiary)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+
+                Text(state.facet.title)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(active ? HXColor.textPrimary : HXColor.textSecondary)
+                    .lineLimit(1)
+
+                Text("+\(state.captured)")
+                    .font(.system(size: 13, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(active ? tint : HXColor.textTertiary)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(active ? tint.opacity(0.16) : HXColor.surfaceGlassTertiary)
+                    )
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(HXColor.textTertiary)
+            }
+            .padding(.leading, 8)
+            .padding(.trailing, 10)
+            .padding(.vertical, 8)
+            .fixedSize(horizontal: true, vertical: false)
+            .background(HXColor.cardBackground.opacity(0.7), in: Capsule(style: .continuous))
+            .overlay(
+                Capsule(style: .continuous)
+                    .stroke(active ? tint.opacity(0.35) : HXColor.glassStroke, lineWidth: 1)
+            )
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 10)
-        .padding(.vertical, 8)
-        .fixedSize(horizontal: true, vertical: false)
-        .background(HXColor.cardBackground.opacity(0.7), in: Capsule(style: .continuous))
-        .overlay(
-            Capsule(style: .continuous)
-                .stroke(active ? tint.opacity(0.35) : HXColor.glassStroke, lineWidth: 1)
-        )
+        .buttonStyle(.plain)
         .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.72), value: state.captured)
+        .accessibilityLabel("\(state.facet.title)，已了解 \(state.captured) 个话题，共 \(state.total) 个")
+        .accessibilityHint("轻点查看详情")
+        .accessibilityAddTraits(.isButton)
     }
 
     private var listeningSuggestionPill: some View {
         let pink = HXColor.accent
         let ready = onboardingCanExtract
-        return HStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(pink.opacity(ready ? 0.18 : 0.12))
-                    .frame(width: 26, height: 26)
-                Image(systemName: ready ? "sparkles" : "hourglass")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(ready ? pink : HXColor.textTertiary)
-                    .symbolEffect(.bounce, value: ready)
+        return Button {
+            if ready {
+                onboardingHaptic(.light)
+                showImprovementPlan = true
+            } else {
+                onboardingHaptic(.soft)
+                showSuggestionHint = true
             }
+        } label: {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(pink.opacity(ready ? 0.18 : 0.12))
+                        .frame(width: 26, height: 26)
+                    Image(systemName: ready ? "sparkles" : "hourglass")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(ready ? pink : HXColor.textTertiary)
+                        .symbolEffect(.bounce, value: ready)
+                }
 
-            Text("提升建议")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(ready ? HXColor.textPrimary : HXColor.textSecondary)
-                .lineLimit(1)
+                Text("提升建议")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(ready ? HXColor.textPrimary : HXColor.textSecondary)
+                    .lineLimit(1)
 
-            Text(ready ? "可生成" : "累积中")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(ready ? pink : HXColor.textTertiary)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(
-                    Capsule(style: .continuous)
-                        .fill(ready ? pink.opacity(0.16) : HXColor.surfaceGlassTertiary)
-                )
+                Text(ready ? "可生成" : "累积中")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(ready ? pink : HXColor.textTertiary)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 4)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(ready ? pink.opacity(0.16) : HXColor.surfaceGlassTertiary)
+                    )
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(HXColor.textTertiary)
+            }
+            .padding(.leading, 8)
+            .padding(.trailing, 10)
+            .padding(.vertical, 8)
+            .fixedSize(horizontal: true, vertical: false)
+            .background(HXColor.cardBackground.opacity(0.7), in: Capsule(style: .continuous))
+            .overlay(
+                Capsule(style: .continuous)
+                    .stroke(ready ? pink.opacity(0.35) : HXColor.glassStroke, lineWidth: 1)
+            )
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 10)
-        .padding(.vertical, 8)
-        .fixedSize(horizontal: true, vertical: false)
-        .background(HXColor.cardBackground.opacity(0.7), in: Capsule(style: .continuous))
-        .overlay(
-            Capsule(style: .continuous)
-                .stroke(ready ? pink.opacity(0.35) : HXColor.glassStroke, lineWidth: 1)
-        )
+        .buttonStyle(.plain)
         .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.72), value: ready)
+        .accessibilityLabel(ready ? "提升建议，可生成" : "提升建议，累积中")
+        .accessibilityHint(ready ? "轻点查看提升计划" : "轻点了解如何生成")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    // MARK: - Facet detail sheet (tapped from a listening-mode facet pill)
+
+    private func facetDetailSheet(_ facet: OnboardingFacet) -> some View {
+        let covered = onboardingCoveredSet
+        let tint = facet.tint
+        let capturedTopics = facet.topics.filter { covered.contains($0) }
+        let pendingTopics = facet.topics.filter { !covered.contains($0) }
+        return NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: HXSpacing.lg) {
+                    HStack(spacing: 12) {
+                        ZStack {
+                            Circle()
+                                .fill(tint.opacity(0.16))
+                                .frame(width: 44, height: 44)
+                            Image(systemName: facet.icon)
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(tint)
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(facet.title)
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundStyle(HXColor.textPrimary)
+                            Text("已了解 \(capturedTopics.count)/\(facet.topics.count) 个话题")
+                                .font(.system(size: 13, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(tint)
+                        }
+                        Spacer(minLength: 0)
+                    }
+
+                    Text(facet.summary)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(HXColor.textSecondary)
+                        .lineSpacing(4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    VStack(alignment: .leading, spacing: HXSpacing.sm) {
+                        Text("话题")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(HXColor.textTertiary)
+
+                        ForEach(facet.topics, id: \.self) { topic in
+                            let done = covered.contains(topic)
+                            HStack(spacing: 10) {
+                                Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(done ? tint : HXColor.textTertiary)
+                                Text(Self.onboardingTopicLabel(topic))
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(done ? HXColor.textPrimary : HXColor.textSecondary)
+                                Spacer(minLength: 8)
+                                Text(done ? "已聊到" : "待了解")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(done ? tint : HXColor.textTertiary)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 11)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(done ? tint.opacity(0.08) : HXColor.surfaceGlassTertiary.opacity(0.6))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .stroke(done ? tint.opacity(0.3) : HXColor.glassStroke, lineWidth: 1)
+                            )
+                        }
+                    }
+
+                    if !pendingTopics.isEmpty {
+                        Text("继续在倾听模式里多聊一些，这些话题会自动点亮。")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(HXColor.textTertiary)
+                            .lineSpacing(3)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(HXSpacing.lg)
+            }
+            .background(HXColor.pageBackground)
+            .navigationTitle("维度详情")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("关闭") { presentedFacet = nil }
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -1747,6 +1916,11 @@ struct VoiceChatView: View {
                     }
                 } else {
                     interruptEnergyCounter = 0
+                    // Listening: feed smoothed mic level so the orb reacts while you speak.
+                    let mappedMic = OrbEnergyMapping.mapped(CGFloat(micPeak))
+                    Task { @MainActor in
+                        listeningEnergy = max(listeningEnergy * 0.82, mappedMic)
+                    }
                 }
                 listeningChunkBuffer.append(data)
                 while listeningChunkBuffer.count >= chunkSize {
@@ -2810,15 +2984,8 @@ struct VoiceChatView: View {
     }
 
     private func buildOnboardingSystemRole(memorySummary: String) -> String {
-        let topicLabels: [String: String] = [
-            "work_identity": "工作与日常",
-            "relationship_vision": "理想关系",
-            "conflict_approach": "处理矛盾",
-            "lifestyle_values": "生活方式与价值观",
-            "family_timeline": "家庭与婚姻期待",
-            "self_awareness": "自我认识",
-        ]
-        let allTopics = ["work_identity", "relationship_vision", "conflict_approach", "lifestyle_values", "family_timeline", "self_awareness"]
+        let topicLabels = Self.onboardingTopicLabels
+        let allTopics = Self.onboardingAllTopics
         let pending = allTopics.filter { !onboardingCoveredTopics.contains($0) }
 
         let coveredStr: String
@@ -3063,282 +3230,159 @@ struct VoiceChatView: View {
     }
 }
 
-// MARK: - VoiceOrbView
+// MARK: - VoiceParticleFieldView
 
-private struct VoiceOrbView: View {
+/// 2D particle ring-field voice visualizer. Dots sit in concentric rings — a sparse,
+/// near-hollow center and a dense rim — colored by a slowly rotating conic gradient
+/// (restrained blue → soft cyan). assistantActive reacts to playbackEnergy and
+/// userActive (listening) reacts to mic inputEnergy: both ripple a wave outward and
+/// bloom the rim — motion-driven "fancy" rather than flashing color. userActive also
+/// keeps a gentle ambient breath so it never looks dead in silence.
+private struct VoiceParticleFieldView: View {
     let visualMode: VoiceOrbMode
     let playbackEnergy: CGFloat
+    let inputEnergy: CGFloat
 
-    private let orbSize: CGFloat = 110
+    private let fieldSize: CGFloat = 170
 
-    private struct OrbMotionLayer {
-        let baseScale: CGFloat
-        let breathAmount: CGFloat
-        let pulseRate: CGFloat
-        let cadencePulseBoost: CGFloat
-        let driftRate: CGFloat
-        let driftAmount: CGFloat
-        let rotationBaseRate: CGFloat
-        let rotationActivityRate: CGFloat
-        let lift: CGFloat
+    private struct Dot {
+        let r: Double      // normalized radius 0..1
+        let theta: Double  // angle (radians)
     }
 
-    private struct OrbConfiguration {
-        let topColor: Color
-        let midColor: Color
-        let bottomColor: Color
-        let coreGlow: Color
-        let haloColor: Color
-        let haloOpacity: CGFloat
-        let haloScale: CGFloat
-        let haloBlur: CGFloat
-        let coreBlur: CGFloat
-        let sheenOpacity: CGFloat
-        let motion: OrbMotionLayer
+    private static let dots: [Dot] = VoiceParticleFieldView.buildDots()
+
+    private static func buildDots() -> [Dot] {
+        var result: [Dot] = []
+        let ringCount = 24
+        let innerHole = 0.12
+        let golden = Double.pi * (3.0 - (5.0).squareRoot())
+        for i in 0..<ringCount {
+            let r = Double(i) / Double(ringCount - 1) // 0..1
+            if r < innerHole { continue }
+            let dotsInRing = max(3, Int((r * 38.0).rounded())) // density grows toward the rim
+            for j in 0..<dotsInRing {
+                let theta = (Double(j) / Double(dotsInRing)) * 2.0 * Double.pi + Double(i) * golden
+                result.append(Dot(r: r, theta: theta))
+            }
+        }
+        return result
+    }
+
+    private struct FieldStyle {
+        let stops: [(r: Double, g: Double, b: Double)]
+        let spinSpeed: Double
+        let spinEnergyBoost: Double
+        let ambientBreath: Double
+        let waveGain: Double
+        let bloomGain: Double
+        let baseOpacity: Double
+    }
+
+    private var style: FieldStyle {
+        switch visualMode {
+        case .assistantActive:
+            return FieldStyle(
+                stops: [(0.28, 0.34, 0.50), (0.40, 0.47, 0.62), (0.26, 0.32, 0.48), (0.28, 0.34, 0.50)],
+                spinSpeed: 0.16,
+                spinEnergyBoost: 0.20,
+                ambientBreath: 0.0,
+                waveGain: 0.05,
+                bloomGain: 1.4,
+                baseOpacity: 1.0
+            )
+        case .userActive:
+            return FieldStyle(
+                stops: [(0.32, 0.36, 0.46), (0.44, 0.49, 0.58), (0.28, 0.33, 0.45), (0.32, 0.36, 0.46)],
+                spinSpeed: 0.13,
+                spinEnergyBoost: 0.12,
+                ambientBreath: 0.012,
+                waveGain: 0.04,
+                bloomGain: 0.9,
+                baseOpacity: 0.96
+            )
+        case .error:
+            return FieldStyle(
+                stops: [(0.40, 0.41, 0.44), (0.52, 0.53, 0.56), (0.40, 0.41, 0.44)],
+                spinSpeed: 0.08,
+                spinEnergyBoost: 0.0,
+                ambientBreath: 0.0,
+                waveGain: 0.0,
+                bloomGain: 0.0,
+                baseOpacity: 0.72
+            )
+        default:
+            return FieldStyle(
+                stops: [(0.34, 0.37, 0.44), (0.44, 0.48, 0.55), (0.30, 0.34, 0.43), (0.34, 0.37, 0.44)],
+                spinSpeed: 0.11,
+                spinEnergyBoost: 0.0,
+                ambientBreath: 0.0,
+                waveGain: 0.0,
+                bloomGain: 0.0,
+                baseOpacity: 0.9
+            )
+        }
+    }
+
+    private var activeEnergy: CGFloat {
+        switch visualMode {
+        case .assistantActive: return playbackEnergy
+        case .userActive: return inputEnergy
+        default: return 0
+        }
+    }
+
+    private func sweepColor(_ stops: [(r: Double, g: Double, b: Double)], _ phase: Double) -> (Double, Double, Double) {
+        let segs = stops.count - 1
+        let p = (phase - floor(phase)) * Double(segs)
+        let idx = min(Int(p), segs - 1)
+        let f = p - Double(idx)
+        let a = stops[idx]
+        let b = stops[idx + 1]
+        return (a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f)
     }
 
     var body: some View {
+        let style = self.style
         TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
-            let pulse = CGFloat(sin(t * configuration.motion.pulseRate))
-            let drift = CGFloat(sin(t * configuration.motion.driftRate + 1.4))
-            let energy = min(max(playbackEnergy, 0), 1)
-            let isSpeaking = visualMode == .assistantActive && energy > 0.01
+            let energy = Double(min(max(activeEnergy, 0), 1))
+            Canvas { context, size in
+                let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                let maxRadius = Double(min(size.width, size.height)) * 0.5 * 0.88
+                // The whole ring physically rotates (faster with energy). Colour is locked to
+                // each dot and carried around, so the pattern spins rigidly instead of the
+                // gradient flickering over stationary dots — much calmer on the eyes.
+                let rotation = t * (style.spinSpeed + energy * style.spinEnergyBoost)
+                let breath = style.ambientBreath > 0 ? sin(t * 1.4) * style.ambientBreath : 0
+                let globalPulse = 1.0 + breath + energy * 0.05
 
-            let rotation = rotationDegrees(time: t)
-            let offsetX = isSpeaking ? 0 : drift * configuration.motion.driftAmount * 0.08
+                for dot in VoiceParticleFieldView.dots {
+                    // outward-traveling wave driven by voice energy (AI speaking or you talking)
+                    let wave = (style.waveGain > 0 && energy > 0) ? sin(dot.r * 8.0 - t * 6.5) * energy * style.waveGain : 0
+                    let rr = (dot.r + wave) * globalPulse
+                    let angle = dot.theta + rotation
+                    let px = center.x + cos(angle) * rr * maxRadius
+                    let py = center.y + sin(angle) * rr * maxRadius
 
-            let ambientBreath = pulse * configuration.motion.breathAmount
-            let voiceScaleBoost = isSpeaking ? energy * 0.12 : 0
-            let totalScale = clampedScale(configuration.motion.baseScale + ambientBreath + voiceScaleBoost)
+                    // colour locked to the dot's own angle so it rotates rigidly with the ring
+                    let (cr, cg, cb) = sweepColor(style.stops, dot.theta / (2.0 * Double.pi))
 
-            let bounceY = isSpeaking ? energy * 16.0 : 0
-            let offsetY = -configuration.motion.lift - bounceY + ambientBreath * configuration.motion.driftAmount * 0.14
+                    // rim emphasis → hollow-center look; rim blooms with energy
+                    let rim = max(0.0, (dot.r - 0.12) / 0.88) // 0 inner .. 1 outer
+                    let dotSize = 1.0 + rim * 1.9 + energy * rim * style.bloomGain
+                    let opacity = (0.10 + rim * 0.82) * style.baseOpacity
 
-            let extraHalo = isSpeaking ? energy * 0.25 : 0
-            let extraBlur = isSpeaking ? energy * 24 : 0
-
-            ZStack {
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                configuration.haloColor.opacity(configuration.haloOpacity + extraHalo),
-                                configuration.haloColor.opacity((configuration.haloOpacity + extraHalo) * 0.62),
-                                Color.clear,
-                            ],
-                            center: .center,
-                            startRadius: 4,
-                            endRadius: orbSize * 0.74
-                        )
+                    let rect = CGRect(x: px - dotSize / 2, y: py - dotSize / 2, width: dotSize, height: dotSize)
+                    context.fill(
+                        Path(ellipseIn: rect),
+                        with: .color(Color(red: cr, green: cg, blue: cb).opacity(opacity))
                     )
-                    .frame(width: orbSize * (configuration.haloScale + energy * 0.18), height: orbSize * (configuration.haloScale + energy * 0.18))
-                    .blur(radius: configuration.haloBlur + extraBlur)
-
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    configuration.topColor,
-                                    configuration.midColor,
-                                    configuration.bottomColor,
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    configuration.coreGlow.opacity(0.64),
-                                    configuration.coreGlow.opacity(0.22),
-                                    Color.clear,
-                                ],
-                                center: .init(x: 0.5, y: 0.34),
-                                startRadius: 2,
-                                endRadius: orbSize * 0.42
-                            )
-                        )
-
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    configuration.midColor.opacity(0.58),
-                                    configuration.bottomColor.opacity(0.5),
-                                    Color.clear,
-                                ],
-                                center: .init(x: 0.5, y: 0.8),
-                                startRadius: 2,
-                                endRadius: orbSize * 0.54
-                            )
-                        )
-                        .offset(y: orbSize * 0.06)
-
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    configuration.topColor.opacity(0.52),
-                                    configuration.midColor.opacity(0.12),
-                                    Color.clear,
-                                ],
-                                center: .init(x: 0.48, y: 0.28),
-                                startRadius: 1,
-                                endRadius: orbSize * 0.46
-                            )
-                        )
-
-                    Circle()
-                        .stroke(Color.white.opacity(0.14), lineWidth: 1)
-
-                    Ellipse()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(configuration.sheenOpacity),
-                                    Color.white.opacity(configuration.sheenOpacity * 0.25),
-                                    Color.clear,
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .frame(width: orbSize * 0.5, height: orbSize * 0.24)
-                        .blur(radius: 6)
-                        .offset(x: orbSize * 0.16, y: -orbSize * 0.18)
                 }
-                .compositingGroup()
-                .blur(radius: configuration.coreBlur)
-                .frame(width: orbSize, height: orbSize)
-                .clipShape(Circle())
-                .rotationEffect(.degrees(rotation))
             }
-            .frame(width: orbSize, height: orbSize)
-            .scaleEffect(x: totalScale, y: totalScale)
-            .offset(x: offsetX, y: offsetY)
-            .shadow(color: Color(red: 0.42, green: 0.52, blue: 0.70).opacity(0.16), radius: 11, x: 0, y: 7)
+            .frame(width: fieldSize, height: fieldSize)
         }
-        .animation(.interpolatingSpring(duration: 0.35, bounce: 0.15), value: visualMode)
-        .animation(.interpolatingSpring(duration: 0.2, bounce: 0.0), value: playbackEnergy)
-    }
-
-    private func rotationDegrees(time: TimeInterval) -> CGFloat {
-        guard visualMode != .assistantActive else { return 0 }
-        let rate = configuration.motion.rotationBaseRate
-        return CGFloat((time * Double(rate)).truncatingRemainder(dividingBy: 360))
-    }
-
-    private func clampedScale(_ value: CGFloat) -> CGFloat {
-        min(max(value, 0.94), 1.09)
-    }
-
-    private var configuration: OrbConfiguration {
-        switch visualMode {
-        case .assistantActive:
-            let activity = max(0.2, min(energyProxy, 1))
-            return OrbConfiguration(
-                topColor: Color(red: 0.92, green: 0.93, blue: 0.99),
-                midColor: Color(red: 0.66, green: 0.72, blue: 0.92),
-                bottomColor: Color(red: 0.52, green: 0.60, blue: 0.85),
-                coreGlow: Color(red: 0.98, green: 0.98, blue: 1.00),
-                haloColor: Color(red: 0.70, green: 0.76, blue: 0.94),
-                haloOpacity: 0.14 + activity * 0.04,
-                haloScale: 1.28 + activity * 0.04,
-                haloBlur: 20 + activity * 4,
-                coreBlur: 0.5,
-                sheenOpacity: 0.2,
-                motion: OrbMotionLayer(
-                    baseScale: 0.995,
-                    breathAmount: 0.004,
-                    pulseRate: 1.0,
-                    cadencePulseBoost: 0,
-                    driftRate: 0.8,
-                    driftAmount: 0.12,
-                    rotationBaseRate: 0,
-                    rotationActivityRate: 0,
-                    lift: 0
-                )
-            )
-        case .userActive:
-            return OrbConfiguration(
-                topColor: Color(red: 0.91, green: 0.96, blue: 0.99),
-                midColor: Color(red: 0.64, green: 0.82, blue: 0.92),
-                bottomColor: Color(red: 0.48, green: 0.70, blue: 0.84),
-                coreGlow: Color(red: 0.97, green: 0.99, blue: 1.00),
-                haloColor: Color(red: 0.66, green: 0.84, blue: 0.94),
-                haloOpacity: 0.14,
-                haloScale: 1.2,
-                haloBlur: 18,
-                coreBlur: 0.55,
-                sheenOpacity: 0.26,
-                motion: OrbMotionLayer(
-                    baseScale: 0.995,
-                    breathAmount: 0.006,
-                    pulseRate: 0.85,
-                    cadencePulseBoost: 0,
-                    driftRate: 0.6,
-                    driftAmount: 0.07,
-                    rotationBaseRate: 90,
-                    rotationActivityRate: 0,
-                    lift: 0
-                )
-            )
-        case .error:
-            return OrbConfiguration(
-                topColor: Color(red: 0.86, green: 0.89, blue: 0.93),
-                midColor: Color(red: 0.64, green: 0.70, blue: 0.79),
-                bottomColor: Color(red: 0.48, green: 0.54, blue: 0.64),
-                coreGlow: Color(red: 0.93, green: 0.95, blue: 0.98),
-                haloColor: Color(red: 0.60, green: 0.66, blue: 0.76),
-                haloOpacity: 0.08,
-                haloScale: 1.12,
-                haloBlur: 14,
-                coreBlur: 0.62,
-                sheenOpacity: 0.12,
-                motion: OrbMotionLayer(
-                    baseScale: 0.996,
-                    breathAmount: 0.003,
-                    pulseRate: 0.7,
-                    cadencePulseBoost: 0,
-                    driftRate: 0.6,
-                    driftAmount: 0.2,
-                    rotationBaseRate: 45,
-                    rotationActivityRate: 0,
-                    lift: 0
-                )
-            )
-        default:
-            return OrbConfiguration(
-                topColor: Color(red: 0.93, green: 0.95, blue: 0.99),
-                midColor: Color(red: 0.70, green: 0.80, blue: 0.93),
-                bottomColor: Color(red: 0.56, green: 0.68, blue: 0.86),
-                coreGlow: Color(red: 0.98, green: 0.99, blue: 1.00),
-                haloColor: Color(red: 0.72, green: 0.82, blue: 0.94),
-                haloOpacity: 0.1,
-                haloScale: 1.16,
-                haloBlur: 15,
-                coreBlur: 0.58,
-                sheenOpacity: 0.14,
-                motion: OrbMotionLayer(
-                    baseScale: 0.997,
-                    breathAmount: 0.005,
-                    pulseRate: 0.75,
-                    cadencePulseBoost: 0,
-                    driftRate: 0.7,
-                    driftAmount: 0.22,
-                    rotationBaseRate: 75,
-                    rotationActivityRate: 0,
-                    lift: 0
-                )
-            )
-        }
-    }
-
-    private var energyProxy: CGFloat {
-        min(max(playbackEnergy, 0), 1)
+        .frame(width: fieldSize, height: fieldSize)
+        .animation(.easeInOut(duration: 0.4), value: visualMode)
     }
 }

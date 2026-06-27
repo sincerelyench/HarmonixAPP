@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS match_preferences (
   user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   min_age INT,
   max_age INT,
+  preferred_gender TEXT,                -- 'male' | 'female' | 'any'; NULL => heterosexual default
   preferred_locations JSONB NOT NULL DEFAULT '[]'::jsonb,
   dealbreakers JSONB NOT NULL DEFAULT '[]'::jsonb,
   priority_tags JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -105,6 +106,18 @@ CREATE TABLE IF NOT EXISTS match_preferences (
     min_age IS NULL OR max_age IS NULL OR min_age <= max_age
   )
 );
+
+-- Migration guard: add preferred_gender to pre-existing match_preferences tables.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'match_preferences' AND column_name = 'preferred_gender'
+  ) THEN
+    ALTER TABLE match_preferences ADD COLUMN preferred_gender TEXT;
+  END IF;
+END
+$$;
 
 -- Migration guard: reset embedding column to VECTOR(2048) for clean provider unification.
 DO $$

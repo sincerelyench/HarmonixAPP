@@ -30,6 +30,101 @@ def _is_deterministic_reason(text: str | None) -> bool:
     return text is None or text.startswith(_DETERMINISTIC_PREFIX)
 
 
+# Deterministic preference recall/ranking knobs. Kept module-level and free of
+# any LLM call so the candidate recall + ordering stays fully auditable.
+_LOCATION_RANK_BONUS = 0.05
+_PRIORITY_TAG_RANK_BONUS = 0.03
+_MAX_PRIORITY_TAG_HITS = 3
+
+
+def _opposite_gender(gender: str | None) -> str | None:
+    """Heterosexual default: the gender a viewer should be matched against.
+
+    Returns None when the viewer's gender is unknown or non-binary, in which
+    case no gender filtering is applied (recall everyone).
+    """
+    if gender == "male":
+        return "female"
+    if gender == "female":
+        return "male"
+    return None
+
+
+def _resolve_target_gender(
+    viewer_gender: str | None, preferred_gender: str | None
+) -> str | None:
+    """Resolve which gender to recall candidates for.
+
+    - Explicit `preferred_gender` of 'male'/'female' wins (any orientation).
+    - 'any' disables gender filtering entirely.
+    - Unset (None) falls back to the heterosexual opposite-gender default.
+    """
+    if preferred_gender in {"male", "female"}:
+        return preferred_gender
+    if preferred_gender == "any":
+        return None
+    return _opposite_gender(viewer_gender)
+
+
+def _candidate_trait_blob(traits: list[UserTraitItem]) -> str:
+    tokens: list[str] = []
+    for trait in traits:
+        if trait.trait_key:
+            tokens.append(trait.trait_key)
+        if trait.trait_text:
+            tokens.append(trait.trait_text)
+    return " ".join(tokens)
+
+
+def _passes_age_band(prefs: MatchPreferences | None, age: int | None) -> bool:
+    """Hard age filter. Unknown candidate age is treated as acceptable, mirroring
+    _build_candidate_profile which only flags ages it actually knows."""
+    if prefs is None or age is None:
+        return True
+    if prefs.min_age is not None and age < prefs.min_age:
+        return False
+    if prefs.max_age is not None and age > prefs.max_age:
+        return False
+    return True
+
+
+def _violates_dealbreakers(
+    prefs: MatchPreferences | None, traits: list[UserTraitItem]
+) -> bool:
+    """Hard dealbreaker filter: exclude when any dealbreaker token appears in the
+    candidate's trait blob (same substring rule as the profile builder)."""
+    if prefs is None or not prefs.dealbreakers:
+        return False
+    blob = _candidate_trait_blob(traits)
+    return any(tag and tag in blob for tag in prefs.dealbreakers)
+
+
+def _preference_rank_bonus(
+    prefs: MatchPreferences | None,
+    candidate: User | None,
+    traits: list[UserTraitItem],
+) -> float:
+    """Deterministic soft bonus used ONLY for ranking order (never surfaced as the
+    compatibility score). Rewards preferred-location and priority-tag matches so
+    the viewer's preferences influence ordering without altering the audited score.
+    """
+    if prefs is None:
+        return 0.0
+    bonus = 0.0
+    if (
+        candidate is not None
+        and candidate.location
+        and prefs.preferred_locations
+        and candidate.location in prefs.preferred_locations
+    ):
+        bonus += _LOCATION_RANK_BONUS
+    if prefs.priority_tags:
+        blob = _candidate_trait_blob(traits)
+        hits = sum(1 for tag in prefs.priority_tags if tag and tag in blob)
+        bonus += min(hits, _MAX_PRIORITY_TAG_HITS) * _PRIORITY_TAG_RANK_BONUS
+    return bonus
+
+
 def _build_candidate_profile(
     *,
     viewer_location: str | None,
@@ -170,24 +265,52 @@ class MatchEngineService:
         if user is None:
             raise ValueError("User not found")
 
+        # Preferences now drive recall + ranking (deterministic, no LLM). Load them
+        # up-front so they can gate candidates before scoring.
+        prefs = await db.scalar(
+            select(MatchPreferences).where(MatchPreferences.user_id == user_id)
+        )
+
         my_traits = await self._load_traits(db=db, user_id=user_id)
-        candidate_ids = await self._recall_candidates(db=db, user_id=user_id, limit=50)
+        # Gender recall target: explicit preferred_gender overrides the
+        # heterosexual opposite-gender default; 'any' disables the filter.
+        target_gender = _resolve_target_gender(
+            user.gender, prefs.preferred_gender if prefs else None
+        )
+        candidate_ids = await self._recall_candidates(
+            db=db, user_id=user_id, limit=50, target_gender=target_gender
+        )
 
         # M12: batch-load all candidate traits in one query instead of N+1.
         all_trait_rows = await self._load_traits_batch(db=db, user_ids=candidate_ids)
+        # Load candidate User rows for the FULL recall set so the hard age /
+        # dealbreaker filters and the soft location/priority ranking bonus can be
+        # applied before truncating to the top 10.
+        recall_users = await self._load_users_batch(db=db, user_ids=candidate_ids)
 
-        ranked: list[tuple[int, float, dict[str, float]]] = []
+        ranked: list[tuple[int, float, dict[str, float], float]] = []
         for candidate_id in candidate_ids:
+            candidate = recall_users.get(candidate_id)
             candidate_traits = all_trait_rows.get(candidate_id, [])
+            # Hard filters: opposite gender is already enforced in recall SQL; here
+            # we drop out-of-age-band and dealbreaker-violating candidates.
+            if not _passes_age_band(prefs, candidate.age if candidate else None):
+                continue
+            if _violates_dealbreakers(prefs, candidate_traits):
+                continue
             score, breakdown = compute_score(my_traits, candidate_traits)
-            ranked.append((candidate_id, score, breakdown))
+            rank_bonus = _preference_rank_bonus(prefs, candidate, candidate_traits)
+            ranked.append((candidate_id, score, breakdown, rank_bonus))
 
-        ranked.sort(key=lambda x: x[1], reverse=True)
+        # Rank by compatibility score PLUS the deterministic preference bonus so
+        # location / priority-tag preferences influence ORDER. The displayed score
+        # stays the pure compatibility score (the bonus is ranking-only).
+        ranked.sort(key=lambda x: x[1] + x[3], reverse=True)
         top = ranked[:10]
 
         # R-M2: Batch-load all existing matches for this user before the upsert loop
         # to avoid N+1 SELECT queries (one per candidate).
-        top_ids = [cid for cid, _, _ in top]
+        top_ids = [cid for cid, *_ in top]
         existing_matches: dict[tuple[int, int], Match] = {}
         if top_ids:
             rows = await db.scalars(
@@ -203,15 +326,13 @@ class MatchEngineService:
                 key = (row.user_low, row.user_high)
                 existing_matches[key] = row
 
-        # B1: load the viewer's preferences and candidate profile rows once so
-        # the match-card profile fields can be built deterministically.
-        prefs = await db.scalar(
-            select(MatchPreferences).where(MatchPreferences.user_id == user_id)
-        )
-        candidate_users = await self._load_users_batch(db=db, user_ids=top_ids)
+        # B1: candidate profile rows are reused from the full recall load above so
+        # the match-card profile fields can be built deterministically. Preferences
+        # (`prefs`) were already loaded before recall.
+        candidate_users = recall_users
 
         results: list[MatchItem] = []
-        for candidate_id, score, breakdown in top:
+        for candidate_id, score, breakdown, _ in top:
             candidate_traits = all_trait_rows.get(candidate_id, [])
             match = await self._upsert_match(
                 db=db,
@@ -310,7 +431,11 @@ class MatchEngineService:
         return match.status
 
     async def _recall_candidates(
-        self, db: AsyncSession, user_id: int, limit: int
+        self,
+        db: AsyncSession,
+        user_id: int,
+        limit: int,
+        target_gender: str | None = None,
     ) -> list[int]:
         # Load the requesting user's embedding vector.
         emb_row = await db.scalar(
@@ -318,7 +443,9 @@ class MatchEngineService:
         )
         if emb_row is None:
             # No embedding yet — fall back to plain query (no ANN ordering).
-            return await self._recall_candidates_plain(db=db, user_id=user_id, limit=limit)
+            return await self._recall_candidates_plain(
+                db=db, user_id=user_id, limit=limit, target_gender=target_gender
+            )
 
         emb = emb_row.embedding
         if len(emb) != settings.doubao_embedding_dim:
@@ -328,11 +455,13 @@ class MatchEngineService:
                 len(emb),
                 settings.doubao_embedding_dim,
             )
-            return await self._recall_candidates_plain(db=db, user_id=user_id, limit=limit)
+            return await self._recall_candidates_plain(
+                db=db, user_id=user_id, limit=limit, target_gender=target_gender
+            )
 
         # pgvector cosine ANN: order by cosine distance ascending (closer = more similar).
         try:
-            rows = await db.scalars(
+            stmt = (
                 select(UserEmbedding.user_id)
                 .join(User, User.id == UserEmbedding.user_id)
                 .where(UserEmbedding.user_id != user_id)
@@ -341,9 +470,15 @@ class MatchEngineService:
                         ["traits_extracted", "active", "confirmed"]
                     )
                 )
-                .order_by(UserEmbedding.embedding.cosine_distance(emb))
-                .limit(limit)
             )
+            # Only recall the resolved target gender when one is set, so no
+            # unwanted-gender candidates leak in.
+            if target_gender is not None:
+                stmt = stmt.where(User.gender == target_gender)
+            stmt = stmt.order_by(
+                UserEmbedding.embedding.cosine_distance(emb)
+            ).limit(limit)
+            rows = await db.scalars(stmt)
             return list(rows)
         except SQLAlchemyError as exc:
             logger.warning(
@@ -351,17 +486,25 @@ class MatchEngineService:
                 user_id,
                 exc,
             )
-            return await self._recall_candidates_plain(db=db, user_id=user_id, limit=limit)
+            return await self._recall_candidates_plain(
+                db=db, user_id=user_id, limit=limit, target_gender=target_gender
+            )
 
     async def _recall_candidates_plain(
-        self, db: AsyncSession, user_id: int, limit: int
+        self,
+        db: AsyncSession,
+        user_id: int,
+        limit: int,
+        target_gender: str | None = None,
     ) -> list[int]:
-        rows = await db.scalars(
+        stmt = (
             select(User.id)
             .where(User.id != user_id)
             .where(User.onboarding_stage.in_(["traits_extracted", "active", "confirmed"]))
-            .limit(limit)
         )
+        if target_gender is not None:
+            stmt = stmt.where(User.gender == target_gender)
+        rows = await db.scalars(stmt.limit(limit))
         return list(rows)
 
     async def _load_traits(self, db: AsyncSession, user_id: int) -> list[UserTraitItem]:

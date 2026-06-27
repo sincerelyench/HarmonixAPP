@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from pydantic import BaseModel, Field, model_validator
+from typing import Literal
 
 
 class CandidateProfile(BaseModel):
@@ -92,6 +93,7 @@ class FeedbackTagsResponse(BaseModel):
 class MatchPreferencesPatch(BaseModel):
     min_age: int | None = Field(default=None, ge=18, le=100)
     max_age: int | None = Field(default=None, ge=18, le=100)
+    preferred_gender: Literal["male", "female", "any"] | None = Field(default=None)
     preferred_locations: list[str] | None = Field(default=None, max_length=20)
     dealbreakers: list[str] | None = Field(default=None, max_length=20)
     priority_tags: list[str] | None = Field(default=None, max_length=20)
@@ -107,6 +109,7 @@ class MatchPreferencesResponse(BaseModel):
     user_id: int
     min_age: int | None = None
     max_age: int | None = None
+    preferred_gender: str | None = None
     preferred_locations: list[str]
     dealbreakers: list[str]
     priority_tags: list[str]

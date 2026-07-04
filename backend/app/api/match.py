@@ -7,6 +7,7 @@ from app.api.deps import get_current_user
 from app.db.database import get_db_session
 from app.schemas.match import (
     MatchConfirmResponse,
+    MatchDeclineResponse,
     MatchFeedbackRequest,
     MatchFeedbackResponse,
     MatchListResponse,
@@ -14,6 +15,7 @@ from app.schemas.match import (
     MatchPreferencesResponse,
     MatchPriorityRequest,
     MatchPriorityResponse,
+    ExpressedInterestsResponse,
     ReceivedInterestsResponse,
 )
 from app.schemas.match import FeedbackTagsResponse
@@ -62,6 +64,26 @@ async def get_received_interests(
             message=str(exc),
         )
     return ReceivedInterestsResponse(user_id=current_user_id, received=received)
+
+
+@router.get("/expressed-interests", response_model=ExpressedInterestsResponse)
+async def get_expressed_interests(
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> ExpressedInterestsResponse:
+    """Return matches where the current user has expressed interest, with the other
+    side's response state (waiting / mutual / declined) and seen status."""
+    try:
+        expressed = await match_engine_service.get_expressed_interests(
+            db=db, user_id=current_user_id
+        )
+    except ValueError as exc:
+        raise_http_error(
+            status_code=404,
+            code="USER_NOT_FOUND",
+            message=str(exc),
+        )
+    return ExpressedInterestsResponse(user_id=current_user_id, expressed=expressed)
 
 
 @router.get("/", response_model=MatchListResponse)
@@ -133,6 +155,27 @@ async def confirm_match(
             message=str(exc),
         )
     return MatchConfirmResponse(match_id=match_id, status=status)
+
+
+@router.post("/{match_id}/decline", response_model=MatchDeclineResponse)
+async def decline_match(
+    match_id: int,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> MatchDeclineResponse:
+    """Decline (pass on) a match. Used from the received-interests feed so the
+    other party sees '已婉拒' in their expressed-interest list."""
+    try:
+        status = await match_engine_service.decline_interest(
+            db=db, match_id=match_id, user_id=current_user_id
+        )
+    except ValueError as exc:
+        raise_http_error(
+            status_code=400,
+            code="MATCH_DECLINE_FAILED",
+            message=str(exc),
+        )
+    return MatchDeclineResponse(match_id=match_id, status=status)
 
 
 @router.patch("/{match_id}/priority", response_model=MatchPriorityResponse)

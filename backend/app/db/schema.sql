@@ -167,6 +167,13 @@ CREATE TABLE IF NOT EXISTS matches (
   -- R-C2: per-user interest confirmation flags (replaces _confirmed_ids in score_breakdown)
   confirmed_by_low BOOLEAN NOT NULL DEFAULT FALSE,
   confirmed_by_high BOOLEAN NOT NULL DEFAULT FALSE,
+  -- EI: per-user decline flags (recipient passed on the other side's expressed interest)
+  declined_by_low BOOLEAN NOT NULL DEFAULT FALSE,
+  declined_by_high BOOLEAN NOT NULL DEFAULT FALSE,
+  -- EI: when each user last viewed the OTHER side's expressed interest (read receipt).
+  -- seen_by_low_at = when user_low saw user_high's interest, and vice versa.
+  seen_by_low_at TIMESTAMPTZ,
+  seen_by_high_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW(),
   CONSTRAINT matches_pair_order CHECK (user_low < user_high),
@@ -296,6 +303,36 @@ BEGIN
     WHERE table_name = 'heartbeat_messages' AND column_name = 'read_at'
   ) THEN
     ALTER TABLE heartbeat_messages ADD COLUMN read_at TIMESTAMPTZ;
+  END IF;
+END
+$$;
+
+-- Migration guard: add decline + seen-receipt columns to matches (EI: expressed-interests feed).
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'matches' AND column_name = 'declined_by_low'
+  ) THEN
+    ALTER TABLE matches ADD COLUMN declined_by_low BOOLEAN NOT NULL DEFAULT FALSE;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'matches' AND column_name = 'declined_by_high'
+  ) THEN
+    ALTER TABLE matches ADD COLUMN declined_by_high BOOLEAN NOT NULL DEFAULT FALSE;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'matches' AND column_name = 'seen_by_low_at'
+  ) THEN
+    ALTER TABLE matches ADD COLUMN seen_by_low_at TIMESTAMPTZ;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'matches' AND column_name = 'seen_by_high_at'
+  ) THEN
+    ALTER TABLE matches ADD COLUMN seen_by_high_at TIMESTAMPTZ;
   END IF;
 END
 $$;

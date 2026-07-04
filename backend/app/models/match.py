@@ -29,6 +29,21 @@ class Match(Base):
     confirmed_by_high: Mapped[bool] = mapped_column(
         Boolean, default=False, nullable=False
     )
+    # EI: per-user decline flags (recipient passed on the other side's interest).
+    declined_by_low: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    declined_by_high: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    # EI: read receipts — when each user last viewed the OTHER side's expressed
+    # interest. seen_by_low_at = when user_low saw user_high's interest.
+    seen_by_low_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    seen_by_high_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
     # P1-5: Priority ordering set by the requesting user; NULL = unset.
     interest_priority: Mapped[int] = mapped_column(Integer, nullable=True)
     # P1-5: Deadline for the other party to respond; NULL = no deadline.

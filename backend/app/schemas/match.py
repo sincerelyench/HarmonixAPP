@@ -34,6 +34,10 @@ class MatchItem(BaseModel):
     # P1-5: Priority ordering and wait deadline
     interest_priority: int | None = None
     wait_deadline: datetime | None = None
+    # EI: whether the CURRENT user has already expressed interest in / declined this
+    # candidate, so the client can move it out of the fresh-candidate list.
+    confirmed_by_me: bool = False
+    declined_by_me: bool = False
     # B1: extended candidate profile for richer match cards.
     profile: CandidateProfile = Field(default_factory=CandidateProfile)
 
@@ -44,6 +48,11 @@ class MatchListResponse(BaseModel):
 
 
 class MatchConfirmResponse(BaseModel):
+    match_id: int
+    status: str
+
+
+class MatchDeclineResponse(BaseModel):
     match_id: int
     status: str
 
@@ -73,6 +82,29 @@ class ReceivedInterestItem(BaseModel):
 class ReceivedInterestsResponse(BaseModel):
     user_id: int
     received: list[ReceivedInterestItem]
+
+
+# EI: matches where the CURRENT user has expressed interest, plus how the other
+# side has responded so far (waiting / mutual / declined) and whether they have
+# yet seen the interest.
+class ExpressedInterestItem(BaseModel):
+    match_id: int
+    target_user_id: int  # the user the current user expressed interest in
+    score: float | None = None
+    ai_reason_text: str | None = None
+    status: str
+    wait_deadline: datetime | None = None
+    # Other side's response: mutual (both confirmed), declined, or still waiting.
+    other_confirmed: bool = False
+    other_declined: bool = False
+    # Whether the other side has viewed this expressed interest (read receipt).
+    seen_by_other: bool = False
+    profile: CandidateProfile = Field(default_factory=CandidateProfile)
+
+
+class ExpressedInterestsResponse(BaseModel):
+    user_id: int
+    expressed: list[ExpressedInterestItem]
 
 
 # M5: Match feedback

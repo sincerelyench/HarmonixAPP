@@ -999,6 +999,8 @@ struct MatchItem: Decodable, Identifiable {
     let interestPriority: Int?
     let waitDeadline: String?
     let profile: CandidateProfile?
+    let confirmedByMe: Bool
+    let declinedByMe: Bool
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -1010,6 +1012,23 @@ struct MatchItem: Decodable, Identifiable {
         case interestPriority = "interest_priority"
         case waitDeadline = "wait_deadline"
         case profile
+        case confirmedByMe = "confirmed_by_me"
+        case declinedByMe = "declined_by_me"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        candidateUserId = try c.decode(Int.self, forKey: .candidateUserId)
+        score = try c.decode(Double.self, forKey: .score)
+        status = try c.decode(String.self, forKey: .status)
+        scoreBreakdown = try c.decodeIfPresent([String: Double].self, forKey: .scoreBreakdown) ?? [:]
+        aiReasonText = try c.decodeIfPresent(String.self, forKey: .aiReasonText)
+        interestPriority = try c.decodeIfPresent(Int.self, forKey: .interestPriority)
+        waitDeadline = try c.decodeIfPresent(String.self, forKey: .waitDeadline)
+        profile = try c.decodeIfPresent(CandidateProfile.self, forKey: .profile)
+        confirmedByMe = try c.decodeIfPresent(Bool.self, forKey: .confirmedByMe) ?? false
+        declinedByMe = try c.decodeIfPresent(Bool.self, forKey: .declinedByMe) ?? false
     }
 }
 
@@ -1052,6 +1071,58 @@ struct ReceivedInterestsResponse: Decodable {
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
         case received
+    }
+}
+
+struct ExpressedInterestItem: Decodable, Identifiable {
+    var id: Int { matchId }
+
+    let matchId: Int
+    let targetUserId: Int
+    let score: Double?
+    let aiReasonText: String?
+    let status: String
+    let waitDeadline: String?
+    let otherConfirmed: Bool
+    let otherDeclined: Bool
+    let seenByOther: Bool
+    let profile: CandidateProfile?
+
+    enum CodingKeys: String, CodingKey {
+        case matchId = "match_id"
+        case targetUserId = "target_user_id"
+        case score
+        case aiReasonText = "ai_reason_text"
+        case status
+        case waitDeadline = "wait_deadline"
+        case otherConfirmed = "other_confirmed"
+        case otherDeclined = "other_declined"
+        case seenByOther = "seen_by_other"
+        case profile
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        matchId = try c.decode(Int.self, forKey: .matchId)
+        targetUserId = try c.decode(Int.self, forKey: .targetUserId)
+        score = try c.decodeIfPresent(Double.self, forKey: .score)
+        aiReasonText = try c.decodeIfPresent(String.self, forKey: .aiReasonText)
+        status = try c.decode(String.self, forKey: .status)
+        waitDeadline = try c.decodeIfPresent(String.self, forKey: .waitDeadline)
+        otherConfirmed = try c.decodeIfPresent(Bool.self, forKey: .otherConfirmed) ?? false
+        otherDeclined = try c.decodeIfPresent(Bool.self, forKey: .otherDeclined) ?? false
+        seenByOther = try c.decodeIfPresent(Bool.self, forKey: .seenByOther) ?? false
+        profile = try c.decodeIfPresent(CandidateProfile.self, forKey: .profile)
+    }
+}
+
+struct ExpressedInterestsResponse: Decodable {
+    let userId: Int
+    let expressed: [ExpressedInterestItem]
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case expressed
     }
 }
 

@@ -2,6 +2,7 @@ import SwiftUI
 
 private enum MatchesSubTab: String, CaseIterable, Identifiable {
     case candidates
+    case expressed
     case received
 
     var id: String { rawValue }
@@ -9,6 +10,7 @@ private enum MatchesSubTab: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .candidates: return "合拍候选"
+        case .expressed: return "已表达"
         case .received: return "收到的心动"
         }
     }
@@ -59,11 +61,12 @@ struct MatchesView: View {
     @State private var isLoadingCandidates = false
     @State private var candidatesLoadFailed = false
     @State private var isLoadingReceived = false
+    @State private var isLoadingExpressed = false
     @State private var candidates: [MatchItem] = []
     @State private var receivedItems: [ReceivedInterestItem] = []
-    @State private var orderedIDs: [Int] = []
+    @State private var expressedItems: [ExpressedInterestItem] = []
     @State private var pendingConfirmIDs: Set<Int> = []
-    @State private var pendingPriorityIDs: Set<Int> = []
+    @State private var pendingDeclineIDs: Set<Int> = []
     @State private var feedbackMatchID: Int?
     @State private var feedbackText = ""
     @State private var feedbackSelectedTags: Set<String> = []
@@ -100,6 +103,7 @@ struct MatchesView: View {
                 // Tab selector
                 HXSegmented(selection: $subTab, options: [
                     (label: MatchesSubTab.candidates.title, value: MatchesSubTab.candidates),
+                    (label: MatchesSubTab.expressed.title, value: MatchesSubTab.expressed),
                     (label: MatchesSubTab.received.title, value: MatchesSubTab.received)
                 ])
                 .padding(.horizontal, HXSpacing.lg)
@@ -109,9 +113,12 @@ struct MatchesView: View {
                     .padding(.horizontal, HXSpacing.lg)
 
                 // Content sections
-                if subTab == .candidates {
+                switch subTab {
+                case .candidates:
                     candidatesSection
-                } else {
+                case .expressed:
+                    expressedSection
+                case .received:
                     receivedSection
                 }
             }
@@ -119,18 +126,23 @@ struct MatchesView: View {
             .background(HXColor.pageBackground)
             .task {
                 await loadCandidates()
+                await loadExpressedIfNeeded()
                 await loadReceivedIfNeeded()
                 await loadFeedbackTags()
             }
             .onChange(of: subTab) { _, next in
                 if next == .received {
                     Task { await loadReceivedIfNeeded(force: true) }
+                } else if next == .expressed {
+                    Task { await loadExpressedIfNeeded(force: true) }
                 }
             }
             .refreshable {
                 await loadCandidates()
                 if subTab == .received {
                     await loadReceivedIfNeeded(force: true)
+                } else if subTab == .expressed {
+                    await loadExpressedIfNeeded(force: true)
                 }
             }
             .sheet(isPresented: Binding(
@@ -148,7 +160,8 @@ struct MatchesView: View {
     private var overviewMetricsCard: some View {
         VStack(alignment: .leading, spacing: HXSpacing.lg) {
             HStack(alignment: .center, spacing: HXSpacing.lg) {
-                summaryBadge(title: "候选", value: "\(candidates.count)")
+                summaryBadge(title: "候选", value: "\(freshCandidates.count)")
+                summaryBadge(title: "已表达", value: "\(expressedItems.count)")
                 summaryBadge(title: "收到的心动", value: "\(receivedItems.count)")
                 Spacer(minLength: HXSpacing.md)
                 Button {
@@ -166,27 +179,27 @@ struct MatchesView: View {
 
     private var candidatesSection: some View {
         Group {
-            if isLoadingCandidates && orderedCandidates.isEmpty {
+            if isLoadingCandidates && freshCandidates.isEmpty {
                 ProgressView("正在加载匹配候选...")
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .padding(.top, 50)
                     .tint(HXColor.accent)
-            } else if orderedCandidates.isEmpty && candidatesLoadFailed {
+            } else if freshCandidates.isEmpty && candidatesLoadFailed {
                 HXInlineRetry(message: "无法加载匹配候选，请检查网络后重试") {
                     Task { await loadCandidates() }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .padding(.top, 40)
-            } else if orderedCandidates.isEmpty {
+            } else if freshCandidates.isEmpty {
                 HXEmptyState(
                     systemImage: "person.2.badge.gearshape",
-                    title: "暂时没有候选",
-                    message: "完成更多表达后会出现新的匹配候选。"
+                    title: "暂时没有新候选",
+                    message: "已表达兴趣的人会移到「已表达」标签。完成更多表达后会出现新的匹配候选。"
                 )
             } else {
                 ScrollView {
                     LazyVStack(spacing: HXSpacing.lg) {
-                        ForEach(Array(orderedCandidates.enumerated()), id: \.element.id) { index, match in
+                        ForEach(Array(freshCandidates.enumerated()), id: \.element.id) { index, match in
                             candidateCard(match, index: index)
                         }
                     }
@@ -329,6 +342,35 @@ struct MatchesView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private var expressedSection: some View {
+        Group {
+            if isLoadingExpressed && expressedItems.isEmpty {
+                ProgressView("正在加载已表达的人...")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .padding(.top, 50)
+                    .tint(HXColor.accent)
+            } else if expressedItems.isEmpty {
+                HXEmptyState(
+                    systemImage: "paperplane",
+                    title: "还没有表达过兴趣",
+                    message: "点击候选里的确认感兴趣后，会在这里追踪对方是否查看和回应。"
+                )
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: HXSpacing.lg) {
+                        ForEach(expressedItems) { item in
+                            expressedCard(item)
+                        }
+                    }
+                    .padding(.horizontal, HXSpacing.lg)
+                    .padding(.bottom, HXSpacing.xxl)
+                }
+                .scrollIndicators(.hidden)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private func candidateCard(_ match: MatchItem, index: Int) -> some View {
         VStack(alignment: .leading, spacing: HXSpacing.md) {
             // Identity header: small avatar + name + status (info-forward, not photo-forward)
@@ -408,41 +450,14 @@ struct MatchesView: View {
                 .buttonStyle(HXPrimaryButtonStyleCompact())
                 .disabled(pendingConfirmIDs.contains(match.id))
 
-                HStack(spacing: HXSpacing.md) {
-                    Button {
-                        Task { await movePriority(index: index, direction: -1) }
-                    } label: {
-                        Image(systemName: "arrow.up")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .buttonStyle(HXSecondaryButtonStyle())
-                    .disabled(index == 0 || pendingPriorityIDs.contains(match.id))
-
-                    Button {
-                        Task { await movePriority(index: index, direction: 1) }
-                    } label: {
-                        Image(systemName: "arrow.down")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .buttonStyle(HXSecondaryButtonStyle())
-                    .disabled(index == orderedCandidates.count - 1 || pendingPriorityIDs.contains(match.id))
-
-                    NavigationLink {
-                        DecisionView(store: store, matchID: match.id, candidateUserID: match.candidateUserId)
-                    } label: {
-                        Label("查看决策", systemImage: "doc.text.magnifyingglass")
-                            .font(.caption.weight(.medium))
-                    }
-                    .buttonStyle(HXSecondaryButtonStyle())
-
-                    Button {
-                        openFeedback(matchID: match.id)
-                    } label: {
-                        Label("告诉AI", systemImage: "bubble.left.and.text.bubble.right")
-                            .font(.caption.weight(.medium))
-                    }
-                    .buttonStyle(HXSecondaryButtonStyle())
+                Button {
+                    openFeedback(matchID: match.id)
+                } label: {
+                    Label("不合适 / 告诉AI", systemImage: "bubble.left.and.text.bubble.right")
+                        .font(.caption.weight(.medium))
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(HXSecondaryButtonStyle())
             }
         }
         .hxElevatedCard()
@@ -512,6 +527,90 @@ struct MatchesView: View {
                 DecisionView(store: store, matchID: item.matchId, candidateUserID: item.requesterUserId)
             } label: {
                 Text("查看决策")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(HXPrimaryButtonStyleCompact())
+
+            Button {
+                Task { await decline(matchID: item.matchId) }
+            } label: {
+                Text(pendingDeclineIDs.contains(item.matchId) ? "处理中..." : "婉拒")
+                    .font(.caption.weight(.medium))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(HXSecondaryButtonStyle())
+            .disabled(pendingDeclineIDs.contains(item.matchId))
+        }
+        .hxElevatedCard()
+    }
+
+    private func expressedCard(_ item: ExpressedInterestItem) -> some View {
+        VStack(alignment: .leading, spacing: HXSpacing.md) {
+            HStack(alignment: .top, spacing: HXSpacing.md) {
+                HXAvatar(
+                    urlString: item.profile?.photoURL,
+                    name: profileDisplayName(item.profile, fallbackUserID: item.targetUserId),
+                    size: 52
+                )
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: HXSpacing.sm) {
+                        Text(profileDisplayName(item.profile, fallbackUserID: item.targetUserId))
+                            .font(.headline)
+                            .foregroundStyle(HXColor.textPrimary)
+                        if item.profile?.isVerified == true {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.caption2)
+                                .foregroundStyle(HXColor.accent)
+                        }
+                        Spacer(minLength: HXSpacing.sm)
+                        Text(expressedResponseLabel(item))
+                            .hxStatusBadge(color: expressedResponseColor(item))
+                    }
+
+                    if let profile = item.profile, let meta = profileMetaText(profile) {
+                        Text(meta)
+                            .font(.caption)
+                            .foregroundStyle(HXColor.textTertiary)
+                    }
+
+                    HStack(spacing: HXSpacing.sm) {
+                        if let score = item.score {
+                            Text("匹配 \(scoreText(score))")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(HXColor.accent)
+                        }
+                        Label(item.seenByOther ? "对方已查看" : "等待对方查看", systemImage: item.seenByOther ? "eye" : "eye.slash")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(item.seenByOther ? HXColor.statusGreen : HXColor.textTertiary)
+                    }
+                }
+            }
+
+            if let reason = item.aiReasonText, !reason.isEmpty {
+                Text(reason)
+                    .font(.subheadline)
+                    .foregroundStyle(HXColor.textSecondary)
+                    .lineSpacing(2)
+                    .lineLimit(3)
+            }
+
+            preferenceChips(item.profile)
+
+            if let deadlineLine = deadlineText(item.waitDeadline) {
+                HStack(spacing: HXSpacing.xs) {
+                    Image(systemName: deadlineLine.urgent ? "exclamationmark.triangle.fill" : "clock")
+                        .font(.caption2)
+                    Text(deadlineLine.text)
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(deadlineLine.urgent ? HXColor.statusRed : HXColor.textTertiary)
+            }
+
+            NavigationLink {
+                DecisionView(store: store, matchID: item.matchId, candidateUserID: item.targetUserId)
+            } label: {
+                Label("查看决策", systemImage: "doc.text.magnifyingglass")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(HXPrimaryButtonStyleCompact())
@@ -662,19 +761,13 @@ struct MatchesView: View {
         }
     }
 
-    private var orderedCandidates: [MatchItem] {
-        if orderedIDs.isEmpty {
-            return candidates
-        }
-        let orderMap = Dictionary(uniqueKeysWithValues: orderedIDs.enumerated().map { ($1, $0) })
-        return candidates.sorted { lhs, rhs in
-            let li = orderMap[lhs.id] ?? .max
-            let ri = orderMap[rhs.id] ?? .max
-            if li == ri {
-                return lhs.score > rhs.score
-            }
-            return li < ri
-        }
+    /// Fresh candidates = matches the user has NOT yet acted on (not confirmed,
+    /// not declined) and still pending. Confirmed ones move to the 已表达 tab.
+    /// Sorted by compatibility score so the strongest new matches surface first.
+    private var freshCandidates: [MatchItem] {
+        candidates
+            .filter { !$0.confirmedByMe && !$0.declinedByMe && $0.status == "pending" }
+            .sorted { $0.score > $1.score }
     }
 
     private func loadCandidates() async {
@@ -683,7 +776,6 @@ struct MatchesView: View {
         do {
             let response = try await store.matchService.getMatches()
             candidates = response.matches
-            syncOrder(with: response.matches)
             let hasHeartbeat = response.matches.contains { $0.status == "heartbeat" }
             store.setHasHeartbeat(hasHeartbeat)
             candidatesLoadFailed = false
@@ -720,6 +812,25 @@ struct MatchesView: View {
         do {
             let response = try await store.matchService.getReceivedInterests()
             receivedItems = response.received
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func loadExpressedIfNeeded(force: Bool = false) async {
+        if isLoadingExpressed { return }
+        if !force && !expressedItems.isEmpty { return }
+        isLoadingExpressed = true
+        defer { isLoadingExpressed = false }
+        do {
+            let response = try await store.matchService.getExpressedInterests()
+            expressedItems = response.expressed.sorted { lhs, rhs in
+                let lhsScore = lhs.score ?? 0
+                let rhsScore = rhs.score ?? 0
+                if lhs.otherConfirmed != rhs.otherConfirmed { return lhs.otherConfirmed }
+                if lhs.otherDeclined != rhs.otherDeclined { return !lhs.otherDeclined }
+                return lhsScore > rhsScore
+            }
         } catch {
             store.errorMessage = error.localizedDescription
         }
@@ -784,50 +895,6 @@ struct MatchesView: View {
         }
     }
 
-    private func syncOrder(with matches: [MatchItem]) {
-        let ids = matches.map(\.id)
-        if orderedIDs.count == ids.count && Set(orderedIDs) == Set(ids) {
-            return
-        }
-
-        let sorted = matches
-            .sorted { lhs, rhs in
-                let lp = lhs.interestPriority ?? Int.max
-                let rp = rhs.interestPriority ?? Int.max
-                if lp == rp {
-                    return lhs.score > rhs.score
-                }
-                return lp < rp
-            }
-            .map(\.id)
-        orderedIDs = sorted
-    }
-
-    private func movePriority(index: Int, direction: Int) async {
-        let next = index + direction
-        guard next >= 0, next < orderedCandidates.count else { return }
-        let sourceID = orderedCandidates[index].id
-        var ids = orderedIDs
-        guard let sourcePos = ids.firstIndex(of: sourceID) else { return }
-
-        let targetID = orderedCandidates[next].id
-        guard let targetPos = ids.firstIndex(of: targetID) else { return }
-
-        pendingPriorityIDs.insert(sourceID)
-        ids.swapAt(sourcePos, targetPos)
-        orderedIDs = ids
-
-        do {
-            let newRank = targetPos + 1
-            _ = try await store.matchService.updatePriority(matchID: sourceID, priority: newRank)
-        } catch {
-            store.errorMessage = error.localizedDescription
-            await loadCandidates()
-        }
-
-        pendingPriorityIDs.remove(sourceID)
-    }
-
     private func confirm(matchID: Int) async {
         if pendingConfirmIDs.contains(matchID) { return }
         pendingConfirmIDs.insert(matchID)
@@ -836,8 +903,24 @@ struct MatchesView: View {
         do {
             _ = try await store.matchService.confirmMatch(matchID: matchID)
             await loadCandidates()
+            await loadExpressedIfNeeded(force: true)
             await loadReceivedIfNeeded(force: true)
             await store.refreshHeartbeatState()
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func decline(matchID: Int) async {
+        if pendingDeclineIDs.contains(matchID) { return }
+        pendingDeclineIDs.insert(matchID)
+        defer { pendingDeclineIDs.remove(matchID) }
+
+        do {
+            _ = try await store.matchService.declineMatch(matchID: matchID)
+            await loadReceivedIfNeeded(force: true)
+            await loadExpressedIfNeeded(force: true)
+            await loadCandidates()
         } catch {
             store.errorMessage = error.localizedDescription
         }
@@ -904,6 +987,18 @@ struct MatchesView: View {
         case "mutual": return HXColor.statusGreen
         default: return HXColor.statusGray
         }
+    }
+
+    private func expressedResponseLabel(_ item: ExpressedInterestItem) -> String {
+        if item.otherDeclined { return "已婉拒" }
+        if item.otherConfirmed || item.status == "mutual" || item.status == "heartbeat" { return "也感兴趣" }
+        return "等待回应"
+    }
+
+    private func expressedResponseColor(_ item: ExpressedInterestItem) -> Color {
+        if item.otherDeclined { return HXColor.statusGray }
+        if item.otherConfirmed || item.status == "mutual" || item.status == "heartbeat" { return HXColor.statusGreen }
+        return HXColor.accent
     }
 
     private func deadlineText(_ raw: String?) -> (text: String, urgent: Bool)? {

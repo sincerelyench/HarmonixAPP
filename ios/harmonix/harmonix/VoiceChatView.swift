@@ -671,11 +671,21 @@ struct VoiceChatView: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(onboardingFacetStates) { state in
-                            facetRow(state)
+                            Button {
+                                onboardingHaptic(.light)
+                                presentedFacet = state.facet
+                            } label: {
+                                facetRow(state)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+
+                onboardingRememberedSection
+
+                onboardingPendingSection
 
                 onboardingSuggestionPill
             } else {
@@ -713,6 +723,92 @@ struct VoiceChatView: View {
                 .contentTransition(.numericText())
                 .monospacedDigit()
                 .fixedSize()
+        }
+    }
+
+    private var onboardingPendingTopics: [String] {
+        Self.onboardingAllTopics.filter { !onboardingCoveredSet.contains($0) }
+    }
+
+    /// Shows the concrete details the AI has remembered so far, so the user can
+    /// verify what was actually captured from their input.
+    @ViewBuilder
+    private var onboardingRememberedSection: some View {
+        if !discoveredItems.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkles")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(HXColor.statusGreen)
+                    Text("已记住 \(discoveryCount) 个细节")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(HXColor.textSecondary)
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                    Spacer(minLength: 0)
+                }
+
+                ForEach(discoveredItems) { item in
+                    HStack(alignment: .top, spacing: 8) {
+                        Circle()
+                            .fill(HXColor.statusGreen.opacity(0.7))
+                            .frame(width: 5, height: 5)
+                            .padding(.top, 6)
+                        Text(item.text)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(HXColor.textPrimary)
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(
+                HXColor.surfaceGlassTertiary.opacity(0.6),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+        }
+    }
+
+    /// Lists the topics still missing, so the user knows which key information to
+    /// share next.
+    @ViewBuilder
+    private var onboardingPendingSection: some View {
+        let pending = onboardingPendingTopics
+        if !pending.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "circle.dashed")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(HXColor.textTertiary)
+                    Text("还想多了解")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(HXColor.textSecondary)
+                    Spacer(minLength: 0)
+                }
+
+                ForEach(pending, id: \.self) { topic in
+                    HStack(spacing: 8) {
+                        Image(systemName: "circle")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(HXColor.textTertiary)
+                        Text(Self.onboardingTopicLabel(topic))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(HXColor.textSecondary)
+                        Spacer(minLength: 0)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(
+                HXColor.surfaceGlassTertiary.opacity(0.4),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
         }
     }
 

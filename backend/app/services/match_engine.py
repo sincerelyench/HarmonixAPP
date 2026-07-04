@@ -8,7 +8,12 @@ from app.db.redis import cache_delete, cache_get_json, cache_set_json
 from app.config import get_settings
 from app.models.match import Match
 from app.models.user import MatchPreferences, User, UserEmbedding, UserTrait
-from app.schemas.match import CandidateProfile, MatchItem, ReceivedInterestItem
+from app.schemas.match import (
+    CandidateProfile,
+    ExpressedInterestItem,
+    MatchItem,
+    ReceivedInterestItem,
+)
 from app.schemas.user import UserTraitItem
 from app.services.event_service import event_service
 from app.utils.logging import get_logger
@@ -367,6 +372,15 @@ class MatchEngineService:
                 candidate_traits=candidate_traits,
             )
 
+            # EI: expose whether the CURRENT user already acted on this match so the
+            # client can filter it out of the fresh-candidate list.
+            if user_id == match.user_low:
+                confirmed_by_me = match.confirmed_by_low
+                declined_by_me = match.declined_by_low
+            else:
+                confirmed_by_me = match.confirmed_by_high
+                declined_by_me = match.declined_by_high
+
             results.append(
                 MatchItem(
                     id=match.id,
@@ -377,6 +391,8 @@ class MatchEngineService:
                     ai_reason_text=ai_reason,
                     interest_priority=match.interest_priority,
                     wait_deadline=match.wait_deadline,
+                    confirmed_by_me=confirmed_by_me,
+                    declined_by_me=declined_by_me,
                     profile=profile,
                 )
             )
@@ -705,21 +721,33 @@ class MatchEngineService:
         expressed interest in them, so they can decide whether to reciprocate.
         """
         # Load all matches involving this user where at least the other side confirmed.
+        # Exclude ones the current user has already declined (they've been passed on).
         rows = await db.scalars(
             select(Match).where(
                 # user is user_low and other side (high) confirmed
                 (
                     (Match.user_low == user_id)
                     & (Match.confirmed_by_high == True)  # noqa: E712
+                    & (Match.declined_by_low == False)  # noqa: E712
                 )
                 # OR user is user_high and other side (low) confirmed
                 | (
                     (Match.user_high == user_id)
                     & (Match.confirmed_by_low == True)  # noqa: E712
+                    & (Match.declined_by_high == False)  # noqa: E712
                 )
             )
         )
         match_rows = list(rows)
+
+        # EI: mark these incoming interests as seen by the viewer (read receipt),
+        # so the requester's "已表达" card can show "对方已查看".
+        seen_at = datetime.now(UTC)
+        for row in match_rows:
+            if row.user_low == user_id:
+                row.seen_by_low_at = seen_at
+            else:
+                row.seen_by_high_at = seen_at
 
         # B1: load the viewer, their preferences, and requester profiles/traits so
         # the received-interest cards carry the same deterministic profile fields.
@@ -758,7 +786,112 @@ class MatchEngineService:
                     profile=profile,
                 )
             )
+        # Persist the read receipts recorded above.
+        if match_rows:
+            await db.commit()
         return items
+
+    async def get_expressed_interests(
+        self, db: AsyncSession, user_id: int
+    ) -> list[ExpressedInterestItem]:
+        """Return matches where the CURRENT user has expressed interest, along with
+        how the other side has responded (waiting / mutual / declined) and whether
+        the other side has yet seen the interest.
+
+        This backs the '已表达' feed so the user can track outgoing interests
+        separately from fresh candidates and incoming interests.
+        """
+        rows = await db.scalars(
+            select(Match).where(
+                (
+                    (Match.user_low == user_id)
+                    & (Match.confirmed_by_low == True)  # noqa: E712
+                )
+                | (
+                    (Match.user_high == user_id)
+                    & (Match.confirmed_by_high == True)  # noqa: E712
+                )
+            )
+        )
+        match_rows = list(rows)
+
+        viewer = await db.scalar(select(User).where(User.id == user_id))
+        prefs = await db.scalar(
+            select(MatchPreferences).where(MatchPreferences.user_id == user_id)
+        )
+        target_ids = [
+            (row.user_high if row.user_low == user_id else row.user_low)
+            for row in match_rows
+        ]
+        target_users = await self._load_users_batch(db=db, user_ids=target_ids)
+        target_traits = await self._load_traits_batch(db=db, user_ids=target_ids)
+
+        items: list[ExpressedInterestItem] = []
+        for row in match_rows:
+            if row.user_low == user_id:
+                target_id = row.user_high
+                other_confirmed = row.confirmed_by_high
+                other_declined = row.declined_by_high
+                seen_by_other = row.seen_by_high_at is not None
+            else:
+                target_id = row.user_low
+                other_confirmed = row.confirmed_by_low
+                other_declined = row.declined_by_low
+                seen_by_other = row.seen_by_low_at is not None
+            profile = _build_candidate_profile(
+                viewer_location=viewer.location if viewer else None,
+                prefs=prefs,
+                candidate=target_users.get(target_id),
+                candidate_traits=target_traits.get(target_id, []),
+            )
+            items.append(
+                ExpressedInterestItem(
+                    match_id=row.id,
+                    target_user_id=target_id,
+                    score=row.score,
+                    ai_reason_text=row.ai_reason_text,
+                    status=row.status,
+                    wait_deadline=row.wait_deadline,
+                    other_confirmed=other_confirmed,
+                    other_declined=other_declined,
+                    seen_by_other=seen_by_other,
+                    profile=profile,
+                )
+            )
+        return items
+
+    async def decline_interest(
+        self, db: AsyncSession, match_id: int, user_id: int
+    ) -> str:
+        """Record that the current user declines (passes on) a match. Used from the
+        received-interests feed so the other side sees '已婉拒'.
+
+        Sets the decliner's decline flag. Frozen matches (heartbeat/closed) are
+        immutable and returned unchanged.
+        """
+        match = await db.scalar(select(Match).where(Match.id == match_id))
+        if match is None:
+            raise ValueError("Match not found")
+        if user_id not in {match.user_low, match.user_high}:
+            raise ValueError("User is not part of this match")
+        if match.status in _FROZEN_STATUSES:
+            return match.status
+
+        if user_id == match.user_low:
+            match.declined_by_low = True
+        else:
+            match.declined_by_high = True
+        match.updated_at = datetime.now(UTC)
+        await event_service.log(
+            db,
+            "match.interest_declined",
+            user_id=user_id,
+            meta={"match_id": match_id},
+        )
+        await db.commit()
+        await cache_delete(f"matches:{match.user_low}", f"matches:{match.user_high}")
+        return match.status
+
 
 
 def _build_deterministic_reason(score: float, breakdown: dict[str, float]) -> str:

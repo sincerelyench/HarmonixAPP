@@ -808,6 +808,11 @@ final class MatchService {
         return try await api.send(req)
     }
 
+    func getExpressedInterests() async throws -> ExpressedInterestsResponse {
+        let req = try api.makeRequest(path: "match/expressed-interests", method: "GET")
+        return try await api.send(req)
+    }
+
     func feedbackTags() async throws -> FeedbackTagsResponse {
         let req = try api.makeRequest(path: "match/feedback-tags", method: "GET")
         return try await api.send(req)
@@ -815,6 +820,11 @@ final class MatchService {
 
     func confirmMatch(matchID: Int) async throws -> ConfirmMatchResponse {
         let req = try api.makeRequest(path: "match/\(matchID)/confirm", method: "POST")
+        return try await api.send(req)
+    }
+
+    func declineMatch(matchID: Int) async throws -> ConfirmMatchResponse {
+        let req = try api.makeRequest(path: "match/\(matchID)/decline", method: "POST")
         return try await api.send(req)
     }
 

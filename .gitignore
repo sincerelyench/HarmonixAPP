@@ -21,6 +21,7 @@ pnpm-debug.log*
 ## Build artifacts
 dist/
 build/
+build_output.txt
 *.tsbuildinfo
 
 ## iOS CocoaPods

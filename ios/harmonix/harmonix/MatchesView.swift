@@ -65,6 +65,8 @@ struct MatchesView: View {
     @State private var candidates: [MatchItem] = []
     @State private var receivedItems: [ReceivedInterestItem] = []
     @State private var expressedItems: [ExpressedInterestItem] = []
+    @State private var localExpressedMatchIDs: Set<Int> = []
+    @State private var expressedEndpointUnavailable = false
     @State private var pendingConfirmIDs: Set<Int> = []
     @State private var pendingDeclineIDs: Set<Int> = []
     @State private var feedbackMatchID: Int?
@@ -161,7 +163,7 @@ struct MatchesView: View {
         VStack(alignment: .leading, spacing: HXSpacing.lg) {
             HStack(alignment: .center, spacing: HXSpacing.lg) {
                 summaryBadge(title: "候选", value: "\(freshCandidates.count)")
-                summaryBadge(title: "已表达", value: "\(expressedItems.count)")
+                summaryBadge(title: "已表达", value: "\(expressedDisplayCount)")
                 summaryBadge(title: "收到的心动", value: "\(receivedItems.count)")
                 Spacer(minLength: HXSpacing.md)
                 Button {
@@ -214,83 +216,106 @@ struct MatchesView: View {
 
     private var preferencesSheet: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("告诉系统你想优先看见什么样的人。偏好会被持久保存，但当前匹配排序仍保持确定性评分，不由 AI 决定。")
-                        .font(.caption)
-                        .foregroundStyle(HXColor.textSecondary)
-                        .lineSpacing(3)
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("年龄范围")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(HXColor.textPrimary)
-
-                        HStack(spacing: 10) {
-                            preferenceField(title: "最小", text: $preferencesMinAge, placeholder: "18")
-                                .keyboardType(.numberPad)
-                            preferenceField(title: "最大", text: $preferencesMaxAge, placeholder: "40")
-                                .keyboardType(.numberPad)
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: HXSpacing.lg) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("匹配偏好")
+                                .font(.system(size: 28, weight: .semibold))
+                                .foregroundStyle(HXColor.textPrimary)
+                            Text("用于召回和排序候选。评分仍由确定性规则计算，AI 不参与排序决策。")
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(HXColor.textSecondary)
+                                .lineSpacing(3)
                         }
-                    }
-                    .hxCard()
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("期望性别")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(HXColor.textPrimary)
-
-                        Picker("期望性别", selection: $preferencesGender) {
-                            ForEach(GenderPreference.allCases) { option in
-                                Text(option.label).tag(option)
+                        preferencePanel(
+                            icon: "person.2",
+                            title: "想遇见谁",
+                            subtitle: "默认按你的资料推荐异性，也可以指定性别或不限。"
+                        ) {
+                            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                                ForEach(GenderPreference.allCases) { option in
+                                    genderPreferenceButton(option)
+                                }
                             }
                         }
-                        .pickerStyle(.segmented)
 
-                        Text("选「异性默认」会按你的性别推荐异性；可改为指定性别或不限。")
-                            .font(.caption2)
-                            .foregroundStyle(HXColor.textTertiary)
+                        preferencePanel(
+                            icon: "calendar",
+                            title: "年龄范围",
+                            subtitle: "留空表示不限制；只接受 18-100 之间的数字。"
+                        ) {
+                            HStack(spacing: 10) {
+                                preferenceField(title: "最小年龄", text: $preferencesMinAge, placeholder: "18")
+                                    .keyboardType(.numberPad)
+                                preferenceField(title: "最大年龄", text: $preferencesMaxAge, placeholder: "40")
+                                    .keyboardType(.numberPad)
+                            }
+                        }
+
+                        preferencePanel(
+                            icon: "mappin.and.ellipse",
+                            title: "城市和关键词",
+                            subtitle: "用逗号分隔多个偏好，系统会做确定性匹配和加权。"
+                        ) {
+                            VStack(spacing: HXSpacing.md) {
+                                preferenceMultilineField(
+                                    title: "偏好城市",
+                                    text: $preferencesLocations,
+                                    placeholder: "上海，北京，深圳"
+                                )
+                                preferenceMultilineField(
+                                    title: "优先标签",
+                                    text: $preferencesPriorityTags,
+                                    placeholder: "成长型，稳定沟通，家庭观一致"
+                                )
+                                preferenceMultilineField(
+                                    title: "明确不接受",
+                                    text: $preferencesDealbreakers,
+                                    placeholder: "异地，长期冷战，婚育目标不一致"
+                                )
+                            }
+                        }
+
+                        if let preferencesError {
+                            Label(preferencesError, systemImage: "exclamationmark.circle.fill")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(HXColor.statusRed)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(HXColor.statusRed.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
                     }
-                    .hxCard()
+                    .padding(.horizontal, HXSpacing.lg)
+                    .padding(.top, HXSpacing.lg)
+                    .padding(.bottom, 112)
+                }
+                .scrollIndicators(.hidden)
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        preferenceMultilineField(
-                            title: "偏好城市",
-                            text: $preferencesLocations,
-                            placeholder: "上海，北京，深圳"
-                        )
-                        preferenceMultilineField(
-                            title: "明确不接受",
-                            text: $preferencesDealbreakers,
-                            placeholder: "异地，长期冷战，婚育目标不一致"
-                        )
-                        preferenceMultilineField(
-                            title: "优先标签",
-                            text: $preferencesPriorityTags,
-                            placeholder: "成长型，稳定沟通，家庭观一致"
-                        )
-                    }
-                    .hxCard()
-
-                    if let preferencesError {
-                        Text(preferencesError)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(HXColor.statusRed)
-                    }
-
+                VStack(spacing: 10) {
                     Button {
                         Task { await savePreferences() }
                     } label: {
-                        Text(isSavingPreferences ? "保存中..." : "保存匹配偏好")
-                            .frame(maxWidth: .infinity)
+                        HStack(spacing: 8) {
+                            if isSavingPreferences {
+                                ProgressView().tint(.white)
+                            }
+                            Text(isSavingPreferences ? "保存中..." : "保存匹配偏好")
+                                .frame(maxWidth: .infinity)
+                        }
                     }
                     .buttonStyle(HXPrimaryButtonStyle())
                     .disabled(isLoadingPreferences || isSavingPreferences)
                 }
-                .padding(16)
+                .padding(.horizontal, HXSpacing.lg)
+                .padding(.top, HXSpacing.md)
+                .padding(.bottom, HXSpacing.lg)
+                .background(.ultraThinMaterial)
             }
             .background(HXColor.pageBackground)
-            .navigationTitle("匹配偏好")
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -349,7 +374,7 @@ struct MatchesView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                     .padding(.top, 50)
                     .tint(HXColor.accent)
-            } else if expressedItems.isEmpty {
+            } else if expressedItems.isEmpty && fallbackExpressedMatches.isEmpty {
                 HXEmptyState(
                     systemImage: "paperplane",
                     title: "还没有表达过兴趣",
@@ -360,6 +385,9 @@ struct MatchesView: View {
                     LazyVStack(spacing: HXSpacing.lg) {
                         ForEach(expressedItems) { item in
                             expressedCard(item)
+                        }
+                        ForEach(fallbackExpressedMatches, id: \.id) { match in
+                            fallbackExpressedCard(match)
                         }
                     }
                     .padding(.horizontal, HXSpacing.lg)
@@ -459,6 +487,71 @@ struct MatchesView: View {
                 }
                 .buttonStyle(HXSecondaryButtonStyle())
             }
+        }
+        .hxElevatedCard()
+    }
+
+    private func fallbackExpressedCard(_ match: MatchItem) -> some View {
+        VStack(alignment: .leading, spacing: HXSpacing.md) {
+            HStack(alignment: .top, spacing: HXSpacing.md) {
+                HXAvatar(
+                    urlString: match.profile?.photoURL,
+                    name: profileDisplayName(match.profile, fallbackUserID: match.candidateUserId),
+                    size: 52
+                )
+
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: HXSpacing.sm) {
+                        Text(profileDisplayName(match.profile, fallbackUserID: match.candidateUserId))
+                            .font(.headline)
+                            .foregroundStyle(HXColor.textPrimary)
+                        if match.profile?.isVerified == true {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.caption2)
+                                .foregroundStyle(HXColor.accent)
+                        }
+                        Spacer(minLength: HXSpacing.sm)
+                        Text("等待回应")
+                            .hxStatusBadge(color: HXColor.accent)
+                    }
+
+                    if let profile = match.profile, let meta = profileMetaText(profile) {
+                        Text(meta)
+                            .font(.caption)
+                            .foregroundStyle(HXColor.textTertiary)
+                    }
+
+                    HStack(spacing: HXSpacing.sm) {
+                        Text("匹配 \(scoreText(match.score))")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(HXColor.accent)
+                        Label(
+                            expressedEndpointUnavailable ? "等待后端同步查看状态" : "等待对方查看",
+                            systemImage: "eye.slash"
+                        )
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(HXColor.textTertiary)
+                    }
+                }
+            }
+
+            if let reason = match.aiReasonText, !reason.isEmpty {
+                Text(reason)
+                    .font(.subheadline)
+                    .foregroundStyle(HXColor.textSecondary)
+                    .lineSpacing(2)
+                    .lineLimit(3)
+            }
+
+            preferenceChips(match.profile)
+
+            NavigationLink {
+                DecisionView(store: store, matchID: match.id, candidateUserID: match.candidateUserId)
+            } label: {
+                Label("查看决策", systemImage: "doc.text.magnifyingglass")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(HXPrimaryButtonStyleCompact())
         }
         .hxElevatedCard()
     }
@@ -766,8 +859,23 @@ struct MatchesView: View {
     /// Sorted by compatibility score so the strongest new matches surface first.
     private var freshCandidates: [MatchItem] {
         candidates
-            .filter { !$0.confirmedByMe && !$0.declinedByMe && $0.status == "pending" }
+            .filter { !isLocallyExpressed($0) && !$0.declinedByMe && $0.status == "pending" }
             .sorted { $0.score > $1.score }
+    }
+
+    private var fallbackExpressedMatches: [MatchItem] {
+        let apiIDs = Set(expressedItems.map(\.matchId))
+        return candidates
+            .filter { isLocallyExpressed($0) && !apiIDs.contains($0.id) }
+            .sorted { $0.score > $1.score }
+    }
+
+    private var expressedDisplayCount: Int {
+        expressedItems.count + fallbackExpressedMatches.count
+    }
+
+    private func isLocallyExpressed(_ match: MatchItem) -> Bool {
+        match.confirmedByMe || localExpressedMatchIDs.contains(match.id)
     }
 
     private func loadCandidates() async {
@@ -824,6 +932,7 @@ struct MatchesView: View {
         defer { isLoadingExpressed = false }
         do {
             let response = try await store.matchService.getExpressedInterests()
+            expressedEndpointUnavailable = false
             expressedItems = response.expressed.sorted { lhs, rhs in
                 let lhsScore = lhs.score ?? 0
                 let rhsScore = rhs.score ?? 0
@@ -832,6 +941,10 @@ struct MatchesView: View {
                 return lhsScore > rhsScore
             }
         } catch {
+            if isHTTPNotFound(error) {
+                expressedEndpointUnavailable = true
+                return
+            }
             store.errorMessage = error.localizedDescription
         }
     }
@@ -902,6 +1015,7 @@ struct MatchesView: View {
 
         do {
             _ = try await store.matchService.confirmMatch(matchID: matchID)
+            localExpressedMatchIDs.insert(matchID)
             await loadCandidates()
             await loadExpressedIfNeeded(force: true)
             await loadReceivedIfNeeded(force: true)
@@ -1001,6 +1115,13 @@ struct MatchesView: View {
         return HXColor.accent
     }
 
+    private func isHTTPNotFound(_ error: Error) -> Bool {
+        if case let APIError.httpStatus(code, _) = error, code == 404 {
+            return true
+        }
+        return false
+    }
+
     private func deadlineText(_ raw: String?) -> (text: String, urgent: Bool)? {
         guard let raw, !raw.isEmpty else { return nil }
         let formatter = ISO8601DateFormatter()
@@ -1067,6 +1188,74 @@ struct MatchesView: View {
             .split(separator: ",")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
+    }
+
+    private func preferencePanel<Content: View>(
+        icon: String,
+        title: String,
+        subtitle: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: HXSpacing.md) {
+            HStack(alignment: .top, spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(HXColor.accentLight)
+                        .frame(width: 34, height: 34)
+                    Image(systemName: icon)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(HXColor.accent)
+                }
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(HXColor.textPrimary)
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(HXColor.textTertiary)
+                        .lineSpacing(2)
+                }
+            }
+
+            content()
+        }
+        .padding(HXSpacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(HXColor.cardStroke, lineWidth: 1)
+        )
+    }
+
+    private func genderPreferenceButton(_ option: GenderPreference) -> some View {
+        let selected = preferencesGender == option
+        return Button {
+            preferencesGender = option
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(selected ? HXColor.accent : HXColor.textTertiary)
+                Text(option.label)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(selected ? HXColor.textPrimary : HXColor.textSecondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .background(
+                selected ? HXColor.accentLight : HXColor.cardBackgroundMuted,
+                in: RoundedRectangle(cornerRadius: 13, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .stroke(selected ? HXColor.accent.opacity(0.28) : HXColor.cardStroke, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private func preferenceField(title: String, text: Binding<String>, placeholder: String) -> some View {

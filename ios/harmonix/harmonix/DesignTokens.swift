@@ -484,9 +484,22 @@ struct HXAvatar: View {
         return String(first)
     }
 
+    private var sanitizedURL: URL? {
+        guard let urlString,
+              !urlString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return nil }
+
+        let lower = urlString.lowercased()
+        let suspiciousFragments = ["atlas", "texture", "uv", "spritesheet", "sprite-sheet"]
+        if suspiciousFragments.contains(where: { lower.contains($0) }) {
+            return nil
+        }
+        return URL(string: urlString)
+    }
+
     var body: some View {
         Group {
-            if let urlString, let url = URL(string: urlString), !urlString.isEmpty {
+            if let url = sanitizedURL {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):

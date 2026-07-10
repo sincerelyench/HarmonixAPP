@@ -12,7 +12,7 @@ func hxDebugLog(_ message: @autoclosure () -> String) {
 
 enum BuildConfig {
     private static let deviceDefaultBaseURL = "http://39.103.57.240/ha/api/v1"
-    private static let simulatorDefaultBaseURL = "http://127.0.0.1:8000/ha/api/v1"
+    private static let simulatorDefaultBaseURL = "http://39.103.57.240/ha/api/v1"
 
     private static var isRunningOnSimulator: Bool {
 #if targetEnvironment(simulator)

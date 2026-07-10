@@ -7,10 +7,9 @@ export default defineConfig({
     port: 5173,
     host: true,
     proxy: {
-      "/api": {
-        target: "http://localhost:8000",
+      "/ha/api": {
+        target: "http://39.103.57.240",
         changeOrigin: true,
-        rewrite: (path: string) => "/ha" + path,
       },
     },
   },

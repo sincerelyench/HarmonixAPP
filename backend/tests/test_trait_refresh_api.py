@@ -79,7 +79,7 @@ def test_list_trait_refresh_candidates(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.get("/api/v1/user/trait-refresh-candidates?status=pending")
+            resp = client.get("/ha/api/v1/user/trait-refresh-candidates?status=pending")
         assert resp.status_code == 200
         data = resp.json()
         assert data["user_id"] == 101
@@ -117,7 +117,7 @@ def test_confirm_trait_refresh_candidate(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.post("/api/v1/user/trait-refresh-candidates/12/confirm")
+            resp = client.post("/ha/api/v1/user/trait-refresh-candidates/12/confirm")
         assert resp.status_code == 200
         assert resp.json() == {"id": 12, "status": "confirmed"}
     finally:
@@ -138,7 +138,7 @@ def test_reject_trait_refresh_candidate_not_found(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.post("/api/v1/user/trait-refresh-candidates/999/reject")
+            resp = client.post("/ha/api/v1/user/trait-refresh-candidates/999/reject")
         assert resp.status_code == 404
         assert resp.json()["detail"]["code"] == "NOT_FOUND"
     finally:
@@ -172,7 +172,7 @@ def test_apply_trait_refresh_candidate(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.post("/api/v1/user/trait-refresh-candidates/21/apply")
+            resp = client.post("/ha/api/v1/user/trait-refresh-candidates/21/apply")
         assert resp.status_code == 200
         assert resp.json() == {"id": 21, "status": "applied"}
     finally:
@@ -193,7 +193,7 @@ def test_apply_trait_refresh_candidate_requires_confirmed(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.post("/api/v1/user/trait-refresh-candidates/22/apply")
+            resp = client.post("/ha/api/v1/user/trait-refresh-candidates/22/apply")
         assert resp.status_code == 409
         assert resp.json()["detail"]["code"] == "CANDIDATE_NOT_CONFIRMED"
     finally:
@@ -236,7 +236,7 @@ def test_summarize_trait_refresh_candidates(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.get("/api/v1/user/trait-refresh-candidates/summary")
+            resp = client.get("/ha/api/v1/user/trait-refresh-candidates/summary")
         assert resp.status_code == 200
         data = resp.json()
         assert data["user_id"] == 101

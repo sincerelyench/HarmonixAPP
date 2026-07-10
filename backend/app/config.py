@@ -16,7 +16,7 @@ class Settings(BaseSettings):
 
     app_env: Literal["development", "staging", "production"] = "development"
     log_level: str = "INFO"
-    api_prefix: str = "/api/v1"
+    api_prefix: str = "/ha/api/v1"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
 
     database_url: str = "postgresql+asyncpg://harmonix:harmonix@localhost:5432/harmonix"

@@ -121,7 +121,7 @@ def test_voice_bootstrap(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/session/bootstrap",
+                "/ha/api/v1/voice/session/bootstrap",
                 json={"mode": "companion", "provider": "doubao-realtime", "match_id": None},
             )
         assert resp.status_code == 200
@@ -160,7 +160,7 @@ def test_voice_bootstrap_provider_not_configured(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/session/bootstrap",
+                "/ha/api/v1/voice/session/bootstrap",
                 json={"mode": "companion", "provider": "doubao-realtime", "match_id": None},
             )
         assert resp.status_code == 503
@@ -194,7 +194,7 @@ def test_voice_open_session(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/session/open",
+                "/ha/api/v1/voice/session/open",
                 json={"mode": "companion", "match_id": None, "provider": "doubao-realtime"},
             )
         assert resp.status_code == 200
@@ -230,7 +230,7 @@ def test_voice_open_session_listening_record(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/session/open",
+                "/ha/api/v1/voice/session/open",
                 json={"mode": "listening_record", "match_id": None, "provider": "doubao-realtime"},
             )
         assert resp.status_code == 200
@@ -287,7 +287,7 @@ def test_voice_open_session_onboarding_includes_conversation_context(monkeypatch
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/session/open",
+                "/ha/api/v1/voice/session/open",
                 json={"mode": "onboarding", "match_id": None, "provider": "doubao-realtime"},
             )
         assert resp.status_code == 200
@@ -347,7 +347,7 @@ def test_voice_open_session_onboarding_preserves_empty_opening_message(monkeypat
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/session/open",
+                "/ha/api/v1/voice/session/open",
                 json={"mode": "onboarding", "match_id": None, "provider": "doubao-realtime"},
             )
         assert resp.status_code == 200
@@ -429,7 +429,7 @@ def test_voice_bootstrap_onboarding_includes_conversation_context(monkeypatch) -
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/session/bootstrap",
+                "/ha/api/v1/voice/session/bootstrap",
                 json={"mode": "onboarding", "provider": "doubao-realtime", "match_id": None},
             )
         assert resp.status_code == 200
@@ -513,7 +513,7 @@ def test_voice_bootstrap_onboarding_preserves_empty_opening_message(monkeypatch)
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/session/bootstrap",
+                "/ha/api/v1/voice/session/bootstrap",
                 json={"mode": "onboarding", "provider": "doubao-realtime", "match_id": None},
             )
         assert resp.status_code == 200
@@ -556,7 +556,7 @@ def test_voice_turn_conflict(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/turns",
+                "/ha/api/v1/voice/turns",
                 json={
                     "session_id": "vs_test_1",
                     "turn_id": "turn_1",
@@ -633,7 +633,7 @@ def test_voice_turn_commit_success(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/turns",
+                "/ha/api/v1/voice/turns",
                 json={
                     "session_id": "vs_test_1",
                     "turn_id": "turn_2",
@@ -714,7 +714,7 @@ def test_voice_turn_commit_duplicate_payload_is_accepted(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/turns",
+                "/ha/api/v1/voice/turns",
                 json={
                     "session_id": "vs_test_dup_1",
                     "turn_id": "turn_dup_1",
@@ -789,7 +789,7 @@ def test_voice_turn_commit_mirror_failure_does_not_break_response(monkeypatch) -
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/turns",
+                "/ha/api/v1/voice/turns",
                 json={
                     "session_id": "vs_test_mirror_1",
                     "turn_id": "turn_mirror_1",
@@ -906,13 +906,13 @@ def test_voice_finalize_and_get_session(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             finalize_resp = client.post(
-                "/api/v1/voice/session/finalize",
+                "/ha/api/v1/voice/session/finalize",
                 json={"session_id": "vs_test_9", "reason": "user_ended"},
             )
             assert finalize_resp.status_code == 200
             assert finalize_resp.json()["status"] == "finalized"
 
-            detail_resp = client.get("/api/v1/voice/session/vs_test_9")
+            detail_resp = client.get("/ha/api/v1/voice/session/vs_test_9")
             assert detail_resp.status_code == 200
             detail = detail_resp.json()
             assert detail["session_id"] == "vs_test_9"
@@ -947,7 +947,7 @@ def test_voice_turn_time_invalid(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/turns",
+                "/ha/api/v1/voice/turns",
                 json={
                     "session_id": "vs_test_3",
                     "turn_id": "turn_bad_time",
@@ -975,7 +975,7 @@ def test_voice_turn_payload_validation_failed(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/turns",
+                "/ha/api/v1/voice/turns",
                 json={
                     "session_id": "vs_test_4",
                     "sequence_no": 1,
@@ -1044,7 +1044,7 @@ def test_voice_bootstrap_resume_existing_session(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/session/bootstrap",
+                "/ha/api/v1/voice/session/bootstrap",
                 json={
                     "session_id": "vs_existing_1",
                     "mode": "companion",
@@ -1101,7 +1101,7 @@ def test_voice_get_latest_session(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.get("/api/v1/voice/session/latest?mode=companion")
+            resp = client.get("/ha/api/v1/voice/session/latest?mode=companion")
         assert resp.status_code == 200
         data = resp.json()
         assert data["session_id"] == "vs_latest_1"
@@ -1169,7 +1169,7 @@ def test_voice_text_turn_success(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/text-turn",
+                "/ha/api/v1/voice/text-turn",
                 json={"session_id": "vs_text_1", "text": "我今天有点累"},
             )
         assert resp.status_code == 200
@@ -1255,7 +1255,7 @@ def test_voice_text_turn_onboarding_uses_onboard_chat(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/text-turn",
+                "/ha/api/v1/voice/text-turn",
                 json={"session_id": "vs_text_onboard_1", "text": "我最近工作节奏很快"},
             )
         assert resp.status_code == 200
@@ -1340,7 +1340,7 @@ def test_voice_text_turn_listening_record_does_not_generate_assistant_reply(monk
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/text-turn",
+                "/ha/api/v1/voice/text-turn",
                 json={"session_id": "vs_text_listening_1", "text": "今天开会时我有点紧张"},
             )
         assert resp.status_code == 200
@@ -1420,7 +1420,7 @@ def test_voice_turn_commit_listening_record_tracks_topics(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/turns",
+                "/ha/api/v1/voice/turns",
                 json={
                     "session_id": "vs_listening_topics_1",
                     "turn_id": "turn_l1",
@@ -1486,7 +1486,7 @@ def test_voice_session_detail_listening_record_includes_conversation_context(mon
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.get("/api/v1/voice/session/vs_listening_detail_1")
+            resp = client.get("/ha/api/v1/voice/session/vs_listening_detail_1")
         assert resp.status_code == 200
         data = resp.json()
         assert data["mode"] == "listening_record"
@@ -1562,7 +1562,7 @@ def test_voice_bootstrap_listening_record_surfaces_existing_topics(monkeypatch) 
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/voice/session/bootstrap",
+                "/ha/api/v1/voice/session/bootstrap",
                 json={"mode": "listening_record", "provider": "doubao-realtime", "match_id": None},
             )
         assert resp.status_code == 200

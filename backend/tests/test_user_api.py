@@ -59,7 +59,7 @@ def test_get_onboard_session_restores_canonical_session(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.get("/api/v1/user/onboard-session")
+            resp = client.get("/ha/api/v1/user/onboard-session")
         assert resp.status_code == 200
         data = resp.json()
         assert data["session_id"] == "onboard_canonical_1"
@@ -102,7 +102,7 @@ def test_onboard_user_prefers_canonical_history_for_extraction(monkeypatch) -> N
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/user/onboard",
+                "/ha/api/v1/user/onboard",
                 json={"chat_history": "太短"},
             )
         assert resp.status_code == 200

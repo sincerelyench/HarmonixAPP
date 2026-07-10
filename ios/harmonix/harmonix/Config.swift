@@ -11,8 +11,8 @@ func hxDebugLog(_ message: @autoclosure () -> String) {
 }
 
 enum BuildConfig {
-    private static let deviceDefaultBaseURL = "https://api.harmonix.app/api/v1"
-    private static let simulatorDefaultBaseURL = "http://127.0.0.1:8000/api/v1"
+    private static let deviceDefaultBaseURL = "http://tech-testapi.nba.cn/ha/api/v1"
+    private static let simulatorDefaultBaseURL = "http://127.0.0.1:8000/ha/api/v1"
 
     private static var isRunningOnSimulator: Bool {
 #if targetEnvironment(simulator)

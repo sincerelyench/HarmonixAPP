@@ -70,9 +70,9 @@ def test_relationship_profile_get_and_patch(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            get_resp = client.get("/api/v1/user/relationship-profile")
+            get_resp = client.get("/ha/api/v1/user/relationship-profile")
             patch_resp = client.patch(
-                "/api/v1/user/relationship-profile",
+                "/ha/api/v1/user/relationship-profile",
                 json={"relationship_priorities": ["长期承诺", "同城优先"]},
             )
 

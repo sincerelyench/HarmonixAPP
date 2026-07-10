@@ -78,10 +78,10 @@ def test_heartbeat_lists_and_sends_bilateral_messages(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            matches_resp = client.get("/api/v1/heartbeat/matches")
-            messages_resp = client.get("/api/v1/heartbeat/301/messages")
+            matches_resp = client.get("/ha/api/v1/heartbeat/matches")
+            messages_resp = client.get("/ha/api/v1/heartbeat/301/messages")
             send_resp = client.post(
-                "/api/v1/heartbeat/301/messages",
+                "/ha/api/v1/heartbeat/301/messages",
                 json={"content": "今晚方便聊十分钟吗？"},
             )
 
@@ -127,7 +127,7 @@ def test_heartbeat_ai_suggestion_is_sidecar_not_sent_message(monkeypatch) -> Non
     try:
         with TestClient(app) as client:
             response = client.post(
-                "/api/v1/heartbeat/301/ai-suggestions",
+                "/ha/api/v1/heartbeat/301/ai-suggestions",
                 json={"intent": "opening", "draft": "想约对方聊聊"},
             )
 
@@ -162,7 +162,7 @@ def test_heartbeat_ai_suggestion_accepts_new_toolbox_intents(monkeypatch) -> Non
         with TestClient(app) as client:
             for intent in ("date_idea", "relationship_advice", "repair", "check_in"):
                 response = client.post(
-                    "/api/v1/heartbeat/301/ai-suggestions",
+                    "/ha/api/v1/heartbeat/301/ai-suggestions",
                     json={"intent": intent},
                 )
                 assert response.status_code == 200, intent
@@ -172,7 +172,7 @@ def test_heartbeat_ai_suggestion_accepts_new_toolbox_intents(monkeypatch) -> Non
 
             # An unknown intent must be rejected by request validation.
             bad = client.post(
-                "/api/v1/heartbeat/301/ai-suggestions",
+                "/ha/api/v1/heartbeat/301/ai-suggestions",
                 json={"intent": "auto_send"},
             )
             assert bad.status_code == 422

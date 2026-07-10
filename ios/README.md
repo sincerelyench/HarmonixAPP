@@ -26,8 +26,8 @@ For a concise Xcode integration checklist, see `ios/SETUP.md`.
 
 Default API base URL:
 
-- iOS real device: `https://api.harmonix.app/api/v1`
-- iOS Simulator: `http://127.0.0.1:8000/api/v1`
+- iOS real device: `http://tech-testapi.nba.cn/ha/api/v1`
+- iOS Simulator: `http://127.0.0.1:8000/ha/api/v1`
 
 You can override it with an environment variable in the Xcode scheme:
 

@@ -65,7 +65,7 @@ def test_get_expressed_interests_returns_tracking_fields(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.get("/api/v1/match/expressed-interests")
+            resp = client.get("/ha/api/v1/match/expressed-interests")
         assert resp.status_code == 200
         data = resp.json()
         assert data["user_id"] == 101
@@ -93,7 +93,7 @@ def test_decline_match_routes_to_service(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.post("/api/v1/match/301/decline")
+            resp = client.post("/ha/api/v1/match/301/decline")
         assert resp.status_code == 200
         assert resp.json() == {"match_id": 301, "status": "pending"}
     finally:

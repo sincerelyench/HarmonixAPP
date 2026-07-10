@@ -70,7 +70,7 @@ def test_get_me_returns_new_profile_fields(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.get("/api/v1/user/me")
+            resp = client.get("/ha/api/v1/user/me")
         assert resp.status_code == 200
         data = resp.json()
         assert data["occupation"] == "产品经理"
@@ -104,7 +104,7 @@ def test_patch_me_accepts_occupation(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.patch(
-                "/api/v1/user/me",
+                "/ha/api/v1/user/me",
                 json={"occupation": "设计师", "location": "杭州"},
             )
         assert resp.status_code == 200
@@ -130,7 +130,7 @@ def test_upload_avatar_happy_path(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/user/avatar",
+                "/ha/api/v1/user/avatar",
                 files={"file": ("a.png", b"\x89PNG fake bytes", "image/png")},
             )
         assert resp.status_code == 200
@@ -146,7 +146,7 @@ def test_upload_avatar_rejects_unsupported_type(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/user/avatar",
+                "/ha/api/v1/user/avatar",
                 files={"file": ("a.txt", b"hello", "text/plain")},
             )
         assert resp.status_code == 415
@@ -164,7 +164,7 @@ def test_upload_avatar_rejects_too_large(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.post(
-                "/api/v1/user/avatar",
+                "/ha/api/v1/user/avatar",
                 files={"file": ("big.jpg", oversized, "image/jpeg")},
             )
         assert resp.status_code == 413
@@ -179,7 +179,7 @@ def test_feedback_tags_returns_canonical_list(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.get("/api/v1/match/feedback-tags")
+            resp = client.get("/ha/api/v1/match/feedback-tags")
         assert resp.status_code == 200
         tags = resp.json()["tags"]
         assert isinstance(tags, list)

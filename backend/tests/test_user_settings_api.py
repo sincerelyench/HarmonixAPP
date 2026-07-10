@@ -66,7 +66,7 @@ def test_get_user_settings_returns_defaults(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.get("/api/v1/user/settings")
+            resp = client.get("/ha/api/v1/user/settings")
         assert resp.status_code == 200
         body = resp.json()
         assert body["user_id"] == 101
@@ -96,7 +96,7 @@ def test_patch_user_settings_persists_subset(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             resp = client.patch(
-                "/api/v1/user/settings",
+                "/ha/api/v1/user/settings",
                 json={"notify_message": False, "privacy_show_online_status": False},
             )
         assert resp.status_code == 200
@@ -127,7 +127,7 @@ def test_delete_current_user_returns_204(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.delete("/api/v1/user/me")
+            resp = client.delete("/ha/api/v1/user/me")
         assert resp.status_code == 204
         assert deleted["user_id"] == 101
     finally:
@@ -147,7 +147,7 @@ def test_delete_current_user_missing_returns_404(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.delete("/api/v1/user/me")
+            resp = client.delete("/ha/api/v1/user/me")
         assert resp.status_code == 404
         assert resp.json()["detail"]["code"] == "USER_NOT_FOUND"
     finally:

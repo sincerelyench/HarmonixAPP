@@ -72,7 +72,7 @@ Add key:
 
 In Scheme -> Run -> Arguments -> Environment Variables, add:
 
-- `HARMONIX_API_BASE_URL` = `https://api.harmonix.app/api/v1` (recommended for iOS real device)
+- `HARMONIX_API_BASE_URL` = `http://tech-testapi.nba.cn/ha/api/v1` (recommended for iOS real device)
 
 Notes:
 

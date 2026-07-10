@@ -71,9 +71,9 @@ def test_match_preferences_get_and_patch(monkeypatch) -> None:
     _install_overrides()
     try:
         with TestClient(app) as client:
-            get_resp = client.get("/api/v1/match/preferences")
+            get_resp = client.get("/ha/api/v1/match/preferences")
             patch_resp = client.patch(
-                "/api/v1/match/preferences",
+                "/ha/api/v1/match/preferences",
                 json={"max_age": 38, "priority_tags": ["情绪稳定", "沟通直接"]},
             )
 

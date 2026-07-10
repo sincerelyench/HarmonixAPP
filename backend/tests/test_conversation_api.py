@@ -113,10 +113,10 @@ def test_conversation_create_and_get(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             create_resp = client.post(
-                "/api/v1/conversation/sessions",
+                "/ha/api/v1/conversation/sessions",
                 json={"mode": "companion", "title": "和 AI 聊聊", "metadata": {"entry": "discover"}},
             )
-            detail_resp = client.get("/api/v1/conversation/sessions/ai_session_1")
+            detail_resp = client.get("/ha/api/v1/conversation/sessions/ai_session_1")
         assert create_resp.status_code == 200
         assert create_resp.json()["session_id"] == "ai_session_1"
         assert detail_resp.status_code == 200
@@ -188,11 +188,11 @@ def test_conversation_append_turn_and_finalize(monkeypatch) -> None:
     try:
         with TestClient(app) as client:
             turn_resp = client.post(
-                "/api/v1/conversation/sessions/ai_session_2/turns",
+                "/ha/api/v1/conversation/sessions/ai_session_2/turns",
                 json={"role": "user", "content": "我想聊聊我自己", "input_channel": "text"},
             )
             finalize_resp = client.post(
-                "/api/v1/conversation/sessions/ai_session_2/finalize",
+                "/ha/api/v1/conversation/sessions/ai_session_2/finalize",
                 json={"reason": "user_ended"},
             )
         assert turn_resp.status_code == 200
@@ -225,7 +225,7 @@ def test_conversation_clear_all_reports_profile_and_memory_will_be_cleared(monke
     _install_overrides()
     try:
         with TestClient(app) as client:
-            response = client.post("/api/v1/conversation/sessions/clear")
+            response = client.post("/ha/api/v1/conversation/sessions/clear")
         assert response.status_code == 200
         payload = response.json()
         assert payload["archived_count"] == 3

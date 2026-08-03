@@ -77,13 +77,17 @@ Purpose: compact but actionable architecture and implementation notes for agents
      - After consent confirm → writes `harmonix_intro_seen=1` to `localStorage` → navigates to `/onboarding`
    3. `Onboarding` (counsellor-paced, open-ended):
       - No fixed step count; nudge chips (max 2) appear after each user message
+      - 每轮话题检测在 2 秒软超时旁路中生成最多 2 条增量认知卡片；主 SSE 不等待分析，结果可能在下一轮 `meta` 或恢复接口出现
+      - 认知卡片只用于展示，不参与 `can_extract`、匹配分或状态流转；失败不生成假卡片
+      - iOS 文字对话展示 6 个真实 `covered_topics` 的覆盖进度，并显示“对话仅你与 AI 可见”隐私提示
        - "跳过" always available → back to Discover
        - iOS Debug-only skip: `#if DEBUG` 按钮在 header 右上角，点击后直接跳过 onboarding + review 进入主 Tab；仅用于本地 UI 调试，正式包不可见
        - iOS: 在“会话历史”里执行“清空全部历史”后，会同步清掉聊天历史、人格画像、embedding 和记忆，并清掉本地 onboarding 完成标记后重新进入 `Onboarding`，但不会重新显示 `Intro`
        - Extract button appears after covered_topics ≥ 4 OR message_count ≥ 8
        - On successful extraction → `OnboardingReview`
-  4. `OnboardingReview` — 4 panels: 优势 / 需要留意 / 理想画像 / 关系优先级
-     - Each tag is editable/deletable
+  4. `OnboardingReview` — 3 个叙事章节：我理解的你 / 你期待怎样的关系 / 接下来可以做什么
+     - 底层仍分别保存 self profile、ideal partner、relationship priorities、growth plan 四组结构化数据
+     - 用户可选择“基本准确”直接确认，或进入“我要修改”后编辑/删除标签
      - "确认并查看合拍对象 →" → `Matches`
 
 - **Welcome page is deleted** (was used before P3). `/welcome` route now redirects to `/intro`.
@@ -103,6 +107,7 @@ Purpose: compact but actionable architecture and implementation notes for agents
   - one unified chat history surface
   - one live voice/subtitle surface
   - `VoiceChatView` should not be a second history page long-term
+  - Voice orb 以低频 Aura 表达空闲、倾听、回应和错误状态；实时字幕页明确提示内容仅用户与 AI 可见
   - companion voice may start with an assistant opening line, but must never inject a fake user first turn such as `"你好"`
   - current iOS `RelationshipChatView` uses real bilateral heartbeat messages for the main thread
   - heartbeat AI suggestions are sidecar drafts only; do not present assistant-generated coaching replies as if they came from the real matched user
@@ -114,6 +119,16 @@ Purpose: compact but actionable architecture and implementation notes for agents
 - `voice` control plane may continue to own realtime bootstrap/commit/finalize contracts during migration.
 - None of those services should be treated as the permanent canonical history authority going forward.
 - Future chat/history work should target the unified AI conversation architecture documented in `docs/ai-conversation-architecture.md`.
+- canonical turn 支持稳定 `turn_id` 幂等：同内容重放直接返回，不同内容显式冲突。
+- `backend/app/ai/` 只封装 provider 能力和 purpose 策略，不拥有 session/history。
+
+## 5.3 Embedding 治理
+
+- `build_profile_embedding_text()` 是 onboarding、trait refresh、批量重算的唯一画像序列化入口。
+- `user_embeddings` 保存 `model_name`、`embedding_dim`、`content_hash`、`schema_version`。
+- 缺失、维度/模型不一致或 ANN 异常时走 plain recall，并记录 `path/reason/latency_ms`。
+- embedding 仅用于候选召回，不替代确定性 `compute_score`。
+- 增量重算入口：`PYTHONPATH=backend python backend/scripts/rebuild_embeddings.py`。
 
 ## 6. Frontend behavior notes
 
@@ -454,3 +469,5 @@ Migration note:
   - `app_id`, `app_key`, `access_token`, `resource_id`
 - Missing any required provider field returns `503 PROVIDER_NOT_CONFIGURED`.
 - iOS voice UI must block listening state on bootstrap/provider connection failure and surface explicit error copy.
+- `companion` / `onboarding` 可由用户显式切换到分段语音：文件 ASR → `/voice/text-turn` → 文字回复。
+- 分段模式不是实时通话，不伪造实时字幕、用户转写或 AI 回复，也不新建历史账本。

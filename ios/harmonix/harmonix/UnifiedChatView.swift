@@ -463,15 +463,23 @@ struct UnifiedChatView: View {
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isStreaming || isLoadingConversation)
             }
 
-            Button {
-                startNewConversation()
-            } label: {
-                Text("开始新对话")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(HXColor.textSecondary)
-                    .padding(.horizontal, 4)
+            HStack {
+                Button {
+                    startNewConversation()
+                } label: {
+                    Text("开始新对话")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(HXColor.textSecondary)
+                        .padding(.horizontal, 4)
+                }
+                .buttonStyle(.plain)
+
+                Spacer()
+
+                Label("对话仅你与 AI 可见", systemImage: "lock.fill")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(HXColor.textTertiary)
             }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, HXSpacing.lg)
     }

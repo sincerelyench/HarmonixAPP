@@ -1,7 +1,8 @@
 from datetime import UTC, datetime, timedelta
+from time import perf_counter
 
 from sqlalchemy import and_, select
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.redis import cache_delete, cache_get_json, cache_set_json
@@ -17,6 +18,7 @@ from app.schemas.match import (
 from app.schemas.user import UserTraitItem
 from app.services.event_service import event_service
 from app.utils.logging import get_logger
+from app.utils.profile_embedding import EMBEDDING_SCHEMA_VERSION
 from app.utils.scoring import compute_score
 
 logger = get_logger(__name__)
@@ -40,6 +42,29 @@ def _is_deterministic_reason(text: str | None) -> bool:
 _LOCATION_RANK_BONUS = 0.05
 _PRIORITY_TAG_RANK_BONUS = 0.03
 _MAX_PRIORITY_TAG_HITS = 3
+
+
+def _log_recall_meta(
+    *,
+    user_id: int,
+    path: str,
+    reason: str,
+    started_at: float,
+) -> None:
+    latency_ms = int((perf_counter() - started_at) * 1000)
+    logger.info(
+        "match_engine.recall_meta user_id=%s path=%s reason=%s latency_ms=%s",
+        user_id,
+        path,
+        reason,
+        latency_ms,
+    )
+    if reason in {"dim_mismatch", "model_mismatch"}:
+        logger.info(
+            "match_engine.embedding_rebuild_candidate user_id=%s reason=%s",
+            user_id,
+            reason,
+        )
 
 
 def _opposite_gender(gender: str | None) -> str | None:
@@ -453,27 +478,76 @@ class MatchEngineService:
         limit: int,
         target_gender: str | None = None,
     ) -> list[int]:
+        started_at = perf_counter()
         # Load the requesting user's embedding vector.
         emb_row = await db.scalar(
             select(UserEmbedding).where(UserEmbedding.user_id == user_id)
         )
         if emb_row is None:
             # No embedding yet — fall back to plain query (no ANN ordering).
-            return await self._recall_candidates_plain(
+            plain_rows = await self._recall_candidates_plain(
                 db=db, user_id=user_id, limit=limit, target_gender=target_gender
             )
+            _log_recall_meta(
+                user_id=user_id,
+                path="plain",
+                reason="no_embedding",
+                started_at=started_at,
+            )
+            return plain_rows
 
         emb = emb_row.embedding
-        if len(emb) != settings.doubao_embedding_dim:
+        stored_dim = getattr(emb_row, "embedding_dim", len(emb))
+        if stored_dim != settings.doubao_embedding_dim or len(emb) != settings.doubao_embedding_dim:
             logger.warning(
-                "match_engine.embedding_dim_mismatch_fallback user_id=%s got=%s expected=%s",
+                "match_engine.embedding_dim_mismatch_fallback user_id=%s stored=%s got=%s expected=%s",
                 user_id,
+                stored_dim,
                 len(emb),
                 settings.doubao_embedding_dim,
             )
-            return await self._recall_candidates_plain(
+            plain_rows = await self._recall_candidates_plain(
                 db=db, user_id=user_id, limit=limit, target_gender=target_gender
             )
+            _log_recall_meta(
+                user_id=user_id,
+                path="plain",
+                reason="dim_mismatch",
+                started_at=started_at,
+            )
+            return plain_rows
+
+        model_name = getattr(emb_row, "model_name", settings.doubao_embedding_model)
+        schema_version = getattr(
+            emb_row,
+            "schema_version",
+            EMBEDDING_SCHEMA_VERSION,
+        )
+        if (
+            model_name != settings.doubao_embedding_model
+            or schema_version != EMBEDDING_SCHEMA_VERSION
+        ):
+            logger.warning(
+                "match_engine.embedding_model_mismatch_fallback user_id=%s model=%s schema=%s expected_model=%s expected_schema=%s",
+                user_id,
+                model_name,
+                schema_version,
+                settings.doubao_embedding_model,
+                EMBEDDING_SCHEMA_VERSION,
+            )
+            plain_rows = await self._recall_candidates_plain(
+                db=db,
+                user_id=user_id,
+                limit=limit,
+                target_gender=target_gender,
+            )
+            _log_recall_meta(
+                user_id=user_id,
+                path="plain",
+                reason="model_mismatch",
+                started_at=started_at,
+            )
+            return plain_rows
 
         # pgvector cosine ANN: order by cosine distance ascending (closer = more similar).
         try:
@@ -481,6 +555,9 @@ class MatchEngineService:
                 select(UserEmbedding.user_id)
                 .join(User, User.id == UserEmbedding.user_id)
                 .where(UserEmbedding.user_id != user_id)
+                .where(UserEmbedding.model_name == settings.doubao_embedding_model)
+                .where(UserEmbedding.embedding_dim == settings.doubao_embedding_dim)
+                .where(UserEmbedding.schema_version == EMBEDDING_SCHEMA_VERSION)
                 .where(
                     User.onboarding_stage.in_(
                         ["traits_extracted", "active", "confirmed"]
@@ -494,17 +571,31 @@ class MatchEngineService:
             stmt = stmt.order_by(
                 UserEmbedding.embedding.cosine_distance(emb)
             ).limit(limit)
-            rows = await db.scalars(stmt)
-            return list(rows)
-        except SQLAlchemyError as exc:
+            ann_rows = await db.scalars(stmt)
+            result = list(ann_rows)
+            _log_recall_meta(
+                user_id=user_id,
+                path="ann",
+                reason="ok",
+                started_at=started_at,
+            )
+            return result
+        except Exception as exc:
             logger.warning(
                 "match_engine.ann_recall_failed_fallback user_id=%s error=%s",
                 user_id,
                 exc,
             )
-            return await self._recall_candidates_plain(
+            plain_rows = await self._recall_candidates_plain(
                 db=db, user_id=user_id, limit=limit, target_gender=target_gender
             )
+            _log_recall_meta(
+                user_id=user_id,
+                path="plain",
+                reason="ann_error",
+                started_at=started_at,
+            )
+            return plain_rows
 
     async def _recall_candidates_plain(
         self,

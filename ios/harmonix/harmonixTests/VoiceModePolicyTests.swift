@@ -21,6 +21,18 @@ final class VoiceModePolicyTests: XCTestCase {
         XCTAssertFalse(VoiceModePolicy.usesPulsingUserOrb(mode: .listeningRecord))
     }
 
+    func testSegmentedFallbackOnlySupportsReplyModes() {
+        XCTAssertTrue(VoiceModePolicy.supportsSegmentedFallback(mode: .companion))
+        XCTAssertTrue(VoiceModePolicy.supportsSegmentedFallback(mode: .onboarding))
+        XCTAssertFalse(VoiceModePolicy.supportsSegmentedFallback(mode: .listeningRecord))
+    }
+
+    func testSegmentedFallbackCopyExplainsNonRealtimeBehavior() {
+        let copy = VoiceModePolicy.segmentedFallbackCopy(mode: .companion)
+        XCTAssertTrue(copy.contains("分段语音"))
+        XCTAssertTrue(copy.contains("文字回复"))
+    }
+
     func testCompanionUsesAssistantOpeningInsteadOfFakeUserText() {
         XCTAssertEqual(
             VoiceModePolicy.assistantOpeningMessage(mode: .companion, onboardingOpeningMessage: ""),

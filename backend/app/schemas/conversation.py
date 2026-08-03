@@ -12,6 +12,7 @@ class ConversationSessionCreateRequest(BaseModel):
 
 
 class ConversationTurnCreateRequest(BaseModel):
+    turn_id: str | None = Field(default=None, min_length=1, max_length=64)
     role: str = Field(min_length=1, max_length=16)
     content: str = Field(min_length=1, max_length=8000)
     input_channel: str = Field(default="text", min_length=1, max_length=16)

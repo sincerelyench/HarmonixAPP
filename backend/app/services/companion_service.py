@@ -49,6 +49,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.gateway import ai_gateway
 from app.db.redis import cache_get_json, cache_set_json
 from app.services.conversation_service import conversation_service
 from app.services.llm_service import llm_service
@@ -658,18 +659,11 @@ class CompanionService:
     ) -> AsyncGenerator[str, None]:
         """Stream from LLM using the full messages list."""
         try:
-            stream_response = await llm_service._client.chat.completions.create(
-                model=llm_service._require_model(),
+            async for chunk in ai_gateway.stream_chat(
+                purpose="companion.chat",
                 messages=messages,  # type: ignore[arg-type]
-                max_tokens=300,
-                temperature=0.80,
-                top_p=0.9,
-                stream=True,
-            )
-            async for chunk in stream_response:
-                delta = chunk.choices[0].delta if chunk.choices else None
-                if delta and delta.content:
-                    yield delta.content
+            ):
+                yield chunk
         except Exception as exc:
             logger.warning("companion.stream_chat_failed error=%s — falling back", exc)
             # Non-streaming fallback
@@ -683,7 +677,7 @@ class CompanionService:
             )
             combined_prompt = f"{system_content}\n\n对话历史：\n{history_str}"
             text = await llm_service.generate(prompt=combined_prompt, max_tokens=300)
-            for chunk in llm_service._chunk_text(text, size=8):
+            for chunk in llm_service.chunk_text(text, size=8):
                 yield chunk
 
 

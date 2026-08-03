@@ -121,6 +121,7 @@ class VoiceSessionDetailResponse(BaseModel):
 class VoiceTextTurnRequest(BaseModel):
     session_id: str = Field(min_length=1, max_length=64)
     text: str = Field(min_length=1, max_length=8000)
+    turn_id: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class VoiceTextTurnResponse(BaseModel):

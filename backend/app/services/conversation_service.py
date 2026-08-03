@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy import delete, desc, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.redis import cache_delete
@@ -18,6 +19,10 @@ from app.models.user import User, UserEmbedding, UserMemory, UserTrait, UserTrai
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)
+
+
+class ConversationTurnConflictError(ValueError):
+    """同一会话内的 turn_id 被不同内容重复使用。"""
 
 
 class ConversationService:
@@ -86,12 +91,29 @@ class ConversationService:
         provider_meta_json: dict | None = None,
         turn_id: str | None = None,
     ) -> AITurn:
+        session_id = session.session_id
+        stable_turn_id = turn_id
+        if stable_turn_id is not None:
+            existing = await self._find_turn(
+                db=db,
+                session_id=session_id,
+                turn_id=stable_turn_id,
+            )
+            if existing is not None:
+                return self._accept_existing_turn(
+                    existing=existing,
+                    role=role,
+                    content=content,
+                    input_channel=input_channel,
+                    interrupted=interrupted,
+                )
+
         now = datetime.now(UTC)
         started = started_at or now
         ended = ended_at or now
         turn = AITurn(
-            turn_id=turn_id or uuid4().hex,
-            session_id=session.session_id,
+            turn_id=stable_turn_id or uuid4().hex,
+            session_id=session_id,
             user_id=session.user_id,
             match_id=session.match_id,
             sequence_no=session.last_turn_seq + 1,
@@ -108,9 +130,68 @@ class ConversationService:
         session.last_turn_seq = turn.sequence_no
         session.last_turn_at = ended
         session.updated_at = now
-        await db.flush()
-        await db.commit()
+        try:
+            await db.flush()
+            await db.commit()
+        except IntegrityError as exc:
+            await db.rollback()
+            if stable_turn_id is None:
+                raise
+            existing = await self._find_turn(
+                db=db,
+                session_id=session_id,
+                turn_id=stable_turn_id,
+            )
+            if existing is None:
+                raise
+            return self._accept_existing_turn(
+                existing=existing,
+                role=role,
+                content=content,
+                input_channel=input_channel,
+                interrupted=interrupted,
+                cause=exc,
+            )
         return turn
+
+    async def _find_turn(
+        self,
+        *,
+        db: AsyncSession,
+        session_id: str,
+        turn_id: str,
+    ) -> AITurn | None:
+        return await db.scalar(
+            select(AITurn).where(
+                AITurn.session_id == session_id,
+                AITurn.turn_id == turn_id,
+            )
+        )
+
+    @staticmethod
+    def _accept_existing_turn(
+        *,
+        existing: AITurn,
+        role: str,
+        content: str,
+        input_channel: str,
+        interrupted: bool,
+        cause: Exception | None = None,
+    ) -> AITurn:
+        same_payload = (
+            existing.role == role
+            and existing.content == content
+            and existing.input_channel == input_channel
+            and existing.interrupted == interrupted
+        )
+        if not same_payload:
+            raise ConversationTurnConflictError("AI_TURN_CONFLICT") from cause
+        logger.info(
+            "conversation.turn_duplicate_accepted session_id=%s turn_id=%s",
+            existing.session_id,
+            existing.turn_id,
+        )
+        return existing
 
     async def list_turns(
         self,

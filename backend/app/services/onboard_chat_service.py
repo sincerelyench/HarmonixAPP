@@ -21,6 +21,7 @@ LLM does NOT make scoring/matching/state-transition decisions.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from collections.abc import AsyncGenerator
@@ -30,6 +31,8 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.gateway import ai_gateway
+from app.db.database import SessionLocal
 from app.db.redis import cache_get_json, cache_set_json
 from app.models.user import User
 from app.services.conversation_service import conversation_service
@@ -42,6 +45,7 @@ logger = get_logger(__name__)
 
 SESSION_TTL_SECONDS = 86_400  # 24 hours
 SESSION_KEY_PREFIX = "onboard_session"
+MAX_INSIGHTS = 8
 
 # The 6 domains we must cover for a high-quality trait extraction
 ALL_TOPICS = [
@@ -88,6 +92,7 @@ class OnboardSession:
         "message_count",
         "last_steering_at",
         "covered_topics",
+        "insights",
         "history",
         "can_extract",
         "created_at",
@@ -102,6 +107,7 @@ class OnboardSession:
         message_count: int = 0,
         last_steering_at: int = 0,
         covered_topics: list[str] | None = None,
+        insights: list[dict[str, str]] | None = None,
         history: list[dict[str, str]] | None = None,
         can_extract: bool = False,
         created_at: float | None = None,
@@ -114,6 +120,7 @@ class OnboardSession:
         self.message_count = message_count
         self.last_steering_at = last_steering_at
         self.covered_topics: list[str] = covered_topics or []
+        self.insights: list[dict[str, str]] = insights or []
         self.history: list[dict[str, str]] = history or []
         self.can_extract = can_extract
         self.created_at = created_at or now
@@ -127,6 +134,7 @@ class OnboardSession:
             "message_count": self.message_count,
             "last_steering_at": self.last_steering_at,
             "covered_topics": self.covered_topics,
+            "insights": self.insights,
             "history": self.history,
             "can_extract": self.can_extract,
             "created_at": self.created_at,
@@ -290,7 +298,7 @@ def _build_topic_detection_prompt(user_message: str, ai_reply: str, pending: lis
     pending_str = ", ".join(pending)
     pending_zh = "、".join(f"{t}({TOPIC_LABELS_ZH.get(t, t)})" for t in pending)
 
-    return f"""判断以下对话片段中，用户是否覆盖了某个信息领域。
+    return f"""分析以下 onboarding 对话片段，判断用户覆盖的信息领域，并提取最多 2 条可展示给用户的增量认知。
 
 用户：{user_message}
 AI：{ai_reply}
@@ -298,12 +306,21 @@ AI：{ai_reply}
 待覆盖领域：{pending_zh}
 
 返回JSON（字段名必须完全一致）：
-{{"newly_covered": ["work_identity"]}}
+{{
+  "newly_covered": ["work_identity"],
+  "insights": [
+    {{"topic": "work_identity", "text": "你目前的工作节奏比较紧凑，也重视独处充电"}}
+  ]
+}}
 
 规则：
 - 只从待覆盖领域 [{pending_str}] 中选
 - 只有用户的消息明确提到了该领域的具体内容才算覆盖
-- 如果没有覆盖任何新领域，返回：{{"newly_covered": []}}
+- insights.topic 必须从 [{", ".join(ALL_TOPICS)}] 中选
+- insight 必须忠实复述用户明确表达的内容，不做心理诊断、敏感推断或价值评判
+- insight 使用温和的第二人称中文，每条 12 到 45 个汉字，不添加用户没有说过的事实
+- 如果没有足够明确的信息，insights 返回空数组
+- 如果没有覆盖任何新领域，newly_covered 返回空数组
 - 只返回JSON，不要前缀或解释"""
 
 
@@ -330,7 +347,8 @@ async def _run_steering_check(session: OnboardSession, interval: int = STEERING_
     prompt = _build_steering_prompt(history_str, session.covered_topics, pending)
     started = perf_counter()
     try:
-        result = await llm_service.structured_output(
+        result = await ai_gateway.structured_extract(
+            purpose="onboard.steering",
             prompt=prompt,
             schema={
                 "type": "object",
@@ -342,7 +360,6 @@ async def _run_steering_check(session: OnboardSession, interval: int = STEERING_
                 },
                 "required": ["off_track_score", "quality_score", "next_priority_topic", "steering_instruction"],
             },
-            max_tokens=200,
         )
         elapsed = int((perf_counter() - started) * 1000)
         logger.info(
@@ -362,16 +379,19 @@ async def _run_steering_check(session: OnboardSession, interval: int = STEERING_
 
 # ── Topic detection ───────────────────────────────────────────────────────────
 
-async def _detect_topics(user_message: str, ai_reply: str, session: OnboardSession) -> list[str]:
-    """Detect newly covered topics from the latest exchange."""
+async def _analyze_turn(
+    user_message: str,
+    ai_reply: str,
+    session: OnboardSession,
+) -> tuple[list[str], list[dict[str, str]]]:
+    """从最新一轮提取话题覆盖和仅用于展示的增量认知。"""
     pending = [t for t in ALL_TOPICS if t not in session.covered_topics]
-    if not pending:
-        return []
 
     prompt = _build_topic_detection_prompt(user_message, ai_reply, pending)
     started = perf_counter()
     try:
-        result = await llm_service.structured_output(
+        result = await ai_gateway.structured_extract(
+            purpose="onboard.turn_analysis",
             prompt=prompt,
             schema={
                 "type": "object",
@@ -379,14 +399,41 @@ async def _detect_topics(user_message: str, ai_reply: str, session: OnboardSessi
                     "newly_covered": {
                         "type": "array",
                         "items": {"type": "string"},
-                    }
+                    },
+                    "insights": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "topic": {"type": "string"},
+                                "text": {"type": "string"},
+                            },
+                            "required": ["topic", "text"],
+                        },
+                    },
                 },
                 "required": ["newly_covered"],
             },
-            max_tokens=100,
         )
         elapsed = int((perf_counter() - started) * 1000)
         newly = [t for t in (result.get("newly_covered") or []) if t in pending]
+        insights: list[dict[str, str]] = []
+        for item in result.get("insights") or []:
+            if not isinstance(item, dict):
+                continue
+            topic = str(item.get("topic") or "").strip()
+            text = str(item.get("text") or "").strip()
+            if topic not in ALL_TOPICS or not (6 <= len(text) <= 80):
+                continue
+            insights.append(
+                {
+                    "topic": topic,
+                    "dimension": TOPIC_LABELS_ZH[topic],
+                    "text": text,
+                }
+            )
+            if len(insights) >= 2:
+                break
         if newly:
             logger.info(
                 "onboard_chat.topics_detected user_id=%s new=%s latency_ms=%s",
@@ -394,10 +441,26 @@ async def _detect_topics(user_message: str, ai_reply: str, session: OnboardSessi
                 newly,
                 elapsed,
             )
-        return newly
+        return newly, insights
     except Exception as exc:
         logger.warning("onboard_chat.topic_detection_failed user_id=%s error=%s", session.user_id, exc)
-        return []
+        return [], []
+
+
+def _merge_insights(
+    current: list[dict[str, str]],
+    incoming: list[dict[str, str]],
+) -> list[dict[str, str]]:
+    """按文本去重并限制数量，避免恢复会话时认知卡片无限增长。"""
+    merged = list(current)
+    known = {str(item.get("text") or "").strip() for item in merged}
+    for item in incoming:
+        text = str(item.get("text") or "").strip()
+        if not text or text in known:
+            continue
+        merged.append(item)
+        known.add(text)
+    return merged[-MAX_INSIGHTS:]
 
 
 # ── Main service class ────────────────────────────────────────────────────────
@@ -426,6 +489,7 @@ class OnboardChatService:
             phase=metadata.get("phase", "rapport"),
             message_count=metadata.get("message_count", max(len([t for t in turns if t.role == "user"]), 0)),
             covered_topics=list(metadata.get("covered_topics") or []),
+            insights=list(metadata.get("insights") or []),
             history=[{"role": turn.role, "content": turn.content} for turn in turns],
             can_extract=bool(metadata.get("can_extract", False)),
             created_at=canonical.created_at.timestamp(),
@@ -468,6 +532,7 @@ class OnboardChatService:
                     "mirrors_onboard_session_id": session.session_id,
                     "phase": session.phase,
                     "covered_topics": session.covered_topics,
+                    "insights": session.insights,
                     "can_extract": session.can_extract,
                     "message_count": session.message_count,
                 },
@@ -479,6 +544,7 @@ class OnboardChatService:
                 "mirrors_onboard_session_id": session.session_id,
                 "phase": session.phase,
                 "covered_topics": session.covered_topics,
+                "insights": session.insights,
                 "can_extract": session.can_extract,
                 "message_count": session.message_count,
             }
@@ -595,16 +661,18 @@ class OnboardChatService:
             session.history.append({"role": "assistant", "content": assistant_message})
         session.message_count += 1
 
-        if assistant_message:
-            newly_covered = await _detect_topics(user_message, assistant_message, session)
-            for topic in newly_covered:
-                if topic not in session.covered_topics:
-                    session.covered_topics.append(topic)
-
         session.phase = _calculate_phase(session.message_count, len(session.covered_topics))
         session.can_extract = _calculate_can_extract(session.message_count, len(session.covered_topics))
 
         await _save_session(session)
+        if assistant_message:
+            asyncio.create_task(
+                self._run_turn_analysis_sidecar(
+                    session_snapshot=OnboardSession.from_dict(session.to_dict()),
+                    user_message=user_message,
+                    ai_reply=assistant_message,
+                )
+            )
 
         try:
             await self._mirror_turn_to_conversation(
@@ -648,27 +716,15 @@ class OnboardChatService:
         if session is None:
             session = OnboardSession(session_id=str(uuid.uuid4()), user_id=user_id)
 
-        newly_covered = await _detect_topics(user_message, assistant_message or "", session)
-        if not newly_covered:
-            return
-
-        for topic in newly_covered:
-            if topic not in session.covered_topics:
-                session.covered_topics.append(topic)
-
-        session.phase = _calculate_phase(session.message_count, len(session.covered_topics))
-        session.can_extract = _calculate_can_extract(session.message_count, len(session.covered_topics))
-
+        # 先保存基线，旁路完成后再合并话题与认知。
         await _save_session(session)
-
-        try:
-            await self._update_canonical_metadata(db=db, session=session)
-        except Exception as exc:
-            logger.warning(
-                "onboard_chat.listening_metadata_mirror_failed user_id=%s error=%s",
-                user_id,
-                exc,
+        asyncio.create_task(
+            self._run_turn_analysis_sidecar(
+                session_snapshot=OnboardSession.from_dict(session.to_dict()),
+                user_message=user_message,
+                ai_reply=assistant_message or "",
             )
+        )
 
     async def _update_canonical_metadata(self, *, db: AsyncSession, session: OnboardSession) -> None:
         """Persist covered_topics/phase/can_extract onto an existing canonical
@@ -681,11 +737,70 @@ class OnboardChatService:
             **(canonical.metadata_json or {}),
             "phase": session.phase,
             "covered_topics": session.covered_topics,
+            "insights": session.insights,
             "can_extract": session.can_extract,
             "message_count": session.message_count,
         }
         await db.flush()
         await db.commit()
+
+    async def _run_turn_analysis_sidecar(
+        self,
+        *,
+        session_snapshot: OnboardSession,
+        user_message: str,
+        ai_reply: str,
+    ) -> None:
+        """软失败旁路：只更新进度快照，不写 canonical turns。"""
+        try:
+            async with asyncio.timeout(2.0):
+                newly_covered, insights = await _analyze_turn(
+                    user_message,
+                    ai_reply,
+                    session_snapshot,
+                )
+        except TimeoutError:
+            logger.warning(
+                "onboard_chat.turn_analysis_timeout user_id=%s session_id=%s",
+                session_snapshot.user_id,
+                session_snapshot.session_id,
+            )
+            return
+        except Exception as exc:
+            logger.warning(
+                "onboard_chat.turn_analysis_failed user_id=%s session_id=%s error=%s",
+                session_snapshot.user_id,
+                session_snapshot.session_id,
+                exc,
+            )
+            return
+
+        if not newly_covered and not insights:
+            return
+
+        latest = await _load_session(session_snapshot.user_id)
+        if latest is None or latest.session_id != session_snapshot.session_id:
+            return
+        for topic in newly_covered:
+            if topic not in latest.covered_topics:
+                latest.covered_topics.append(topic)
+        latest.insights = _merge_insights(latest.insights, insights)
+        latest.phase = _calculate_phase(latest.message_count, len(latest.covered_topics))
+        latest.can_extract = _calculate_can_extract(
+            latest.message_count,
+            len(latest.covered_topics),
+        )
+        await _save_session(latest)
+
+        try:
+            async with SessionLocal() as sidecar_db:
+                await self._update_canonical_metadata(db=sidecar_db, session=latest)
+        except Exception as exc:
+            logger.warning(
+                "onboard_chat.turn_analysis_metadata_failed session_id=%s error=%s",
+                latest.session_id,
+                exc,
+            )
 
     async def _generate_opening(self, user: User | None) -> str:
         """Generate a personalized opening message from user profile."""
@@ -696,21 +811,13 @@ class OnboardChatService:
         prompt = _build_opening_prompt(nickname, age, gender)
         started = perf_counter()
         try:
-            try:
-                text = await llm_service._generate_via_responses(
-                    system_prompt=_OPENING_SYSTEM_PROMPT,
-                    user_prompt=prompt,
-                    max_tokens=150,
-                )
-            except Exception as exc:
-                logger.warning("onboard_chat.opening_generation_responses_failed error=%s", exc)
-                text = await llm_service._generate_via_chat_completions(
-                    system_prompt=_OPENING_SYSTEM_PROMPT,
-                    user_prompt=prompt,
-                    max_tokens=150,
-                    temperature=0.45,
-                    top_p=0.9,
-                )
+            text = await ai_gateway.complete_chat(
+                purpose="onboard.opening",
+                messages=[
+                    {"role": "system", "content": _OPENING_SYSTEM_PROMPT},
+                    {"role": "user", "content": prompt},
+                ],
+            )
             elapsed = int((perf_counter() - started) * 1000)
             logger.info("onboard_chat.opening_generated latency_ms=%s", elapsed)
             return text.strip()
@@ -795,13 +902,7 @@ class OnboardChatService:
         # Append AI reply to history
         session.history.append({"role": "assistant", "content": full_ai_reply})
 
-        # Detect newly covered topics (post-stream, non-blocking best-effort)
-        newly_covered = await _detect_topics(user_message, full_ai_reply, session)
-        for topic in newly_covered:
-            if topic not in session.covered_topics:
-                session.covered_topics.append(topic)
-
-        # Recalculate phase and can_extract
+        # 主链只根据当前快照更新确定性门槛；新 insight/topic 由旁路稍后合并。
         session.phase = _calculate_phase(session.message_count, len(session.covered_topics))
         session.can_extract = _calculate_can_extract(session.message_count, len(session.covered_topics))
 
@@ -822,10 +923,20 @@ class OnboardChatService:
                 exc,
             )
 
-        # Send meta event with updated session state
+        snapshot = OnboardSession.from_dict(session.to_dict())
+        asyncio.create_task(
+            self._run_turn_analysis_sidecar(
+                session_snapshot=snapshot,
+                user_message=user_message,
+                ai_reply=full_ai_reply,
+            )
+        )
+
+        # meta 反映当前快照；旁路结果可在下一轮 meta 或会话恢复接口看到。
         meta = {
             "type": "meta",
             "covered_topics": session.covered_topics,
+            "insights": session.insights,
             "can_extract": session.can_extract,
             "phase": session.phase,
             "message_count": session.message_count,
@@ -838,18 +949,11 @@ class OnboardChatService:
     ) -> AsyncGenerator[str, None]:
         """Stream from LLM using the full messages list (system + history)."""
         try:
-            stream_response = await llm_service._client.chat.completions.create(
-                model=llm_service._require_model(),
+            async for chunk in ai_gateway.stream_chat(
+                purpose="onboard.chat",
                 messages=messages,  # type: ignore[arg-type]
-                max_tokens=400,
-                temperature=0.75,
-                top_p=0.9,
-                stream=True,
-            )
-            async for chunk in stream_response:
-                delta = chunk.choices[0].delta if chunk.choices else None
-                if delta and delta.content:
-                    yield delta.content
+            ):
+                yield chunk
         except Exception as exc:
             logger.warning("onboard_chat.stream_chat_failed error=%s — falling back", exc)
             # Fallback: non-streaming via generate
@@ -863,7 +967,7 @@ class OnboardChatService:
             )
             combined_prompt = f"{system_content}\n\n对话历史：\n{history_str}"
             text = await llm_service.generate(prompt=combined_prompt, max_tokens=400)
-            for chunk in llm_service._chunk_text(text, size=8):
+            for chunk in llm_service.chunk_text(text, size=8):
                 yield chunk
 
     async def generate_reply_from_history(
@@ -905,16 +1009,22 @@ class OnboardChatService:
         user_message = str(session.history[-1].get("content") or "")
         session.history.append({"role": "assistant", "content": assistant_message})
 
-        newly_covered = await _detect_topics(user_message, assistant_message, session)
+        newly_covered, insights = await _analyze_turn(
+            user_message,
+            assistant_message,
+            session,
+        )
         for topic in newly_covered:
             if topic not in session.covered_topics:
                 session.covered_topics.append(topic)
+        session.insights = _merge_insights(session.insights, insights)
 
         session.phase = _calculate_phase(session.message_count, len(session.covered_topics))
         session.can_extract = _calculate_can_extract(session.message_count, len(session.covered_topics))
 
         meta = {
             "covered_topics": session.covered_topics,
+            "insights": session.insights,
             "can_extract": session.can_extract,
             "phase": session.phase,
             "message_count": session.message_count,

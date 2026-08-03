@@ -26,8 +26,9 @@ Purpose: ultra-compact context for agents before coding.
 - iOS app: native iOS client (active client target)
 - Mini Program: native WeChat + TypeScript (`miniprogram/`, legacy unless explicitly requested)
 - Active debug client: iOS real device (network assumptions must follow device constraints)
-- AI providers: Doubao only (Ark for chat/embedding, Speech for ASR/realtime)
+- AI providers: Doubao only，统一经 `backend/app/ai/` 能力网关按 purpose 路由
 - Embedding dimension baseline: `2048`
+- Embedding 记录包含 model / dim / content hash / schema version；不一致时 plain recall 降级
 
 ## Critical Services
 
@@ -35,6 +36,7 @@ Purpose: ultra-compact context for agents before coding.
 - `backend/app/services/match_engine.py`: deterministic scoring + match upsert + received-interests query
 - `backend/app/services/decision_engine.py`: heartbeat eligibility and transition rules
 - `backend/app/services/llm_service.py`: structured output and generation wrapper
+- `backend/app/ai/`: provider-neutral capability gateway；不拥有历史或业务状态
 - Current pre-convergence chat services:
   - `backend/app/services/onboard_chat_service.py`: counsellor-paced onboarding chat (current implementation, transitional)
   - `backend/app/services/companion_service.py`: free-form companion chat (current implementation, transitional)
@@ -51,6 +53,7 @@ Purpose: ultra-compact context for agents before coding.
   - existing onboarding/companion/voice stores are still separate in code today
   - future work must converge canonical history into `ai_sessions` + `ai_turns`
   - do not add another independent AI chat ledger
+  - voice realtime 失败只能由用户显式切换到分段语音；fallback 仍复用现有账本
 
 ## Demo Defaults
 

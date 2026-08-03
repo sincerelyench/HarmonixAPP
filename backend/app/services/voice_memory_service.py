@@ -192,7 +192,6 @@ class VoiceMemoryService:
         user_id: int,
         match_id: int | None,
     ) -> tuple[str | None, int]:
-        scope = "relationship" if match_id is not None else "user"
         base_filter = and_(
             UserMemory.user_id == user_id,
             UserMemory.is_deleted == 0,

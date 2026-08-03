@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
+from app.api.voice import _canonical_voice_turn_id
 from app.api.deps import get_current_user
 from app.db.database import get_db_session
 from app.main import app
@@ -16,6 +17,21 @@ from app.services.voice_ledger_service import TurnCommitResult
 
 async def _noop() -> None:
     return None
+
+
+def test_canonical_voice_turn_ids_are_stable_and_role_specific() -> None:
+    user_id = _canonical_voice_turn_id(turn_id="voice-turn-1", role="user")
+    assistant_id = _canonical_voice_turn_id(
+        turn_id="voice-turn-1",
+        role="assistant",
+    )
+
+    assert user_id == _canonical_voice_turn_id(
+        turn_id="voice-turn-1",
+        role="user",
+    )
+    assert user_id != assistant_id
+    assert len(user_id) <= 64
 
 
 def _parse_sse_meta(sse_text: str) -> dict:
@@ -255,6 +271,7 @@ def test_voice_open_session_onboarding_includes_conversation_context(monkeypatch
         can_extract: bool
         phase: str
         message_count: int
+        insights: list[dict[str, str]]
 
     async def _create_session(**_kwargs):
         return _FakeSession(
@@ -276,6 +293,13 @@ def test_voice_open_session_onboarding_includes_conversation_context(monkeypatch
                 can_extract=False,
                 phase="exploration",
                 message_count=4,
+                insights=[
+                    {
+                        "topic": "relationship_vision",
+                        "dimension": "理想关系",
+                        "text": "你期待一段稳定而坦诚的关系",
+                    }
+                ],
             ),
             "我们继续围绕你的关系期待聊聊。",
         )
@@ -297,6 +321,7 @@ def test_voice_open_session_onboarding_includes_conversation_context(monkeypatch
         assert data["conversation_context"]["session_id"] == "onboard_2"
         assert data["conversation_context"]["opening_message"] == "我们继续围绕你的关系期待聊聊。"
         assert data["conversation_context"]["covered_topics"] == ["work_identity", "relationship_vision"]
+        assert data["conversation_context"]["insights"][0]["dimension"] == "理想关系"
         assert data["conversation_context"]["phase"] == "exploration"
     finally:
         _clear_overrides()
@@ -1106,6 +1131,83 @@ def test_voice_get_latest_session(monkeypatch) -> None:
         data = resp.json()
         assert data["session_id"] == "vs_latest_1"
         assert data["turns"][0]["user_transcript_final"] == "最近总是想很多"
+    finally:
+        _clear_overrides()
+
+
+def test_voice_text_turn_replays_existing_stable_turn(monkeypatch) -> None:
+    monkeypatch.setattr("app.main.init_db", _noop)
+    monkeypatch.setattr("app.main.init_redis", _noop)
+    monkeypatch.setattr("app.main.close_db", _noop)
+    monkeypatch.setattr("app.main.close_redis", _noop)
+
+    session = _FakeSession(
+        session_id="vs_text_replay_1",
+        user_id=101,
+        mode="companion",
+        provider="doubao-segmented",
+        match_id=None,
+        status="active",
+        started_at=datetime.now(UTC),
+        finalized_at=None,
+    )
+    existing_turn = SimpleNamespace(
+        turn_id="stable-text-turn-1",
+        user_transcript_final="我今天有点累",
+        assistant_response_final="那就先让自己慢下来。",
+    )
+
+    class _ReplayDB:
+        async def scalar(self, *_args, **_kwargs):
+            return existing_turn
+
+        async def rollback(self) -> None:
+            return None
+
+    async def _get_session(**_kwargs):
+        return session
+
+    async def _mirror(**_kwargs):
+        return None
+
+    async def _memory_version(**_kwargs):
+        return 6
+
+    async def _stream_should_not_run(**_kwargs):
+        raise AssertionError("重放不应再次生成 AI 回复")
+        yield ""
+
+    async def _current_user_override() -> int:
+        return 101
+
+    async def _db_override():
+        yield _ReplayDB()
+
+    monkeypatch.setattr("app.api.voice.voice_ledger_service.get_session", _get_session)
+    monkeypatch.setattr("app.api.voice._mirror_voice_text_turn_to_conversation", _mirror)
+    monkeypatch.setattr("app.api.voice.voice_memory_service.get_memory_version", _memory_version)
+    monkeypatch.setattr(
+        "app.api.voice.companion_service.stream_reply_for_history",
+        _stream_should_not_run,
+    )
+    app.dependency_overrides[get_current_user] = _current_user_override
+    app.dependency_overrides[get_db_session] = _db_override
+
+    try:
+        with TestClient(app) as client:
+            resp = client.post(
+                "/ha/api/v1/voice/text-turn",
+                json={
+                    "session_id": "vs_text_replay_1",
+                    "text": "我今天有点累",
+                    "turn_id": "stable-text-turn-1",
+                },
+            )
+        assert resp.status_code == 200
+        meta = _parse_sse_meta(resp.text)
+        assert meta["turn_id"] == "stable-text-turn-1"
+        assert meta["assistant_message"] == "那就先让自己慢下来。"
+        assert meta["replayed"] is True
     finally:
         _clear_overrides()
 

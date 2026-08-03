@@ -324,6 +324,14 @@ struct ChatSuggestResponse: Decodable {
     }
 }
 
+struct OnboardInsight: Decodable, Equatable, Identifiable {
+    let topic: String
+    let dimension: String
+    let text: String
+
+    var id: String { "\(topic):\(text)" }
+}
+
 struct OnboardSessionResponse: Decodable {
     struct HistoryItem: Decodable {
         let role: String
@@ -336,6 +344,7 @@ struct OnboardSessionResponse: Decodable {
     let canExtract: Bool
     let phase: String
     let messageCount: Int
+    let insights: [OnboardInsight]?
     let history: [HistoryItem]
 
     enum CodingKeys: String, CodingKey {
@@ -345,6 +354,7 @@ struct OnboardSessionResponse: Decodable {
         case canExtract = "can_extract"
         case phase
         case messageCount = "message_count"
+        case insights
         case history
     }
 }
@@ -669,6 +679,7 @@ struct VoiceConversationContextPayload: Decodable {
     let canExtract: Bool
     let phase: String
     let messageCount: Int
+    let insights: [OnboardInsight]?
 
     enum CodingKeys: String, CodingKey {
         case sessionID = "session_id"
@@ -677,6 +688,7 @@ struct VoiceConversationContextPayload: Decodable {
         case canExtract = "can_extract"
         case phase
         case messageCount = "message_count"
+        case insights
     }
 }
 
@@ -685,12 +697,14 @@ struct VoiceOnboardingMetaPayload: Decodable {
     let canExtract: Bool?
     let phase: String?
     let messageCount: Int?
+    let insights: [OnboardInsight]?
 
     enum CodingKeys: String, CodingKey {
         case coveredTopics = "covered_topics"
         case canExtract = "can_extract"
         case phase
         case messageCount = "message_count"
+        case insights
     }
 }
 
@@ -843,10 +857,12 @@ struct VoiceSessionDetailResponse: Decodable {
 struct VoiceTextTurnRequest: Encodable {
     let sessionID: String
     let text: String
+    let turnID: String
 
     enum CodingKeys: String, CodingKey {
         case sessionID = "session_id"
         case text
+        case turnID = "turn_id"
     }
 }
 
@@ -902,6 +918,7 @@ struct StreamMeta {
     let phase: String?
     let messageCount: Int?
     let sessionId: String?
+    let insights: [OnboardInsight]?
 }
 
 struct StreamEnvelope: Decodable {
@@ -913,6 +930,7 @@ struct StreamEnvelope: Decodable {
     let phase: String?
     let messageCount: Int?
     let sessionId: String?
+    let insights: [OnboardInsight]?
     let turnId: String?
     let assistantMessage: String?
     let memoryVersion: Int?
@@ -927,6 +945,7 @@ struct StreamEnvelope: Decodable {
         case phase
         case messageCount = "message_count"
         case sessionId = "session_id"
+        case insights
         case turnId = "turn_id"
         case assistantMessage = "assistant_message"
         case memoryVersion = "memory_version"

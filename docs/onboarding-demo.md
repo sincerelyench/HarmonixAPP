@@ -9,7 +9,7 @@ Harmonix onboarding and matching follow a strict split:
 - LLM responsibilities:
   - Generate personalized opening message from user profile (`GET /api/v1/user/onboard-session`)
   - Real-time counsellor-paced chat response per turn (`POST /api/v1/user/onboard-chat` → SSE)
-  - Topic coverage detection after each turn (side call, max_tokens=100)
+  - Topic coverage detection after each turn (2 秒软超时旁路，不阻塞主 SSE)
   - Steering evaluation every 10 turns (internal only, not shown to user)
   - Extract structured traits from full session history (`/api/v1/user/onboard`)
   - Generate explanations/suggestions (non-decision outputs)
@@ -36,13 +36,19 @@ User sends msg  →  POST /user/onboard-chat { message, session_id }
                    ← SSE stream:
                        data: {"type": "delta", "text": "今天"}    (multiple, streaming text)
                        data: {"type": "meta", "covered_topics": [...], "can_extract": false,
-                              "phase": "exploration", "message_count": 3}
+                              "phase": "exploration", "message_count": 3,
+                              "insights": [{"topic": "work_identity",
+                                "dimension": "工作与日常",
+                                "text": "你目前的工作节奏比较紧凑"}]}
                        data: {"type": "done"}
 
 Extract button  →  POST /user/onboard { chat_history: "(placeholder)" }
                    ← backend loads Redis session history → LLM extraction → traits
                    ← session deleted from Redis after successful extraction
 ```
+
+`meta` 是当前已持久化快照。旁路 insight 可能在本轮 `done` 之后完成，因此最新卡片可在下一轮
+`meta` 或重新请求 `GET /user/onboard-session` 时出现；超时/失败不会生成假卡片。
 
 Topic domains (6 total):
 `work_identity` | `relationship_vision` | `conflict_approach` | `lifestyle_values` | `family_timeline` | `self_awareness`
@@ -69,17 +75,20 @@ App launch
 /onboarding (counsellor-paced, open-ended):
   - Guidance banner at top
   - Each AI reply streams in real-time (SSE)
+  - 每轮结束后展示真实话题覆盖进度和最多 2 条增量认知卡片；卡片仅复述用户明确表达的信息，不参与提炼门槛或匹配计算
+  - 文字对话与语音实时字幕均展示隐私提示，明确内容仅用户与 AI 可见
   - Nudge chips (max 2) after each user message
 - iOS supports a dedicated voice-call icon entry; voice starts with one AI-led opening, then shifts to natural companion-style chat while backend extraction continues
+- Realtime bootstrap/连接失败时，iOS 会明确提供“重试实时语音”和“切换到分段语音”；分段模式为录音后转写 + AI 文字回复，不显示伪实时字幕
   - [跳过] always available → back to Discover
   - iOS: 在“会话历史”点击“清空全部历史”后，会同步清掉聊天历史、人格画像、embedding 和记忆，并重新进入 `/onboarding`，但不会重新走 `/intro`
   - Extract button appears: covered_topics >= 4 OR message_count >= 8
   - On successful extraction → /onboarding-review
 
 /onboarding-review (提炼-确认-可编辑):
-  4 panels: 优势 / 需要留意 / 理想画像 / 关系优先级
-  Each tag editable/deletable
-  "确认并查看合拍对象 →" → /matches
+  3 narrative chapters: 我理解的你 / 你期待怎样的关系 / 接下来可以做什么
+  "基本准确" → 保存并进入主页
+  "我要修改" → 开启标签编辑/删除，保存后写回 relationship-profile
 
 DiscoverPage (AI tab, after intro seen):
   - Gradient hero greeting

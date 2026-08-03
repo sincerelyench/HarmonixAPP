@@ -44,6 +44,13 @@ def test_get_onboard_session_restores_canonical_session(monkeypatch) -> None:
         can_extract=True,
         phase="deepening",
         message_count=2,
+        insights=[
+            {
+                "topic": "relationship_vision",
+                "dimension": "理想关系",
+                "text": "你很看重关系里的稳定和安全感",
+            }
+        ],
         history=[
             {"role": "assistant", "content": "你好呀，我们慢慢聊。"},
             {"role": "user", "content": "我比较在意关系里的安全感。"},
@@ -65,6 +72,7 @@ def test_get_onboard_session_restores_canonical_session(monkeypatch) -> None:
         assert data["session_id"] == "onboard_canonical_1"
         assert data["phase"] == "deepening"
         assert data["can_extract"] is True
+        assert data["insights"][0]["dimension"] == "理想关系"
         assert data["history"][2]["content"] == "那你通常怎么判断自己是否被理解？"
     finally:
         _clear_overrides()

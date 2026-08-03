@@ -19,7 +19,7 @@ from app.schemas.conversation import (
     ConversationTurnCreateResponse,
     ConversationTurnItem,
 )
-from app.services.conversation_service import conversation_service
+from app.services.conversation_service import ConversationTurnConflictError, conversation_service
 from app.utils.logging import get_logger
 
 logger = get_logger(__name__)
@@ -190,17 +190,24 @@ async def append_turn(
     session = await conversation_service.get_session(db=db, session_id=session_id)
     if session is None or session.user_id != current_user_id:
         raise HTTPException(status_code=404, detail={"code": "CONVERSATION_SESSION_NOT_FOUND", "message": "会话不存在"})
-    turn = await conversation_service.append_turn(
-        db=db,
-        session=session,
-        role=payload.role,
-        content=payload.content,
-        input_channel=payload.input_channel,
-        interrupted=payload.interrupted,
-        started_at=payload.started_at,
-        ended_at=payload.ended_at,
-        provider_meta_json=payload.provider_meta,
-    )
+    try:
+        turn = await conversation_service.append_turn(
+            db=db,
+            session=session,
+            role=payload.role,
+            content=payload.content,
+            input_channel=payload.input_channel,
+            interrupted=payload.interrupted,
+            started_at=payload.started_at,
+            ended_at=payload.ended_at,
+            provider_meta_json=payload.provider_meta,
+            turn_id=payload.turn_id,
+        )
+    except ConversationTurnConflictError:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "AI_TURN_CONFLICT", "message": "同一 turn_id 内容冲突"},
+        )
     return ConversationTurnCreateResponse(session_id=session_id, turn=_turn_item(turn))
 
 

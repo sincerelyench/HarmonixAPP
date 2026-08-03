@@ -30,6 +30,17 @@ final class VoiceControlPlaneClient {
         return try await send(req)
     }
 
+    func openSegmentedSession(
+        mode: VoiceSessionMode,
+        matchID: Int? = nil
+    ) async throws -> VoiceSessionOpenResponse {
+        try await openSession(
+            mode: mode,
+            matchID: matchID,
+            provider: "doubao-segmented"
+        )
+    }
+
     func finalize(sessionID: String, reason: String = "user_ended") async throws -> VoiceSessionFinalizeResponse {
         let req = try api.makeRequest(
             path: "voice/session/finalize",
@@ -44,11 +55,19 @@ final class VoiceControlPlaneClient {
         return try await send(req)
     }
 
-    func textTurn(sessionID: String, text: String) -> AsyncThrowingStream<StreamEnvelope, Error> {
+    func textTurn(
+        sessionID: String,
+        text: String,
+        turnID: String
+    ) -> AsyncThrowingStream<StreamEnvelope, Error> {
         guard let req = try? api.makeRequest(
             path: "voice/text-turn",
             method: "POST",
-            body: VoiceTextTurnRequest(sessionID: sessionID, text: text)
+            body: VoiceTextTurnRequest(
+                sessionID: sessionID,
+                text: text,
+                turnID: turnID
+            )
         ) else {
             return AsyncThrowingStream { continuation in
                 continuation.finish(throwing: VoiceControlPlaneError(code: "REQUEST_BUILD_FAILED", message: "无法构建请求"))

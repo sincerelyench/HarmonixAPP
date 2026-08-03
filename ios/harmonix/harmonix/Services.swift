@@ -663,7 +663,8 @@ final class OnboardService {
                                     canExtract: envelope.canExtract,
                                     phase: envelope.phase,
                                     messageCount: envelope.messageCount,
-                                    sessionId: envelope.sessionId
+                                    sessionId: envelope.sessionId,
+                                    insights: envelope.insights
                                 )
                             ))
                         case "done":
@@ -724,7 +725,8 @@ final class CompanionService {
                                     canExtract: nil,
                                     phase: nil,
                                     messageCount: envelope.messageCount,
-                                    sessionId: envelope.sessionId
+                                    sessionId: envelope.sessionId,
+                                    insights: nil
                                 )
                             ))
                         case "done":

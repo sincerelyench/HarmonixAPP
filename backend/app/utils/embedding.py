@@ -58,9 +58,11 @@ class EmbeddingService:
 
     @staticmethod
     def _l2_normalize(vector: list[float]) -> list[float]:
+        if not vector or any(not math.isfinite(value) for value in vector):
+            raise ValueError("embedding contains empty or non-finite values")
         norm = math.sqrt(sum(v * v for v in vector))
         if norm <= 0:
-            return vector
+            raise ValueError("embedding must not be a zero vector")
         return [v / norm for v in vector]
 
     async def get_embedding(

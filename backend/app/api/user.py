@@ -12,6 +12,7 @@ from app.models.user import User
 from app.schemas.user import (
     AvatarUploadResponse,
     OnboardChatRequest,
+    OnboardInsightItem,
     OnboardSessionHistoryItem,
     OnboardSessionResponse,
     RelationshipProfilePatch,
@@ -87,6 +88,15 @@ async def get_onboard_session(
         can_extract=session.can_extract,
         phase=session.phase,
         message_count=session.message_count,
+        insights=[
+            OnboardInsightItem(
+                topic=item["topic"],
+                dimension=item["dimension"],
+                text=item["text"],
+            )
+            for item in getattr(session, "insights", [])
+            if all(key in item for key in ("topic", "dimension", "text"))
+        ],
         history=[
             OnboardSessionHistoryItem(role=m["role"], content=m["content"])
             for m in session.history
@@ -106,7 +116,7 @@ async def onboard_chat(
 
     SSE event types:
       - {"type": "delta", "text": "..."}   — incremental AI text
-      - {"type": "meta", "covered_topics": [...], "can_extract": bool, "phase": "...", "message_count": N}
+      - {"type": "meta", "covered_topics": [...], "insights": [...], "can_extract": bool, "phase": "...", "message_count": N}
       - {"type": "done"}
       - {"type": "error", "message": "..."}
 

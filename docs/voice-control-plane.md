@@ -117,6 +117,16 @@ Provider bootstrap hard requirement:
 - Newer SAUC console flow uses `DOUBAO_SAUC_ASR_API_KEY` as `X-Api-Key` and websocket headers `X-Api-Key`, `X-Api-Resource-Id`, `X-Api-Request-Id`, `X-Api-Sequence: -1`.
 - iOS must not enter fake listening state when bootstrap fails.
 
+### 显式分段语音 fallback
+
+- `companion` / `onboarding` 的 realtime bootstrap 或连接失败后，iOS 只展示切换入口，不自动伪装成功。
+- 用户明确切换后，客户端以 `provider=doubao-segmented` 调用 `/voice/session/open`。
+- 每段流程为：本地录音 → 文件 ASR `/ai/speech-to-text` → `/voice/text-turn` → 文字回复。
+- iOS 为每次 `/voice/text-turn` 生成稳定 `turn_id`，失败重试沿用该 ID；后端直接重放已提交结果。
+- 当前版本不承诺分段 TTS；AI 文字必须先可见，ASR 或回复失败都显示真实错误。
+- 逻辑 mode 仍保持 `companion` / `onboarding`，不得改成 `listening_record`。
+- fallback 与 realtime 复用 `voice_sessions`、`voice_turns` 及 `ai_sessions`、`ai_turns`，不新增历史账本。
+
 ### 1.5) Open Logical Session (No Provider Re-Bootstrap)
 
 - Method: `POST`
@@ -164,6 +174,7 @@ Rules:
 - Idempotency key is `(session_id, turn_id)`.
 - Same key + same payload => idempotent success.
 - Same key + different payload => `409 TURN_CONFLICT`.
+- 镜像到 `ai_turns` 时，user / assistant 使用由源 voice turn 稳定派生的不同 ID；重放不会重复历史。
 
 Request body:
 

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.conversation_service import conversation_service
+from app.services.conversation_service import ConversationTurnConflictError, conversation_service
 
 
 class _FakeDB:
@@ -102,6 +102,67 @@ async def test_append_turn_increments_sequence_and_updates_session() -> None:
     assert session.last_turn_at is not None
     assert db.flush_calls == 1
     assert db.commit_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_append_turn_accepts_same_stable_id_and_payload() -> None:
+    db = _FakeDB()
+    existing = SimpleNamespace(
+        session_id="ai_session_1",
+        turn_id="stable_turn_1",
+        role="user",
+        content="你好",
+        input_channel="voice",
+        interrupted=False,
+    )
+    db.scalar_queue.append(existing)
+    session = SimpleNamespace(session_id="ai_session_1")
+
+    result = await conversation_service.append_turn(
+        db=db,
+        session=session,
+        role="user",
+        content="你好",
+        input_channel="voice",
+        interrupted=False,
+        turn_id="stable_turn_1",
+    )
+
+    assert result is existing
+    assert db.added == []
+    assert db.flush_calls == 0
+    assert db.commit_calls == 0
+
+
+@pytest.mark.asyncio
+async def test_append_turn_rejects_stable_id_payload_conflict() -> None:
+    db = _FakeDB()
+    db.scalar_queue.append(
+        SimpleNamespace(
+            session_id="ai_session_1",
+            turn_id="stable_turn_1",
+            role="user",
+            content="原始内容",
+            input_channel="voice",
+            interrupted=False,
+        )
+    )
+    session = SimpleNamespace(session_id="ai_session_1")
+
+    with pytest.raises(ConversationTurnConflictError, match="AI_TURN_CONFLICT"):
+        await conversation_service.append_turn(
+            db=db,
+            session=session,
+            role="user",
+            content="冲突内容",
+            input_channel="voice",
+            interrupted=False,
+            turn_id="stable_turn_1",
+        )
+
+    assert db.added == []
+    assert db.flush_calls == 0
+    assert db.commit_calls == 0
 
 
 @pytest.mark.asyncio

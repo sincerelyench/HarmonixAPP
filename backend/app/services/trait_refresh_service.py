@@ -8,6 +8,8 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.gateway import ai_gateway
+from app.config import get_settings
 from app.db.redis import cache_delete, cache_get_json, cache_set_json
 from app.models.user import (
     TRAIT_REFRESH_STATUS_APPLIED,
@@ -18,11 +20,16 @@ from app.models.user import (
     UserTrait,
     UserTraitRefreshCandidate,
 )
-from app.utils.embedding import embedding_service
 from app.services.llm_service import llm_service
 from app.utils.logging import get_logger
+from app.utils.profile_embedding import (
+    EMBEDDING_SCHEMA_VERSION,
+    build_profile_embedding_text,
+    profile_embedding_content_hash,
+)
 
 logger = get_logger(__name__)
+settings = get_settings()
 
 _EXTRACT_STATE_PREFIX = "trait_refresh_extract_state"
 _EXTRACT_STATE_TTL_SECONDS = 86_400 * 7
@@ -395,18 +402,35 @@ class TraitRefreshService:
 
         trait_rows = await db.scalars(select(UserTrait).where(UserTrait.user_id == user_id))
         traits = list(trait_rows)
-        summary: dict[str, Any] = {}
-        for t in traits:
-            summary[t.trait_key] = t.trait_text if t.trait_text is not None else t.trait_value
-
         try:
-            embedding = await embedding_service.get_embedding(str(sorted(summary.items())), cache_key=None)
+            content = build_profile_embedding_text(traits)
+            content_hash = profile_embedding_content_hash(content)
+            embedding = await ai_gateway.embed_text(
+                purpose="embedding.profile",
+                text=content,
+                cache_key=None,
+            )
             await db.execute(
                 pg_insert(UserEmbedding)
-                .values(user_id=user_id, embedding=embedding, updated_at=now)
+                .values(
+                    user_id=user_id,
+                    embedding=embedding,
+                    model_name=settings.doubao_embedding_model,
+                    embedding_dim=len(embedding),
+                    content_hash=content_hash,
+                    schema_version=EMBEDDING_SCHEMA_VERSION,
+                    updated_at=now,
+                )
                 .on_conflict_do_update(
                     index_elements=["user_id"],
-                    set_={"embedding": embedding, "updated_at": now},
+                    set_={
+                        "embedding": embedding,
+                        "model_name": settings.doubao_embedding_model,
+                        "embedding_dim": len(embedding),
+                        "content_hash": content_hash,
+                        "schema_version": EMBEDDING_SCHEMA_VERSION,
+                        "updated_at": now,
+                    },
                 )
             )
         except Exception as exc:

@@ -59,6 +59,7 @@ struct OnboardingView: View {
     @State private var sessionID: String?
     @State private var canExtract = false
     @State private var coveredTopics: [String] = []
+    @State private var insights: [OnboardInsight] = []
     @State private var messageCount = 0
     @State private var messages: [ChatMessage] = []
     @State private var draft = ""
@@ -158,10 +159,14 @@ struct OnboardingView: View {
                     if messages.count <= 1 {
                         coachCard
                     }
+                    topicProgressCard
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, msg in
                         let next = index + 1 < messages.count ? messages[index + 1] : nil
                         bubble(msg, showTime: next == nil || next?.role != msg.role)
                             .id(msg.id)
+                    }
+                    if !insights.isEmpty {
+                        insightDeck
                     }
                 }
                 .padding(.horizontal, HXSpacing.lg)
@@ -276,6 +281,8 @@ struct OnboardingView: View {
                 }
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isStreaming || isExtracting)
             }
+
+            privacyBadge
         }
         .padding(.horizontal, 16)
         .padding(.top, 10)
@@ -429,6 +436,96 @@ struct OnboardingView: View {
         .padding(.horizontal, 15)
         .padding(.vertical, 13)
         .background(HXColor.accentSoftFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var topicProgressCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("了解进度")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(HXColor.textSecondary)
+                Spacer()
+                Text("\(coveredTopics.count)/\(allOnboardingTopics.count)")
+                    .font(.caption.weight(.semibold).monospacedDigit())
+                    .foregroundStyle(HXColor.accent)
+            }
+
+            HStack(spacing: 5) {
+                ForEach(allOnboardingTopics, id: \.self) { topic in
+                    Capsule(style: .continuous)
+                        .fill(coveredTopics.contains(topic) ? HXColor.accent : HXColor.accent.opacity(0.14))
+                        .frame(height: 6)
+                }
+            }
+
+            let captured = allOnboardingTopics.filter { coveredTopics.contains($0) }
+            if !captured.isEmpty {
+                Text(captured.compactMap { onboardingTopicLabel($0) }.joined(separator: " · "))
+                    .font(.caption2)
+                    .foregroundStyle(HXColor.textTertiary)
+                    .lineLimit(2)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(HXColor.cardBackgroundMuted.opacity(0.72), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .animation(.easeOut(duration: 0.25), value: coveredTopics)
+    }
+
+    private var insightDeck: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(HXColor.accent)
+                Text("AI 对你的认知增加了")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(HXColor.textSecondary)
+            }
+
+            ForEach(Array(insights.suffix(3))) { insight in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(insight.dimension)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(HXColor.accent)
+                    Text(insight.text)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(HXColor.textPrimary)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 13)
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(HXColor.accentSoftFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(HXColor.accent.opacity(0.14), lineWidth: 1)
+                )
+            }
+        }
+        .padding(.top, 4)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    private var privacyBadge: some View {
+        Label("对话仅你与 AI 可见", systemImage: "lock.fill")
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(HXColor.textTertiary)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .accessibilityLabel("隐私提示：对话仅你与 AI 可见")
+    }
+
+    private func onboardingTopicLabel(_ topic: String) -> String? {
+        let labels = [
+            "work_identity": "工作与日常",
+            "relationship_vision": "理想关系",
+            "conflict_approach": "处理矛盾",
+            "lifestyle_values": "生活与价值观",
+            "family_timeline": "家庭期待",
+            "self_awareness": "自我认识",
+        ]
+        return labels[topic]
     }
 
     private var syncBanner: some View {
@@ -620,6 +717,7 @@ struct OnboardingView: View {
             sessionID = resp.sessionId
             canExtract = resp.canExtract
             coveredTopics = resp.coveredTopics
+            insights = resp.insights ?? []
             messageCount = resp.messageCount
 
             if !resp.history.isEmpty {
@@ -652,6 +750,11 @@ struct OnboardingView: View {
                 case let .meta(meta):
                     canExtract = meta.canExtract ?? canExtract
                     coveredTopics = meta.coveredTopics ?? coveredTopics
+                    if let updatedInsights = meta.insights {
+                        withAnimation(.easeOut(duration: 0.28)) {
+                            insights = updatedInsights
+                        }
+                    }
                     messageCount = meta.messageCount ?? messageCount
                 case .done:
                     finishStream()

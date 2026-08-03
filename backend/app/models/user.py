@@ -78,6 +78,10 @@ class UserEmbedding(Base):
         BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
     )
     embedding: Mapped[list] = mapped_column(Vector(2048), nullable=False)
+    model_name: Mapped[str] = mapped_column(String(128), nullable=False, default="legacy")
+    embedding_dim: Mapped[int] = mapped_column(Integer, nullable=False, default=2048)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )

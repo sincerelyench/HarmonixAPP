@@ -88,8 +88,13 @@ struct VoiceChatView: View {
     }
 
     private struct DiscoveredItem: Identifiable, Equatable {
-        let id = UUID()
+        let id: String
         let text: String
+
+        init(text: String) {
+            self.id = text
+            self.text = text
+        }
     }
 
     /// The six canonical onboarding topic domains tracked by the backend.
@@ -238,11 +243,17 @@ struct VoiceChatView: View {
     @State private var showVoiceSettings = false
 
     @State private var mode: Mode = .companion
+    @State private var transportMode: VoiceModePolicy.Transport = .realtime
+    @State private var segmentedFallbackMessage: String?
+    @State private var isSegmentedRecording = false
+    @State private var isSegmentedBusy = false
     @State private var voiceState: VoiceState = .idle
     @State private var sessionID = ""
     @State private var bootstrapResponse: VoiceBootstrapResponse?
     @State private var errorHeadline = ""
     @State private var inputText = ""
+    @State private var pendingTextTurnID: String?
+    @State private var pendingTextTurnText = ""
     @State private var eventTask: Task<Void, Never>?
     @State private var isTearingDown = false
     @State private var isCommittingTurn = false
@@ -291,6 +302,7 @@ struct VoiceChatView: View {
     @State private var showImprovementPlan = false
     @State private var showSuggestionHint = false
     @State private var discoveredItems: [DiscoveredItem] = []
+    @State private var onboardingInsights: [OnboardInsight] = []
     @State private var isAnalyzing = false
     @State private var lastDisplayedMemoryVersion = 0
     @State private var discoveryPollTask: Task<Void, Never>?
@@ -339,6 +351,23 @@ struct VoiceChatView: View {
         Double(onboardingTotalCovered) / Double(Self.onboardingAllTopics.count)
     }
 
+    private var onboardingRememberedItems: [DiscoveredItem] {
+        var merged = discoveredItems
+        let known = Set(merged.map(\.text))
+        merged.append(
+            contentsOf: onboardingInsights.compactMap { insight in
+                let text = insight.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty, !known.contains(text) else { return nil }
+                return DiscoveredItem(text: text)
+            }
+        )
+        return merged
+    }
+
+    private var onboardingRememberedCount: Int {
+        max(discoveryCount, onboardingRememberedItems.count)
+    }
+
     var body: some View {
         ZStack {
             backgroundLayer
@@ -349,6 +378,12 @@ struct VoiceChatView: View {
                         topBar
                             .padding(.top, HXSpacing.lg)
                             .padding(.horizontal, HXSpacing.lg)
+
+                        if segmentedFallbackMessage != nil || transportMode == .segmented {
+                            segmentedFallbackBanner
+                                .padding(.top, HXSpacing.sm)
+                                .padding(.horizontal, HXSpacing.lg)
+                        }
 
                         liveTranscriptPanel
                             .padding(.top, HXSpacing.md)
@@ -362,11 +397,18 @@ struct VoiceChatView: View {
                     .padding(.horizontal, HXSpacing.lg)
                     .padding(.bottom, HXSpacing.md)
 
-                VoiceParticleFieldView(
-                    visualMode: orbMode,
-                    playbackEnergy: playbackEnergy,
-                    inputEnergy: listeningEnergy
-                )
+                ZStack {
+                    VoiceAmbientAuraView(
+                        visualMode: orbMode,
+                        reduceMotion: reduceMotion
+                    )
+
+                    VoiceParticleFieldView(
+                        visualMode: orbMode,
+                        playbackEnergy: playbackEnergy,
+                        inputEnergy: listeningEnergy
+                    )
+                }
                     .offset(y: 10)
                     .padding(.bottom, 4)
 
@@ -379,8 +421,8 @@ struct VoiceChatView: View {
                     .padding(.horizontal, HXSpacing.md)
                     .padding(.bottom, HXSpacing.sm)
 
-                Text("内容由 AI 生成")
-                    .font(.system(size: 11, weight: .regular))
+                Label("实时字幕仅你与 AI 可见 · 内容由 AI 生成", systemImage: "lock.fill")
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(HXColor.textTertiary)
                     .padding(.bottom, HXSpacing.md)
             }
@@ -536,6 +578,48 @@ struct VoiceChatView: View {
 
             closeButton
         }
+    }
+
+    private var segmentedFallbackBanner: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(
+                transportMode == .segmented ? "当前为分段语音模式" : "实时语音连接失败",
+                systemImage: transportMode == .segmented ? "waveform.badge.mic" : "exclamationmark.triangle.fill"
+            )
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(HXColor.textPrimary)
+
+            Text(
+                transportMode == .segmented
+                    ? "轻点麦克风开始录音，再次轻点后转写；AI 回复会先以文字显示。"
+                    : (segmentedFallbackMessage ?? VoiceModePolicy.segmentedFallbackCopy(mode: mode))
+            )
+            .font(.system(size: 12))
+            .foregroundStyle(HXColor.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 10) {
+                if transportMode != .segmented {
+                    Button("切换到分段语音") {
+                        Task { await activateSegmentedFallback() }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+
+                Button("重试实时语音") {
+                    Task { await retryRealtimeVoice() }
+                }
+                .buttonStyle(.bordered)
+            }
+            .font(.system(size: 12, weight: .semibold))
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HXColor.surfaceGlassSecondary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(HXColor.glassStroke, lineWidth: 1)
+        )
     }
 
     private func modeTab(_ candidate: Mode) -> some View {
@@ -702,7 +786,7 @@ struct VoiceChatView: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(onboardingProgressExpanded ? "轻点收起详情" : "轻点展开详情")
-        .accessibilityLabel("建档进度，已覆盖 \(onboardingTotalCovered) 个话题，共 \(Self.onboardingAllTopics.count) 个，已记住 \(discoveryCount) 个细节")
+        .accessibilityLabel("建档进度，已覆盖 \(onboardingTotalCovered) 个话题，共 \(Self.onboardingAllTopics.count) 个，已记住 \(onboardingRememberedCount) 个细节")
     }
 
     private var onboardingCollapsedBar: some View {
@@ -734,13 +818,13 @@ struct VoiceChatView: View {
     /// verify what was actually captured from their input.
     @ViewBuilder
     private var onboardingRememberedSection: some View {
-        if !discoveredItems.isEmpty {
+        if !onboardingRememberedItems.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 6) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(HXColor.statusGreen)
-                    Text("已记住 \(discoveryCount) 个细节")
+                    Text("已记住 \(onboardingRememberedCount) 个细节")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(HXColor.textSecondary)
                         .monospacedDigit()
@@ -748,7 +832,7 @@ struct VoiceChatView: View {
                     Spacer(minLength: 0)
                 }
 
-                ForEach(discoveredItems) { item in
+                ForEach(onboardingRememberedItems) { item in
                     HStack(alignment: .top, spacing: 8) {
                         Circle()
                             .fill(HXColor.statusGreen.opacity(0.7))
@@ -1490,12 +1574,15 @@ struct VoiceChatView: View {
         lastCommittedTurnSummary = "-"
         inputLevel = 0
         outputLevel = 0
+        pendingTextTurnID = nil
+        pendingTextTurnText = ""
         lastTurnSequenceNo = 0
         speakerState = .none
         turnAggregator.resetAll()
         discoveryPollTask?.cancel()
         discoveryPollTask = nil
         discoveredItems.removeAll()
+        onboardingInsights.removeAll()
         isAnalyzing = false
         lastDisplayedMemoryVersion = 0
         lastDisplayedDiscoveryText = ""
@@ -1563,6 +1650,15 @@ struct VoiceChatView: View {
     }
 
     private var micStatusText: String {
+        if transportMode == .segmented {
+            if isSegmentedRecording {
+                return "分段录音中，再次轻点结束"
+            }
+            if isSegmentedBusy {
+                return "正在转写并发送"
+            }
+            return "分段语音已就绪"
+        }
         if entryContext.isOnboarding {
             if !realtimeEngineConnected && !streamingConnected {
                 return voiceState == .error ? "倾听中断" : "正在连接倾听模式"
@@ -1589,6 +1685,11 @@ struct VoiceChatView: View {
     }
 
     private var micStatusColor: Color {
+        if transportMode == .segmented {
+            return isSegmentedRecording
+                ? Color(red: 0.29, green: 0.73, blue: 0.49)
+                : Color(red: 0.93, green: 0.65, blue: 0.30)
+        }
         if (!realtimeEngineConnected && !streamingConnected) || voiceState == .error {
             return Color(red: 0.84, green: 0.44, blue: 0.48)
         }
@@ -1599,6 +1700,9 @@ struct VoiceChatView: View {
     }
 
     private var micStatusIconName: String {
+        if transportMode == .segmented {
+            return isSegmentedRecording ? "waveform" : "mic.badge.plus"
+        }
         if (!realtimeEngineConnected && !streamingConnected) || voiceState == .error {
             return "exclamationmark.circle.fill"
         }
@@ -1613,6 +1717,15 @@ struct VoiceChatView: View {
     }
 
     private var statusHintText: String? {
+        if transportMode == .segmented {
+            if isSegmentedRecording {
+                return "正在录制这一段，不会显示伪造的实时字幕。"
+            }
+            if isSegmentedBusy {
+                return "录音已结束，正在识别文字并等待 AI 回复。"
+            }
+            return "当前不是实时通话；文字回复会在识别完成后显示。"
+        }
         if isSwitchingMode {
             return "正在切换到\(mode.tabTitle)…"
         }
@@ -1701,6 +1814,8 @@ struct VoiceChatView: View {
 
     private var micButton: some View {
         Button {
+            guard transportMode == .segmented else { return }
+            Task { await toggleSegmentedRecording() }
         } label: {
             Image(systemName: micIconName)
                 .font(.system(size: 17, weight: .semibold))
@@ -1713,9 +1828,13 @@ struct VoiceChatView: View {
                 )
         }
         .buttonStyle(.plain)
+        .disabled(isSegmentedBusy)
     }
 
     private var micIconName: String {
+        if transportMode == .segmented {
+            return isSegmentedRecording ? "stop.fill" : "mic.fill"
+        }
         return "mic.fill"
     }
 
@@ -1836,6 +1955,95 @@ struct VoiceChatView: View {
         !inputText.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).isEmpty
     }
 
+    private func offerSegmentedFallback(for error: Error) {
+        guard VoiceModePolicy.supportsSegmentedFallback(mode: mode) else { return }
+        segmentedFallbackMessage = VoiceModePolicy.segmentedFallbackCopy(mode: mode)
+        appendDebugEvent("[fallback] segmented voice available error=\(localizedErrorMessage(error))")
+    }
+
+    private func activateSegmentedFallback() async {
+        guard VoiceModePolicy.supportsSegmentedFallback(mode: mode) else { return }
+        await teardownRealtimeRuntime()
+        transportMode = .segmented
+        segmentedFallbackMessage = nil
+        errorHeadline = ""
+        voiceState = .idle
+        applyOrbEvent(.reset)
+
+        if sessionID.isEmpty {
+            do {
+                let opened = try await store.voiceControlPlaneClient.openSegmentedSession(
+                    mode: mode.sessionMode,
+                    matchID: nil
+                )
+                sessionID = opened.sessionID
+                applyConversationContext(opened.conversationContext, targetMode: mode)
+            } catch {
+                voiceState = .error
+                applyOrbEvent(.error)
+                errorHeadline = humanReadableError(error)
+                store.errorMessage = localizedErrorMessage(error)
+            }
+        }
+    }
+
+    private func retryRealtimeVoice() async {
+        store.speechService.cancelRecording()
+        isSegmentedRecording = false
+        isSegmentedBusy = false
+        transportMode = .realtime
+        segmentedFallbackMessage = nil
+        await teardownRealtimeRuntime()
+        await startCompanionRuntime()
+    }
+
+    private func toggleSegmentedRecording() async {
+        guard transportMode == .segmented, !isSegmentedBusy else { return }
+
+        if isSegmentedRecording {
+            isSegmentedRecording = false
+            isSegmentedBusy = true
+            voiceState = .processing
+            applyOrbEvent(.reset)
+            defer { isSegmentedBusy = false }
+
+            do {
+                let transcript = try await store.speechService.stopAndTranscribe()
+                lastCommittedUserTranscript = transcript
+                inputText = transcript
+                await sendTextQuery()
+            } catch {
+                store.speechService.cancelRecording()
+                voiceState = .error
+                applyOrbEvent(.error)
+                errorHeadline = humanReadableError(error)
+                store.errorMessage = localizedErrorMessage(error)
+            }
+            return
+        }
+
+        let granted = await store.speechService.requestPermission()
+        guard granted else {
+            voiceState = .error
+            applyOrbEvent(.error)
+            errorHeadline = "麦克风权限未开启"
+            store.errorMessage = "请在系统设置中开启麦克风权限后重试"
+            return
+        }
+
+        do {
+            try store.speechService.startRecording()
+            isSegmentedRecording = true
+            voiceState = .listening
+            applyOrbEvent(.userSpeaking)
+        } catch {
+            voiceState = .error
+            applyOrbEvent(.error)
+            errorHeadline = humanReadableError(error)
+            store.errorMessage = localizedErrorMessage(error)
+        }
+    }
+
 
     private func switchRuntimeForModeChange() async {
         guard !isTearingDown else { return }
@@ -1848,9 +2056,16 @@ struct VoiceChatView: View {
         }
         sessionID = ""
         bootstrapResponse = nil
+        transportMode = .realtime
+        segmentedFallbackMessage = nil
+        store.speechService.cancelRecording()
+        isSegmentedRecording = false
+        isSegmentedBusy = false
         lastTurnSequenceNo = 0
         turnAggregator.resetAll()
         pendingTurnQueue.removeAll()
+        pendingTextTurnID = nil
+        pendingTextTurnText = ""
 
         if mode == .listeningRecord {
             await teardownCompanionRuntime()
@@ -1888,7 +2103,18 @@ struct VoiceChatView: View {
 
         do {
             if sessionID.isEmpty {
-                let opened = try await store.voiceControlPlaneClient.openSession(mode: mode.sessionMode, matchID: nil)
+                let opened: VoiceSessionOpenResponse
+                if transportMode == .segmented {
+                    opened = try await store.voiceControlPlaneClient.openSegmentedSession(
+                        mode: mode.sessionMode,
+                        matchID: nil
+                    )
+                } else {
+                    opened = try await store.voiceControlPlaneClient.openSession(
+                        mode: mode.sessionMode,
+                        matchID: nil
+                    )
+                }
                 sessionID = opened.sessionID
                 lastTurnSequenceNo = 0
                 turnAggregator.resetAll()
@@ -2037,6 +2263,7 @@ struct VoiceChatView: View {
             applyOrbEvent(.error)
             errorHeadline = humanReadableError(error)
             store.errorMessage = localizedErrorMessage(error)
+            offerSegmentedFallback(for: error)
             appendDebugEvent("[net] companion bootstrap failed: \(localizedErrorMessage(error))")
         }
     }
@@ -2055,6 +2282,7 @@ struct VoiceChatView: View {
                 applyOrbEvent(.error)
                 errorHeadline = "语音连接中断"
                 store.errorMessage = localizedErrorMessage(error)
+                offerSegmentedFallback(for: error)
             }
         }
     }
@@ -2072,6 +2300,9 @@ struct VoiceChatView: View {
 
         case let .connectionFailed(error):
             logVoiceEvent("realtime.connection.failed", fields: ["error": error])
+            offerSegmentedFallback(
+                for: VoiceControlPlaneError(code: "REALTIME_CONNECTION_FAILED", message: error)
+            )
 
         case .connectionFinished:
             logVoiceEvent("realtime.connection.finished", fields: ["session": sessionID])
@@ -2087,6 +2318,9 @@ struct VoiceChatView: View {
 
         case let .sessionFailed(error):
             logVoiceEvent("realtime.session.failed", fields: ["error": error])
+            offerSegmentedFallback(
+                for: VoiceControlPlaneError(code: "REALTIME_SESSION_FAILED", message: error)
+            )
 
         case let .asrPartial(text):
             guard mode != .listeningRecord else { return }
@@ -2233,6 +2467,9 @@ struct VoiceChatView: View {
             applyOrbEvent(.error)
             errorHeadline = "实时语音错误 (\(code))"
             store.errorMessage = message
+            offerSegmentedFallback(
+                for: VoiceControlPlaneError(code: "REALTIME_ERROR_\(code)", message: message)
+            )
         }
     }
 
@@ -2300,6 +2537,7 @@ struct VoiceChatView: View {
         discoveryPollTask?.cancel()
         discoveryPollTask = nil
         discoveredItems.removeAll()
+        onboardingInsights.removeAll()
         isAnalyzing = false
         lastDisplayedMemoryVersion = 0
         lastDisplayedDiscoveryText = ""
@@ -2467,6 +2705,14 @@ struct VoiceChatView: View {
     private func sendTextQuery() async {
         let text = inputText.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+        let requestTurnID: String
+        if pendingTextTurnText == text, let pendingTextTurnID {
+            requestTurnID = pendingTextTurnID
+        } else {
+            requestTurnID = UUID().uuidString
+            pendingTextTurnID = requestTurnID
+            pendingTextTurnText = text
+        }
         inputText = ""
         inputFocused = false
         liveUserTranscript = text
@@ -2494,7 +2740,11 @@ struct VoiceChatView: View {
                 turnAggregator.resetAll()
                 applyConversationContext(opened.conversationContext, targetMode: mode)
             }
-            let stream = store.voiceControlPlaneClient.textTurn(sessionID: sessionID, text: text)
+            let stream = store.voiceControlPlaneClient.textTurn(
+                sessionID: sessionID,
+                text: text,
+                turnID: requestTurnID
+            )
             for try await envelope in stream {
                 switch envelope.type {
                 case "delta":
@@ -2537,6 +2787,8 @@ struct VoiceChatView: View {
                         ]
                     )
                 case "done":
+                    pendingTextTurnID = nil
+                    pendingTextTurnText = ""
                     appendDebugEvent("[net] text-turn done session=\(sessionID) deltas=\(deltaCount) streamedChars=\(streamedChars)")
                     logVoiceEvent(
                         "voice.text_turn.done",
@@ -2656,6 +2908,9 @@ struct VoiceChatView: View {
         discoveryPollTask = nil
         eventTask?.cancel()
         eventTask = nil
+        store.speechService.cancelRecording()
+        isSegmentedRecording = false
+        isSegmentedBusy = false
         isMicCapturing = false
         inputLevel = 0
         outputLevel = 0
@@ -2673,6 +2928,7 @@ struct VoiceChatView: View {
         lastCommittedAssistantTranscript = ""
         speakerState = .none
         discoveredItems.removeAll()
+        onboardingInsights.removeAll()
         isAnalyzing = false
         lastDisplayedMemoryVersion = 0
         lastDisplayedDiscoveryText = ""
@@ -3056,6 +3312,7 @@ struct VoiceChatView: View {
         onboardingCanExtract = context.canExtract
         onboardingPhase = context.phase
         onboardingMessageCount = context.messageCount
+        mergeOnboardingInsights(context.insights)
         let opening = context.openingMessage.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
         if !opening.isEmpty {
             onboardingOpeningMessage = opening
@@ -3076,6 +3333,16 @@ struct VoiceChatView: View {
         }
         if let messageCount = meta.messageCount {
             onboardingMessageCount = messageCount
+        }
+        mergeOnboardingInsights(meta.insights)
+    }
+
+    private func mergeOnboardingInsights(_ insights: [OnboardInsight]?) {
+        guard let insights else { return }
+        var seen = Set<String>()
+        onboardingInsights = insights.filter { insight in
+            let text = insight.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !text.isEmpty && seen.insert(text).inserted
         }
     }
 
@@ -3322,6 +3589,81 @@ struct VoiceChatView: View {
             }
             let normalized = trimmed.replacingOccurrences(of: "豆包", with: "合拍语音助手")
             return "\(code): \(normalized)"
+        }
+    }
+}
+
+// MARK: - VoiceAmbientAuraView
+
+/// 粒子环背后的低频呼吸光晕，用状态变化表达“倾听、思考、回应”。
+/// 它只增强实时反馈，不承载第二份聊天历史。
+private struct VoiceAmbientAuraView: View {
+    let visualMode: VoiceOrbMode
+    let reduceMotion: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 30.0)) { timeline in
+            let time = timeline.date.timeIntervalSinceReferenceDate
+            let breath = reduceMotion ? 0 : (sin(time * rhythm) + 1) * 0.5
+
+            Circle()
+                .fill(
+                    RadialGradient(
+                        colors: [
+                            auraColor.opacity(baseOpacity + breath * 0.05),
+                            auraColor.opacity(0.04),
+                            .clear,
+                        ],
+                        center: .center,
+                        startRadius: 8,
+                        endRadius: 112
+                    )
+                )
+                .frame(width: 224, height: 224)
+                .scaleEffect(baseScale + CGFloat(breath) * 0.045)
+                .blur(radius: 5)
+        }
+        .accessibilityHidden(true)
+        .animation(.easeInOut(duration: 0.5), value: visualMode)
+    }
+
+    private var auraColor: Color {
+        switch visualMode {
+        case .idle:
+            return HXColor.accentSecondary
+        case .userActive:
+            return Color(red: 0.42, green: 0.72, blue: 0.88)
+        case .assistantActive:
+            return HXColor.accent
+        case .error:
+            return HXColor.statusRed
+        }
+    }
+
+    private var baseOpacity: Double {
+        switch visualMode {
+        case .idle: return 0.10
+        case .userActive: return 0.16
+        case .assistantActive: return 0.18
+        case .error: return 0.10
+        }
+    }
+
+    private var baseScale: CGFloat {
+        switch visualMode {
+        case .idle: return 0.94
+        case .userActive: return 1.00
+        case .assistantActive: return 1.04
+        case .error: return 0.90
+        }
+    }
+
+    private var rhythm: Double {
+        switch visualMode {
+        case .idle: return 1.1
+        case .userActive: return 1.8
+        case .assistantActive: return 2.2
+        case .error: return 0.8
         }
     }
 }

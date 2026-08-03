@@ -109,6 +109,64 @@ class LLMService:
         if max_tokens > budget:
             raise ValueError(f"{purpose} max_tokens {max_tokens} exceeds budget {budget}")
 
+    async def complete_messages(
+        self,
+        *,
+        messages: list[dict[str, str]],
+        max_tokens: int,
+        temperature: float = 0.2,
+        top_p: float = 0.8,
+        model: str | None = None,
+    ) -> str:
+        """公开的消息补全接口，调用方无需访问底层 SDK。"""
+        self._enforce_token_budget(
+            max_tokens=max_tokens,
+            budget=1000,
+            purpose="complete_messages",
+        )
+        response = await self._client.chat.completions.create(
+            model=model or self._require_model(),
+            messages=messages,  # type: ignore[arg-type]
+            max_tokens=max_tokens,
+            temperature=temperature,
+            top_p=top_p,
+        )
+        return (response.choices[0].message.content or "").strip()
+
+    async def stream_messages(
+        self,
+        *,
+        messages: list[dict[str, str]],
+        max_tokens: int,
+        temperature: float = 0.2,
+        top_p: float = 0.8,
+        model: str | None = None,
+    ) -> AsyncGenerator[str, None]:
+        """公开的消息流接口，调用方无需访问底层 SDK。"""
+        self._enforce_token_budget(
+            max_tokens=max_tokens,
+            budget=500,
+            purpose="stream_messages",
+        )
+        stream_response: Any = await self._client.chat.completions.create(
+            model=model or self._require_model(),
+            messages=messages,  # type: ignore[arg-type]
+            max_tokens=max_tokens,
+            temperature=temperature,
+            top_p=top_p,
+            stream=True,
+        )
+        async for chunk in stream_response:
+            delta = chunk.choices[0].delta if chunk.choices else None
+            if delta and delta.content:
+                yield delta.content
+
+    @staticmethod
+    def chunk_text(text: str, size: int = 12) -> list[str]:
+        if size <= 0:
+            return [text]
+        return [text[i : i + size] for i in range(0, len(text), size)]
+
     async def generate(self, prompt: str, max_tokens: int = 300) -> str:
         self._enforce_token_budget(max_tokens=max_tokens, budget=1000, purpose="generate")
 
@@ -199,7 +257,7 @@ class LLMService:
                 )
                 response = await self._client.chat.completions.create(
                     model=self._require_model(),
-                    messages=base_messages,
+                    messages=base_messages,  # type: ignore[arg-type]
                     max_tokens=max_tokens,
                     temperature=0.2,
                     top_p=0.8,
@@ -225,6 +283,7 @@ class LLMService:
                     )
                     continue
                 raise ValueError("Failed to parse structured output after retry")
+        raise ValueError("Failed to parse structured output")
 
     async def stream(self, prompt: str, max_tokens: int = 300) -> AsyncGenerator[str, None]:
         self._enforce_token_budget(max_tokens=max_tokens, budget=500, purpose="stream")
@@ -235,8 +294,7 @@ class LLMService:
             "practical, and under 3 short paragraphs."
         )
         try:
-            stream_response = await self._client.chat.completions.create(
-                model=self._require_model(),
+            async for content_chunk in self.stream_messages(
                 messages=[
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": prompt},
@@ -244,27 +302,21 @@ class LLMService:
                 max_tokens=max_tokens,
                 temperature=0.2,
                 top_p=0.8,
-                stream=True,
-            )
-            async for chunk in stream_response:
-                delta = chunk.choices[0].delta if chunk.choices else None
-                if delta and delta.content:
-                    yield delta.content
+            ):
+                yield content_chunk
             logger.info("llm.stream done via=chat_completions")
             return
         except Exception as exc:
             logger.warning("llm.stream chat_stream_failed error=%s", exc)
 
         text = await self.generate(prompt=prompt, max_tokens=max_tokens)
-        for chunk in self._chunk_text(text, size=12):
-            yield chunk
+        for text_chunk in self.chunk_text(text, size=12):
+            yield text_chunk
         logger.info("llm.stream done via=generate_chunk_fallback")
 
     @staticmethod
     def _chunk_text(text: str, size: int = 12) -> list[str]:
-        if size <= 0:
-            return [text]
-        return [text[i : i + size] for i in range(0, len(text), size)]
+        return LLMService.chunk_text(text, size=size)
 
     async def health_probe(self) -> dict[str, Any]:
         model = self._require_model()

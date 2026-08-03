@@ -9,6 +9,7 @@ struct OnboardingReviewView: View {
     @State private var addingSection: String?
     @State private var addingText = ""
     @State private var isSaving = false
+    @State private var isEditing = false
 
     var body: some View {
         NavigationStack {
@@ -16,8 +17,38 @@ struct OnboardingReviewView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     headerCard
 
-                    ForEach(reviewSections) { section in
-                        sectionCard(section)
+                    reviewChapter(
+                        index: 1,
+                        title: "我理解的你",
+                        subtitle: "先确认你的关系模式和真正看重的事",
+                        sectionIDs: ["self_profile", "relationship_priorities"]
+                    )
+
+                    reviewChapter(
+                        index: 2,
+                        title: "你期待怎样的关系",
+                        subtitle: "把理想对象和相处方式说得更清楚",
+                        sectionIDs: ["ideal_partner_profile"]
+                    )
+
+                    reviewChapter(
+                        index: 3,
+                        title: "接下来可以做什么",
+                        subtitle: "从最值得优先推进的方向开始行动",
+                        sectionIDs: ["growth_plan"]
+                    )
+
+                    if !isEditing {
+                        Button("我要修改") {
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                isEditing = true
+                            }
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(HXColor.accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(HXColor.accentSoftFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
@@ -28,7 +59,7 @@ struct OnboardingReviewView: View {
                     .foregroundStyle(HXColor.textTertiary)
                     .padding(.horizontal, 2)
 
-                    Button(isSaving ? "保存中..." : "确认这份档案并进入主页") {
+                    Button(isSaving ? "保存中..." : (isEditing ? "保存修改并进入主页" : "基本准确，进入主页")) {
                         Task { await saveAndContinue() }
                     }
                     .buttonStyle(HXPrimaryButtonStyle())
@@ -108,11 +139,43 @@ struct OnboardingReviewView: View {
                 .lineSpacing(3)
 
             HStack(spacing: HXSpacing.sm) {
-                statChip(title: "4 个板块", value: "已生成")
-                statChip(title: "可编辑", value: "可删改")
+                statChip(title: "3 个章节", value: "已生成")
+                statChip(title: "确认方式", value: "可修改")
             }
         }
         .hxCard()
+    }
+
+    private func reviewChapter(
+        index: Int,
+        title: String,
+        subtitle: String,
+        sectionIDs: [String]
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                Text(String(format: "%02d", index))
+                    .font(.caption.weight(.bold).monospacedDigit())
+                    .foregroundStyle(HXColor.inverseTextPrimary)
+                    .frame(width: 30, height: 30)
+                    .background(HXColor.accent, in: Circle())
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(HXColor.textPrimary)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textSecondary)
+                }
+            }
+
+            ForEach(sectionIDs, id: \.self) { sectionID in
+                if let section = reviewSections.first(where: { $0.id == sectionID }) {
+                    sectionCard(section)
+                }
+            }
+        }
     }
 
     private func sectionCard(_ section: StructuredReviewSection) -> some View {
@@ -135,12 +198,14 @@ struct OnboardingReviewView: View {
                     Text("\(section.tags.filter { !$0.isEmpty }.count) 条")
                         .hxStatusBadge(color: HXColor.accent)
 
-                    Button("添加") {
-                        addingSection = section.id
-                        addingText = ""
+                    if isEditing {
+                        Button("添加") {
+                            addingSection = section.id
+                            addingText = ""
+                        }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(HXColor.accent)
                     }
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(HXColor.accent)
                 }
             }
 
@@ -166,6 +231,7 @@ struct OnboardingReviewView: View {
     private func tagChip(_ tag: String, sectionID: String) -> some View {
         HStack(spacing: 8) {
             Button(tag) {
+                guard isEditing else { return }
                 editingSection = sectionID
                 editingOriginalTag = tag
                 editingText = tag
@@ -177,15 +243,17 @@ struct OnboardingReviewView: View {
 
             Spacer(minLength: 0)
 
-            Button {
-                removeTag(tag, from: sectionID)
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(HXColor.textTertiary)
+            if isEditing {
+                Button {
+                    removeTag(tag, from: sectionID)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(HXColor.textTertiary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("删除标签")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("删除标签")
         }
         .font(.caption.weight(.semibold))
         .padding(.horizontal, 12)

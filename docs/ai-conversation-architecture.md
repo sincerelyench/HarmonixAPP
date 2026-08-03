@@ -39,6 +39,13 @@ This current state is transitional, not the intended long-term architecture.
 
 Agents must not treat these parallel ledgers as a pattern to extend.
 
+当前已完成的收敛能力：
+
+- voice committed turn 会镜像到 `ai_sessions` / `ai_turns`
+- canonical `turn_id` 支持同 ID 同内容幂等重放；同 ID 不同内容返回显式冲突
+- voice 的 user / assistant canonical turn ID 由源 `voice_turn_id + role` 稳定派生
+- 分段语音 fallback 继续复用同一 voice control plane 和 canonical ledger，不创建新历史表
+
 ## Target State
 
 Canonical AI conversation history must live in:
@@ -126,6 +133,15 @@ Mode-specific services should own only mode-specific behavior:
 - `onboard_chat_service`: onboarding guidance, topic coverage, extract readiness
 - `companion_service`: reply generation and memory-aware prompt construction
 - `voice` control plane: realtime bootstrap/commit/finalize lifecycle
+
+### AI 能力网关
+
+`backend/app/ai/` 是 provider-neutral 薄层：
+
+- 通过 `purpose` 策略选择模型、token 上限和超时
+- 默认 `DoubaoAdapter` 复用现有 chat、embedding、ASR 和 realtime session 实现
+- 网关不保存 session、history、score 或状态机结果
+- 新 Provider 只能新增 adapter；不得复制业务编排和历史账本
 
 ### Memory boundary
 

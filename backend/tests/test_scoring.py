@@ -19,7 +19,6 @@ import pytest
 from app.schemas.user import UserTraitItem
 from app.utils.scoring import (
     ATTACHMENT_MATRIX,
-    STYLE_COMPATIBILITY,
     WEIGHTS,
     compute_score,
 )

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 from datetime import UTC, datetime
 from typing import Annotated
@@ -27,7 +28,6 @@ from app.schemas.voice import (
     VoiceSessionTurnItem,
     VoiceSystemPolicy,
     VoiceTextTurnRequest,
-    VoiceTextTurnResponse,
     VoiceTurnCommitRequest,
     VoiceTurnCommitResponse,
 )
@@ -157,6 +157,7 @@ async def _build_session_detail_response(
                 "session_id": onboard_state.session_id,
                 "opening_message": "",
                 "covered_topics": onboard_state.covered_topics,
+                "insights": getattr(onboard_state, "insights", []),
                 "can_extract": onboard_state.can_extract,
                 "phase": onboard_state.phase,
                 "message_count": onboard_state.message_count,
@@ -194,6 +195,7 @@ async def _mirror_voice_text_turn_to_conversation(
     *,
     db: AsyncSession,
     session,
+    turn_id: str,
     user_message: str,
     assistant_message: str | None,
 ) -> None:
@@ -217,6 +219,7 @@ async def _mirror_voice_text_turn_to_conversation(
         input_channel="text",
         interrupted=False,
         provider_meta_json={"source": "voice_text_turn"},
+        turn_id=_canonical_voice_turn_id(turn_id=turn_id, role="user"),
     )
     if assistant_message:
         await conversation_service.append_turn(
@@ -227,7 +230,14 @@ async def _mirror_voice_text_turn_to_conversation(
             input_channel="text",
             interrupted=False,
             provider_meta_json={"source": "voice_text_turn"},
+            turn_id=_canonical_voice_turn_id(turn_id=turn_id, role="assistant"),
         )
+
+
+def _canonical_voice_turn_id(*, turn_id: str, role: str) -> str:
+    """从控制面 turn 派生 canonical 账本稳定 ID。"""
+    digest = hashlib.sha256(f"voice:{turn_id}:{role}".encode()).hexdigest()[:48]
+    return f"voice_{digest}"
 
 
 async def _mirror_voice_turn_to_conversation(
@@ -264,6 +274,7 @@ async def _mirror_voice_turn_to_conversation(
         started_at=started_at,
         ended_at=ended_at,
         provider_meta_json={"source": "voice_turn", "voice_turn_id": turn_id, **(provider_meta_json or {})},
+        turn_id=_canonical_voice_turn_id(turn_id=turn_id, role="user"),
     )
     if assistant_message:
         await conversation_service.append_turn(
@@ -276,6 +287,7 @@ async def _mirror_voice_turn_to_conversation(
             started_at=started_at,
             ended_at=ended_at,
             provider_meta_json={"source": "voice_turn", "voice_turn_id": turn_id, **(provider_meta_json or {})},
+            turn_id=_canonical_voice_turn_id(turn_id=turn_id, role="assistant"),
         )
 
 
@@ -392,6 +404,7 @@ async def bootstrap_session(
             "session_id": onboard_session.session_id,
             "opening_message": opening_message,
             "covered_topics": onboard_session.covered_topics,
+            "insights": getattr(onboard_session, "insights", []),
             "can_extract": onboard_session.can_extract,
             "phase": onboard_session.phase,
             "message_count": onboard_session.message_count,
@@ -403,6 +416,7 @@ async def bootstrap_session(
                 "session_id": onboard_state.session_id,
                 "opening_message": "",
                 "covered_topics": onboard_state.covered_topics,
+                "insights": getattr(onboard_state, "insights", []),
                 "can_extract": onboard_state.can_extract,
                 "phase": onboard_state.phase,
                 "message_count": onboard_state.message_count,
@@ -474,6 +488,7 @@ async def open_session(
             "session_id": onboard_session.session_id,
             "opening_message": opening_message,
             "covered_topics": onboard_session.covered_topics,
+            "insights": getattr(onboard_session, "insights", []),
             "can_extract": onboard_session.can_extract,
             "phase": onboard_session.phase,
             "message_count": onboard_session.message_count,
@@ -687,6 +702,67 @@ async def text_turn(
             provider_session_id=getattr(session, "provider_session_id", None),
         )
 
+    if payload.turn_id:
+        existing_turn = await db.scalar(
+            select(VoiceTurn).where(
+                VoiceTurn.session_id == session.session_id,
+                VoiceTurn.turn_id == payload.turn_id,
+            )
+        )
+        if existing_turn is not None:
+            if existing_turn.user_transcript_final != text:
+                raise HTTPException(
+                    status_code=409,
+                    detail={"code": "TURN_CONFLICT", "message": "同一 turn_id 内容冲突"},
+                )
+            try:
+                await _mirror_voice_text_turn_to_conversation(
+                    db=db,
+                    session=session,
+                    turn_id=existing_turn.turn_id,
+                    user_message=existing_turn.user_transcript_final,
+                    assistant_message=existing_turn.assistant_response_final,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "voice.text_turn_replay_conversation_mirror_failed session_id=%s turn_id=%s error=%s",
+                    session.session_id,
+                    existing_turn.turn_id,
+                    exc,
+                )
+                await db.rollback()
+
+            memory_version = await voice_memory_service.get_memory_version(
+                db=db,
+                user_id=current_user_id,
+                match_id=session.match_id,
+            )
+
+            async def replay_generator():
+                assistant_message = existing_turn.assistant_response_final or ""
+                if assistant_message:
+                    yield f"data: {json.dumps({'type': 'delta', 'text': assistant_message}, ensure_ascii=False)}\n\n"
+                replay_meta = {
+                    "type": "meta",
+                    "session_id": session.session_id,
+                    "turn_id": existing_turn.turn_id,
+                    "assistant_message": assistant_message,
+                    "memory_version": memory_version,
+                    "onboarding_meta": None,
+                    "replayed": True,
+                }
+                yield f"data: {json.dumps(replay_meta, ensure_ascii=False)}\n\n"
+                yield f"data: {json.dumps({'type': 'done'})}\n\n"
+
+            return StreamingResponse(
+                replay_generator(),
+                media_type="text/event-stream",
+                headers={
+                    "Cache-Control": "no-cache",
+                    "X-Accel-Buffering": "no",
+                },
+            )
+
     turns = await voice_ledger_service.list_recent_turns(db=db, session_id=session.session_id, limit=20)
     history: list[dict[str, str]] = []
     next_sequence_no = 1
@@ -825,7 +901,7 @@ async def text_turn(
         )
 
         now = datetime.now(UTC)
-        turn_id = uuid4().hex
+        turn_id = payload.turn_id or uuid4().hex
 
         if session.mode != "listening_record":
             result = await voice_ledger_service.commit_turn(
@@ -848,6 +924,7 @@ async def text_turn(
                 await _mirror_voice_text_turn_to_conversation(
                     db=db,
                     session=session,
+                    turn_id=turn_id,
                     user_message=text,
                     assistant_message=assistant_message,
                 )
@@ -875,6 +952,7 @@ async def text_turn(
                 await _mirror_voice_text_turn_to_conversation(
                     db=db,
                     session=session,
+                    turn_id=turn_id,
                     user_message=text,
                     assistant_message=None,
                 )

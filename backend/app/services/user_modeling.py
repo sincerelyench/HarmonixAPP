@@ -1,4 +1,3 @@
-import json
 from datetime import datetime, UTC
 from time import perf_counter
 
@@ -6,16 +5,23 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.gateway import ai_gateway
+from app.config import get_settings
 from app.db.redis import cache_delete
 from app.models.event import Event
 from app.models.user import User, UserEmbedding, UserTrait
 from app.schemas.user import TraitExtractionResult, UserTraitItem
 from app.services.event_service import event_service
 from app.services.llm_service import llm_service
-from app.utils.embedding import embedding_service
 from app.utils.logging import get_logger
+from app.utils.profile_embedding import (
+    EMBEDDING_SCHEMA_VERSION,
+    build_profile_embedding_text,
+    profile_embedding_content_hash,
+)
 
 logger = get_logger(__name__)
+settings = get_settings()
 
 TRAIT_SCHEMA: dict[str, object] = {
     "type": "object",
@@ -105,7 +111,7 @@ class UserModelingService:
         trait_items = self._to_trait_items(traits)
         await self._replace_traits(db=db, user_id=user_id, traits=trait_items)
         try:
-            await self._upsert_embedding(db=db, user_id=user_id, traits=traits)
+            await self._upsert_embedding(db=db, user_id=user_id, traits=trait_items)
         except Exception as exc:
             logger.warning(
                 "user_modeling.embedding_upsert_failed user_id=%s error=%s",
@@ -283,13 +289,14 @@ class UserModelingService:
         await db.flush()
 
     async def _upsert_embedding(
-        self, db: AsyncSession, user_id: int, traits: TraitExtractionResult
+        self, db: AsyncSession, user_id: int, traits: list[UserTraitItem]
     ) -> None:
-        summary = json.dumps(
-            traits.model_dump(), ensure_ascii=True, separators=(",", ":")
-        )
-        vector = await embedding_service.get_embedding(
-            summary, cache_key=f"embedding:{user_id}"
+        content = build_profile_embedding_text(traits)
+        content_hash = profile_embedding_content_hash(content)
+        vector = await ai_gateway.embed_text(
+            purpose="embedding.profile",
+            text=content,
+            cache_key=f"embedding:{user_id}",
         )
 
         now = datetime.now(UTC)
@@ -297,10 +304,25 @@ class UserModelingService:
         # violation when two concurrent requests both reach the INSERT branch.
         await db.execute(
             pg_insert(UserEmbedding)
-            .values(user_id=user_id, embedding=vector, updated_at=now)
+            .values(
+                user_id=user_id,
+                embedding=vector,
+                model_name=settings.doubao_embedding_model,
+                embedding_dim=len(vector),
+                content_hash=content_hash,
+                schema_version=EMBEDDING_SCHEMA_VERSION,
+                updated_at=now,
+            )
             .on_conflict_do_update(
                 index_elements=["user_id"],
-                set_={"embedding": vector, "updated_at": now},
+                set_={
+                    "embedding": vector,
+                    "model_name": settings.doubao_embedding_model,
+                    "embedding_dim": len(vector),
+                    "content_hash": content_hash,
+                    "schema_version": EMBEDDING_SCHEMA_VERSION,
+                    "updated_at": now,
+                },
             )
         )
 

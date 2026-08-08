@@ -70,3 +70,4 @@
 [{"name":"compile-path","duration":1659091,"timestamp":5377282638347,"id":83,"tags":{"trigger":"middleware"},"startTime":1786165549679,"traceId":"d9411992a9adad98"}]
 [{"name":"compile-path","duration":3370137,"timestamp":5377293961057,"id":84,"tags":{"trigger":"middleware"},"startTime":1786165561002,"traceId":"d9411992a9adad98"}]
 [{"name":"compile-path","duration":160484,"timestamp":5377297656899,"id":85,"tags":{"trigger":"middleware"},"startTime":1786165564697,"traceId":"d9411992a9adad98"}]
+[{"name":"hot-reloader","duration":145,"timestamp":5381248575846,"id":2,"tags":{"version":"16.1.1"},"startTime":1786169515635,"traceId":"1b77d516e7105b51"},{"name":"compile-path","duration":3415935,"timestamp":5381250173046,"id":3,"tags":{"trigger":"middleware"},"startTime":1786169517232,"traceId":"1b77d516e7105b51"}]

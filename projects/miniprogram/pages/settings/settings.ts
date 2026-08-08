@@ -1,0 +1,45 @@
+import { API_BASE_URL, LOCAL_API_BASE, PRODUCTION_API_BASE } from '../../config'
+import { toast } from '../../utils/toast'
+
+const STORAGE_KEY = 'ha2_api_base'
+
+Page({
+  data: {
+    apiBase: API_BASE_URL,
+  },
+
+  onShow() {
+    try {
+      const override = wx.getStorageSync(STORAGE_KEY)
+      this.setData({
+        apiBase: typeof override === 'string' && override ? override : API_BASE_URL,
+      })
+    } catch {
+      this.setData({ apiBase: API_BASE_URL })
+    }
+  },
+
+  onBase(e: { detail: { value: string } }) {
+    this.setData({ apiBase: e.detail.value })
+  },
+
+  saveBase() {
+    const v = this.data.apiBase.trim().replace(/\/+$/, '')
+    if (!v.startsWith('http')) {
+      toast('请输入以 http 开头的地址')
+      return
+    }
+    wx.setStorageSync(STORAGE_KEY, v)
+    toast('已保存，请重新编译小程序后生效', 'success')
+  },
+
+  resetBase() {
+    wx.removeStorageSync(STORAGE_KEY)
+    this.setData({ apiBase: PRODUCTION_API_BASE })
+    toast(`已恢复 ${PRODUCTION_API_BASE}`)
+  },
+
+  useLocal() {
+    this.setData({ apiBase: LOCAL_API_BASE })
+  },
+})

@@ -208,22 +208,39 @@ final class RealtimeWireProtocolTests: XCTestCase {
 
     // MARK: - Connect ID (StartConnection event=1)
 
-    func testStartConnectionEncodesConnectID() throws {
-        let connectID = "d1dcd999-9a9e-4ed6b227-8649e946f6c4"
+    func testStartConnectionMatchesOfficialEventOnlyFrame() throws {
+        let jsonPayload = Data("{}".utf8)
+        let frame = RealtimeWireProtocol.encodeFullClientRequest(
+            sequence: 0,
+            event: 1,
+            connectID: nil,
+            sessionID: nil,
+            jsonPayload: jsonPayload
+        )
+
+        // Official docs: [17 20 16 0 0 0 0 1 0 0 0 2 123 125]
+        let official: [UInt8] = [17, 20, 16, 0, 0, 0, 0, 1, 0, 0, 0, 2, 123, 125]
+        XCTAssertEqual(Array(frame), official)
+        XCTAssertEqual(frame[1], 0x14, "msg_type=0x1 flags=0x04 (event only, no sequence)")
+    }
+
+    func testStartConnectionOptionalConnectIDField() throws {
+        let connectID = "d1dcd999-9a9e-4ed6-b227-8649e946f6c4"
         let jsonPayload = try JSONSerialization.data(withJSONObject: [:])
         let frame = RealtimeWireProtocol.encodeFullClientRequest(
-            sequence: 1,
+            sequence: 0,
             event: 1,
             connectID: connectID,
             sessionID: nil,
             jsonPayload: jsonPayload
         )
 
-        let payloadSize = frame.testUInt32BE(at: 12)
-        XCTAssertEqual(payloadSize, UInt32(jsonPayload.count))
-
-        let decoded = String(data: frame.suffix(Int(payloadSize)), encoding: .utf8)
-        XCTAssertEqual(decoded, "{}")
+        XCTAssertEqual(frame[1] & 0x0F, 0x04, "event-only flags")
+        let idSize = frame.testUInt32BE(at: 8)
+        XCTAssertEqual(idSize, UInt32(connectID.utf8.count))
+        let idStart = 12
+        let decodedID = String(data: frame[idStart..<idStart + Int(idSize)], encoding: .utf8)
+        XCTAssertEqual(decodedID, connectID)
     }
 
     // MARK: - Decoding
@@ -270,18 +287,25 @@ final class RealtimeWireProtocolTests: XCTestCase {
     func testDecodeStartConnectionRoundTrip() throws {
         let jsonPayload = try JSONSerialization.data(withJSONObject: [:])
         let frame = RealtimeWireProtocol.encodeFullClientRequest(
-            sequence: 1,
+            sequence: 0,
             event: 1,
             connectID: "conn-abc-123",
             sessionID: nil,
             jsonPayload: jsonPayload
         )
 
-        XCTAssertThrowsError(try RealtimeWireProtocol.decodeResponse(frame)) { error in
-            guard case RealtimeWireProtocol.ProtocolError.incompleteHeader = error else {
-                return XCTFail("Expected incompleteHeader, got \(error)")
-            }
-        }
+        let packet = try RealtimeWireProtocol.decodeResponse(frame)
+        XCTAssertEqual(packet.event, 1)
+        XCTAssertEqual(packet.connectID, "conn-abc-123")
+        XCTAssertEqual(packet.payload, jsonPayload)
+    }
+
+    func testDecodeOfficialStartConnectionExample() throws {
+        let official = Data([17, 20, 16, 0, 0, 0, 0, 1, 0, 0, 0, 2, 123, 125])
+        let packet = try RealtimeWireProtocol.decodeResponse(official)
+        XCTAssertEqual(packet.event, 1)
+        XCTAssertNil(packet.connectID)
+        XCTAssertEqual(String(data: packet.payload, encoding: .utf8), "{}")
     }
 
     // MARK: - Decode Server-like Packets

@@ -31,6 +31,7 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     openid: Mapped[str] = mapped_column(Text, nullable=True, unique=True, index=True)
+    phone: Mapped[str] = mapped_column(Text, nullable=True)  # WeChat-bound mobile (P1-06)
     nickname: Mapped[str] = mapped_column(Text, nullable=True)
     gender: Mapped[str] = mapped_column(Text, nullable=True)
     age: Mapped[int] = mapped_column(Integer, nullable=True)
@@ -143,6 +144,9 @@ class UserSettings(Base):
     privacy_show_online_status: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True
     )
+    # Intro consent (P1-02): optional photo / virtual-avatar sharing.
+    consent_share_photo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    consent_share_avatar: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
 

@@ -59,5 +59,8 @@ jobs:
       - name: Mypy
         run: mypy app
 
+      - name: Smoke (critical path)
+        run: pytest tests -m smoke -q --tb=short
+
       - name: Run tests
         run: pytest tests

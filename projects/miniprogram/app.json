@@ -1,0 +1,55 @@
+{
+  "pages": [
+    "pages/login/login",
+    "pages/ai/ai",
+    "pages/match/match",
+    "pages/crush/crush",
+    "pages/profile/profile",
+    "pages/register/register",
+    "pages/onboarding/onboarding",
+    "pages/match-detail/match-detail",
+    "pages/crush-chat/crush-chat",
+    "pages/settings/settings"
+  ],
+  "window": {
+    "backgroundTextStyle": "light",
+    "navigationBarBackgroundColor": "#0E0B1A",
+    "navigationBarTitleText": "合拍实验室",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#0E0B1A"
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#9C95A8",
+    "selectedColor": "#F5C9A8",
+    "backgroundColor": "#0E0B1A",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/ai/ai",
+        "text": "AI"
+      },
+      {
+        "pagePath": "pages/match/match",
+        "text": "合拍"
+      },
+      {
+        "pagePath": "pages/crush/crush",
+        "text": "心动"
+      },
+      {
+        "pagePath": "pages/profile/profile",
+        "text": "我的"
+      }
+    ]
+  },
+  "permission": {
+    "scope.record": {
+      "desc": "用于 AI 倾听模式与语音输入"
+    }
+  },
+  "usingComponents": {},
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

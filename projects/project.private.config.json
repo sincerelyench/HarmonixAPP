@@ -1,0 +1,8 @@
+{
+  "description": "Local overrides. appid here wins over project.config.json touristappid. Do not commit secrets.",
+  "appid": "wx6c4ac2c15f287956",
+  "projectname": "ha2-miniprogram",
+  "setting": {
+    "urlCheck": false
+  }
+}

@@ -3,6 +3,9 @@ import SwiftUI
 struct UnifiedChatView: View {
     @Bindable var store: AppStore
 
+    @State private var aiMode: AITabMode = .companion
+    @State private var didApplyDefaultMode = false
+
     @State private var isLoadingSessions = false
     @State private var isLoadingConversation = false
     @State private var isStreaming = false
@@ -14,14 +17,54 @@ struct UnifiedChatView: View {
     @State private var subtitle = "把想说的话留在这里，语音页只负责实时交流。"
     @State private var draft = ""
     @State private var selectionGeneration = 0
-    // C2: structured profile summary + recent cognitive updates shown above the chat.
+
     @State private var relationshipProfile: RelationshipProfileResponse?
     @State private var recentUpdates: [TraitRefreshCandidateItem] = []
     @State private var discoverTopics: [DiscoverTopic] = []
-    @State private var showCompanionVoice = false
-    @State private var showListeningVoice = false
+
+    /// Archive-mode (完善档案) session + coverage, driven by onboard APIs.
+    @State private var archiveSessionID: String?
+    @State private var archiveCoveredTopics: [String] = []
+    @State private var archiveCanExtract = false
+    @State private var archiveCoverageTip: String? = nil
+    @State private var archiveCoverageTipToken = 0
+    @State private var skipNextArchiveCoverageTip = false
+
+    @State private var presentedVoice: PresentedVoice?
     @State private var showHistory = false
     @FocusState private var inputFocused: Bool
+
+    private enum PresentedVoice: Identifiable {
+        case companion(sessionID: String?)
+        case listening
+        case archive
+
+        var id: String {
+            switch self {
+            case .companion: return "companion"
+            case .listening: return "listening"
+            case .archive: return "archive"
+            }
+        }
+    }
+
+    private static let archiveAllTopics = [
+        "work_identity",
+        "relationship_vision",
+        "conflict_approach",
+        "lifestyle_values",
+        "family_timeline",
+        "self_awareness",
+    ]
+
+    private static let archiveTopicLabels: [String: String] = [
+        "work_identity": "工作与日常",
+        "relationship_vision": "理想关系",
+        "conflict_approach": "处理矛盾",
+        "lifestyle_values": "生活方式与价值观",
+        "family_timeline": "家庭与婚姻期待",
+        "self_awareness": "自我认识",
+    ]
 
     var body: some View {
         NavigationStack {
@@ -35,24 +78,65 @@ struct UnifiedChatView: View {
 
                 VStack(spacing: HXSpacing.sm) {
                     headerBar
-                    profileSummaryStrip
-                    quickSwitcher
-                    conversationCard
-                    composerSection
+                    modeSwitcher
+
+                    switch aiMode {
+                    case .plan:
+                        ImprovementPlanView(store: store, embedded: true)
+                            .padding(.horizontal, HXSpacing.lg)
+                    case .archive, .companion:
+                        if aiMode == .companion {
+                            profileSummaryStrip
+                            quickSwitcher
+                        } else if archiveCanExtract {
+                            archiveExtractStrip
+                        }
+                        conversationCard
+                        composerSection
+                    }
                 }
                 .padding(.top, HXSpacing.xs)
                 .padding(.bottom, HXSpacing.md)
+
+                if let tip = archiveCoverageTip {
+                    VStack {
+                        Spacer()
+                        Text(tip)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(HXColor.textPrimary)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(HXColor.accent.opacity(0.35), lineWidth: 1)
+                            )
+                            .padding(.horizontal, HXSpacing.lg)
+                            .padding(.bottom, 100)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    .allowsHitTesting(false)
+                }
             }
             .toolbar(.hidden, for: .navigationBar)
             .contentShape(Rectangle())
             .onTapGesture {
                 inputFocused = false
             }
-            .fullScreenCover(isPresented: $showCompanionVoice) {
-                VoiceChatView(store: store, companionSessionID: voiceEntrySessionID, initialMode: .companion)
-            }
-            .fullScreenCover(isPresented: $showListeningVoice) {
-                VoiceChatView(store: store, initialMode: .listeningRecord)
+            .fullScreenCover(item: $presentedVoice) { voice in
+                switch voice {
+                case let .companion(sessionID):
+                    VoiceChatView(store: store, companionSessionID: sessionID, initialMode: .companion)
+                case .listening:
+                    VoiceChatView(store: store, initialMode: .listeningRecord)
+                case .archive:
+                    VoiceChatView(
+                        store: store,
+                        initialMode: .onboarding,
+                        entryContext: .onboarding(openingMessage: nil)
+                    )
+                }
             }
             .sheet(isPresented: $showHistory) {
                 NavigationStack {
@@ -82,11 +166,14 @@ struct UnifiedChatView: View {
             }
         }
         .task {
-            // Consume any session handoff (e.g. from a voice session) set before this
-            // view became active, so we open directly on the latest written session.
+            await applyDefaultModeIfNeeded()
             let pending = store.pendingSessionID
             store.pendingSessionID = nil
-            await loadSessions(selecting: pending)
+            if aiMode == .companion {
+                await loadSessions(selecting: pending)
+            } else if aiMode == .archive {
+                await loadArchiveSession()
+            }
         }
         .task {
             await loadProfileSummary()
@@ -100,53 +187,135 @@ struct UnifiedChatView: View {
         .onChange(of: store.pendingSessionID) { _, newValue in
             if let sessionID = newValue {
                 store.pendingSessionID = nil
+                aiMode = .companion
                 Task { await loadSessions(selecting: sessionID) }
             }
         }
+        .onChange(of: aiMode) { _, newMode in
+            inputFocused = false
+            Task { await handleModeChange(newMode) }
+        }
         .onAppear {
-            // Re-fetch the current session on reappear (tab switch / pop back) so turns
-            // added elsewhere (e.g. a voice session) show without a manual refresh.
-            Task { await reloadCurrentSessionIfPossible() }
+            Task { await reloadCurrentSurfaceIfPossible() }
+        }
+        .onChange(of: store.hasCompletedOnboarding) { _, complete in
+            // Only auto-route when user has not manually switched yet this visit
+            // and we still sit on the pre-default mode path after a profile sync.
+            guard !didApplyDefaultMode else { return }
+            aiMode = AITabRouting.defaultMode(archiveComplete: complete)
         }
     }
 
-    private var headerBar: some View {
-        HXChatNavBar(title) {
-            HStack(spacing: HXSpacing.sm) {
-                Button {
-                    showHistory = true
-                } label: {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(HXColor.textPrimary)
-                        .frame(width: 36, height: 36)
-                        .background(HXColor.cardBackground, in: Circle())
-                        .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 6, x: 0, y: 3)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("会话历史")
+    // MARK: - Header
 
-                Button {
-                    showCompanionVoice = true
-                } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "phone.connection.fill")
-                            .font(.system(size: 12, weight: .bold))
-                        Text("通话")
-                            .font(.system(size: 13, weight: .semibold))
+    private var headerBar: some View {
+        HXChatNavBar(headerTitle) {
+            HStack(spacing: HXSpacing.sm) {
+                if aiMode != .plan {
+                    Button {
+                        showHistory = true
+                    } label: {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(HXColor.textPrimary)
+                            .frame(width: 36, height: 36)
+                            .background(HXColor.cardBackground, in: Circle())
+                            .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 6, x: 0, y: 3)
                     }
-                    .foregroundStyle(HXColor.textPrimary)
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 8)
-                    .background(HXColor.cardBackground, in: Capsule(style: .continuous))
-                    .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 6, x: 0, y: 3)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("会话历史")
+
+                    Button {
+                        openVoiceForCurrentMode()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "phone.connection.fill")
+                                .font(.system(size: 12, weight: .bold))
+                            Text("通话")
+                                .font(.system(size: 13, weight: .semibold))
+                        }
+                        .foregroundStyle(HXColor.textPrimary)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 8)
+                        .background(HXColor.cardBackground, in: Capsule(style: .continuous))
+                        .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 6, x: 0, y: 3)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
     }
 
-    // MARK: - Inline quick switcher (recent sessions across all modes)
+    private var headerTitle: String {
+        switch aiMode {
+        case .archive: return "完善档案"
+        case .companion: return title
+        case .plan: return "吸引力提升"
+        }
+    }
+
+    // MARK: - Mode switcher
+
+    private var modeSwitcher: some View {
+        HStack(spacing: 4) {
+            ForEach(AITabMode.allCases) { mode in
+                Button {
+                    guard aiMode != mode else { return }
+                    aiMode = mode
+                } label: {
+                    Text(mode.title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(aiMode == mode ? HXColor.textPrimary : HXColor.textTertiary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .background(
+                            Group {
+                                if aiMode == mode {
+                                    Capsule(style: .continuous)
+                                        .fill(HXColor.cardBackground)
+                                } else {
+                                    Color.clear
+                                }
+                            }
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(4)
+        .background(HXColor.cardBackgroundMuted, in: Capsule(style: .continuous))
+        .padding(.horizontal, HXSpacing.lg)
+    }
+
+    // MARK: - Archive extract affordance (no permanent dimension checklist)
+
+    private var archiveExtractStrip: some View {
+        Text("档案已够提炼，可以说「帮我整理画像」继续")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(HXColor.accent)
+            .padding(.horizontal, HXSpacing.lg)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func presentArchiveCoverageTip(for topicKey: String) {
+        let label = Self.archiveTopicLabels[topicKey] ?? topicKey
+        archiveCoverageTipToken += 1
+        let token = archiveCoverageTipToken
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
+            archiveCoverageTip = "对你的「\(label)」了解增加了"
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 2_600_000_000)
+            guard token == archiveCoverageTipToken else { return }
+            withAnimation(.easeOut(duration: 0.25)) {
+                archiveCoverageTip = nil
+            }
+        }
+    }
+
+    // MARK: - Companion session chips
 
     @ViewBuilder private var quickSwitcher: some View {
         if !sessions.isEmpty {
@@ -213,43 +382,34 @@ struct UnifiedChatView: View {
         }
     }
 
-    // MARK: - C2: structured profile summary (collapsed to a slim strip)
+    // MARK: - Profile strip (companion only)
 
     private var profileSummaryStrip: some View {
-        NavigationLink {
-            ImprovementPlanView(store: store)
-        } label: {
-            HStack(spacing: HXSpacing.md) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(HXColor.accent)
+        HStack(spacing: HXSpacing.md) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(HXColor.accent)
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("婚恋档案摘要")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(HXColor.textPrimary)
-                    Text(summaryStripSubtitle)
-                        .font(.caption)
-                        .foregroundStyle(HXColor.textTertiary)
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: HXSpacing.sm)
-
-                Text("提升计划")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(HXColor.accent)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 11, weight: .bold))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("婚恋档案摘要")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(HXColor.textPrimary)
+                Text(summaryStripSubtitle)
+                    .font(.caption)
                     .foregroundStyle(HXColor.textTertiary)
+                    .lineLimit(1)
             }
-            .padding(.horizontal, HXSpacing.md)
-            .padding(.vertical, 11)
-            .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 7, x: 0, y: 3)
+
+            Spacer(minLength: HXSpacing.sm)
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, HXSpacing.md)
+        .padding(.vertical, 11)
+        .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 7, x: 0, y: 3)
         .padding(.horizontal, HXSpacing.lg)
+        .onTapGesture {
+            aiMode = .plan
+        }
     }
 
     private var summaryStripSubtitle: String {
@@ -295,6 +455,8 @@ struct UnifiedChatView: View {
             || !profile.relationshipPriorities.isEmpty
     }
 
+    // MARK: - Conversation
+
     private var conversationCard: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -321,9 +483,10 @@ struct UnifiedChatView: View {
                                     .lineSpacing(2)
                             }
 
-                            DailyQuestionCard(store: store)
-
-                            discoverTopicsSection
+                            if aiMode == .companion {
+                                DailyQuestionCard(store: store)
+                                discoverTopicsSection
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 28)
@@ -349,7 +512,7 @@ struct UnifiedChatView: View {
                 scrollConversationToBottom(using: proxy)
             }
             .refreshable {
-                await reloadCurrentSessionIfPossible()
+                await reloadCurrentSurfaceIfPossible()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -402,11 +565,12 @@ struct UnifiedChatView: View {
 
     private func loadDiscoverTopics() async {
         guard discoverTopics.isEmpty else { return }
-        // Non-critical conversation starters; stay silent on failure.
         if let response = try? await store.aiService.discoverTopics() {
             discoverTopics = response.topics
         }
     }
+
+    // MARK: - Composer
 
     private var composerSection: some View {
         VStack(alignment: .leading, spacing: HXSpacing.sm) {
@@ -429,7 +593,9 @@ struct UnifiedChatView: View {
                     .tint(HXColor.accent)
                     .focused($inputFocused)
                     .onChange(of: draft) { _, newValue in
-                        persistCompanionDraft(newValue)
+                        if aiMode == .companion {
+                            persistCompanionDraft(newValue)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -438,17 +604,20 @@ struct UnifiedChatView: View {
                 .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 7, x: 0, y: 3)
 
-                Button {
-                    showListeningVoice = true
-                } label: {
-                    Image(systemName: "waveform")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(HXColor.textPrimary)
-                        .frame(width: 46, height: 46)
-                        .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 7, x: 0, y: 3)
+                if aiMode == .companion {
+                    Button {
+                        presentedVoice = .listening
+                    } label: {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(HXColor.textPrimary)
+                            .frame(width: 46, height: 46)
+                            .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 7, x: 0, y: 3)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("倾听记录")
                 }
-                .buttonStyle(.plain)
 
                 Button {
                     Task { await sendMessage() }
@@ -462,6 +631,7 @@ struct UnifiedChatView: View {
                 }
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isStreaming || isLoadingConversation)
             }
+<<<<<<< Updated upstream
 
             HStack {
                 Button {
@@ -480,44 +650,68 @@ struct UnifiedChatView: View {
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(HXColor.textTertiary)
             }
+=======
+>>>>>>> Stashed changes
         }
         .padding(.horizontal, HXSpacing.lg)
     }
 
     private var emptyTitle: String {
-        if selectedSessionID == nil {
-            return "把今天真实的状态说出来"
+        switch aiMode {
+        case .archive:
+            return store.hasCompletedOnboarding ? "继续完善你的档案" : "一起建立你的婚恋档案"
+        case .companion:
+            if selectedSessionID == nil {
+                return "把今天真实的状态说出来"
+            }
+            if activeSessionMode == "onboarding" {
+                return "这是你的 onboarding 成长记录"
+            }
+            if activeSessionMode == "listening_record" {
+                return "这是你的倾听记录历史"
+            }
+            return "这个会话里还没有消息"
+        case .plan:
+            return ""
         }
-        if activeSessionMode == "onboarding" {
-            return "这是你的 onboarding 成长记录"
-        }
-        if activeSessionMode == "listening_record" {
-            return "这是你的倾听记录历史"
-        }
-        return "这个会话里还没有消息"
     }
 
     private var emptySubtitle: String {
-        if selectedSessionID == nil {
-            return "这里承载你和 AI 的长期对话。可以直接打字，也可以从右侧语音入口进入实时交流。"
+        switch aiMode {
+        case .archive:
+            return "我会围绕工作、理想关系、矛盾处理等六个方面引导你，把真实的你说清楚。"
+        case .companion:
+            if selectedSessionID == nil {
+                return "这里承载你和 AI 的长期对话。可以直接打字，也可以从右侧语音入口进入实时交流。"
+            }
+            if activeSessionMode == "onboarding" || activeSessionMode == "listening_record" {
+                return "这里保留历史查看；发送新消息会开始新的陪伴对话。"
+            }
+            return "你可以继续发送文字，完整历史会持续保留在这里。"
+        case .plan:
+            return ""
         }
-        if activeSessionMode == "onboarding" || activeSessionMode == "listening_record" {
-            return "这里保留历史查看；发送新消息会开始新的陪伴对话。"
-        }
-        return "你可以继续发送文字，完整历史会持续保留在这里。"
     }
 
     private var composerPlaceholder: String {
-        if activeSessionMode == "onboarding" || activeSessionMode == "listening_record" {
-            return "发新消息会开始新的陪伴对话…"
+        switch aiMode {
+        case .archive:
+            return "说说和婚恋相关的真实想法…"
+        case .companion:
+            if activeSessionMode == "onboarding" || activeSessionMode == "listening_record" {
+                return "发新消息会开始新的陪伴对话…"
+            }
+            return "把你现在最真实的想法发给我…"
+        case .plan:
+            return ""
         }
-        return "把你现在最真实的想法发给我…"
     }
 
     private var continuationHintText: String? {
+        guard aiMode == .companion else { return nil }
         switch activeSessionMode {
         case "onboarding":
-            return "你现在查看的是 onboarding 历史。这里保留的是你建立婚恋档案的过程，新消息会开启新的陪伴对话。"
+            return "你现在查看的是 onboarding 历史。新消息会开启新的陪伴对话。"
         case "listening_record":
             return "你现在查看的是倾听记录历史。语音页负责实时交流，这里负责沉淀真正需要回看的内容。"
         default:
@@ -570,10 +764,84 @@ struct UnifiedChatView: View {
         .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
+    // MARK: - Mode lifecycle
+
+    private func applyDefaultModeIfNeeded() async {
+        await store.refreshProfileState()
+        guard !didApplyDefaultMode else { return }
+        aiMode = AITabRouting.defaultMode(archiveComplete: store.hasCompletedOnboarding)
+        didApplyDefaultMode = true
+    }
+
+    private func handleModeChange(_ mode: AITabMode) async {
+        switch mode {
+        case .archive:
+            await loadArchiveSession()
+        case .companion:
+            await loadSessions(selecting: selectedSessionID)
+        case .plan:
+            break
+        }
+    }
+
+    private func openVoiceForCurrentMode() {
+        // Product default for「通话」/语音助手: companion (陪聊), not listening/onboarding.
+        // Archive tab still opens companion; incomplete-archive steering lives in companion prompts.
+        // Explicit「倾听记录」entry remains via presentedVoice = .listening.
+        switch aiMode {
+        case .archive, .companion:
+            presentedVoice = .companion(sessionID: voiceEntrySessionID)
+        case .plan:
+            break
+        }
+    }
+
+    private func reloadCurrentSurfaceIfPossible() async {
+        switch aiMode {
+        case .archive:
+            await loadArchiveSession()
+        case .companion:
+            await reloadCurrentSessionIfPossible()
+        case .plan:
+            break
+        }
+    }
+
+    // MARK: - Archive (完善档案) data
+
+    private func loadArchiveSession() async {
+        isLoadingConversation = true
+        let gen = selectionGeneration
+        defer { if selectionGeneration == gen { isLoadingConversation = false } }
+
+        do {
+            let session = try await store.onboardService.getSession()
+            guard selectionGeneration == gen else { return }
+            archiveSessionID = session.sessionId
+            skipNextArchiveCoverageTip = true
+            archiveCoveredTopics = session.coveredTopics
+            archiveCanExtract = session.canExtract
+            activeSessionMode = "onboarding"
+            selectedSessionID = session.sessionId
+            title = "完善档案"
+            subtitle = "围绕六个领域补齐匹配档案"
+            var loaded: [ChatMessage] = session.history.map {
+                ChatMessage(id: UUID().uuidString, role: $0.role, content: $0.content)
+            }
+            if loaded.isEmpty {
+                let opening = session.openingMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !opening.isEmpty {
+                    loaded = [ChatMessage(id: "archive-opening", role: "assistant", content: opening)]
+                }
+            }
+            messages = loaded
+        } catch {
+            guard selectionGeneration == gen else { return }
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
     private func loadProfileSummary() async {
-        // C2: load the structured profile + recent cognitive updates for the AI Tab
-        // summary. Both are non-critical; failures degrade gracefully to the
-        // "档案建立后展示" empty state without surfacing an error alert.
         async let profileTask = store.userService.relationshipProfile()
         async let updatesTask = store.userService.traitRefreshCandidates(status: "pending", limit: 5)
 
@@ -662,15 +930,56 @@ struct UnifiedChatView: View {
         messages.append(ChatMessage(role: "assistant", content: "", streaming: true))
 
         do {
-            let stream = try store.companionService.streamChat(message: text, sessionID: streamSessionIDForSend)
+            let stream: AsyncThrowingStream<StreamEvent, Error>
+            switch aiMode {
+            case .archive:
+                stream = try store.onboardService.streamChat(message: text, sessionID: archiveSessionID)
+            case .companion:
+                stream = try store.companionService.streamChat(message: text, sessionID: streamSessionIDForSend)
+            case .plan:
+                isStreaming = false
+                return
+            }
+
             for try await event in stream {
                 switch event {
                 case let .delta(chunk):
                     appendAssistantChunk(chunk)
                 case let .meta(meta):
-                    if let newSessionID = meta.sessionId, !newSessionID.isEmpty {
+                    if aiMode == .archive {
+                        if let newSessionID = meta.sessionId, !newSessionID.isEmpty {
+                            archiveSessionID = newSessionID
+                            selectedSessionID = newSessionID
+                        }
+                        if let covered = meta.coveredTopics {
+                            let oldSet = Set(archiveCoveredTopics)
+                            let newly = Set(covered).subtracting(oldSet)
+                                .intersection(Self.archiveAllTopics)
+                            archiveCoveredTopics = covered
+                            if !skipNextArchiveCoverageTip,
+                               let first = Self.archiveAllTopics.first(where: { newly.contains($0) }) {
+                                presentArchiveCoverageTip(for: first)
+                            }
+                            skipNextArchiveCoverageTip = false
+                        }
+                        if let canExtract = meta.canExtract {
+                            archiveCanExtract = canExtract
+                        }
+                        activeSessionMode = "onboarding"
+                    } else if let newSessionID = meta.sessionId, !newSessionID.isEmpty {
                         selectedSessionID = newSessionID
                         activeSessionMode = "companion"
+                        if let covered = meta.coveredTopics {
+                            let oldSet = Set(archiveCoveredTopics)
+                            let newly = Set(covered).subtracting(oldSet)
+                                .intersection(Self.archiveAllTopics)
+                            archiveCoveredTopics = covered
+                            if !skipNextArchiveCoverageTip,
+                               let first = Self.archiveAllTopics.first(where: { newly.contains($0) }) {
+                                presentArchiveCoverageTip(for: first)
+                            }
+                            skipNextArchiveCoverageTip = false
+                        }
                     }
                 case .done:
                     finishStreamingMessage()
@@ -680,8 +989,15 @@ struct UnifiedChatView: View {
                 }
             }
             finishStreamingMessage()
-            await reloadCurrentSessionIfPossible()
-            await loadSessions(selecting: selectedSessionID)
+            if aiMode == .companion {
+                await reloadCurrentSessionIfPossible()
+                await loadSessions(selecting: selectedSessionID)
+            } else if aiMode == .archive {
+                // Keep local transcript; refresh coverage from session if needed.
+                if archiveCoveredTopics.isEmpty {
+                    await loadArchiveSession()
+                }
+            }
         } catch {
             replaceStreamingAssistant(with: "AI 暂时不可用，请稍后重试")
             finishStreamingMessage()
@@ -709,11 +1025,12 @@ struct UnifiedChatView: View {
     }
 
     private func reloadCurrentSessionIfPossible() async {
+        guard aiMode == .companion else { return }
         guard let selectedSessionID, !selectedSessionID.isEmpty else { return }
         await selectSession(selectedSessionID)
     }
 
-    // MARK: - History management (shared with ChatHistoryView)
+    // MARK: - History management
 
     private func deleteSessionFromHistory(_ sessionID: String) async {
         do {
@@ -733,7 +1050,13 @@ struct UnifiedChatView: View {
             store.resetOnboardingProgressAfterHistoryClear()
             sessions.removeAll()
             startNewConversation(clearDraft: false)
-            await loadSessions(selecting: nil)
+            didApplyDefaultMode = false
+            await applyDefaultModeIfNeeded()
+            if aiMode == .companion {
+                await loadSessions(selecting: nil)
+            } else if aiMode == .archive {
+                await loadArchiveSession()
+            }
         } catch {
             store.errorMessage = error.localizedDescription
         }
@@ -802,5 +1125,4 @@ struct UnifiedChatView: View {
             action()
         }
     }
-
 }

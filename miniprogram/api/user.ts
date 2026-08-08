@@ -1,6 +1,6 @@
 // api/user.ts
 
-import { apiRequest, API_BASE_URL, arrayBufferToString } from './client'
+import { apiRequest, API_BASE_URL, createUtf8StreamDecoder } from './client'
 import { store } from '../store/store'
 import { logger } from '../utils/logger'
 
@@ -68,6 +68,10 @@ export function getOnboardSession(): Promise<OnboardSessionInfo> {
  *   {"type":"done"}
  *   {"type":"error","message":"..."}
  */
+/**
+ * Send a message to onboard-chat and consume SSE via enableChunked.
+ * Returns a cancel function (abort + ignore further callbacks).
+ */
 export function streamOnboardChat(
   message: string,
   sessionId: string | null,
@@ -75,14 +79,16 @@ export function streamOnboardChat(
   onMeta: (meta: OnboardChatMeta) => void,
   onDone: () => void,
   onError: (msg: string) => void,
-): WechatMiniprogram.RequestTask {
+): () => void {
   const token = store.get('token') as string | undefined
   const authHeader: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
 
   const url = `${API_BASE_URL}/user/onboard-chat`
   logger.debug('api', `STREAM POST /user/onboard-chat`)
 
+  let cancelled = false
   let buffer = ''
+  const utf8 = createUtf8StreamDecoder()
 
   const task = wx.request({
     url,
@@ -93,8 +99,10 @@ export function streamOnboardChat(
       ...authHeader,
     },
     enableChunked: true,
-    responseType: 'text',
+    responseType: 'arraybuffer',
     success(res) {
+      if (cancelled) return
+      buffer += utf8.flush()
       if (res.statusCode < 200 || res.statusCode >= 300) {
         onError(`请求失败 (${res.statusCode})`)
         return
@@ -102,14 +110,15 @@ export function streamOnboardChat(
       onDone()
     },
     fail(err) {
+      if (cancelled) return
       logger.error('api', `onboard-chat stream error: ${err.errMsg}`)
       onError('网络连接失败，请稍后再试')
     },
   })
 
   task.onChunkReceived((res) => {
-    const chunk = arrayBufferToString(res.data)
-    buffer += chunk
+    if (cancelled) return
+    buffer += utf8.decode(res.data)
 
     const lines = buffer.split('\n')
     buffer = lines.pop() ?? ''
@@ -140,8 +149,10 @@ export function streamOnboardChat(
           })
         } else if (event.type === 'done') {
           onDone()
+          cancelled = true
         } else if (event.type === 'error') {
           onError(event.message ?? '未知错误')
+          cancelled = true
         }
       } catch {
         // Ignore malformed SSE lines
@@ -149,7 +160,10 @@ export function streamOnboardChat(
     }
   })
 
-  return task
+  return () => {
+    cancelled = true
+    try { task.abort() } catch { /* ignore */ }
+  }
 }
 
 export function getUser(userId?: number): Promise<UserProfile> {
@@ -158,9 +172,41 @@ export function getUser(userId?: number): Promise<UserProfile> {
 }
 
 export function patchUser(
-  payload: Partial<Pick<UserProfile, 'nickname' | 'gender' | 'age' | 'location'>>
+  payload: Partial<Pick<UserProfile, 'nickname' | 'gender' | 'age' | 'location'>> & {
+    onboarding_stage?: 'intro_seen'
+  }
 ): Promise<UserProfile> {
   return apiRequest<UserProfile>('/user/me', {
+    method: 'PATCH',
+    data: payload as unknown as Record<string, unknown>,
+  })
+}
+
+export interface RelationshipProfile {
+  self_profile: string[]
+  ideal_partner_profile: string[]
+  relationship_priorities: string[]
+  growth_plan: string[]
+}
+
+export function getRelationshipProfile(): Promise<RelationshipProfile> {
+  return apiRequest<RelationshipProfile>('/user/relationship-profile')
+}
+
+export function patchRelationshipProfile(
+  payload: Partial<RelationshipProfile>
+): Promise<RelationshipProfile> {
+  return apiRequest<RelationshipProfile>('/user/relationship-profile', {
+    method: 'PATCH',
+    data: payload as unknown as Record<string, unknown>,
+  })
+}
+
+export function patchUserSettings(payload: {
+  consent_share_photo?: boolean
+  consent_share_avatar?: boolean
+}): Promise<unknown> {
+  return apiRequest('/user/settings', {
     method: 'PATCH',
     data: payload as unknown as Record<string, unknown>,
   })

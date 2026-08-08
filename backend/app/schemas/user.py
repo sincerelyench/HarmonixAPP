@@ -10,6 +10,8 @@ class UserProfilePatch(BaseModel):
     age: int | None = Field(default=None, ge=18, le=100)
     location: str | None = None
     occupation: str | None = Field(default=None, max_length=60)
+    # Restricted: clients may only advance init → intro_seen (P1-01).
+    onboarding_stage: Literal["intro_seen"] | None = None
 
 
 class UserOnboardRequest(BaseModel):
@@ -45,6 +47,7 @@ class OnboardSessionResponse(BaseModel):
     session_id: str
     opening_message: str
     covered_topics: list[str]
+    insights: list[str] = []
     can_extract: bool
     phase: str
     message_count: int
@@ -56,6 +59,7 @@ class OnboardSessionResponse(BaseModel):
 
 class OnboardChatMeta(BaseModel):
     covered_topics: list[str]
+    insights: list[str] = []
     can_extract: bool
     phase: str
     message_count: int
@@ -135,6 +139,8 @@ class UserSettingsResponse(BaseModel):
     privacy_discoverable: bool
     privacy_show_avatar_to_unmatched: bool
     privacy_show_online_status: bool
+    consent_share_photo: bool = False
+    consent_share_avatar: bool = False
     updated_at: datetime | None = None
 
 
@@ -145,3 +151,5 @@ class UserSettingsPatch(BaseModel):
     privacy_discoverable: bool | None = None
     privacy_show_avatar_to_unmatched: bool | None = None
     privacy_show_online_status: bool | None = None
+    consent_share_photo: bool | None = None
+    consent_share_avatar: bool | None = None

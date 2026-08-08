@@ -22,7 +22,7 @@ This plan explicitly keeps the provider transport layer and the backend logical 
 
 Accepted product constraints for this plan:
 
-- `listening_record` only listens, transcribes, and organizes records. It does not proactively reply.
+- `listening_record` only listens and organizes records until the user taps「我说完了」; then `text-turn` returns a summarize + deepened-understanding + feedback reflection (not free-form companion chat).
 - `onboarding` remains a dedicated onboarding-entry voice surface.
 - `onboarding` is not shown as a top-tab mode inside the generic voice page.
 - `onboarding` can only be entered from the onboarding page.

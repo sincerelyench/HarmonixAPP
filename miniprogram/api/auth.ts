@@ -20,3 +20,17 @@ export function wxLogin(code: string): Promise<WxLoginResponse> {
     skipLoginQueue: true,   // this IS the login call — must not wait for itself
   })
 }
+
+export interface WxPhoneResponse {
+  user_id: number
+  phone_bound: boolean
+  phone_masked?: string | null
+}
+
+/** Bind phone via button open-type=getPhoneNumber `code` (P1-06). */
+export function wxBindPhone(code: string): Promise<WxPhoneResponse> {
+  return apiRequest<WxPhoneResponse>('/auth/wx_phone', {
+    method: 'POST',
+    data: { code } as unknown as Record<string, unknown>,
+  })
+}

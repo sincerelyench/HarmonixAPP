@@ -97,6 +97,7 @@ async def test_issue_session_returns_sdk_payload_fields(restore_provider_setting
     assert session.start_engine_payload["dialog"]["bot_name"] == "合拍语音助手"
     assert session.start_engine_payload["dialog"]["extra"]["model"] == "dialog-model-abc"
     assert session.start_engine_payload["asr"]["audio_info"]["sample_rate"] == 16000
+    assert session.start_engine_payload["tts"]["speaker"] == "zh_female_vv_jupiter_bigtts"
     assert session.start_engine_payload["tts"]["audio_config"]["sample_rate"] == 24000
     assert session.session_token is None
     assert session.expires_at is None
@@ -122,6 +123,8 @@ async def test_issue_session_onboarding_uses_transport_safe_voice_preset(restore
     assert session.start_engine_payload is not None
     assert session.start_engine_payload["dialog"]["bot_name"] == "合拍语音助手"
     assert session.start_engine_payload["dialog"]["extra"]["input_mod"] == "default"
+    assert session.start_engine_payload["asr"]["extra"]["end_smooth_window_ms"] == 1800
+    assert session.start_engine_payload["tts"]["speaker"] == "zh_female_vv_jupiter_bigtts"
     assert session.start_engine_payload["tts"]["audio_config"]["speech_rate"] == 0
 
 
@@ -188,10 +191,14 @@ async def test_issue_session_three_modes_different_transport(restore_provider_se
         match_id=None,
     )
 
-    # companion and onboarding still share the realtime SDK transport
-    assert companion.start_engine_payload == onboarding.start_engine_payload
+    # companion and onboarding still share the realtime SDK transport, but
+    # onboarding uses a longer ASR end-smooth window for wait-for-user turn taking.
     assert companion.connection_mode == "client_managed_sdk"
     assert onboarding.connection_mode == "client_managed_sdk"
+    assert companion.start_engine_payload is not None
+    assert onboarding.start_engine_payload is not None
+    assert companion.start_engine_payload["asr"]["extra"]["end_smooth_window_ms"] == 1200
+    assert onboarding.start_engine_payload["asr"]["extra"]["end_smooth_window_ms"] == 1800
 
     # listening_record uses a different transport (SAUC streaming ASR)
     assert listening.connection_mode == "direct_websocket_asr"

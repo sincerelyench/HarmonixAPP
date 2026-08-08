@@ -1,4 +1,5 @@
 {
+  "appid": "wx6c4ac2c15f287956",
   "libVersion": "3.15.0",
   "projectname": "miniprogram",
   "condition": {},
@@ -18,5 +19,6 @@
     "checkInvalidKey": true,
     "ignoreDevUnusedFiles": true,
     "bigPackageSizeSupport": false
-  }
+  },
+  "description": "Local overrides. appid here wins over project.config.json touristappid."
 }

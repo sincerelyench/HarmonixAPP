@@ -66,8 +66,8 @@
       <EnvironmentVariables>
          <EnvironmentVariable
             key = "HARMONIX_API_BASE_URL"
-            value = "https://quotation-proactive-tannery.ngrok-free.dev/api/v1"
-            isEnabled = "NO">
+            value = "http://127.0.0.1:8000/ha/api/v1"
+            isEnabled = "YES">
          </EnvironmentVariable>
       </EnvironmentVariables>
    </LaunchAction>

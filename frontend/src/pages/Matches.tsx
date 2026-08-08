@@ -67,7 +67,7 @@ export function MatchesPage() {
             boxShadow: subTab === "candidates" ? "var(--shadow-sm)" : "none",
           }}
         >
-          发现
+          合拍
         </button>
         <button
           type="button"
@@ -101,7 +101,7 @@ export function MatchesPage() {
       {subTab === "candidates" && (
         <>
           <div className="mb-4 mx-4">
-            <h1 className="text-xl font-bold" style={{ color: "var(--color-text-primary)" }}>发现</h1>
+            <h1 className="text-xl font-bold" style={{ color: "var(--color-text-primary)" }}>合拍</h1>
           </div>
 
           {result.isLoading && <SkeletonMatchCard />}

@@ -3,10 +3,12 @@
 // API_BASE_URL is driven by config.ts (dev / trial / release).
 // All authenticated requests are queued behind waitForLogin so that pages
 // that fire API calls before wx.login completes don't silently get 401s.
+// On 401, silently re-run wx.login once and retry the request (P2-06).
 
 import { store } from '../store/store'
 import { logger } from '../utils/logger'
 import { API_BASE_URL as _CONFIGURED_BASE } from '../config'
+import { IS_DEV } from '../config'
 
 export { API_BASE_URL } from '../config'
 
@@ -43,6 +45,7 @@ export class ApiError extends Error {
 type QueuedFn = () => void
 const _loginQueue: QueuedFn[] = []
 let _loginReady = false
+let _reloginPromise: Promise<boolean> | null = null
 
 /** Called by app.ts after wx_login succeeds. */
 export function flushLoginQueue() {
@@ -62,6 +65,39 @@ function whenLoggedIn(fn: QueuedFn) {
   }
 }
 
+function silentRelogin(): Promise<boolean> {
+  if (_reloginPromise) return _reloginPromise
+  _reloginPromise = new Promise((resolve) => {
+    const finish = (ok: boolean) => {
+      _reloginPromise = null
+      resolve(ok)
+    }
+    const applyToken = (codeOrOpenId: string) => {
+      // Dynamic import avoids circular dependency with api/auth.ts
+      const { wxLogin } = require('./auth') as typeof import('./auth')
+      wxLogin(codeOrOpenId)
+        .then((resp) => {
+          store.set('currentUserId', resp.user_id)
+          store.set('token', resp.access_token)
+          finish(true)
+        })
+        .catch(() => finish(false))
+    }
+    if (IS_DEV) {
+      applyToken('demo_' + Math.random().toString(36).slice(-8))
+      return
+    }
+    wx.login({
+      success: (res) => {
+        if (res.code) applyToken(res.code)
+        else finish(false)
+      },
+      fail: () => finish(false),
+    })
+  })
+  return _reloginPromise
+}
+
 // ── Core request ──────────────────────────────────────────────────────────────
 
 export function apiRequest<T>(
@@ -71,6 +107,7 @@ export function apiRequest<T>(
     data?: Record<string, unknown> | string
     headers?: Record<string, string>
     skipLoginQueue?: boolean   // set true for auth endpoints (wx_login itself)
+    _retried?: boolean
   } = {}
 ): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -102,6 +139,24 @@ export function apiRequest<T>(
 
           if (res.statusCode >= 200 && res.statusCode < 300) {
             resolve(res.data as T)
+            return
+          }
+
+          // Silent re-login once on 401 for authenticated calls (P2-06).
+          if (
+            res.statusCode === 401 &&
+            !options.skipLoginQueue &&
+            !options._retried
+          ) {
+            silentRelogin().then((ok) => {
+              if (!ok) {
+                reject(new ApiError(401, { message: '登录状态失效，请重新进入小程序' }, 'unauthorized'))
+                return
+              }
+              apiRequest<T>(path, { ...options, _retried: true })
+                .then(resolve)
+                .catch(reject)
+            })
             return
           }
 
@@ -166,6 +221,7 @@ export function streamRequest(
   logger.debug('api', `STREAM GET ${path}`)
 
   let buffer = ''
+  const utf8 = createUtf8StreamDecoder()
 
   return new Promise((resolve, reject) => {
     const requestTask = wx.request({
@@ -173,8 +229,9 @@ export function streamRequest(
       method: 'GET',
       header: { ...authHeader },
       enableChunked: true,
-      responseType: 'text',
+      responseType: 'arraybuffer',
       success() {
+        buffer += utf8.flush()
         resolve()
       },
       fail(err) {
@@ -184,8 +241,7 @@ export function streamRequest(
     })
 
     requestTask.onChunkReceived((res) => {
-      const chunk = arrayBufferToString(res.data)
-      buffer += chunk
+      buffer += utf8.decode(res.data)
 
       // Parse SSE lines: "data: <content>\n\n"
       const lines = buffer.split('\n')
@@ -204,16 +260,81 @@ export function streamRequest(
   })
 }
 
-// ── Shared buffer util ────────────────────────────────────────────────────────
+// ── Shared UTF-8 buffer util ──────────────────────────────────────────────────
+// Never String.fromCharCode raw UTF-8 bytes (Latin-1 mojibake: æå½¢…).
+
+function decodeUtf8Bytes(bytes: Uint8Array): { text: string; rest: Uint8Array } {
+  let out = ''
+  let i = 0
+  while (i < bytes.length) {
+    const c = bytes[i]
+    if (c < 0x80) {
+      out += String.fromCharCode(c)
+      i += 1
+      continue
+    }
+    const need =
+      (c & 0xe0) === 0xc0 ? 2 : (c & 0xf0) === 0xe0 ? 3 : (c & 0xf8) === 0xf0 ? 4 : 0
+    if (need === 0) {
+      i += 1
+      continue
+    }
+    if (i + need > bytes.length) break
+    if (need === 2) {
+      out += String.fromCharCode(((c & 0x1f) << 6) | (bytes[i + 1] & 0x3f))
+    } else if (need === 3) {
+      out += String.fromCharCode(
+        ((c & 0x0f) << 12) | ((bytes[i + 1] & 0x3f) << 6) | (bytes[i + 2] & 0x3f),
+      )
+    } else {
+      let cp =
+        ((c & 0x07) << 18) |
+        ((bytes[i + 1] & 0x3f) << 12) |
+        ((bytes[i + 2] & 0x3f) << 6) |
+        (bytes[i + 3] & 0x3f)
+      cp -= 0x10000
+      out += String.fromCharCode(0xd800 + (cp >> 10), 0xdc00 + (cp & 0x3ff))
+    }
+    i += need
+  }
+  return { text: out, rest: i < bytes.length ? bytes.subarray(i) : new Uint8Array(0) }
+}
 
 export function arrayBufferToString(buffer: ArrayBuffer): string {
   if (typeof TextDecoder !== 'undefined') {
     return new TextDecoder('utf-8').decode(buffer)
   }
-  const bytes = new Uint8Array(buffer)
-  let str = ''
-  for (let i = 0; i < bytes.length; i++) {
-    str += String.fromCharCode(bytes[i])
+  return decodeUtf8Bytes(new Uint8Array(buffer)).text
+}
+
+export function createUtf8StreamDecoder(): {
+  decode: (buffer: ArrayBuffer) => string
+  flush: () => string
+} {
+  const textDecoder =
+    typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8') : null
+  let pending = new Uint8Array(0)
+
+  return {
+    decode(buffer: ArrayBuffer): string {
+      const chunk = new Uint8Array(buffer)
+      if (textDecoder) {
+        return textDecoder.decode(chunk, { stream: true })
+      }
+      const merged = new Uint8Array(pending.length + chunk.length)
+      merged.set(pending, 0)
+      merged.set(chunk, pending.length)
+      const { text, rest } = decodeUtf8Bytes(merged)
+      pending = rest
+      return text
+    },
+    flush(): string {
+      if (textDecoder) {
+        return textDecoder.decode()
+      }
+      const { text } = decodeUtf8Bytes(pending)
+      pending = new Uint8Array(0)
+      return text
+    },
   }
-  return str
 }

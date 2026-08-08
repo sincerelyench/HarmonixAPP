@@ -17,6 +17,15 @@ final class RootRoutingTests: XCTestCase {
         XCTAssertTrue(RootRouting.onboardingStageIndicatesTraitsExtracted("  ACTIVE  "))
     }
 
+    func testAITabDefaultModeFollowsArchiveCompleteness() {
+        XCTAssertEqual(AITabRouting.defaultMode(archiveComplete: false), .archive)
+        XCTAssertEqual(AITabRouting.defaultMode(archiveComplete: true), .companion)
+        XCTAssertFalse(AITabRouting.isArchiveComplete(onboardingStage: "init"))
+        XCTAssertFalse(AITabRouting.isArchiveComplete(onboardingStage: nil))
+        XCTAssertTrue(AITabRouting.isArchiveComplete(onboardingStage: "active"))
+        XCTAssertTrue(AITabRouting.isArchiveComplete(onboardingStage: "traits_extracted"))
+    }
+
     // MARK: - Server-authoritative reconcile
 
     func testReconcileInitStageWithNicknameKeepsIntroResetsOnboarding() {

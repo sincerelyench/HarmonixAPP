@@ -31,7 +31,8 @@ from app.schemas.voice import (
     VoiceTurnCommitRequest,
     VoiceTurnCommitResponse,
 )
-from app.services.companion_service import companion_service
+from app.models.user import User
+from app.services.companion_service import companion_service, needs_archive_collection
 from app.services.conversation_service import conversation_service
 from app.services.onboard_chat_service import onboard_chat_service
 from app.services.provider_session_broker import ProviderSessionIssue, provider_session_broker
@@ -41,6 +42,119 @@ from app.utils.logging import get_logger
 
 router = APIRouter(prefix="/voice", tags=["voice"])
 logger = get_logger(__name__)
+
+
+async def _load_onboarding_stage(db: AsyncSession, user_id: int) -> str | None:
+    return await db.scalar(select(User.onboarding_stage).where(User.id == user_id))
+
+
+async def _listening_opening_message(*, db: AsyncSession, user_id: int) -> str:
+    """Opening line for listening_record — 婚恋-focused when archive incomplete."""
+    stage = await _load_onboarding_stage(db, user_id)
+    if needs_archive_collection(stage):
+        return (
+            "我在听。你可以慢慢说说对关系的期待、择偶或感情里的事；"
+            "说完点「我说完了」，我会帮你整理并反馈。"
+        )
+    return "我在听。你可以慢慢说，说完点「我说完了」，我会帮你整理并反馈。"
+
+
+async def _listening_record_conversation_context(
+    *,
+    db: AsyncSession,
+    user_id: int,
+    voice_session_id: str,
+) -> dict:
+    """Build conversation_context for listening_record (bootstrap + session detail)."""
+    onboard_state = await onboard_chat_service.get_state(user_id=user_id, db=db)
+    opening = await _listening_opening_message(db=db, user_id=user_id)
+    if onboard_state is not None:
+        return {
+            "session_id": onboard_state.session_id,
+            "opening_message": opening,
+            "covered_topics": onboard_state.covered_topics,
+            "can_extract": onboard_state.can_extract,
+            "phase": onboard_state.phase,
+            "message_count": onboard_state.message_count,
+        }
+    return {
+        "session_id": voice_session_id,
+        "opening_message": opening,
+        "covered_topics": [],
+        "can_extract": False,
+        "phase": "listening",
+        "message_count": 0,
+    }
+
+
+async def _companion_archive_conversation_context(
+    *,
+    db: AsyncSession,
+    user_id: int,
+) -> dict | None:
+    """Return covered_topics context for companion only when archive is incomplete.
+
+    Uses read-only get_state — never creates an onboarding session or LLM opening.
+    """
+    stage = await _load_onboarding_stage(db, user_id)
+    if not needs_archive_collection(stage):
+        return None
+    try:
+        onboard_state = await onboard_chat_service.get_state(user_id=user_id, db=db)
+    except Exception as exc:
+        logger.warning(
+            "voice.companion_archive_state_failed user_id=%s error=%s",
+            user_id,
+            exc,
+        )
+        onboard_state = None
+    if onboard_state is None:
+        return {
+            "session_id": "",
+            "opening_message": "",
+            "covered_topics": [],
+            "can_extract": False,
+            "phase": "rapport",
+            "message_count": 0,
+        }
+    return {
+        "session_id": onboard_state.session_id,
+        "opening_message": "",
+        "covered_topics": onboard_state.covered_topics,
+        "can_extract": onboard_state.can_extract,
+        "phase": onboard_state.phase,
+        "message_count": onboard_state.message_count,
+    }
+
+
+async def _maybe_track_companion_archive_topics(
+    *,
+    db: AsyncSession,
+    user_id: int,
+    user_message: str,
+    assistant_message: str | None,
+    session_id: str,
+    turn_id: str | None = None,
+) -> None:
+    """Advance shared covered_topics from a companion turn when archive incomplete."""
+    try:
+        stage = await _load_onboarding_stage(db, user_id)
+        if not needs_archive_collection(stage):
+            return
+        await onboard_chat_service.record_topics_from_turn(
+            user_id=user_id,
+            user_message=user_message,
+            assistant_message=assistant_message,
+            db=db,
+        )
+    except Exception as exc:
+        logger.warning(
+            "voice.turn_companion_topic_track_failed session_id=%s turn_id=%s error=%s",
+            session_id,
+            turn_id or "",
+            exc,
+        )
+        await db.rollback()
 
 
 def _voice_log_fields(
@@ -150,7 +264,13 @@ async def _build_session_detail_response(
     )
 
     conversation_context: dict | None = None
-    if session.mode in ("onboarding", "listening_record"):
+    if session.mode == "listening_record":
+        conversation_context = await _listening_record_conversation_context(
+            db=db,
+            user_id=current_user_id,
+            voice_session_id=session.session_id,
+        )
+    elif session.mode == "onboarding":
         onboard_state = await onboard_chat_service.get_state(user_id=current_user_id, db=db)
         if onboard_state is not None:
             conversation_context = {
@@ -162,6 +282,11 @@ async def _build_session_detail_response(
                 "phase": onboard_state.phase,
                 "message_count": onboard_state.message_count,
             }
+    elif session.mode == "companion":
+        conversation_context = await _companion_archive_conversation_context(
+            db=db,
+            user_id=current_user_id,
+        )
 
     return VoiceSessionDetailResponse(
         session_id=session.session_id,
@@ -410,6 +535,7 @@ async def bootstrap_session(
             "message_count": onboard_session.message_count,
         }
     elif payload.mode == "listening_record":
+<<<<<<< Updated upstream
         onboard_state = await onboard_chat_service.get_state(user_id=current_user_id, db=db)
         if onboard_state is not None:
             conversation_context = {
@@ -421,6 +547,18 @@ async def bootstrap_session(
                 "phase": onboard_state.phase,
                 "message_count": onboard_state.message_count,
             }
+=======
+        conversation_context = await _listening_record_conversation_context(
+            db=db,
+            user_id=current_user_id,
+            voice_session_id=session.session_id,
+        )
+    elif payload.mode == "companion":
+        conversation_context = await _companion_archive_conversation_context(
+            db=db,
+            user_id=current_user_id,
+        )
+>>>>>>> Stashed changes
 
     _voice_log(
         "voice.bootstrap.succeeded",
@@ -458,7 +596,10 @@ async def bootstrap_session(
             memory_version=memory_version,
             trait_freshness=trait_freshness,
         ),
-        system_policy=VoiceSystemPolicy(),
+        system_policy=VoiceSystemPolicy(
+            # Onboarding + listening_record wait for explicit「我说完了」before AI reply.
+            interruptible=(payload.mode not in ("onboarding", "listening_record")),
+        ),
         conversation_context=conversation_context,
     )
 
@@ -665,6 +806,15 @@ async def commit_turn(
                 exc,
             )
             await db.rollback()
+    elif session.mode == "companion":
+        await _maybe_track_companion_archive_topics(
+            db=db,
+            user_id=current_user_id,
+            user_message=payload.user_transcript_final,
+            assistant_message=payload.assistant_response_final,
+            session_id=session.session_id,
+            turn_id=payload.turn_id,
+        )
 
     memory_version = await voice_memory_service.get_memory_version(
         db=db,
@@ -672,12 +822,29 @@ async def commit_turn(
         match_id=session.match_id,
     )
 
+    covered_topics: list[str] | None = None
+    can_extract: bool | None = None
+    if session.mode in {"onboarding", "listening_record", "companion"}:
+        try:
+            state = await onboard_chat_service.get_state(user_id=current_user_id, db=db)
+            if state is not None:
+                covered_topics = list(state.covered_topics or [])
+                can_extract = bool(state.can_extract)
+        except Exception as exc:
+            logger.warning(
+                "voice.turn_covered_topics_read_failed session_id=%s error=%s",
+                session.session_id,
+                exc,
+            )
+
     return VoiceTurnCommitResponse(
         session_id=payload.session_id,
         turn_id=payload.turn_id,
         accepted=result.accepted,
         extraction_status=result.extraction_status,
         memory_version=memory_version,
+        covered_topics=covered_topics,
+        can_extract=can_extract,
     )
 
 
@@ -844,7 +1011,30 @@ async def text_turn(
                             yield sse_line
                             return
             elif session.mode == "listening_record":
-                pass  # No AI reply
+                async for token in companion_service.stream_listening_reflection(
+                    history=history,
+                    user_id=current_user_id,
+                    db=db,
+                ):
+                    assistant_chunks.append(token)
+                    delta_count += 1
+                    if token and not first_delta_logged:
+                        _voice_log(
+                            "voice.text_turn.first_delta",
+                            **_voice_log_fields(
+                                user_id=current_user_id,
+                                session_id=session.session_id,
+                                mode=session.mode,
+                                provider=session.provider,
+                                provider_session_id=getattr(session, "provider_session_id", None),
+                                match_id=session.match_id,
+                                latency_ms=delta_count,
+                                outcome="first_delta",
+                            ),
+                        )
+                        first_delta_logged = True
+                    payload_str = json.dumps({"type": "delta", "text": token}, ensure_ascii=False)
+                    yield f"data: {payload_str}\n\n"
             else:
                 async for token in companion_service.stream_reply_for_history(
                     user_id=current_user_id,
@@ -883,6 +1073,8 @@ async def text_turn(
         assistant_message = "".join(assistant_chunks).strip()
         if not assistant_message and session.mode == "onboarding":
             assistant_message = "我在，我们继续慢慢聊。"
+        if not assistant_message and session.mode == "listening_record":
+            assistant_message = "我听到了。你愿意的话，可以再多说一点，我会继续听。"
 
         _voice_log(
             "voice.text_turn.stream_completed",
@@ -903,70 +1095,97 @@ async def text_turn(
         now = datetime.now(UTC)
         turn_id = payload.turn_id or uuid4().hex
 
-        if session.mode != "listening_record":
-            result = await voice_ledger_service.commit_turn(
+        result = await voice_ledger_service.commit_turn(
+            db=db,
+            session=session,
+            turn_id=turn_id,
+            sequence_no=max(getattr(session, "last_turn_seq", 0) + 1, next_sequence_no),
+            user_transcript_final=text,
+            assistant_response_final=assistant_message or None,
+            interrupted=False,
+            started_at=now,
+            ended_at=now,
+            provider_latency_ms=None,
+            provider_meta_json={"source": "text_turn"},
+        )
+        if result.created and session.mode != "listening_record":
+            asyncio.create_task(_extract_turn_bg(session.session_id, turn_id))
+
+        try:
+            await _mirror_voice_text_turn_to_conversation(
                 db=db,
                 session=session,
-                turn_id=turn_id,
-                sequence_no=max(getattr(session, "last_turn_seq", 0) + 1, next_sequence_no),
-                user_transcript_final=text,
-                assistant_response_final=assistant_message,
-                interrupted=False,
-                started_at=now,
-                ended_at=now,
-                provider_latency_ms=None,
-                provider_meta_json={"source": "text_turn"},
+                user_message=text,
+                assistant_message=assistant_message or None,
             )
-            if result.created:
-                asyncio.create_task(_extract_turn_bg(session.session_id, turn_id))
+        except Exception as exc:
+            logger.warning(
+                "voice.text_turn_conversation_mirror_failed session_id=%s error=%s",
+                session.session_id, exc,
+            )
 
+        if session.mode == "listening_record":
             try:
+<<<<<<< Updated upstream
                 await _mirror_voice_text_turn_to_conversation(
                     db=db,
                     session=session,
                     turn_id=turn_id,
+=======
+                await onboard_chat_service.record_topics_from_turn(
+                    user_id=current_user_id,
+>>>>>>> Stashed changes
                     user_message=text,
                     assistant_message=assistant_message,
-                )
-            except Exception as exc:
-                logger.warning(
-                    "voice.text_turn_conversation_mirror_failed session_id=%s error=%s",
-                    session.session_id, exc,
-                )
-        else:
-            result = await voice_ledger_service.commit_turn(
-                db=db,
-                session=session,
-                turn_id=turn_id,
-                sequence_no=max(getattr(session, "last_turn_seq", 0) + 1, next_sequence_no),
-                user_transcript_final=text,
-                assistant_response_final=None,
-                interrupted=False,
-                started_at=now,
-                ended_at=now,
-                provider_latency_ms=None,
-                provider_meta_json={"source": "text_turn"},
-            )
-
-            try:
-                await _mirror_voice_text_turn_to_conversation(
                     db=db,
+<<<<<<< Updated upstream
                     session=session,
                     turn_id=turn_id,
                     user_message=text,
                     assistant_message=None,
+=======
+>>>>>>> Stashed changes
                 )
             except Exception as exc:
                 logger.warning(
-                    "voice.text_turn_conversation_mirror_failed session_id=%s error=%s",
-                    session.session_id, exc,
+                    "voice.text_turn_listening_topic_track_failed session_id=%s error=%s",
+                    session.session_id,
+                    exc,
                 )
+                await db.rollback()
+
+        if session.mode == "companion" and assistant_message:
+            await _maybe_track_companion_archive_topics(
+                db=db,
+                user_id=current_user_id,
+                user_message=text,
+                assistant_message=assistant_message,
+                session_id=session.session_id,
+                turn_id=turn_id,
+            )
 
         memory_version = await voice_memory_service.get_memory_version(
             db=db,
             user_id=current_user_id,
             match_id=session.match_id,
         )
+
+        if session.mode in {"onboarding", "listening_record", "companion"} and not onboarding_meta:
+            try:
+                state = await onboard_chat_service.get_state(user_id=current_user_id, db=db)
+                if state is not None:
+                    onboarding_meta = {
+                        "covered_topics": list(state.covered_topics or []),
+                        "can_extract": bool(state.can_extract),
+                        "phase": state.phase,
+                        "message_count": state.message_count,
+                    }
+            except Exception as exc:
+                logger.warning(
+                    "voice.text_turn_covered_topics_read_failed session_id=%s error=%s",
+                    session.session_id,
+                    exc,
+                )
 
         meta_payload = json.dumps({
             "type": "meta",
@@ -975,6 +1194,7 @@ async def text_turn(
             "assistant_message": assistant_message or "",
             "memory_version": memory_version,
             "onboarding_meta": onboarding_meta if onboarding_meta else None,
+            "covered_topics": (onboarding_meta or {}).get("covered_topics"),
         }, ensure_ascii=False, default=str)
         _voice_log(
             "voice.text_turn.response_completed",

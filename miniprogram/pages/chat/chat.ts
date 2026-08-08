@@ -86,9 +86,12 @@ Page({
   },
 
   onShow() {
-    // Chat tab is index 2 in the fixed 4-tab bar: AI(0) | 合拍(1) | 心动(2) | 我的(3)
-    const tabBar = this.getTabBar() as unknown as { init: (i: number) => void } | null
-    tabBar?.init?.(2)
+    // Logical tab 1 = 合拍/心动 (mutually exclusive with matches)
+    const tabBar = this.getTabBar() as unknown as {
+      init: (i: number) => void
+      setHeartbeat?: (v: boolean) => void
+    } | null
+    tabBar?.init?.(1)
     // Reload conversations in case a new heartbeat match was added
     this._loadConversations()
   },
@@ -101,9 +104,16 @@ Page({
       .then((data) => {
         const allMatches = data.matches ?? []
         const hasHeartbeat = allMatches.some((m) => m.status === 'heartbeat')
-        const visibleMatches = hasHeartbeat
-          ? allMatches.filter((m) => m.status === 'heartbeat')
-          : allMatches
+        store.set('hasHeartbeat', hasHeartbeat)
+        const tabBar = this.getTabBar() as unknown as { setHeartbeat?: (v: boolean) => void } | null
+        tabBar?.setHeartbeat?.(hasHeartbeat)
+        if (!hasHeartbeat) {
+          this.setData({ loadingConvs: false })
+          wx.switchTab({ url: '/pages/matches/matches' })
+          return
+        }
+
+        const visibleMatches = allMatches.filter((m) => m.status === 'heartbeat')
 
         let matchId = this.data.matchId
         if (!visibleMatches.some((m) => m.id === matchId) && visibleMatches.length > 0) {

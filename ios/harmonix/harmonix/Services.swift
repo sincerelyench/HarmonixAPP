@@ -30,7 +30,8 @@ final class KeychainStore {
     static let shared = KeychainStore()
     private let service = "com.harmonix.ios"
 
-    func set(_ value: String, for key: String) {
+    @discardableResult
+    func set(_ value: String, for key: String) -> Bool {
         let data = Data(value.utf8)
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -40,7 +41,13 @@ final class KeychainStore {
         SecItemDelete(query as CFDictionary)
         var insert = query
         insert[kSecValueData as String] = data
-        SecItemAdd(insert as CFDictionary, nil)
+        let status = SecItemAdd(insert as CFDictionary, nil)
+        if status == errSecSuccess {
+            return true
+        }
+        // Simulator/keychain races: retry once after delete.
+        SecItemDelete(query as CFDictionary)
+        return SecItemAdd(insert as CFDictionary, nil) == errSecSuccess
     }
 
     func get(_ key: String) -> String? {
@@ -104,7 +111,8 @@ final class APIClient {
         method: String,
         body: (any Encodable)? = nil,
         requiresAuth: Bool = true,
-        queryItems: [URLQueryItem] = []
+        queryItems: [URLQueryItem] = [],
+        timeoutInterval: TimeInterval = 60
     ) throws -> URLRequest {
         let endpoint = path.hasPrefix("/") ? String(path.dropFirst()) : path
         let fullURL = baseURL.appendingPathComponent(endpoint)
@@ -116,13 +124,16 @@ final class APIClient {
             throw APIError.invalidResponse
         }
 
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, timeoutInterval: timeoutInterval)
         request.httpMethod = method
         if body != nil {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
 
-        if requiresAuth, let token = tokenProvider() {
+        if requiresAuth {
+            guard let token = tokenProvider(), !token.isEmpty else {
+                throw APIError.unauthorized
+            }
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
@@ -144,9 +155,10 @@ final class APIClient {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
 
-        if let token = tokenProvider() {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        guard let token = tokenProvider(), !token.isEmpty else {
+            throw APIError.unauthorized
         }
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
         let boundary = "Boundary-\(UUID().uuidString)"
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
@@ -175,9 +187,10 @@ final class APIClient {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
 
-        if let token = tokenProvider() {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        guard let token = tokenProvider(), !token.isEmpty else {
+            throw APIError.unauthorized
         }
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
         let boundary = "Boundary-\(UUID().uuidString)"
         request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
@@ -244,9 +257,14 @@ final class APIClient {
             let task = Task {
                 do {
                     let (bytes, response) = try await session.bytes(for: request)
-                    guard let http = response as? HTTPURLResponse,
-                          (200 ... 299).contains(http.statusCode) else {
+                    guard let http = response as? HTTPURLResponse else {
                         throw APIError.invalidResponse
+                    }
+                    if http.statusCode == 401 {
+                        throw APIError.unauthorized
+                    }
+                    guard (200 ... 299).contains(http.statusCode) else {
+                        throw APIError.httpStatus(http.statusCode, "")
                     }
                     for try await line in bytes.lines {
                         if line.hasPrefix("data:") {
@@ -280,9 +298,14 @@ final class APIClient {
                 do {
                     let path = request.url?.path(percentEncoded: false) ?? "unknown"
                     let (bytes, response) = try await session.bytes(for: request)
-                    guard let http = response as? HTTPURLResponse,
-                          (200 ... 299).contains(http.statusCode) else {
+                    guard let http = response as? HTTPURLResponse else {
                         throw APIError.invalidResponse
+                    }
+                    if http.statusCode == 401 {
+                        throw APIError.unauthorized
+                    }
+                    guard (200 ... 299).contains(http.statusCode) else {
+                        throw APIError.httpStatus(http.statusCode, "")
                     }
                     logger.debug("stream opened path=\(path, privacy: .public) status=\(http.statusCode)")
 
@@ -502,14 +525,31 @@ final class AuthService {
         self.api = api
     }
 
-    func loginDev() async throws -> WxLoginResponse {
-        let code = "demo_\(UUID().uuidString.prefix(8))"
-        let req = try api.makeRequest(path: "auth/wx_login", method: "POST", body: WxLoginRequest(code: String(code)), requiresAuth: false)
+    /// Dev login. Uses a stable demo openid so seeded personas (101–115) are
+    /// reachable. Pass an explicit code to switch personas; default comes from
+    /// UserDefaults (`harmonix_demo_openid`, fallback `"101"`).
+    func loginDev(code: String? = nil) async throws -> WxLoginResponse {
+        let resolved = code
+            ?? UserDefaults.standard.string(forKey: Self.demoOpenIDKey)
+            ?? "101"
+        let req = try api.makeRequest(
+            path: "auth/wx_login",
+            method: "POST",
+            body: WxLoginRequest(code: resolved),
+            requiresAuth: false
+        )
         let resp: WxLoginResponse = try await api.send(req)
-        keychain.set(resp.accessToken, for: tokenKey)
-        keychain.set(String(resp.userId), for: userIDKey)
+        UserDefaults.standard.set(resolved, forKey: Self.demoOpenIDKey)
+        let tokenSaved = keychain.set(resp.accessToken, for: tokenKey)
+        let userSaved = keychain.set(String(resp.userId), for: userIDKey)
+        guard tokenSaved, userSaved, getToken() == resp.accessToken else {
+            clear()
+            throw APIError.unauthorized
+        }
         return resp
     }
+
+    static let demoOpenIDKey = "harmonix_demo_openid"
 
     func getToken() -> String? {
         keychain.get(tokenKey)
@@ -640,10 +680,12 @@ final class OnboardService {
     }
 
     func extract(sessionID: String?) async throws -> UserOnboardResponse {
+        // Trait extraction can take 40–90s; keep above nginx/proxy read timeout.
         let req = try api.makeRequest(
             path: "user/onboard",
             method: "POST",
-            body: UserOnboardRequest(chatHistory: "（使用对话记录提炼）", sessionId: sessionID)
+            body: UserOnboardRequest(chatHistory: "（使用对话记录提炼）", sessionId: sessionID),
+            timeoutInterval: 120
         )
         return try await api.send(req)
     }
@@ -660,6 +702,7 @@ final class OnboardService {
                             continuation.yield(.meta(
                                 StreamMeta(
                                     coveredTopics: envelope.coveredTopics,
+                                    insights: envelope.insights,
                                     canExtract: envelope.canExtract,
                                     phase: envelope.phase,
                                     messageCount: envelope.messageCount,
@@ -721,9 +764,10 @@ final class CompanionService {
                         case "meta":
                             continuation.yield(.meta(
                                 StreamMeta(
-                                    coveredTopics: nil,
-                                    canExtract: nil,
-                                    phase: nil,
+                                    coveredTopics: envelope.coveredTopics,
+                                    insights: envelope.insights,
+                                    canExtract: envelope.canExtract,
+                                    phase: envelope.phase,
                                     messageCount: envelope.messageCount,
                                     sessionId: envelope.sessionId,
                                     insights: nil

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api.deps import get_current_user
@@ -32,6 +33,7 @@ def _clear_overrides() -> None:
     app.dependency_overrides.clear()
 
 
+@pytest.mark.smoke
 def test_get_onboard_session_restores_canonical_session(monkeypatch) -> None:
     monkeypatch.setattr("app.main.init_db", _noop)
     monkeypatch.setattr("app.main.init_redis", _noop)
@@ -78,6 +80,7 @@ def test_get_onboard_session_restores_canonical_session(monkeypatch) -> None:
         _clear_overrides()
 
 
+@pytest.mark.smoke
 def test_onboard_user_prefers_canonical_history_for_extraction(monkeypatch) -> None:
     monkeypatch.setattr("app.main.init_db", _noop)
     monkeypatch.setattr("app.main.init_redis", _noop)

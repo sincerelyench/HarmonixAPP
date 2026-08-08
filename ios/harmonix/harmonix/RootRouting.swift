@@ -13,6 +13,44 @@ enum RootRoute: Equatable {
     case main
 }
 
+/// AI Tab surface modes (完善档案 / 陪伴 / 吸引力提升).
+/// Compact tab label for `.plan` is 「吸引力提升」; page titles use full
+/// 「吸引力和关系提升计划」 (see `ImprovementPlanView`).
+enum AITabMode: String, CaseIterable, Identifiable, Equatable {
+    case archive
+    case companion
+    case plan
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .archive: return "完善档案"
+        case .companion: return "陪伴"
+        case .plan: return "吸引力提升"
+        }
+    }
+}
+
+/// Pure helpers for AI Tab default-mode selection.
+///
+/// Archive completeness matches backend `companion_service.needs_archive_collection`
+/// (inverse): stage ∈ {traits_extracted, active, completed, confirmed}.
+enum AITabRouting {
+    /// Default AI Tab mode when the tab appears / first loads.
+    /// Incomplete archive → 完善档案; otherwise → 陪伴.
+    static func defaultMode(archiveComplete: Bool) -> AITabMode {
+        archiveComplete ? .companion : .archive
+    }
+
+    /// Same gate as `RootRouting.onboardingStageIndicatesTraitsExtracted` /
+    /// backend `_ARCHIVE_COMPLETE_STAGES`.
+    static func isArchiveComplete(onboardingStage: String?) -> Bool {
+        guard let onboardingStage else { return false }
+        return RootRouting.onboardingStageIndicatesTraitsExtracted(onboardingStage)
+    }
+}
+
 /// Pure, dependency-free routing logic.
 ///
 /// E1: the server's `users.onboarding_stage` (plus whether a nickname exists) is the

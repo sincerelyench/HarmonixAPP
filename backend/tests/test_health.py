@@ -18,6 +18,7 @@ def test_error_generates_request_id_when_missing() -> None:
     assert len(payload.request_id) >= 8
 
 
+@pytest.mark.smoke
 @pytest.mark.asyncio
 async def test_healthz() -> None:
     assert await healthz() == {"status": "ok"}

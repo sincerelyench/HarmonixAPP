@@ -22,13 +22,21 @@ export type OnboardSessionInfo = {
   session_id: string;
   opening_message: string;
   covered_topics: string[];
+  insights?: string[];
   can_extract: boolean;
   phase: string;
   message_count: number;
+  history?: OnboardSessionHistoryItem[];
+};
+
+export type OnboardSessionHistoryItem = {
+  role: "assistant" | "user";
+  content: string;
 };
 
 export type OnboardChatMeta = {
   covered_topics: string[];
+  insights?: string[];
   can_extract: boolean;
   phase: string;
   message_count: number;
@@ -103,6 +111,7 @@ export function streamOnboardChat(
               text?: string;
               message?: string;
               covered_topics?: string[];
+              insights?: string[];
               can_extract?: boolean;
               phase?: string;
               message_count?: number;
@@ -112,6 +121,7 @@ export function streamOnboardChat(
             } else if (event.type === "meta") {
               onMeta({
                 covered_topics: event.covered_topics ?? [],
+                insights: event.insights ?? [],
                 can_extract: event.can_extract ?? false,
                 phase: event.phase ?? "rapport",
                 message_count: event.message_count ?? 0,
@@ -142,9 +152,51 @@ export async function getUser(userId?: number) {
   return apiRequest<UserProfile>(path);
 }
 
-export async function patchUser(payload: Partial<Pick<UserProfile, "nickname" | "gender" | "age" | "location">>) {
+export async function patchUser(
+  payload: Partial<
+    Pick<UserProfile, "nickname" | "gender" | "age" | "location"> & {
+      onboarding_stage?: "intro_seen";
+    }
+  >
+) {
   return apiRequest<UserProfile>("/user/me", {
     method: "PATCH",
     body: JSON.stringify(payload)
+  });
+}
+
+export type RelationshipProfile = {
+  self_profile: string[];
+  ideal_partner_profile: string[];
+  relationship_priorities: string[];
+  growth_plan: string[];
+};
+
+export function getRelationshipProfile(): Promise<RelationshipProfile> {
+  return apiRequest<RelationshipProfile>("/user/relationship-profile");
+}
+
+export function patchRelationshipProfile(
+  payload: Partial<RelationshipProfile>
+): Promise<RelationshipProfile> {
+  return apiRequest<RelationshipProfile>("/user/relationship-profile", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function patchUserSettings(payload: {
+  consent_share_photo?: boolean;
+  consent_share_avatar?: boolean;
+  notify_new_match?: boolean;
+  notify_message?: boolean;
+  notify_system?: boolean;
+  privacy_discoverable?: boolean;
+  privacy_show_avatar_to_unmatched?: boolean;
+  privacy_show_online_status?: boolean;
+}) {
+  return apiRequest("/user/settings", {
+    method: "PATCH",
+    body: JSON.stringify(payload),
   });
 }

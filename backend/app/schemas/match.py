@@ -118,6 +118,13 @@ class MatchFeedbackResponse(BaseModel):
     feedback_saved: bool
 
 
+class MatchRequestVerificationResponse(BaseModel):
+    match_id: int
+    requested_by: int
+    target_user_id: int
+    message: str = "已向对方发送认证提醒"
+
+
 class FeedbackTagsResponse(BaseModel):
     tags: list[str]
 

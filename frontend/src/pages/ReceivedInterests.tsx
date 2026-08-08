@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { getReceivedInterests } from "../api/match";
+import { getReceivedInterests, requestVerification } from "../api/match";
 import type { ReceivedInterestItem } from "../api/match";
 import { AvatarPlaceholder } from "../components/AvatarPlaceholder";
 import { useAppStore } from "../store/app";
@@ -34,7 +34,7 @@ function ReceivedCard({
   onRequestVerify,
 }: {
   item: ReceivedInterestItem;
-  onRequestVerify: (id: number) => void;
+  onRequestVerify: (matchId: number) => void;
 }) {
   const name = candidateName(item.requester_user_id);
   const age = candidateAge(item.requester_user_id);
@@ -92,7 +92,7 @@ function ReceivedCard({
           {/* Request verification button */}
           <button
             type="button"
-            onClick={() => onRequestVerify(item.requester_user_id)}
+            onClick={() => onRequestVerify(item.match_id)}
             className="flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full transition active:scale-95"
             style={{ background: "#fff5f5", color: "#8B3A3A", border: "1px solid #fca5a5" }}
           >
@@ -158,9 +158,13 @@ export function ReceivedInterestsPage({ embedded = false }: { embedded?: boolean
           <ReceivedCard
             key={item.match_id}
             item={item}
-            onRequestVerify={(candidateId) => {
-              // TODO: POST /match/{matchId}/request-verification
-              alert(`验证请求功能开发中（对方 #${candidateId}）`);
+            onRequestVerify={async (matchId) => {
+              try {
+                const resp = await requestVerification(matchId);
+                alert(resp.message || "已向对方发送认证提醒");
+              } catch (err) {
+                alert(err instanceof Error ? err.message : "发送失败，请稍后重试");
+              }
             }}
           />
         ))}

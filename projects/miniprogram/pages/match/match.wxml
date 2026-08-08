@@ -1,0 +1,24 @@
+<view class="page safe-bottom">
+  <view class="header">
+    <text class="h1">合拍</text>
+    <text class="muted">基于你的认知画像，为你精选</text>
+  </view>
+
+  <view wx:if="{{loading}}" class="empty muted">加载中…</view>
+  <view wx:elif="{{candidates.length === 0}}" class="empty muted">暂无候选人</view>
+
+  <view wx:for="{{candidates}}" wx:key="id" class="card item" data-id="{{item.id}}" bindtap="openDetail">
+    <view class="row-top">
+      <view class="avatar">{{item.initial}}</view>
+      <view class="meta">
+        <text class="name">{{item.nickname}} · {{item.age}}岁</text>
+        <text class="muted bio">{{item.bio}}</text>
+      </view>
+      <text class="score">{{item.scoreText}}</text>
+    </view>
+    <view class="actions">
+      <view class="btn-ghost small" data-id="{{item.id}}" catchtap="openDetail">查看</view>
+      <view class="btn-primary small" data-id="{{item.id}}" catchtap="onInterest">心动</view>
+    </view>
+  </view>
+</view>

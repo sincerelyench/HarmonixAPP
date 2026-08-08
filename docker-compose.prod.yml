@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: harmonix-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: harmonix
+      POSTGRES_PASSWORD: harmonix
+      POSTGRES_DB: harmonix
+    ports:
+      - 127.0.0.1:5432:5432
+    volumes:
+      - harmonix_postgres_data:/var/lib/postgresql/data
+      - ./backend/app/db/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+
+  redis:
+    image: redis:7-alpine
+    container_name: harmonix-redis
+    restart: unless-stopped
+    ports:
+      - 127.0.0.1:6380:6379
+    volumes:
+      - harmonix_redis_data:/data
+
+  minio:
+    image: minio/minio:latest
+    container_name: harmonix-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - harmonix_minio_data:/data
+    # When COS_* secrets are set on the backend, MinIO is unused at runtime.
+    # After verifying COS on the CVM, this service can be removed from prod compose.
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: harmonix-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Prefer docker-network service names over any stale public IPs in .env
+      DATABASE_URL: postgresql+asyncpg://harmonix:harmonix@postgres:5432/harmonix
+      REDIS_URL: redis://redis:6379/0
+      MINIO_ENDPOINT: minio:9000
+      CORS_ORIGINS: '["http://localhost:5173","https://yqchen.blog","http://yqchen.blog","http://124.156.175.113"]'
+    depends_on:
+      - postgres
+      - redis
+      - minio
+    ports:
+      - 127.0.0.1:8000:8000
+
+volumes:
+  harmonix_postgres_data:
+  harmonix_redis_data:
+  harmonix_minio_data:

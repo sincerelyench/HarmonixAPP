@@ -38,6 +38,17 @@ export async function confirmMatch(matchId: number) {
   });
 }
 
+export async function requestVerification(matchId: number) {
+  return apiRequest<{
+    match_id: number;
+    requested_by: number;
+    target_user_id: number;
+    message: string;
+  }>(`/match/${matchId}/request-verification`, {
+    method: "POST",
+  });
+}
+
 export async function updateMatchPriority(matchId: number, priority: number) {
   return apiRequest<{ match_id: number; interest_priority: number }>(
     `/match/${matchId}/priority`,

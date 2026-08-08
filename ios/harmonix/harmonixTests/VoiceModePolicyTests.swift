@@ -40,6 +40,17 @@ final class VoiceModePolicyTests: XCTestCase {
         )
     }
 
+    func testCompanionUsesDirectedOpeningWhenArchiveCollectionPending() {
+        XCTAssertEqual(
+            VoiceModePolicy.assistantOpeningMessage(
+                mode: .companion,
+                onboardingOpeningMessage: "",
+                archiveCollectionPending: true
+            ),
+            "我在。想先从你最近的生活节奏，或者你对一段关系的期待聊起，都可以。"
+        )
+    }
+
     func testOnboardingUsesBackendOpeningWhenPresent() {
         XCTAssertEqual(
             VoiceModePolicy.assistantOpeningMessage(mode: .onboarding, onboardingOpeningMessage: "  我们从最近的状态开始聊吧。  "),
@@ -56,6 +67,33 @@ final class VoiceModePolicyTests: XCTestCase {
 
     func testListeningRecordDoesNotAutoSpeakOpening() {
         XCTAssertNil(VoiceModePolicy.assistantOpeningMessage(mode: .listeningRecord, onboardingOpeningMessage: "任意值"))
+    }
+
+    func testOnboardingWaitsForUserToFinishBeforeAssistantSpeech() {
+        XCTAssertTrue(VoiceModePolicy.waitsForUserToFinishBeforeAssistantSpeech(mode: .onboarding))
+        XCTAssertFalse(VoiceModePolicy.waitsForUserToFinishBeforeAssistantSpeech(mode: .companion))
+        XCTAssertFalse(VoiceModePolicy.waitsForUserToFinishBeforeAssistantSpeech(mode: .listeningRecord))
+    }
+
+    func testComposerMicHiddenInContinuousListeningModes() {
+        XCTAssertFalse(VoiceModePolicy.showsComposerMicButton(mode: .onboarding))
+        XCTAssertFalse(VoiceModePolicy.showsComposerMicButton(mode: .listeningRecord))
+        XCTAssertTrue(VoiceModePolicy.showsComposerMicButton(mode: .companion))
+    }
+
+    func testFinishedSpeakingControlOnlyInOnboardingListeningMode() {
+        XCTAssertTrue(VoiceModePolicy.showsFinishedSpeakingControl(mode: .onboarding))
+        XCTAssertFalse(VoiceModePolicy.showsFinishedSpeakingControl(mode: .companion))
+        XCTAssertFalse(VoiceModePolicy.showsFinishedSpeakingControl(mode: .listeningRecord))
+    }
+
+    func testOnboardingUsesLongerEndSmoothWindow() {
+        XCTAssertEqual(VoiceModePolicy.endSmoothWindowMs(mode: .onboarding), 1800)
+        XCTAssertEqual(VoiceModePolicy.endSmoothWindowMs(mode: .companion), 1200)
+        XCTAssertLessThan(
+            VoiceModePolicy.endSmoothWindowMs(mode: .companion),
+            VoiceModePolicy.endSmoothWindowMs(mode: .onboarding)
+        )
     }
 
 }

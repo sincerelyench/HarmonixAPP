@@ -5,9 +5,9 @@
       <text class="ai-avatar-icon">✨</text>
     </view>
     <view class="header-info">
-      <text class="header-name">合拍 AI 婚恋顾问</text>
+      <text class="header-name">认识真实的你</text>
       <text class="header-sub" style="color: #C4786B;">
-        {{sessionLoading ? '正在准备...' : messageCount === 0 ? '随时可以开始' : '已聊 ' + messageCount + ' 条 · ' + (canExtract ? '可以提炼了' : '继续聊聊吧')}}
+        {{sessionLoading ? '正在准备...' : '已覆盖 ' + coveredTopics.length + '/' + 6 + ' · 已聊 ' + messageCount + ' 条' + (canExtract ? ' · 可以提炼了' : '')}}
       </text>
     </view>
     <text class="skip-btn" bindtap="onSkip">跳过</text>
@@ -17,10 +17,21 @@
   <scroll-view class="msg-scroll" scroll-y scroll-into-view="{{scrollAnchor}}">
     <view class="msg-list">
 
-      <!-- Guidance banner — shown before first user message -->
+      <!-- Guidance banner — shown before first user message (welcome can explain facets) -->
       <view wx:if="{{!sessionLoading && messages.length <= 1}}" class="guidance-banner">
-        <text class="guidance-icon">💡</text>
-        <text class="guidance-text"><text class="guidance-bold">真实最重要</text> · 我们不需要过度推销你，只给你合适的人。说越准确，匹配越精准。</text>
+        <text class="guidance-icon">👂</text>
+        <text class="guidance-text">我们会了解六个方面，帮你看清真实需求；默认可从语音开始，像倾诉一样自然地说。每次只聊一点，不会催促、不会打分。</text>
+        <view class="dim-row">
+          <text
+            wx:for="{{dimensions}}"
+            wx:key="key"
+            class="dim-chip {{item.covered ? 'covered' : ''}}"
+          >{{item.covered ? '✓ ' : ''}}{{item.label}}</text>
+        </view>
+      </view>
+
+      <view wx:if="{{coverageTip}}" class="coverage-tip">
+        <text>✧ {{coverageTip}}</text>
       </view>
 
       <!-- Subtle loading indicator while session initialises in background -->
@@ -75,20 +86,51 @@
   </scroll-view>
 
   <!-- Extract CTA -->
-  <view wx:if="{{canExtract && !sessionLoading}}" class="extract-bar">
+  <view wx:if="{{!sessionLoading}}" class="extract-bar">
+    <view wx:if="{{extracting}}" class="extract-card">
+      <view class="extract-title-row">
+        <text class="extract-spinner">◌</text>
+        <text class="extract-title">正在为你生成特质档案</text>
+      </view>
+      <text class="extract-desc">我们会基于刚刚的对话提炼你的性格、价值观和关系期待，这通常需要几秒。</text>
+      <view class="extract-steps">
+        <view class="extract-step">
+          <text class="extract-step-icon">{{extractionStage === 'collecting' ? '●' : (extractionStage === 'extracting' || extractionStage === 'preparing' ? '✓' : '○')}}</text>
+          <text class="extract-step-text">收集对话</text>
+        </view>
+        <view class="extract-step">
+          <text class="extract-step-icon">{{extractionStage === 'extracting' ? '●' : (extractionStage === 'preparing' ? '✓' : '○')}}</text>
+          <text class="extract-step-text">提炼特质</text>
+        </view>
+        <view class="extract-step">
+          <text class="extract-step-icon">{{extractionStage === 'preparing' ? '●' : '○'}}</text>
+          <text class="extract-step-text">准备匹配</text>
+        </view>
+      </view>
+    </view>
+
+    <view wx:if="{{extractionError && !extracting}}" class="extract-error-card">
+      <view class="extract-title-row">
+        <text>⚠️</text>
+        <text class="extract-title">特质提炼未完成</text>
+      </view>
+      <text class="extract-desc">{{extractionError}}</text>
+      <button class="extract-retry-btn" bindtap="onExtract">再试一次</button>
+    </view>
+
     <button
+      wx:if="{{canExtract}}"
       class="btn-primary"
       disabled="{{extracting || isStreaming}}"
       bindtap="onExtract"
     >{{extracting ? '正在提取性格特质...' : '✨ 提炼我的特质，开始匹配'}}</button>
-    <text wx:if="{{extracting}}" class="extract-hint">AI 正在分析你的性格特质...</text>
   </view>
 
   <!-- Input bar -->
   <view class="input-bar">
     <input
       class="chat-input"
-      placeholder="{{isStreaming ? 'AI 正在回复...' : '随便说点什么...'}}"
+      placeholder="{{isStreaming ? 'AI 正在回复...' : '说点关于你的事…'}}"
       placeholder-class="chat-input-placeholder"
       value="{{draft}}"
       disabled="{{isStreaming || extracting || sessionLoading}}"
@@ -102,8 +144,15 @@
       bindtouchstart="onVoiceStart"
       bindtouchend="onVoiceEnd"
       bindtouchcancel="onVoiceCancel"
+      aria-role="button"
+      aria-label="按住说话"
     >
-      <text class="voice-icon">🎤</text>
+      <view class="icon-mic voice-btn-mic">
+        <view class="icon-mic-capsule"></view>
+        <view class="icon-mic-arc"></view>
+        <view class="icon-mic-stem"></view>
+        <view class="icon-mic-base"></view>
+      </view>
     </view>
     <view
       class="send-btn {{draft && !isStreaming && !extracting && !sessionLoading ? 'send-btn--active' : 'send-btn--inactive'}}"
@@ -114,10 +163,16 @@
   </view>
 
   <!-- Voice recording overlay -->
-  <view wx:if="{{isRecording}}" class="voice-overlay">
+  <view wx:if="{{isRecording || isTranscribing}}" class="voice-overlay">
     <view class="voice-overlay-inner">
-      <text class="voice-overlay-icon">🎤</text>
-      <text class="voice-overlay-text">松开结束录音</text>
+      <view class="icon-mic voice-overlay-mic">
+        <view class="icon-mic-capsule"></view>
+        <view class="icon-mic-arc"></view>
+        <view class="icon-mic-stem"></view>
+        <view class="icon-mic-base"></view>
+      </view>
+      <text class="voice-overlay-text">{{isTranscribing ? '正在识别…' : '松开结束录音'}}</text>
+      <text class="voice-overlay-caption">{{voiceLiveCaption || '正在聆听…'}}</text>
     </view>
   </view>
 </view>

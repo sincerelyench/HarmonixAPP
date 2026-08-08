@@ -19,12 +19,13 @@ Harmonix onboarding and matching follow a strict split:
   - `can_extract` gate: covered_topics >= 4 OR message_count >= 8 (rule-based, not LLM)
 - Data path:
   - `onboard_session:{user_id}` Redis key (TTL 24h) — live chat history, covered topics, phase
+  - onboarding prompt 版本升级时，旧 session 会自动失效并重新生成开场，避免继续沿用过时的建档引导
   - `user_traits` stores trait output after extraction
   - `user_embeddings` stores vectorized trait summary
   - `matches` stores score and status
   - Redis caches read-heavy payloads (`traits:*`, `embedding:*`, `matches:*`)
 
-Important: onboarding trait extraction is real AI-only in runtime flow. If AI is temporarily unavailable, API returns `503 USER_ONBOARD_AI_UNAVAILABLE`.
+Important: onboarding trait extraction is real AI-only in runtime flow. If AI is temporarily unavailable, API returns `503 USER_ONBOARD_AI_UNAVAILABLE`. Extraction can take 30–90s; nginx `/ha/api/` `proxy_read_timeout` and the iOS extract request timeout must stay ≥ 120s, otherwise the client shows "服务暂时不可用" while the backend may still succeed.
 
 ## 1.1) Live Chat Session Protocol
 
@@ -64,7 +65,9 @@ steering_instruction into next system prompt. Completely internal — user never
 App launch
   → IntroGate checks localStorage["harmonix_intro_seen"]
       Not set → /intro (forced, no skip)
-      Set     → DiscoverPage (AI tab)
+      Set     → web then reconciles against server `users.onboarding_stage`:
+                onboarding not complete → /onboarding
+                onboarding complete     → DiscoverPage (AI tab)
 
 /intro — 4-step Intro (NO skip buttons):
   Steps 1–3: philosophy slides (婚恋痛点 / 预期管理 / 承诺陪伴)
@@ -73,11 +76,17 @@ App launch
         → confirm → writes harmonix_intro_seen=1 → /onboarding
 
 /onboarding (counsellor-paced, open-ended):
-  - Guidance banner at top
+  - Guidance banner at top (welcome can explain the six facets)
+  - No permanent six-dimension checklist during chat; when a facet newly covers, show a transient tip「对你的「某方面」了解增加了」
   - Each AI reply streams in real-time (SSE)
   - 每轮结束后展示真实话题覆盖进度和最多 2 条增量认知卡片；卡片仅复述用户明确表达的信息，不参与提炼门槛或匹配计算
   - 文字对话与语音实时字幕均展示隐私提示，明确内容仅用户与 AI 可见
   - Nudge chips (max 2) after each user message
+  - AI 主动提问和底部推荐题都必须围绕建档 6 个主题展开，不能滑向泛闲聊
+- Web / mini program now align with iOS on the onboarding state machine:
+  - same 6 `covered_topics` keys (`work_identity` / `relationship_vision` / `conflict_approach` / `lifestyle_values` / `family_timeline` / `self_awareness`)
+  - same session-resume behavior from `/user/onboard-session` history
+  - same staged extraction feedback (`收集对话` → `提炼特质` → `准备匹配`) and retry-friendly failure copy
 - iOS supports a dedicated voice-call icon entry; voice starts with one AI-led opening, then shifts to natural companion-style chat while backend extraction continues
 - Realtime bootstrap/连接失败时，iOS 会明确提供“重试实时语音”和“切换到分段语音”；分段模式为录音后转写 + AI 文字回复，不显示伪实时字幕
   - [跳过] always available → back to Discover
@@ -127,7 +136,8 @@ Note: the Discover tab P2 layout (婚恋进度卡 / 今日一题 / AI陪伴入�
 - Onboarding improvements (still active):
   - 顶部引导横幅："AI 会根据你的回答，智能理解你的性格与期望…"
   - Nudge chips（最多2个）：基于 `covered_topics` 差距动态计算；点击自动发送
-  - 语音输入：mini program 使用真实 `wx.getRecorderManager()` + `POST /api/v1/ai/speech-to-text` 转录；React 显示 placeholder 提示
+  - 语音输入：React `/ha/onboarding` 用 AudioContext 录 WAV → `POST /api/v1/ai/speech-to-text`（豆包 file ASR）；失败时回退 Web Speech API，并 toast 提示。勿再上传 Chrome webm 冒充 `ogg_opus`（会 503 audio convert failed 且前端曾静默）
+  - Web toast 必须挂在 390px 手机壳内部（`absolute`），不要用 viewport `fixed`；否则桌面预览时 toast 出现在手机框外，语音失败会被误认为「点击无反应」。未登录时麦克风点击也必须 error toast + 按钮抖动，禁止静默 return
 - 合拍 tab 改进（still active）：
   - AI 语境横幅（候选列表顶部）
   - 每张 match 卡片底部增加"告诉 AI 我的想法"反馈按钮 → 底部弹窗（8个预设 tag + 自由文本）
@@ -150,20 +160,42 @@ make frontend-dev
 
 Open `http://localhost:5173`.
 
+#### Seed what you get (合拍 / 心动 test data)
+
+`make backend-seed` (or `python backend/scripts/seed_demo.py`) inserts users **101–115** with traits + embeddings + all pairwise match scores. It also pre-sets interest states (deterministic flags only; no LLM scoring):
+
+| Login as | 合拍候选 | 已表达 | 收到的心动 | 其他 |
+|----------|----------|--------|------------|------|
+| **101** 苏菲亚 | 多位异性候选人（pending） | 109 等待回应 | 102 / 104 / 113 | **111** 已是 `mutual`（Decision 绿横幅，可继续点 heartbeat） |
+| **103** 或 **104** | — | — | — | 两人已是 `heartbeat`（导航切到「心动」tab，有示例私聊） |
+
+Login contract (dev, when `WECHAT_APP_ID` unset): `POST /auth/wx_login` with `code: "101"` … `"115"` maps to seeded `openid` = that string. Frontend header quick buttons and iOS Debug「设置 → Demo 快速切换」use this.
+
+**Production re-seed** (only wipes users 101–115; other accounts kept; colliding openids renamed to `legacy_*`):
+
+```bash
+# from laptop, after pulling latest seed_demo.py
+scp backend/scripts/seed_demo.py ubuntu@124.156.175.113:/tmp/seed_demo.py
+ssh ubuntu@124.156.175.113 '
+  sudo docker cp /tmp/seed_demo.py harmonix-backend:/tmp/seed_demo.py &&
+  sudo docker exec -e DATABASE_URL=postgresql://harmonix:harmonix@postgres:5432/harmonix \
+    harmonix-backend python /tmp/seed_demo.py &&
+  sudo docker exec harmonix-redis redis-cli KEYS "matches:*" | xargs -r sudo docker exec -i harmonix-redis redis-cli DEL
+'
+```
+
 ### 3.2 Demo modes
 
 - **Recommended preparation for major presentations:**
-  - **1. Reset NPCs:** Run `make backend-seed` to reset the 15 NPCs in the database.
+  - **1. Reset NPCs:** Run `make backend-seed` to reset the 15 NPCs in the database (includes crush / mutual / heartbeat fixtures above).
   - **2. Clear Storage:** Click "Compile/Reload" (编译) in WeChat DevTools to clear the local storage and start as a completely fresh user.
   - *Why?* This sequence ensures the best experience for showing off the dynamic matching without leftover state.
 - Manual UI demo (general usage):
-  - Use header quick users `101~115`
-  - On first load, `IntroGate` redirects to `/intro` (4-step intro, no skip)
-  - Complete consent on Step 4 → enters `/onboarding`
-  - Chat naturally, use nudge chips, then extract traits
-  - Confirm the review card, go to Matches
-  - Confirm interest from both sides, then complete heartbeat
-  - On subsequent loads, `/` shows DiscoverPage directly (localStorage flag set)
+  - Use header quick users `101~105` (web) or iOS Debug settings persona switcher
+  - Seeded 101 already has candidates + 收到的心动 — open 合拍 tab without manually confirming first
+  - Or: onboarding from scratch via Intro → Onboarding → Matches
+  - Confirm interest from both sides (or use pre-seeded mutual 101↔111), then complete heartbeat
+  - Switch to 103/104 to demo the 心动 tab with an existing heartbeat
 - Scripted API demo:
   - Requires AI service to be available first (check header status indicator shows "AI可用")
   - `source .venv/bin/activate && python backend/scripts/demo_three_users_flow.py`
@@ -371,10 +403,9 @@ The native iOS app is the active client. Behavior changes relevant to demoing it
 - Match cards show an extended profile (B1): nickname, age/occupation/location/distance,
   verification badge, and rule-derived matched-preference (green) / risk (red) chips.
   `收到的心动` uses `GET /match/received-interests` exclusively.
-- AI Tab first screen shows a structured profile summary + 最近认知更新 + a 提升计划
-  entry (C2). The improvement plan detail page is reachable from both the AI Tab and 我的.
+- AI Tab first screen shows a structured profile summary + 最近认知更新 + an 吸引力和关系提升计划
+  entry (C2; tab short label 吸引力提升). The plan detail page is reachable from both the AI Tab and 我的.
 - Heartbeat AI toolbox has 5 tools (D2): 开场白 / 回复 / 冷场急救 / 约会建议 / 关系推进建议.
   Tools fill the composer draft only and never auto-send; the AI stays a sidecar.
 - Decision access is membership-gated (A1): non-members get 403; blank heartbeat messages
   are rejected with an explicit 4xx code.
-

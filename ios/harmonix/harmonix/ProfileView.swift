@@ -35,7 +35,7 @@ struct ProfileView: View {
                         NavigationLink {
                             ImprovementPlanView(store: store)
                         } label: {
-                            Label("查看提升计划", systemImage: "chart.line.uptrend.xyaxis")
+                            Label("查看吸引力和关系提升计划", systemImage: "chart.line.uptrend.xyaxis")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(HXSecondaryButtonStyle())

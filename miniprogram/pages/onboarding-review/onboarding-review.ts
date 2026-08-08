@@ -211,12 +211,26 @@ Page({
   },
 
   onConfirm() {
-    // TODO: persist trait edits to backend when a dedicated PATCH /user/traits
-    // endpoint is available. The current patchUser() only accepts profile fields
-    // (nickname/gender/age/location), not structured trait data.
-    // This matches the React frontend behaviour (OnboardingReview.tsx also only navigates).
-    showSuccess('档案已确认 ✨')
-    wx.switchTab({ url: '/pages/matches/matches' })
+    const sections = this.data.sections || []
+    const byKey: Record<string, string[]> = {}
+    for (const s of sections) {
+      byKey[s.key] = (s.tags || []).map((t: string) => t)
+    }
+    void (async () => {
+      try {
+        const { patchRelationshipProfile } = require('../../api/user') as typeof import('../../api/user')
+        await patchRelationshipProfile({
+          self_profile: byKey.strength || [],
+          ideal_partner_profile: byKey.ideal || [],
+          relationship_priorities: byKey.priority || [],
+          growth_plan: byKey.challenge || [],
+        })
+      } catch {
+        // Non-fatal
+      }
+      showSuccess('档案已确认 ✨')
+      wx.switchTab({ url: '/pages/matches/matches' })
+    })()
   },
 
   onGoProfile() {

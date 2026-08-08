@@ -232,55 +232,79 @@ class LLMService:
             {"role": "user", "content": base_user_content},
         ]
 
-        responses_user_prompt = base_user_content
+        # Prefer chat.completions for structured JSON. Doubao Responses often
+        # returns empty text for this model, wasting 10–25s before fallback and
+        # pushing onboarding extraction past the nginx 60s proxy timeout.
         prev_bad_text: str | None = None
 
         for attempt in range(2):
+            messages = list(base_messages)
             if attempt == 1 and prev_bad_text is not None:
-                responses_user_prompt = (
-                    f"{base_user_content}\n\n"
-                    f"Your previous output was invalid JSON:\n{prev_bad_text}\n\n"
-                    "Reply with strictly valid JSON object only."
-                )
+                messages = [
+                    *base_messages,
+                    {"role": "assistant", "content": prev_bad_text},
+                    {
+                        "role": "user",
+                        "content": (
+                            "Your previous output was invalid JSON. "
+                            "Reply with strictly valid JSON object only."
+                        ),
+                    },
+                ]
 
             try:
-                text = await self._generate_via_responses(
-                    system_prompt=system_prompt,
-                    user_prompt=responses_user_prompt,
-                    max_tokens=max_tokens,
-                )
-            except Exception as resp_exc:
-                logger.warning(
-                    "llm.structured_output responses_failed attempt=%s error=%s",
-                    attempt + 1,
-                    resp_exc,
-                )
                 response = await self._client.chat.completions.create(
                     model=self._require_model(),
+<<<<<<< Updated upstream
                     messages=base_messages,  # type: ignore[arg-type]
+=======
+                    messages=messages,
+>>>>>>> Stashed changes
                     max_tokens=max_tokens,
                     temperature=0.2,
                     top_p=0.8,
                 )
                 text = response.choices[0].message.content or "{}"
+            except Exception as chat_exc:
+                logger.warning(
+                    "llm.structured_output chat_failed attempt=%s error=%s",
+                    attempt + 1,
+                    chat_exc,
+                )
+                retry_prompt = base_user_content
+                if attempt == 1 and prev_bad_text is not None:
+                    retry_prompt = (
+                        f"{base_user_content}\n\n"
+                        f"Your previous output was invalid JSON:\n{prev_bad_text}\n\n"
+                        "Reply with strictly valid JSON object only."
+                    )
+                try:
+                    text = await self._generate_via_responses(
+                        system_prompt=system_prompt,
+                        user_prompt=retry_prompt,
+                        max_tokens=max_tokens,
+                    )
+                except Exception as resp_exc:
+                    logger.warning(
+                        "llm.structured_output responses_failed attempt=%s error=%s",
+                        attempt + 1,
+                        resp_exc,
+                    )
+                    if attempt == 0:
+                        prev_bad_text = None
+                        continue
+                    raise ValueError("Structured LLM call failed after retry") from resp_exc
 
             try:
                 payload = json.loads(text)
                 if not isinstance(payload, dict):
                     raise ValueError("Structured output is not an object")
-                logger.info("llm.structured_output done attempt=%s", attempt + 1)
+                logger.info("llm.structured_output done attempt=%s via=chat_completions", attempt + 1)
                 return payload
             except Exception:
                 logger.warning("llm.structured_output parse_failed attempt=%s", attempt + 1)
                 if attempt == 0:
                     prev_bad_text = text
-                    base_messages.append({"role": "assistant", "content": text})
-                    base_messages.append(
-                        {
-                            "role": "user",
-                            "content": "Your previous output was invalid JSON. Reply with strictly valid JSON object only.",
-                        }
-                    )
                     continue
                 raise ValueError("Failed to parse structured output after retry")
         raise ValueError("Failed to parse structured output")

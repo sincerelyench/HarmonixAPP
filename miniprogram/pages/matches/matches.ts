@@ -57,8 +57,11 @@ Page({
   },
 
   onShow() {
-    // Activate tab bar tab 1 (合拍/Matches)
-    const tabBar = this.getTabBar() as unknown as { init: (i: number) => void }
+    // Logical tab 1 = 合拍/心动 (mutually exclusive)
+    const tabBar = this.getTabBar() as unknown as {
+      init: (i: number) => void
+      setHeartbeat?: (v: boolean) => void
+    }
     tabBar?.init?.(1)
     // Refresh when coming back from decision
     this._retryCount = 0
@@ -82,9 +85,19 @@ Page({
     return getMatches()
       .then((resp) => {
         const matches = resp.matches
-        // Derive hasHeartbeat and persist to store
+        // Derive hasHeartbeat and sync mutually exclusive middle tab
         const hasHeartbeat = matches.some((m) => m.status === 'heartbeat')
         store.set('hasHeartbeat', hasHeartbeat)
+        const tabBar = this.getTabBar() as unknown as {
+          setHeartbeat?: (v: boolean) => void
+          setData?: (d: object) => void
+        }
+        tabBar?.setHeartbeat?.(hasHeartbeat)
+        if (hasHeartbeat) {
+          this.setData({ loading: false, computingMatches: false })
+          wx.switchTab({ url: '/pages/chat/chat' })
+          return
+        }
 
         // Build ordered list
         const currentOrder = this.data.priorityOrder
@@ -106,8 +119,7 @@ Page({
           this.setData({ matches, orderedMatches, priorityOrder: effectiveOrder, loading: false, computingMatches: false })
         }
 
-        // Push count to custom tab bar badge
-        ;(this.getTabBar() as any)?.setData?.({ matchCount: matches.length })
+        tabBar?.setData?.({ matchCount: matches.length })
         logger.info('matches', `loaded ${matches.length} matches (retry ${this._retryCount})`)
       })
       .catch((err) => {
@@ -191,7 +203,7 @@ Page({
   onPassTap(e: WechatMiniprogram.CustomEvent) {
     const matchId = (e.detail as { matchId: number }).matchId
     showSuccess('已跳过')
-    logger.info('Pass match', { matchId })
+    logger.info('matches', `pass match ${matchId}`)
   },
 
   onSelectTap(e: WechatMiniprogram.TouchEvent) {

@@ -1,15 +1,17 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
+  base: "/ha/",
   plugins: [react()],
   server: {
     port: 5173,
     host: true,
     proxy: {
       "/ha/api": {
-        target: "http://39.103.57.240",
+        target: "https://yqchen.blog",
         changeOrigin: true,
+        secure: true,
       },
     },
   },

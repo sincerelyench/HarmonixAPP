@@ -30,6 +30,8 @@ from app.models.user import User
 logger = logging.getLogger(__name__)
 
 _WX_SESSION_URL = "https://api.weixin.qq.com/sns/jscode2session"
+_WX_TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/token"
+_WX_PHONE_URL = "https://api.weixin.qq.com/wxa/business/getuserphonenumber"
 
 
 async def _exchange_code_for_openid(code: str) -> str:
@@ -142,3 +144,77 @@ async def wx_login(code: str, db: AsyncSession) -> tuple[str, int, bool]:
         "auth.login_complete user_id=%s is_new=%s", user.id, is_new
     )
     return token, user.id, is_new
+
+
+def _mask_phone(phone: str) -> str:
+    digits = "".join(c for c in phone if c.isdigit())
+    if len(digits) < 7:
+        return "***"
+    return f"{digits[:3]}****{digits[-4:]}"
+
+
+async def _get_wechat_access_token() -> str:
+    settings = get_settings()
+    if not settings.wechat_app_id or not settings.wechat_app_secret:
+        raise ValueError("WeChat credentials not configured")
+    params = {
+        "grant_type": "client_credential",
+        "appid": settings.wechat_app_id,
+        "secret": settings.wechat_app_secret,
+    }
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.get(_WX_TOKEN_URL, params=params)
+    resp.raise_for_status()
+    data = resp.json()
+    if "access_token" not in data:
+        raise ValueError(
+            f"WeChat token failed: {data.get('errmsg', 'unknown')} "
+            f"(errcode={data.get('errcode')})"
+        )
+    return str(data["access_token"])
+
+
+async def bind_wx_phone(
+    *, user_id: int, code: str, db: AsyncSession
+) -> tuple[bool, str | None]:
+    """Exchange getPhoneNumber code for a phone number and persist on the user.
+
+    Dev mode (no WECHAT_*): treats `code` as a raw phone string for local testing.
+    Returns (phone_bound, phone_masked).
+    """
+    settings = get_settings()
+    user = await db.scalar(select(User).where(User.id == user_id))
+    if user is None:
+        raise ValueError("User not found")
+
+    if not settings.wechat_app_id or not settings.wechat_app_secret:
+        phone = code.strip()
+        if len(phone) < 5:
+            raise ValueError("Invalid phone code in development mode")
+        user.phone = phone
+        user.updated_at = datetime.now(UTC)
+        await db.commit()
+        return True, _mask_phone(phone)
+
+    access_token = await _get_wechat_access_token()
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.post(
+            f"{_WX_PHONE_URL}?access_token={access_token}",
+            json={"code": code},
+        )
+    resp.raise_for_status()
+    data = resp.json()
+    if data.get("errcode", 0) not in (0, None):
+        raise ValueError(
+            f"WeChat phone bind failed: {data.get('errmsg', 'unknown')} "
+            f"(errcode={data.get('errcode')})"
+        )
+    info = data.get("phone_info") or {}
+    phone = str(info.get("purePhoneNumber") or info.get("phoneNumber") or "").strip()
+    if not phone:
+        raise ValueError("WeChat did not return a phone number")
+
+    user.phone = phone
+    user.updated_at = datetime.now(UTC)
+    await db.commit()
+    return True, _mask_phone(phone)

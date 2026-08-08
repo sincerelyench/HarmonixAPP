@@ -37,15 +37,16 @@ class _FakeDB:
         return None
 
 
+@pytest.mark.smoke
 @pytest.mark.asyncio
 async def test_upload_document_auto_approves_when_enabled(monkeypatch) -> None:
     user = _FakeUser()
     db = _FakeDB([user])
 
-    async def _fake_upload(_self, object_name, payload, content_type):
+    async def _fake_upload(_self, object_name, payload, content_type, **_kwargs):
         return "http://minio/x"
 
-    monkeypatch.setattr(VerificationService, "_upload_to_minio", _fake_upload)
+    monkeypatch.setattr(VerificationService, "_upload_object", _fake_upload)
     monkeypatch.setattr(VerificationService, "_auto_approve_enabled", staticmethod(lambda: True))
 
     doc = await verification_service.upload_document(
@@ -67,10 +68,10 @@ async def test_upload_document_stays_pending_when_disabled(monkeypatch) -> None:
     user = _FakeUser()
     db = _FakeDB([user])
 
-    async def _fake_upload(_self, object_name, payload, content_type):
+    async def _fake_upload(_self, object_name, payload, content_type, **_kwargs):
         return "http://minio/x"
 
-    monkeypatch.setattr(VerificationService, "_upload_to_minio", _fake_upload)
+    monkeypatch.setattr(VerificationService, "_upload_object", _fake_upload)
     monkeypatch.setattr(VerificationService, "_auto_approve_enabled", staticmethod(lambda: False))
 
     doc = await verification_service.upload_document(

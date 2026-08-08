@@ -22,6 +22,7 @@ All source files are under `ios/harmonix/harmonix/` and already added to the Xco
 - `OnboardingView.swift`
 - `OnboardingReviewView.swift`
 - `UnifiedChatView.swift`
+- `IMESafeChatTextField.swift`
 - `ChatHistoryView.swift`
 - `RelationshipChatView.swift`
 - `TraitHelpers.swift`
@@ -72,13 +73,13 @@ Add key:
 
 In Scheme -> Run -> Arguments -> Environment Variables, add:
 
-- `HARMONIX_API_BASE_URL` = `http://tech-testapi.nba.cn/ha/api/v1` (recommended for iOS real device)
+- `HARMONIX_API_BASE_URL` = `https://yqchen.blog/ha/api/v1` (default in `Config.swift`)
 
 Notes:
 
 - iOS real device cannot use `127.0.0.1` / `localhost` to reach your Mac backend.
-- If you need local backend debugging on device, use a reachable host/domain (LAN IP, ngrok tunnel, or reverse proxy with HTTPS).
-- `http://127.0.0.1:8000/api/v1` is only for iOS Simulator.
+- Web browser recording needs HTTPS; open `https://yqchen.blog/ha/` (HTTP IP 会提示不支持录音).
+- Local backend on Simulator: `http://127.0.0.1:8000/ha/api/v1`.
 - Voice uses native `URLSessionWebSocketTask` — works on both Simulator and device as long as the backend WebSocket endpoint is reachable.
 
 ## 5) Backend prerequisites
@@ -107,7 +108,16 @@ For iOS voice input transcription (`POST /api/v1/ai/speech-to-text`), backend mu
 
 Missing either value returns `503 ASR_UNAVAILABLE`.
 
-## 6) Smoke test flow
+## 6) Simulator Chinese keyboard (chat input)
+
+If Chinese cannot be typed in Simulator chat composers:
+
+1. In the **Simulator** app: **Settings → General → Keyboard → Keyboards → Add New Keyboard… → Chinese (Pinyin - Simplified)** (or your preferred layout).
+2. For soft-keyboard Pinyin: Simulator menu **I/O → Keyboard → uncheck “Connect Hardware Keyboard”** (⌘K toggles this). With hardware keyboard connected, IME candidate UI is easy to miss / hard to use.
+3. Switch keyboard with the globe key on the soft keyboard.
+4. App-side: chat composers use `IMESafeChatTextField` — Return only sends when IME composition is finished; use the send button anytime. Do not use SwiftUI `TextField.onSubmit` for chat send (it steals Return during Pinyin).
+
+## 7) Smoke test flow
 
 1. Launch app -> intro 4 steps.
 2. Fill nickname -> consent confirm.

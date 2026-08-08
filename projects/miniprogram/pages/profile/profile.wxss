@@ -1,0 +1,11 @@
+.page { padding: 32rpx 32rpx 160rpx; }
+.header { display: flex; gap: 24rpx; align-items: center; margin-bottom: 28rpx; }
+.avatar {
+  width: 112rpx; height: 112rpx; border-radius: 50%;
+  background: linear-gradient(135deg, rgba(245,201,168,0.3), rgba(155,127,232,0.3));
+  display: flex; align-items: center; justify-content: center; color: #F5C9A8; font-size: 40rpx;
+}
+.name { display: block; font-size: 34rpx; margin-bottom: 6rpx; }
+.menu .row { margin-bottom: 16rpx; font-size: 28rpx; }
+.danger { color: #f87171; }
+.tip { margin-top: 40rpx; word-break: break-all; font-size: 20rpx; }

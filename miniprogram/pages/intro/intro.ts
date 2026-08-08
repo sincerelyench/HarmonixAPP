@@ -50,6 +50,7 @@ Page({
   data: {
     step: 0,
     totalSteps: TOTAL_STEPS,
+    stepDots: Array.from({ length: TOTAL_STEPS }, (_, i) => i),
     infoSteps: INFO_STEPS,
     current: INFO_STEPS[0],
     isFormStep: false,
@@ -109,7 +110,6 @@ Page({
   },
 
   onConsentConfirm() {
-    // TODO: persist consent choices to backend profile (photo, avatar flags)
     this.setData({ showConsent: false })
     this._saveProfileAndNavigate()
   },
@@ -120,20 +120,25 @@ Page({
 
   async _saveProfileAndNavigate() {
     const { nickname, age, gender } = this.data
-    // Persist profile (best-effort, non-blocking)
+    // Persist profile + intro_seen stage (best-effort)
     try {
-      const { patchUser } = require('../../api/user') as typeof import('../../api/user')
+      const { patchUser, patchUserSettings } = require('../../api/user') as typeof import('../../api/user')
       const ageNum = age ? parseInt(age, 10) : undefined
       await patchUser({
         nickname: nickname.trim(),
         ...(gender ? { gender } : {}),
         ...(ageNum && Number.isFinite(ageNum) ? { age: ageNum } : {}),
+        onboarding_stage: 'intro_seen',
       })
+      // Consent modal currently has no photo/avatar toggles in miniprogram UI;
+      // keep defaults false until UI ships those switches.
+      await patchUserSettings({
+        consent_share_photo: false,
+        consent_share_avatar: false,
+      }).catch(() => undefined)
     } catch {
       // Non-fatal
     }
-    // TODO: Sync INTRO_STORAGE_KEY to backend onboarding_stage field
-    // to survive WeChat Mini Program storage clears.
     wx.setStorageSync(INTRO_STORAGE_KEY, '1')
     wx.redirectTo({ url: '/pages/onboarding/onboarding' })
   },

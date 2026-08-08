@@ -43,6 +43,8 @@ final class AppStore {
     private let onboardKey = "harmonix_onboard_done"
     private let onboardReviewPendingKey = "harmonix_onboard_review_pending"
     private let heartbeatKey = "harmonix_has_heartbeat"
+    /// Serializes stale-token recovery so concurrent 401s only re-login once.
+    private var authRecoveryTask: Task<Bool, Never>?
 
     init() {
         self.defaults = .standard
@@ -161,8 +163,8 @@ final class AppStore {
             let profile = try await userService.me()
             syncFlowState(from: profile)
         } catch APIError.unauthorized {
-            await recoverAuthSession()
-            guard authService.getToken() != nil else { return }
+            let recovered = await recoverAuthSession()
+            guard recovered else { return }
             do {
                 let profile = try await userService.me()
                 syncFlowState(from: profile)
@@ -174,16 +176,48 @@ final class AppStore {
         }
     }
 
-    private func recoverAuthSession() async {
-        authService.clear()
-        currentUserID = nil
+    /// Ensures a token exists (dev login if missing). Does not validate it remotely.
+    func ensureAuthenticated() async throws {
+        if authService.getToken() != nil { return }
+        let recovered = await recoverAuthSession()
+        guard recovered else { throw APIError.unauthorized }
+    }
 
+    /// Runs an authenticated call; on `401`, clears keychain, re-logins once, retries once.
+    func withAuthRetry<T>(_ operation: () async throws -> T) async throws -> T {
+        try await ensureAuthenticated()
         do {
-            let resp = try await authService.loginDev()
-            currentUserID = resp.userId
-        } catch {
-            errorMessage = error.localizedDescription
+            return try await operation()
+        } catch APIError.unauthorized {
+            let recovered = await recoverAuthSession()
+            guard recovered else { throw APIError.unauthorized }
+            return try await operation()
         }
+    }
+
+    /// Clears a stale keychain token and mints a fresh demo session. Concurrent callers share one attempt.
+    @discardableResult
+    func recoverAuthSession() async -> Bool {
+        if let existing = authRecoveryTask {
+            return await existing.value
+        }
+
+        let task = Task { @MainActor in
+            authService.clear()
+            currentUserID = nil
+            do {
+                let resp = try await authService.loginDev()
+                currentUserID = resp.userId
+                return true
+            } catch {
+                errorMessage = error.localizedDescription
+                return false
+            }
+        }
+        authRecoveryTask = task
+        let ok = await task.value
+        authRecoveryTask = nil
+        return ok
     }
 
     func completeIntro(nickname: String, age: Int?, gender: String?) async {
@@ -222,6 +256,14 @@ final class AppStore {
     func skipOnboardingForDebug() {
         setOnboardingCompleted(true)
         setReviewPending(false)
+    }
+
+    /// Switch to a seeded demo persona (openid == "\(userID)"). Resets local
+    /// flow cache and re-bootstraps so 合拍 / 心动 reflect that user's matches.
+    func switchDemoUser(_ userID: Int) async {
+        resetLocalSession()
+        UserDefaults.standard.set(String(userID), forKey: AuthService.demoOpenIDKey)
+        await bootstrap()
     }
     #endif
 

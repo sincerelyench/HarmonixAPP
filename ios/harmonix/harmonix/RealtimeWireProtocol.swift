@@ -59,6 +59,28 @@ enum RealtimeWireProtocol: @unchecked Sendable {
         event > 0 && event < 100
     }
 
+    private static let identifierCharset = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._:-")
+
+    /// Returns a parsed optional id only when the next field is a plausible textual identifier
+    /// and leaves room for `payload_size + payload`. Otherwise the next u32 is treated as payload size.
+    private static func peekOptionalIdentifier(in data: Data, at offset: Int) -> (value: String, nextOffset: Int)? {
+        guard offset + 8 <= data.count else { return nil }
+        let idSize = Int(data.readUInt32BE(at: offset))
+        guard idSize > 0, idSize <= 128 else { return nil }
+        let idStart = offset + 4
+        let idEnd = idStart + idSize
+        guard idEnd + 4 <= data.count else { return nil }
+        let payloadSize = Int(data.readUInt32BE(at: idEnd))
+        guard idEnd + 4 + payloadSize <= data.count else { return nil }
+        guard let candidate = String(data: data[idStart..<idEnd], encoding: .utf8), !candidate.isEmpty else {
+            return nil
+        }
+        guard candidate.unicodeScalars.allSatisfy({ identifierCharset.contains($0) }) else {
+            return nil
+        }
+        return (candidate, idEnd)
+    }
+
     // MARK: - Header
 
     private static func buildHeader(
@@ -101,9 +123,16 @@ enum RealtimeWireProtocol: @unchecked Sendable {
 
     private static func encodeIdentifier(connectID: String?, sessionID: String?, event: Int) -> Data {
         var data = Data()
-        // Only session_id goes in the frame for Session events.
-        // Connect id is carried in HTTP header X-Api-Connect-Id, not in binary frames.
-        if let sessionID {
+        // Connect-class events may optionally carry connect_id; official StartConnection
+        // example omits it (connect id stays in HTTP header X-Api-Connect-Id).
+        // Session-class events must carry session_id.
+        if isConnectEvent(event) {
+            if let connectID {
+                let idBytes = Data(connectID.utf8)
+                data.append(UInt32(idBytes.count).bigEndianData)
+                data.append(idBytes)
+            }
+        } else if let sessionID {
             let idBytes = Data(sessionID.utf8)
             data.append(UInt32(idBytes.count).bigEndianData)
             data.append(idBytes)
@@ -123,7 +152,12 @@ enum RealtimeWireProtocol: @unchecked Sendable {
         let flags = buildFlags(sequence: sequence, event: event)
         var frame = Data()
         frame.append(buildHeader(messageType: .fullClientRequest, flags: flags, serialization: .json, compression: .none))
-        frame.append(encodeSequence(sequence))
+        // Official Doubao StartConnection example uses flags=0x04 (event only, no sequence):
+        // [0x11, 0x14, 0x10, 0x00, 0,0,0,1, 0,0,0,2, '{', '}'].
+        // Only emit the sequence field when flags say it is present.
+        if sequence != 0 {
+            frame.append(encodeSequence(sequence))
+        }
         frame.append(encodeEventIfPresent(event, flags: flags))
         frame.append(encodeIdentifier(connectID: connectID, sessionID: sessionID, event: event))
         frame.append(UInt32(jsonPayload.count).bigEndianData)
@@ -140,7 +174,9 @@ enum RealtimeWireProtocol: @unchecked Sendable {
         let flags = buildFlags(sequence: sequence, event: event)
         var frame = Data()
         frame.append(buildHeader(messageType: .audioOnlyRequest, flags: flags, serialization: .raw, compression: .none))
-        frame.append(encodeSequence(sequence))
+        if sequence != 0 {
+            frame.append(encodeSequence(sequence))
+        }
         frame.append(encodeEventIfPresent(event, flags: flags))
         frame.append(encodeIdentifier(connectID: nil, sessionID: sessionID, event: event))
         frame.append(UInt32(audioData.count).bigEndianData)
@@ -227,20 +263,20 @@ enum RealtimeWireProtocol: @unchecked Sendable {
         var connectID: String? = nil
         var sessionID: String? = nil
 
+        // Connect-class frames may omit connect_id (official StartConnection example does).
+        // Session-class frames usually carry session_id, but some server events omit it.
+        // Only consume the next u32 as an id length when the bytes look like a real id
+        // and still leave room for payload_size + payload.
         if let event, isConnectEvent(event) {
-            guard offset + 4 <= data.count else { throw ProtocolError.incompleteHeader }
-            let idSize = data.readUInt32BE(at: offset)
-            offset += 4
-            guard offset + Int(idSize) <= data.count else { throw ProtocolError.incompleteHeader }
-            connectID = String(data: data[offset..<offset + Int(idSize)], encoding: .utf8)
-            offset += Int(idSize)
+            if let parsed = peekOptionalIdentifier(in: data, at: offset) {
+                connectID = parsed.value
+                offset = parsed.nextOffset
+            }
         } else if let event, event >= 100 {
-            guard offset + 4 <= data.count else { throw ProtocolError.incompleteHeader }
-            let idSize = data.readUInt32BE(at: offset)
-            offset += 4
-            guard offset + Int(idSize) <= data.count else { throw ProtocolError.incompleteHeader }
-            sessionID = String(data: data[offset..<offset + Int(idSize)], encoding: .utf8)
-            offset += Int(idSize)
+            if let parsed = peekOptionalIdentifier(in: data, at: offset) {
+                sessionID = parsed.value
+                offset = parsed.nextOffset
+            }
         }
 
         guard offset + 4 <= data.count else { throw ProtocolError.incompleteHeader }

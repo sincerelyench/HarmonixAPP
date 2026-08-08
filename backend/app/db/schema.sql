@@ -3,6 +3,7 @@ CREATE EXTENSION IF NOT EXISTS vector;
 CREATE TABLE IF NOT EXISTS users (
   id BIGSERIAL PRIMARY KEY,
   openid TEXT UNIQUE,                  -- WeChat openid; NULL for demo/seed users
+  phone TEXT,                          -- WeChat-bound mobile (P1-06); NULL until bound
   nickname TEXT,                       -- display name set on first login
   gender TEXT,
   age INT,
@@ -24,6 +25,18 @@ BEGIN
     WHERE table_name = 'users' AND column_name = 'openid'
   ) THEN
     ALTER TABLE users ADD COLUMN openid TEXT UNIQUE;
+  END IF;
+END
+$$;
+
+-- Migration guard: WeChat phone binding (P1-06).
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'users' AND column_name = 'phone'
+  ) THEN
+    ALTER TABLE users ADD COLUMN phone TEXT;
   END IF;
 END
 $$;
@@ -133,9 +146,29 @@ CREATE TABLE IF NOT EXISTS user_settings (
   privacy_discoverable BOOLEAN NOT NULL DEFAULT TRUE,
   privacy_show_avatar_to_unmatched BOOLEAN NOT NULL DEFAULT TRUE,
   privacy_show_online_status BOOLEAN NOT NULL DEFAULT TRUE,
+  consent_share_photo BOOLEAN NOT NULL DEFAULT FALSE,
+  consent_share_avatar BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Migration guard: intro consent columns (P1-02).
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'user_settings' AND column_name = 'consent_share_photo'
+  ) THEN
+    ALTER TABLE user_settings ADD COLUMN consent_share_photo BOOLEAN NOT NULL DEFAULT FALSE;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'user_settings' AND column_name = 'consent_share_avatar'
+  ) THEN
+    ALTER TABLE user_settings ADD COLUMN consent_share_avatar BOOLEAN NOT NULL DEFAULT FALSE;
+  END IF;
+END
+$$;
 
 -- Migration guard: reset embedding column to VECTOR(2048) for clean provider unification.
 DO $$

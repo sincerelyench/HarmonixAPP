@@ -1,9 +1,10 @@
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 
 import { wxLogin } from "./api/auth";
 import { getMatches } from "./api/match";
+import { getUser } from "./api/user";
 import { ToastHost } from "./components/ToastHost";
 import { ChatPage } from "./pages/Chat";
 import { DecisionPage } from "./pages/Decision";
@@ -17,13 +18,52 @@ import { ReceivedInterestsPage } from "./pages/ReceivedInterests";
 import { VerifyPage } from "./pages/Verify";
 import { useAppStore } from "./store/app";
 
-// ── IntroGate — redirect first-time users to /intro ──────────────────────────
-function IntroGate() {
+function onboardingStageIndicatesTraitsExtracted(stage: string | null | undefined) {
+  const normalized = (stage ?? "").trim().toLowerCase();
+  return ["traits_extracted", "active", "completed", "confirmed"].includes(normalized);
+}
+
+function RouteGate({
+  children,
+  authResolved,
+  hasAuthToken,
+  requireOnboardingComplete = true,
+}: {
+  children: ReactNode;
+  authResolved: boolean;
+  hasAuthToken: boolean;
+  requireOnboardingComplete?: boolean;
+}) {
   const seen = localStorage.getItem(INTRO_STORAGE_KEY);
+
+  const profileQuery = useQuery({
+    queryKey: ["root-gate-user", hasAuthToken],
+    queryFn: () => getUser(),
+    enabled: Boolean(seen && authResolved && hasAuthToken),
+    staleTime: 30_000,
+  });
+
   if (!seen) {
     return <Navigate to="/intro" replace />;
   }
-  return <DiscoverPage />;
+
+  if (!authResolved || (hasAuthToken && profileQuery.isLoading)) {
+    return (
+      <div className="h-full flex items-center justify-center text-sm text-slate-500">
+        正在准备你的档案...
+      </div>
+    );
+  }
+
+  if (
+    requireOnboardingComplete &&
+    profileQuery.data &&
+    !onboardingStageIndicatesTraitsExtracted(profileQuery.data.onboarding_stage)
+  ) {
+    return <Navigate to="/onboarding" replace />;
+  }
+
+  return <>{children}</>;
 }
 
 // ── Inline SVG icons ─────────────────────────────────────────────────────────
@@ -59,30 +99,35 @@ function IconHeartbeat({ active }: { active: boolean }) {
 
 export function App() {
   const userId = useAppStore((s) => s.currentUserId);
+  const token = useAppStore((s) => s.token);
   const hasHeartbeat = useAppStore((s) => s.hasHeartbeat);
   const setHasHeartbeat = useAppStore((s) => s.setHasHeartbeat);
   const setCurrentUserId = useAppStore((s) => s.setCurrentUserId);
   const setToken = useAppStore((s) => s.setToken);
   const setSelectedMatchId = useAppStore((s) => s.setSelectedMatchId);
+  const [authResolved, setAuthResolved] = useState(false);
 
   const loginAsUser = useCallback(
     async (id: number) => {
       try {
         const resp = await wxLogin(String(id));
-        setCurrentUserId(resp.user_id);
         setToken(resp.access_token);
+        setCurrentUserId(resp.user_id);
         setSelectedMatchId(null);
       } catch (err) {
         console.warn("wx_login failed, falling back to unauthenticated mode", err);
         setCurrentUserId(id);
         setToken(null);
         setSelectedMatchId(null);
+      } finally {
+        setAuthResolved(true);
       }
     },
     [setCurrentUserId, setToken, setSelectedMatchId]
   );
 
   useEffect(() => {
+    setAuthResolved(false);
     loginAsUser(userId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -99,13 +144,13 @@ export function App() {
 
   const tabs = hasHeartbeat
     ? [
-        { to: "/",        label: "探索", Icon: IconAI       },
+        { to: "/",        label: "AI",   Icon: IconAI       },
         { to: "/chat",    label: "消息", Icon: IconHeartbeat },
         { to: "/profile", label: "我的",  Icon: IconMatches   },
       ]
     : [
-        { to: "/",        label: "探索", Icon: IconAI      },
-        { to: "/matches", label: "发现",  Icon: IconMatches  },
+        { to: "/",        label: "AI",   Icon: IconAI      },
+        { to: "/matches", label: "合拍", Icon: IconMatches  },
         { to: "/profile", label: "我的",  Icon: IconMatches },
       ];
 
@@ -114,9 +159,8 @@ export function App() {
       className="min-h-screen flex items-start justify-center"
       style={{ background: "var(--color-bg-muted)" }}
     >
-      <ToastHost />
       <div
-        className="mx-auto flex flex-col overflow-hidden"
+        className="relative mx-auto flex flex-col overflow-hidden"
         style={{
           width: "390px",
           height: "min(820px, 92vh)",
@@ -125,6 +169,7 @@ export function App() {
           boxShadow: "var(--shadow-lg)",
         }}
       >
+        <ToastHost />
         {/* Header - Minimal */}
         <header
           className="flex items-center justify-between px-4 py-3 shrink-0"
@@ -139,28 +184,43 @@ export function App() {
           <p className="text-base font-bold" style={{ color: "var(--color-text-primary)" }}>
             Harmony
           </p>
-          <button type="button" className="p-1 rounded-full transition hover:bg-gray-100">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--color-text-secondary)" strokeWidth="1.8">
-              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-            </svg>
-          </button>
+          <div className="flex items-center gap-1">
+            {[101, 102, 103, 104, 105].map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => {
+                  setAuthResolved(false);
+                  void loginAsUser(id);
+                }}
+                className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold transition"
+                style={{
+                  background: userId === id ? "var(--color-primary)" : "var(--color-bg-muted)",
+                  color: userId === id ? "#fff" : "var(--color-text-secondary)",
+                }}
+                title={`切换到 demo 用户 ${id}`}
+              >
+                {id}
+              </button>
+            ))}
+          </div>
         </header>
 
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 min-h-0 overflow-y-auto">
           <Routes>
-            <Route path="/"          element={<IntroGate />} />
+            {/* AI Tab：档案未完成也可进入，默认「完善档案」；合拍等仍要求档案完成 */}
+            <Route path="/"          element={<RouteGate authResolved={authResolved} hasAuthToken={Boolean(token)} requireOnboardingComplete={false}><DiscoverPage /></RouteGate>} />
             <Route path="/intro"     element={<IntroPage />} />
             <Route path="/welcome"   element={<Navigate to="/intro" replace />} />
             <Route path="/onboarding" element={<OnboardingPage />} />
             <Route path="/review"    element={<OnboardingReviewPage />} />
-            <Route path="/matches"   element={<MatchesPage />} />
-            <Route path="/received"  element={<ReceivedInterestsPage />} />
-            <Route path="/chat"      element={<ChatPage />} />
-            <Route path="/decision"  element={<DecisionPage />} />
-            <Route path="/verify"    element={<VerifyPage />} />
-            <Route path="/profile"   element={<ProfilePage />} />
+            <Route path="/matches"   element={<RouteGate authResolved={authResolved} hasAuthToken={Boolean(token)}><MatchesPage /></RouteGate>} />
+            <Route path="/received"  element={<RouteGate authResolved={authResolved} hasAuthToken={Boolean(token)}><ReceivedInterestsPage /></RouteGate>} />
+            <Route path="/chat"      element={<RouteGate authResolved={authResolved} hasAuthToken={Boolean(token)}><ChatPage /></RouteGate>} />
+            <Route path="/decision"  element={<RouteGate authResolved={authResolved} hasAuthToken={Boolean(token)}><DecisionPage /></RouteGate>} />
+            <Route path="/verify"    element={<RouteGate authResolved={authResolved} hasAuthToken={Boolean(token)}><VerifyPage /></RouteGate>} />
+            <Route path="/profile"   element={<RouteGate authResolved={authResolved} hasAuthToken={Boolean(token)}><ProfilePage /></RouteGate>} />
           </Routes>
         </main>
 

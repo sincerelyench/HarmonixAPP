@@ -13,6 +13,8 @@ _BOOL_FIELDS = (
     "privacy_discoverable",
     "privacy_show_avatar_to_unmatched",
     "privacy_show_online_status",
+    "consent_share_photo",
+    "consent_share_avatar",
 )
 
 
@@ -57,6 +59,8 @@ class UserSettingsService:
             privacy_discoverable=True,
             privacy_show_avatar_to_unmatched=True,
             privacy_show_online_status=True,
+            consent_share_photo=False,
+            consent_share_avatar=False,
             created_at=now,
             updated_at=now,
         )
@@ -78,6 +82,8 @@ class UserSettingsService:
             privacy_discoverable=row.privacy_discoverable,
             privacy_show_avatar_to_unmatched=row.privacy_show_avatar_to_unmatched,
             privacy_show_online_status=row.privacy_show_online_status,
+            consent_share_photo=bool(getattr(row, "consent_share_photo", False)),
+            consent_share_avatar=bool(getattr(row, "consent_share_avatar", False)),
             updated_at=row.updated_at,
         )
 

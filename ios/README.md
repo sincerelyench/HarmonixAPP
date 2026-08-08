@@ -24,16 +24,16 @@ For a concise Xcode integration checklist, see `ios/SETUP.md`.
 
 > **No CocoaPods or Swift Package Manager dependencies.** The project is pure native Swift using only Apple system frameworks.
 
-Default API base URL:
+Default API base URL (in `Config.swift`):
 
-- iOS real device: `http://tech-testapi.nba.cn/ha/api/v1`
-- iOS Simulator: `http://127.0.0.1:8000/ha/api/v1`
+- Device + Simulator fallback: `https://yqchen.blog/ha/api/v1`
+- Web mic recording requires HTTPS (`https://yqchen.blog/ha/`); plain HTTP IP will block `getUserMedia`
 
 You can override it with an environment variable in the Xcode scheme:
 
 - Name: `HARMONIX_API_BASE_URL`
-- Value (device): `https://<your-api-domain>/api/v1`
-- Value (simulator/local debug): `http://<your-host>:8000/api/v1`
+- Value (device): `https://yqchen.blog/ha/api/v1`
+- Value (local backend / Simulator): `http://127.0.0.1:8000/ha/api/v1`
 
 Provider direct-connect prerequisites:
 
@@ -45,6 +45,19 @@ Provider direct-connect prerequisites:
 - backend `DOUBAO_REALTIME_RESOURCE_ID`
 
 If any required provider field is missing, bootstrap should return `PROVIDER_NOT_CONFIGURED` and iOS enters explicit error state.
+
+### Voice connect troubleshooting (「连接异常」)
+
+Onboarding voice / AI Tab「通话」error UI (`中断` + `连接异常` + `连接异常，请重试`) means the Doubao realtime handshake failed after control-plane bootstrap.
+
+Expected iOS handshake:
+
+1. `POST /voice/session/open` + `POST /voice/session/bootstrap`
+2. WebSocket to `ws_url + ws_uri` with Doubao auth headers
+3. StartConnection (event-only frame) → wait `ConnectionStarted`
+4. StartSession (prefer `start_engine_payload`) → wait `SessionStarted`
+
+「重新连接」must tear down the previous socket and open a fresh session; if it still fails, check backend Doubao realtime env (`DOUBAO_REALTIME_*`) and device network reachability to `openspeech.bytedance.com`.
 
 ## Real Device Quick Start (ngrok)
 

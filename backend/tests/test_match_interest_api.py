@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api.deps import get_current_user
@@ -37,6 +38,7 @@ def _clear_overrides() -> None:
     app.dependency_overrides.clear()
 
 
+@pytest.mark.smoke
 def test_get_expressed_interests_returns_tracking_fields(monkeypatch) -> None:
     _patch_lifespan(monkeypatch)
 

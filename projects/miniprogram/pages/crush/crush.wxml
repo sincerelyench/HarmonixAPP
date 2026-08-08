@@ -1,0 +1,33 @@
+<view class="page safe-bottom">
+  <view class="header">
+    <text class="h1">心动</text>
+    <text class="muted">双方确认后的私人空间</text>
+  </view>
+
+  <view class="card vibe">
+    <text class="muted">Today's Vibe</text>
+    <text class="vibe-text">{{statusMood}}</text>
+  </view>
+
+  <view wx:if="{{loading}}" class="empty muted">加载中…</view>
+  <view wx:elif="{{crushes.length === 0}}" class="empty">
+    <text class="muted">还没有心动的人</text>
+    <view class="link" bindtap="goMatch">去合拍看看</view>
+  </view>
+
+  <view wx:for="{{crushes}}" wx:key="id" class="card item" data-id="{{item.id}}" bindtap="openChat">
+    <view class="avatar">{{item.initial}}</view>
+    <view class="meta">
+      <text class="name">{{item.candidate.nickname || '未知'}} · {{item.candidate.age}}岁</text>
+      <text class="muted">{{item.candidate.bio || ''}}</text>
+    </view>
+  </view>
+
+  <view class="tools" wx:if="{{crushes.length > 0}}">
+    <text class="section">AI 工具箱</text>
+    <view wx:for="{{tools}}" wx:key="id" class="card tool">
+      <text class="name">{{item.name}}</text>
+      <text class="muted">{{item.desc}}</text>
+    </view>
+  </view>
+</view>

@@ -48,6 +48,21 @@ async def companion_chat(
             detail={"code": "EMPTY_MESSAGE", "message": "消息不能为空"},
         )
 
+    from app.utils.errors import raise_http_error
+    from app.utils.rate_limit import allow_request, hour_bucket
+
+    allowed, _remaining = await allow_request(
+        f"chat:{current_user_id}:{hour_bucket()}",
+        limit=60,
+        window_seconds=3600,
+    )
+    if not allowed:
+        raise_http_error(
+            status_code=429,
+            code="RATE_LIMIT_CHAT",
+            message="对话太频繁了，请稍后再试（每小时最多 60 次）",
+        )
+
     logger.info(
         "companion.chat_request user_id=%s session_id=%s match_id=%s msg_len=%s",
         current_user_id,

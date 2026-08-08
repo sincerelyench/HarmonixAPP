@@ -2,9 +2,9 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ConsentModal } from "../components/ConsentModal";
 import type { ConsentChoices } from "../components/ConsentModal";
+import { patchUser, patchUserSettings } from "../api/user";
 
-// TODO: Sync this flag to backend `onboarding_stage` field to survive
-// WeChat Mini Program storage clears (localStorage is ephemeral in Mini Program).
+// Local gate key; also synced to backend onboarding_stage=intro_seen (P1-01).
 export const INTRO_STORAGE_KEY = "harmonix_intro_seen";
 
 const STEPS = [
@@ -131,9 +131,29 @@ export function IntroPage() {
 
   const totalSteps = STEPS.length + 1; // 3 info slides + 1 profile step
 
-  const handleConsentConfirm = (_choices: ConsentChoices) => {
-    // TODO: persist consent choices to backend profile (photo, avatar flags)
-    void _choices;
+  const handleConsentConfirm = (choices: ConsentChoices) => {
+    const nickname = profileDraft.nickname.trim();
+    const ageNum = profileDraft.age ? parseInt(profileDraft.age, 10) : undefined;
+    void (async () => {
+      try {
+        await patchUser({
+          nickname,
+          ...(profileDraft.gender ? { gender: profileDraft.gender } : {}),
+          ...(ageNum && Number.isFinite(ageNum) ? { age: ageNum } : {}),
+          onboarding_stage: "intro_seen",
+        });
+      } catch {
+        // Non-fatal: local gate still advances.
+      }
+      try {
+        await patchUserSettings({
+          consent_share_photo: choices.photo,
+          consent_share_avatar: choices.avatar,
+        });
+      } catch {
+        // Non-fatal
+      }
+    })();
     localStorage.setItem(INTRO_STORAGE_KEY, "1");
     navigate("/onboarding");
   };

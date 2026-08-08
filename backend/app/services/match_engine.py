@@ -731,9 +731,13 @@ class MatchEngineService:
 
         existing.score = score
         existing.score_breakdown = breakdown
-        existing.ai_reason_text = _build_deterministic_reason(
-            score=score, breakdown=breakdown
-        )
+        # Keep LLM / seed Chinese reasons. Replacing them with the English
+        # deterministic stub on every GET /match forces _generate_ai_reason for
+        # each candidate and can stall the list behind Doubao latency.
+        if _is_deterministic_reason(existing.ai_reason_text):
+            existing.ai_reason_text = _build_deterministic_reason(
+                score=score, breakdown=breakdown
+            )
         existing.updated_at = now
         await db.flush()
         return existing
@@ -983,6 +987,36 @@ class MatchEngineService:
         await cache_delete(f"matches:{match.user_low}", f"matches:{match.user_high}")
         return match.status
 
+    async def request_verification(
+        self, db: AsyncSession, match_id: int, user_id: int
+    ) -> dict[str, object]:
+        """Ask the other party in a match to complete authenticity verification.
+
+        Does not change match status / scoring. Logs an audit event so product
+        can later wire push / in-app inbox.
+        """
+        match = await db.scalar(select(Match).where(Match.id == match_id))
+        if match is None:
+            raise ValueError("Match not found")
+        if user_id not in {match.user_low, match.user_high}:
+            raise ValueError("User is not part of this match")
+
+        target_user_id = (
+            match.user_high if user_id == match.user_low else match.user_low
+        )
+        await event_service.log(
+            db,
+            event_type="match.request_verification",
+            user_id=user_id,
+            target_user_id=target_user_id,
+            meta={"match_id": match_id},
+        )
+        await db.commit()
+        return {
+            "match_id": match_id,
+            "requested_by": user_id,
+            "target_user_id": target_user_id,
+        }
 
 
 def _build_deterministic_reason(score: float, breakdown: dict[str, float]) -> str:

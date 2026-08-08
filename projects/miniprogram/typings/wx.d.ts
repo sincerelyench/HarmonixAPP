@@ -1,0 +1,88 @@
+// Minimal WeChat typings used by this package (subset).
+// DevTools may inject fuller typings; this keeps local/plugin checks from failing hard.
+declare namespace WechatMiniprogram {
+  interface IAnyObject {
+    [key: string]: unknown
+  }
+
+  interface TouchEvent {
+    currentTarget: { dataset: Record<string, string | number> }
+  }
+
+  interface PageInstance {
+    setData: (d: object, cb?: () => void) => void
+    data: IAnyObject
+    getTabBar?: () => {
+      setData: (d: object) => void
+      init?: (i: number) => void
+      setContactReady?: (ready: boolean) => void
+    }
+  }
+
+  interface ComponentInstance {
+    setData: (d: object, cb?: () => void) => void
+    data: IAnyObject
+  }
+}
+
+declare function App<T extends WechatMiniprogram.IAnyObject>(options: T): void
+declare function Page<T extends WechatMiniprogram.IAnyObject>(
+  options: T & Partial<WechatMiniprogram.PageInstance>,
+): void
+declare function Component<T extends WechatMiniprogram.IAnyObject>(
+  options: T & Partial<WechatMiniprogram.ComponentInstance>,
+): void
+declare function getApp<T = IAppOption>(): T
+declare function requirePlugin(name: string): {
+  getRecordRecognitionManager?: () => {
+    start: (opts: { duration?: number; lang?: string }) => void
+    stop: () => void
+    onStart: ((res: { msg?: string }) => void) | null
+    onStop: ((res: { result?: string; tempFilePath?: string }) => void) | null
+    onError: ((res: { msg?: string; retcode?: number }) => void) | null
+    onRecognize?: ((res: { result?: string }) => void) | null
+  }
+  [key: string]: unknown
+}
+declare function getCurrentPages(): Array<{
+  getTabBar?: () => {
+    setData: (d: object) => void
+    init?: (i: number) => void
+    setContactReady?: (ready: boolean) => void
+  }
+}>
+
+declare const wx: {
+  request: (opts: Record<string, unknown>) => { onChunkReceived?: (cb: (res: { data: ArrayBuffer }) => void) => void; abort?: () => void }
+  login: (opts: { success?: (res: { code?: string; errMsg?: string }) => void; fail?: (err: { errMsg?: string }) => void }) => void
+  getStorageSync: (key: string) => unknown
+  setStorageSync: (key: string, data: unknown) => void
+  removeStorageSync: (key: string) => void
+  clearStorageSync: () => void
+  showToast: (opts: { title: string; icon?: string; duration?: number }) => void
+  showLoading: (opts: { title: string; mask?: boolean }) => void
+  hideLoading: () => void
+  navigateTo: (opts: { url: string }) => void
+  redirectTo: (opts: { url: string }) => void
+  reLaunch: (opts: { url: string }) => void
+  switchTab: (opts: { url: string }) => void
+  navigateBack: (opts?: { delta?: number }) => void
+  getRecorderManager: () => {
+    start: (opts: Record<string, unknown>) => void
+    stop: () => void
+    onStart: (cb: () => void) => void
+    onStop: (cb: (res: { tempFilePath: string; duration: number }) => void) => void
+    onError: (cb: (err: { errMsg: string }) => void) => void
+  }
+  getFileSystemManager: () => {
+    readFile: (opts: {
+      filePath: string
+      encoding?: string
+      success?: (res: { data: string | ArrayBuffer }) => void
+      fail?: (err: { errMsg: string }) => void
+    }) => void
+  }
+  authorize: (opts: { scope: string; success?: () => void; fail?: () => void }) => void
+  getSetting: (opts: { success?: (res: { authSetting: Record<string, boolean> }) => void }) => void
+  openSetting: (opts?: object) => void
+}

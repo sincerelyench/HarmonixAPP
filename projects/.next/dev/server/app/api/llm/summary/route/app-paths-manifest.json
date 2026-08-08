@@ -1,0 +1,3 @@
+{
+  "/api/llm/summary/route": "app/api/llm/summary/route.js"
+}

@@ -9,6 +9,8 @@ import SwiftUI
 /// is empty.
 struct ImprovementPlanView: View {
     @Bindable var store: AppStore
+    /// When embedded in the AI Tab mode switcher, hide the nav title (mode chip already labels it).
+    var embedded: Bool = false
 
     @State private var isLoading = false
     @State private var profile: RelationshipProfileResponse?
@@ -20,7 +22,7 @@ struct ImprovementPlanView: View {
                 headerCard
 
                 if isLoading && profile == nil {
-                    ProgressView("正在加载提升计划...")
+                    ProgressView("正在加载吸引力和关系提升计划...")
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 40)
                 } else if let profile {
@@ -30,18 +32,19 @@ struct ImprovementPlanView: View {
                     }
                 } else if loadError != nil {
                     HXInlineRetry(
-                        title: "暂时无法加载提升计划",
+                        title: "暂时无法加载吸引力和关系提升计划",
                         message: "请检查网络后重试"
                     ) {
                         Task { await load() }
                     }
                 }
             }
-            .padding(16)
+            .padding(embedded ? 0 : 16)
         }
-        .background(HXColor.pageBackground)
-        .navigationTitle("提升计划")
+        .background(embedded ? Color.clear : HXColor.pageBackground)
+        .navigationTitle(embedded ? "" : "吸引力和关系提升计划")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(embedded ? .hidden : .automatic, for: .navigationBar)
         .task {
             await load()
         }
@@ -52,7 +55,7 @@ struct ImprovementPlanView: View {
 
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: HXSpacing.sm) {
-            Text("你的关系提升计划")
+            Text("吸引力和关系提升计划")
                 .hxHeadline()
 
             Text("这些建议来自你的结构化婚恋档案，按优先级排序。先从靠前的方向开始，会更高效地改善你的关系体验。")

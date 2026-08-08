@@ -7,7 +7,17 @@ Purpose: ultra-compact context for agents before coding.
 - Chinese name: 合拍实验室 / English name: **Harmonix**
 - Domain: serious relationship matching + AI coaching MVP
 - Core path: Intro (4-step, forced on first launch) → Onboarding (counsellor-paced) → OnboardingReview → Matches → mutual confirm → heartbeat
-- Navigation: 3-tab mutually exclusive — AI | 合拍 (no heartbeat) or AI | 心动 (heartbeat active) | 我的
+- Navigation: 3-tab mutually exclusive — AI | 合拍 (no heartbeat / no mutual) or AI | 心动 (heartbeat active / mutual contact) | 我的；never show 合拍+心动 as two tabs
+- AI Tab modes (iOS / ha / ha2 / miniprogram): 完善档案 | 陪伴 | 吸引力提升 — switchable anytime
+  - Archive incomplete (`onboarding_stage` not in traits_extracted/active/completed/confirmed) → default 完善档案
+  - Archive complete → default 陪伴
+  - 完善档案: onboard-chat + onboarding voice (AI 倾听模式); sparse covered_topics progress
+  - 陪伴: companion chat/voice (+ 倾听记录 entry); soft archive steer while incomplete
+    - Archive incomplete (`needs_archive_collection`): companion + listening stay 婚恋-focused (关系期待/择偶/情感/矛盾/家庭规划) and collect facets; no unrelated chitchat
+    - Archive complete: free-form emotional support / 心理按摩 OK
+  - 吸引力提升 (tab short label; page title 吸引力和关系提升计划): growth plan + improvement coach (discover → confirm → coaching) on ha/miniprogram; ha2 uses local LLM coach prompts
+  - Web/miniprogram voice: `/voice/session/open` + ASR + `/voice/text-turn` (not Doubao realtime WS); 「我说完了」 ends utterance and keeps session open
+  - ha2 mini (`projects/miniprogram`): AI「通话」→ overlay with 陪聊/倾听 tabs (no composer mic); WechatSI interim only if plugin authorized + declared; else「正在聆听…」（勿在未授权时写 `app.json` plugins）
 - Welcome page: **deleted** (P3). Replaced by Intro Step 4 (profile form + ConsentModal).
 
 ## LLM Boundary
@@ -21,12 +31,19 @@ Purpose: ultra-compact context for agents before coding.
 ## Runtime Stack
 
 - Backend: FastAPI async (`backend/app`)
-- Data: PostgreSQL + pgvector, Redis, MinIO
+- Data: PostgreSQL + pgvector, Redis, MinIO (local/dev) or Tencent COS when `COS_SECRET_ID`/`COS_SECRET_KEY` set; presigned via `GET /verify/doc/{doc_id}/url`
 - Frontend: React + TypeScript (`frontend/src`)
+<<<<<<< Updated upstream
 - iOS app: native iOS client (active client target)
 - Mini Program: native WeChat + TypeScript (`miniprogram/`, legacy unless explicitly requested)
 - Active debug client: iOS real device (network assumptions must follow device constraints)
 - AI providers: Doubao only，统一经 `backend/app/ai/` 能力网关按 purpose 路由
+=======
+- iOS app: native iOS client (active client track)
+- Mini Program: native WeChat + TypeScript (`miniprogram/`, active client track in parallel with iOS); ha2 port at `projects/miniprogram/` (ha2 Next `/ha2/api`, see `docs/ha2-miniprogram.md`)
+- Active debug: iOS real device + miniprogram (network assumptions must follow each client’s constraints)
+- AI providers: Doubao only (Ark for chat/embedding, Speech for ASR/realtime)
+>>>>>>> Stashed changes
 - Embedding dimension baseline: `2048`
 - Embedding 记录包含 model / dim / content hash / schema version；不一致时 plain recall 降级
 
@@ -39,7 +56,7 @@ Purpose: ultra-compact context for agents before coding.
 - `backend/app/ai/`: provider-neutral capability gateway；不拥有历史或业务状态
 - Current pre-convergence chat services:
   - `backend/app/services/onboard_chat_service.py`: counsellor-paced onboarding chat (current implementation, transitional)
-  - `backend/app/services/companion_service.py`: free-form companion chat (current implementation, transitional)
+  - `backend/app/services/companion_service.py`: companion chat; archive-directed facet steering while onboarding incomplete, free-form after archive complete (transitional)
   - `backend/app/services/voice_ledger_service.py`: voice session/turn ledger (current implementation, transitional)
 - Target architecture: unify canonical AI history under `ai_sessions` + `ai_turns`; do not treat current split ledgers as the long-term model
 
@@ -67,3 +84,4 @@ Purpose: ultra-compact context for agents before coding.
 2. `docs/system-context-l1.md` (this file)
 3. `docs/system-context-l2.md`
 4. task-specific code
+5. Mini program AI Tab: also `docs/miniprogram-ai-tab.md` when touching `miniprogram/`

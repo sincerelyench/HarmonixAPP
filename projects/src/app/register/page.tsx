@@ -1,0 +1,176 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { Eye, EyeOff, Mail, Lock, Loader2 } from "lucide-react";
+import { useAuth } from "@/lib/auth-context";
+import { apiPath } from "@/lib/base-path";
+import { getPostLoginRoute } from "@/lib/onboarding-status";
+import Link from "next/link";
+
+export default function RegisterPage() {
+  const router = useRouter();
+  const { isAuthenticated, refreshSession, user } = useAuth();
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      router.replace(getPostLoginRoute(user));
+    }
+  }, [isAuthenticated, router, user]);
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+
+    if (!email.trim() || !password || !confirmPassword) {
+      setError("请填写所有字段");
+      return;
+    }
+
+    if (password.length < 6) {
+      setError("密码至少需要 6 个字符");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError("两次输入的密码不一致");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch(apiPath("/api/auth/register"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
+      });
+      const data = (await res.json()) as { error?: string; session?: unknown };
+      if (!res.ok) {
+        setError(data.error ?? "注册失败，请稍后重试");
+        return;
+      }
+
+      if (data.session) {
+        await refreshSession();
+        router.replace(getPostLoginRoute((data.session as { user?: typeof user })?.user ?? user));
+      }
+    } catch (err) {
+      setError("注册失败，请稍后重试");
+      console.error("Register error:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#0E0B1A] px-6">
+      <div className="w-full max-w-sm">
+        {/* App Icon */}
+        <div className="mb-6 flex justify-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F5C9A8]/20 to-[#9B7FE8]/20 backdrop-blur-sm">
+            <span className="text-2xl font-serif text-[#F5C9A8]">合</span>
+          </div>
+        </div>
+
+        {/* App Name */}
+        <h1 className="mb-2 text-center font-serif text-2xl font-medium tracking-wide text-[#F2EDE5]">
+          创建账号
+        </h1>
+        <p className="mb-10 text-center text-sm text-[#9C95A8]">
+          开始你的自我探索之旅
+        </p>
+
+        {/* Register Form */}
+        <form onSubmit={handleRegister} className="space-y-5">
+          {/* Email */}
+          <div>
+            <label className="mb-2 block text-xs text-[#9C95A8]">邮箱</label>
+            <div className="relative">
+              <Mail className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9C95A8]" />
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="your@email.com"
+                className="w-full rounded-xl border border-white/10 bg-white/5 py-3.5 pl-11 pr-4 text-sm text-[#F2EDE5] placeholder-[#9C95A8]/50 outline-none transition-colors focus:border-[#F5C9A8]/40"
+                autoComplete="email"
+              />
+            </div>
+          </div>
+
+          {/* Password */}
+          <div>
+            <label className="mb-2 block text-xs text-[#9C95A8]">密码</label>
+            <div className="relative">
+              <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9C95A8]" />
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="至少 6 个字符"
+                className="w-full rounded-xl border border-white/10 bg-white/5 py-3.5 pl-11 pr-11 text-sm text-[#F2EDE5] placeholder-[#9C95A8]/50 outline-none transition-colors focus:border-[#F5C9A8]/40"
+                autoComplete="new-password"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-[#9C95A8] hover:text-[#F2EDE5]"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Confirm Password */}
+          <div>
+            <label className="mb-2 block text-xs text-[#9C95A8]">确认密码</label>
+            <div className="relative">
+              <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9C95A8]" />
+              <input
+                type={showPassword ? "text" : "password"}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="再次输入密码"
+                className="w-full rounded-xl border border-white/10 bg-white/5 py-3.5 pl-11 pr-4 text-sm text-[#F2EDE5] placeholder-[#9C95A8]/50 outline-none transition-colors focus:border-[#F5C9A8]/40"
+                autoComplete="new-password"
+              />
+            </div>
+          </div>
+
+          {/* Error */}
+          {error && (
+            <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-400">{error}</p>
+          )}
+
+          {/* Submit */}
+          <button
+            type="submit"
+            disabled={loading}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F5C9A8] py-3.5 text-sm font-medium text-[#0E0B1A] transition-all hover:shadow-[0_4px_20px_rgba(245,201,168,0.3)] disabled:opacity-50"
+          >
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "注册"}
+          </button>
+        </form>
+
+        {/* Login Link */}
+        <p className="mt-6 text-center text-sm text-[#9C95A8]">
+          已有账号？{" "}
+          <Link href="/login" className="text-[#F5C9A8] hover:underline">
+            去登录
+          </Link>
+        </p>
+      </div>
+    </div>
+  );
+}

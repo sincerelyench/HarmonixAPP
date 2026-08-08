@@ -1,21 +1,39 @@
 """
-Demo seed script — inserts 6 rich personas and pre-built matches so the app
+Demo seed script — inserts 15 rich personas and pre-built matches so the app
 feels alive on first load without any LLM calls.
 
+Also seeds interest / mutual / heartbeat rows so 合拍 sub-tabs are testable:
+  - 合拍候选 (pending candidates)
+  - 已表达 (one-sided outgoing)
+  - 收到的心动 (one-sided incoming)
+  - mutual (Decision banner / heartbeat eligibility)
+  - heartbeat (心动 tab for selected demo users)
+
+Login openids match frontend/iOS quick users: code "101" … "115"
+(dev auth treats wx_login code as raw openid when WECHAT_APP_ID is unset).
+
 Usage:
-    # With docker-compose running:
+    # Local (docker-compose postgres on localhost:5432):
     make backend-seed
-    # or directly:
+    # or:
     . .venv/bin/activate && python backend/scripts/seed_demo.py
 
-The script is idempotent: re-running it clears existing demo data and re-seeds.
+    # Production (scoped wipe of users 101-115 only):
+    ssh ubuntu@124.156.175.113
+    sudo docker cp backend/scripts/seed_demo.py harmonix-backend:/tmp/seed_demo.py
+    sudo docker exec -e DATABASE_URL=postgresql://harmonix:harmonix@postgres:5432/harmonix \\
+      harmonix-backend python /tmp/seed_demo.py
+
+The script is idempotent: re-running clears demo users 101-115 and re-seeds.
+Non-demo users (id outside 101-115) are preserved; colliding openids are renamed.
 """
 
 import asyncio
 import hashlib
+import json
 import math
 import random
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import asyncpg
 
@@ -377,6 +395,67 @@ DEMO_CONVERSATIONS = [
     {"role": "user", "content": "一直想去西藏，感觉那里的山和天空会很震撼"},
 ]
 
+# Interest / crush scenarios applied AFTER all pairs are inserted as pending.
+# Scores stay deterministic from traits; we only set confirmation flags + status.
+#
+# Viewer 101 (苏菲亚) after seed:
+#   合拍候选  — remaining opposite-gender pending (e.g. 106/107/115…)
+#   已表达    — 101→109 waiting
+#   收到的心动 — 102 / 104 / 113 liked 101
+#   Decision  — 101↔111 is mutual (green banner; can complete heartbeat manually)
+# Viewer 103 or 104:
+#   心动 tab  — 103↔104 already in heartbeat with sample messages
+DEMO_INTEREST_SCENARIOS: list[dict] = [
+    # Incoming crushes for 101
+    {"a": 101, "b": 102, "confirmed": [102], "status": "pending", "label": "102→101 单边心动"},
+    {"a": 101, "b": 104, "confirmed": [104], "status": "pending", "label": "104→101 单边心动"},
+    {"a": 101, "b": 113, "confirmed": [113], "status": "pending", "label": "113→101 单边心动"},
+    # Outgoing from 101 (已表达 / waiting)
+    {"a": 101, "b": 109, "confirmed": [101], "status": "pending", "label": "101→109 已表达等待"},
+    # Mutual (not yet heartbeat) — Decision banner path
+    {
+        "a": 101,
+        "b": 111,
+        "confirmed": [101, 111],
+        "status": "mutual",
+        "wait_days": 7,
+        "label": "101↔111 mutual",
+    },
+    # Heartbeat pair for 心动 tab testing (avoid putting this on 101 so her 合拍 tab stays)
+    {
+        "a": 103,
+        "b": 104,
+        "confirmed": [103, 104],
+        "status": "heartbeat",
+        "label": "103↔104 heartbeat",
+    },
+]
+
+DEMO_HEARTBEAT_MESSAGES = [
+    {"sender": 103, "content": "嗨凯文，很高兴我们进入了专属阶段 😊"},
+    {"sender": 104, "content": "我也是！周末有空一起去骑行吗？"},
+    {"sender": 103, "content": "好呀，我周六下午有空，你定个路线吧。"},
+]
+
+# Optional occupation shown on match cards (B1 profile fields).
+DEMO_OCCUPATIONS = {
+    101: "品牌策略",
+    102: "产品经理",
+    103: "插画师",
+    104: "创业者",
+    105: "视觉设计师",
+    106: "程序员",
+    107: "研究员",
+    108: "市场策划",
+    109: "创业者",
+    110: "摄影师",
+    111: "医生",
+    112: "咖啡店主",
+    113: "娱乐从业者",
+    114: "会计师",
+    115: "游戏设计师",
+}
+
 
 # ── embedding helper ──────────────────────────────────────────────────────────
 
@@ -474,9 +553,25 @@ def compute_score(a: dict, b: dict) -> tuple[float, dict[str, float]]:
 
 
 def build_reason(score: float, breakdown: dict[str, float]) -> str:
+    """Chinese explanation that is NOT the match_engine deterministic prefix.
+
+    match_engine treats reasons starting with \"Overall compatibility\" as stubs and
+    tries to regenerate them via LLM on every GET /match. Seeding a Chinese
+    sentence keeps the list fast and offline-friendly for demos.
+    """
     top = sorted(breakdown.items(), key=lambda kv: kv[1], reverse=True)[:3]
-    factors = ", ".join(f"{k} ({v:.2f})" for k, v in top)
-    return f"Overall compatibility {score:.2f}; strongest alignment in {factors}."
+    label = {
+        "attachment": "依恋风格",
+        "extroversion": "外向度",
+        "communication": "沟通方式",
+        "love_language": "爱的语言",
+        "conflict": "冲突处理",
+        "financial": "金钱观",
+        "marriage_priority": "婚姻优先级",
+    }
+    factors = "、".join(f"{label.get(k, k)} {v:.0%}" for k, v in top)
+    pct = int(round(score * 100))
+    return f"你们的契合度约 {pct}%，在{factors}上尤为接近。"
 
 
 # ── main ──────────────────────────────────────────────────────────────────────
@@ -490,33 +585,67 @@ async def main() -> None:
         now = datetime.now(UTC)
         demo_ids = [u["id"] for u in DEMO_USERS]
 
-        # ── 1. Wipe existing demo data (idempotent) ────────────────────────
-        print("Clearing existing demo data...")
-        # Delete matches that involve demo users (cascades to conversations)
+        # ── 1. Wipe existing demo data (idempotent, scoped to 101-115) ─────
+        print("Clearing existing demo data (users 101-115 only)...")
+        # Free openids that collide with quick-login codes ("101"…"115") on
+        # non-demo rows so INSERT can reclaim them for the seeded personas.
+        demo_openids = [str(i) for i in demo_ids] + [f"demo_{i}" for i in demo_ids]
+        freed = await conn.execute(
+            """
+            UPDATE users
+               SET openid = 'legacy_' || id::text || '_' || COALESCE(openid, 'none')
+             WHERE openid = ANY($1::text[])
+               AND NOT (id = ANY($2::bigint[]))
+            """,
+            demo_openids,
+            demo_ids,
+        )
+        print(f"  freed colliding openids on non-demo users: {freed}")
+
+        # Clear heartbeat pointers before deleting matches (FK SET NULL also works,
+        # but be explicit for readability).
+        await conn.execute(
+            "UPDATE users SET heartbeat_match_id = NULL WHERE id = ANY($1::bigint[])",
+            demo_ids,
+        )
+        # Delete matches that involve demo users (cascades to conversations /
+        # heartbeat_messages / memories scoped to those matches).
         await conn.execute(
             "DELETE FROM matches WHERE user_low = ANY($1::bigint[]) OR user_high = ANY($1::bigint[])",
             demo_ids,
         )
-        # Delete events referencing demo users to satisfy FK constraints.
+        # Delete events referencing demo users to satisfy FK constraints (no CASCADE).
         await conn.execute(
             "DELETE FROM events WHERE user_id = ANY($1::bigint[]) OR target_user_id = ANY($1::bigint[])",
             demo_ids,
         )
-        # Delete users (cascades to user_traits, user_embeddings, user_documents)
+        # Delete users (cascades to traits, embeddings, documents, preferences, …)
         await conn.execute(
             "DELETE FROM users WHERE id = ANY($1::bigint[])", demo_ids
         )
 
         # ── 2. Insert users ────────────────────────────────────────────────
+        # openid == str(id) so frontend wxLogin("101") / iOS demo switcher hit
+        # the seeded persona instead of creating a fresh empty user.
         print("Inserting demo users...")
         for u in DEMO_USERS:
             await conn.execute(
                 """
-                INSERT INTO users (id, nickname, gender, age, location, onboarding_stage, openid, created_at, updated_at)
-                VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $7)
+                INSERT INTO users (
+                    id, nickname, gender, age, location, occupation,
+                    onboarding_stage, openid, verification_status,
+                    created_at, updated_at
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, 'verified', $8, $8)
                 """,
-                u["id"], u.get("nickname"), u["gender"], u["age"], u["location"],
-                f"demo_{u['id']}", now,
+                u["id"],
+                u.get("nickname"),
+                u["gender"],
+                u["age"],
+                u["location"],
+                DEMO_OCCUPATIONS.get(u["id"]),
+                str(u["id"]),
+                now,
             )
 
         # ── 3. Insert traits ───────────────────────────────────────────────
@@ -577,14 +706,14 @@ async def main() -> None:
                 user_high = max(uid_a, uid_b)
                 score, breakdown = compute_score(trait_by_user[uid_a], trait_by_user[uid_b])
                 reason = build_reason(score, breakdown)
-                import json
                 row = await conn.fetchrow(
                     """
                     INSERT INTO matches
                         (user_low, user_high, score, status, score_breakdown,
                          ai_reason_text, confirmed_by_low, confirmed_by_high,
+                         declined_by_low, declined_by_high,
                          created_at, updated_at)
-                    VALUES ($1,$2,$3,'pending',$4,$5,false,false,$6,$6)
+                    VALUES ($1,$2,$3,'pending',$4,$5,false,false,false,false,$6,$6)
                     RETURNING id
                     """,
                     user_low, user_high, score, json.dumps(breakdown), reason, now,
@@ -593,7 +722,71 @@ async def main() -> None:
                 inserted_matches[(user_low, user_high)] = match_id
                 print(f"  match {user_low}↔{user_high}  score={score:.3f}  id={match_id}")
 
-        # ── 7. Seed demo conversation for 101 ↔ 102 ───────────────────────
+        # ── 7. Apply interest / mutual / heartbeat scenarios ───────────────
+        print("Applying demo interest scenarios...")
+        for scenario in DEMO_INTEREST_SCENARIOS:
+            uid_a = scenario["a"]
+            uid_b = scenario["b"]
+            user_low = min(uid_a, uid_b)
+            user_high = max(uid_a, uid_b)
+            match_id = inserted_matches.get((user_low, user_high))
+            if match_id is None:
+                print(f"  SKIP {scenario['label']}: match missing")
+                continue
+
+            confirmed = set(scenario["confirmed"])
+            confirmed_by_low = user_low in confirmed
+            confirmed_by_high = user_high in confirmed
+            status = scenario["status"]
+            wait_deadline = None
+            if status == "mutual" or scenario.get("wait_days"):
+                days = int(scenario.get("wait_days") or 7)
+                wait_deadline = now + timedelta(days=days)
+
+            await conn.execute(
+                """
+                UPDATE matches
+                   SET confirmed_by_low = $2,
+                       confirmed_by_high = $3,
+                       status = $4,
+                       wait_deadline = $5,
+                       updated_at = $6
+                 WHERE id = $1
+                """,
+                match_id,
+                confirmed_by_low,
+                confirmed_by_high,
+                status,
+                wait_deadline,
+                now,
+            )
+            print(
+                f"  {scenario['label']}: match_id={match_id} "
+                f"status={status} confirmed=low:{confirmed_by_low}/high:{confirmed_by_high}"
+            )
+
+            if status == "heartbeat":
+                await conn.execute(
+                    "UPDATE users SET heartbeat_match_id = $1, updated_at = $2 WHERE id = ANY($3::bigint[])",
+                    match_id,
+                    now,
+                    [uid_a, uid_b],
+                )
+                print(f"Seeding heartbeat messages for match {match_id}...")
+                for idx, msg in enumerate(DEMO_HEARTBEAT_MESSAGES):
+                    await conn.execute(
+                        """
+                        INSERT INTO heartbeat_messages
+                            (match_id, sender_user_id, content, created_at)
+                        VALUES ($1, $2, $3, $4)
+                        """,
+                        match_id,
+                        msg["sender"],
+                        msg["content"],
+                        datetime(2026, 3, 28, 14 + idx, 0, 0, tzinfo=UTC),
+                    )
+
+        # ── 8. Seed demo conversation for 101 ↔ 102 ───────────────────────
         key = (min(101, 102), max(101, 102))
         match_id_101_102 = inserted_matches.get(key)
         if match_id_101_102:
@@ -610,7 +803,7 @@ async def main() -> None:
                     datetime(2026, 3, 27, 10 + idx, 0, 0, tzinfo=UTC),
                 )
 
-        # ── 8. Reset postgres sequences so new rows don't conflict ─────────
+        # ── 9. Reset postgres sequences so new rows don't conflict ─────────
         print("Resetting sequences...")
         await conn.execute(
             "SELECT setval('users_id_seq', GREATEST((SELECT MAX(id) FROM users), 200))"
@@ -621,9 +814,14 @@ async def main() -> None:
 
         print("\nDemo seed complete!")
         print("Demo user IDs:", demo_ids)
+        print("Login: wx_login code = user id string (e.g. \"101\" for 苏菲亚).")
         for u in DEMO_USERS:
-            print(f"  User {u['id']}: {u['name']} — {u['location']}")
-        print("User 101 (Sophia) should see strong matches with 102 and 105.")
+            print(f"  User {u['id']}: {u.get('nickname') or u['name']} — {u['location']}")
+        print("\nHow to test 合拍:")
+        print("  Login as 101 → 合拍候选有男性候选人；「收到的心动」有 102/104/113；")
+        print("               「已表达」有 109；打开与 111 的 Decision 可见 mutual 横幅。")
+        print("  Login as 103 or 104 → 导航切到「心动」tab，可看 heartbeat 聊天。")
+        print("User 101 (苏菲亚) should also see strong pending candidates among remaining males.")
 
     finally:
         await conn.close()

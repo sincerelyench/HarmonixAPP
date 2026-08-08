@@ -1,0 +1,210 @@
+page {
+  --bg-deep: #0E0B1A;
+  --bg-elevated: #1A1430;
+  --accent-warm: #F5C9A8;
+  --accent-purple: #9B7FE8;
+  --text-main: #F2EDE5;
+  --text-muted: #9C95A8;
+  --border-soft: rgba(255, 255, 255, 0.08);
+  background: var(--bg-deep);
+  color: var(--text-main);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
+  box-sizing: border-box;
+}
+
+.safe-bottom {
+  padding-bottom: calc(120rpx + env(safe-area-inset-bottom));
+}
+
+.btn-primary {
+  background: var(--accent-warm);
+  color: #0E0B1A;
+  border-radius: 24rpx;
+  padding: 24rpx 32rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+  text-align: center;
+}
+
+.btn-ghost {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-main);
+  border-radius: 24rpx;
+  padding: 24rpx 32rpx;
+  font-size: 28rpx;
+  text-align: center;
+}
+
+.card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1rpx solid var(--border-soft);
+  border-radius: 24rpx;
+  padding: 28rpx;
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 24rpx;
+}
+
+.input {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1rpx solid var(--border-soft);
+  border-radius: 20rpx;
+  padding: 22rpx 28rpx;
+  color: var(--text-main);
+  font-size: 28rpx;
+}
+
+/* ── Icon primitives (CSS only; keep aria-label on host buttons) ─ */
+.icon-mic {
+  position: relative;
+  width: 36rpx;
+  height: 44rpx;
+  color: inherit;
+}
+.icon-mic-capsule {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 18rpx;
+  height: 26rpx;
+  margin-left: -9rpx;
+  border: 3rpx solid currentColor;
+  border-radius: 999rpx;
+  box-sizing: border-box;
+}
+.icon-mic-arc {
+  position: absolute;
+  left: 50%;
+  bottom: 10rpx;
+  width: 28rpx;
+  height: 14rpx;
+  margin-left: -14rpx;
+  border: 3rpx solid currentColor;
+  border-top: 0;
+  border-radius: 0 0 28rpx 28rpx;
+  box-sizing: border-box;
+}
+.icon-mic-stem {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 3rpx;
+  height: 10rpx;
+  margin-left: -1.5rpx;
+  background: currentColor;
+  border-radius: 2rpx;
+}
+.icon-mic-base {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 16rpx;
+  height: 3rpx;
+  margin-left: -8rpx;
+  background: currentColor;
+  border-radius: 2rpx;
+}
+
+/* Classic handset (not a document/sheet glyph). */
+.icon-phone {
+  position: relative;
+  width: 36rpx;
+  height: 36rpx;
+  color: inherit;
+}
+.icon-phone-body {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18rpx;
+  height: 28rpx;
+  margin: -14rpx 0 0 -9rpx;
+  border: 3rpx solid currentColor;
+  border-radius: 10rpx 10rpx 8rpx 8rpx;
+  box-sizing: border-box;
+  transform: rotate(135deg);
+  background: transparent;
+}
+.icon-phone-ear {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10rpx;
+  height: 6rpx;
+  margin: -16rpx 0 0 -5rpx;
+  background: currentColor;
+  border-radius: 3rpx;
+  transform: rotate(135deg);
+}
+
+.icon-record {
+  position: relative;
+  width: 32rpx;
+  height: 32rpx;
+  color: inherit;
+}
+.icon-record-ring {
+  position: absolute;
+  inset: 0;
+  border: 3rpx solid currentColor;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.icon-record-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 12rpx;
+  height: 12rpx;
+  margin: -6rpx 0 0 -6rpx;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+.icon-send {
+  position: relative;
+  width: 32rpx;
+  height: 32rpx;
+  color: inherit;
+}
+.icon-send-arrow {
+  position: absolute;
+  left: 6rpx;
+  top: 50%;
+  width: 0;
+  height: 0;
+  margin-top: -10rpx;
+  border-style: solid;
+  border-width: 10rpx 0 10rpx 20rpx;
+  border-color: transparent transparent transparent currentColor;
+}
+
+.icon-stop {
+  width: 22rpx;
+  height: 22rpx;
+  background: currentColor;
+  border-radius: 4rpx;
+}
+
+.icon-close {
+  position: relative;
+  width: 28rpx;
+  height: 28rpx;
+  color: inherit;
+}
+.icon-close::before,
+.icon-close::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24rpx;
+  height: 3rpx;
+  margin: -1.5rpx 0 0 -12rpx;
+  background: currentColor;
+  border-radius: 2rpx;
+}
+.icon-close::before { transform: rotate(45deg); }
+.icon-close::after { transform: rotate(-45deg); }

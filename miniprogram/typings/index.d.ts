@@ -1,6 +1,6 @@
 // typings/index.d.ts — global type augmentation for app
 
-interface IAppOption {
+interface IAppOption extends WechatMiniprogram.IAnyObject {
   globalData: import('../store/store').StoreData
   waitForLogin: () => Promise<void>
   _doLogin: () => void

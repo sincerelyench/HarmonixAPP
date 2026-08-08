@@ -22,7 +22,7 @@ Scope: native iOS app + supporting backend. Ignore `miniprogram/` unless explici
 - [ ] AI Tab first screen shows the **structured profile summary** (self / ideal / priorities chips),
       not just session counts. (C2)
 - [ ] "最近认知更新" row appears when trait-refresh candidates exist; absent otherwise (no crash).
-- [ ] "提升计划" entry from the AI Tab summary opens `ImprovementPlanView` with the full,
+- [ ] "吸引力提升" / 吸引力和关系提升计划 entry from the AI Tab opens `ImprovementPlanView` with the full,
       prioritized growth plan. (C2)
 
 ## 2) Matching → Received interests → Decision → Heartbeat

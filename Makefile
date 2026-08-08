@@ -1,4 +1,4 @@
-.PHONY: up down logs backend-install backend-run backend-smoke backend-seed backend-test backend-lint backend-typecheck frontend-install frontend-dev frontend-build frontend-lint frontend-test ngrok-probe ngrok-agent-state ngrok-timeline ngrok-collect check
+.PHONY: up down logs backend-install backend-run backend-smoke backend-seed backend-test backend-lint backend-typecheck frontend-install frontend-dev frontend-build frontend-lint frontend-test ngrok-probe ngrok-agent-state ngrok-timeline ngrok-collect check verify
 
 up:
 	docker compose up -d --build
@@ -23,6 +23,10 @@ backend-seed:
 
 backend-test:
 	. .venv/bin/activate && pytest backend/tests
+
+# Fast critical-path gate (no Docker/Doubao). See docs/verification.md
+verify:
+	bash scripts/verify_smoke.sh
 
 backend-lint:
 	. .venv/bin/activate && ruff check backend/app backend/tests

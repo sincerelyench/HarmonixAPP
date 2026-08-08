@@ -42,6 +42,11 @@
       }
     ]
   },
+  "permission": {
+    "scope.record": {
+      "desc": "用于 AI 倾听模式与陪聊语音输入"
+    }
+  },
   "usingComponents": {
     "avatar-placeholder": "/components/avatar-placeholder/avatar-placeholder",
     "trait-badge": "/components/trait-badge/trait-badge",

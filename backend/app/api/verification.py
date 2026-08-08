@@ -2,6 +2,7 @@ import hmac
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Header, UploadFile
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -20,7 +21,22 @@ from app.utils.errors import raise_http_error
 router = APIRouter(prefix="/verify", tags=["verification"])
 settings = get_settings()
 
-_MAX_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
+_MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
+_MAX_VIDEO_BYTES = 50 * 1024 * 1024  # 50 MB
+
+_ALLOWED_MIME: dict[str, frozenset[str]] = {
+    "photo": frozenset({"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"}),
+    "id_card": frozenset({"image/jpeg", "image/png", "image/webp", "application/pdf"}),
+    "degree": frozenset({"image/jpeg", "image/png", "image/webp", "application/pdf"}),
+    "salary": frozenset({"image/jpeg", "image/png", "image/webp", "application/pdf"}),
+    "video": frozenset({"video/mp4", "video/quicktime", "video/x-m4v"}),
+}
+
+
+class VerificationDocUrlResponse(BaseModel):
+    doc_id: int
+    url: str
+    expires_in: int = Field(description="Presigned URL lifetime in seconds")
 
 
 @router.post("/upload", response_model=VerificationUploadResponse)
@@ -30,13 +46,16 @@ async def upload_document(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db_session),
 ) -> VerificationUploadResponse:
-    # H5: Enforce file size limit before reading the full payload.
-    payload = await file.read(_MAX_FILE_BYTES + 1)
-    if len(payload) > _MAX_FILE_BYTES:
+    max_bytes = _MAX_VIDEO_BYTES if doc_type == "video" else _MAX_IMAGE_BYTES
+    payload = await file.read(max_bytes + 1)
+    if len(payload) > max_bytes:
         raise_http_error(
             status_code=413,
             code="VERIFY_FILE_TOO_LARGE",
-            message=f"File too large. Maximum allowed size is {_MAX_FILE_BYTES // (1024 * 1024)} MB.",
+            message=(
+                f"File too large. Maximum allowed size is "
+                f"{max_bytes // (1024 * 1024)} MB."
+            ),
         )
     if not payload:
         raise_http_error(
@@ -45,13 +64,25 @@ async def upload_document(
             message="Uploaded file is empty",
         )
 
+    content_type = (file.content_type or "application/octet-stream").split(";")[0].strip().lower()
+    allowed = _ALLOWED_MIME.get(doc_type)
+    if allowed is not None and content_type not in allowed:
+        raise_http_error(
+            status_code=400,
+            code="VERIFY_MIME_UNSUPPORTED",
+            message=(
+                f"Unsupported content type '{content_type}' for doc_type '{doc_type}'. "
+                f"Allowed: {', '.join(sorted(allowed))}"
+            ),
+        )
+
     try:
         doc = await verification_service.upload_document(
             db=db,
             user_id=current_user_id,
             doc_type=doc_type,
             filename=file.filename or "document.bin",
-            content_type=file.content_type or "application/octet-stream",
+            content_type=content_type,
             payload=payload,
         )
     except ValueError as exc:
@@ -93,7 +124,13 @@ async def get_status_by_user(
     current_user_id: Annotated[int, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db_session),
 ) -> VerificationStatusResponse:
-    """Get verification status for a specific user (own profile or admin view)."""
+    """Get verification status for a specific user (own profile only)."""
+    if user_id != current_user_id:
+        raise_http_error(
+            status_code=403,
+            code="VERIFY_STATUS_FORBIDDEN",
+            message="Cannot view another user's verification documents",
+        )
     try:
         documents = await verification_service.get_status(db=db, user_id=user_id)
     except ValueError as exc:
@@ -104,6 +141,46 @@ async def get_status_by_user(
         )
 
     return VerificationStatusResponse(user_id=user_id, documents=documents)
+
+
+@router.get("/doc/{doc_id}/url", response_model=VerificationDocUrlResponse)
+async def get_document_url(
+    doc_id: int,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+    x_admin_key: str = Header(default="", alias="X-Admin-Key"),
+) -> VerificationDocUrlResponse:
+    """Return a short-lived HTTPS URL for WeChat / iOS clients.
+
+    Private COS objects and MinIO objects are presigned (~1h). Public CDN/COS
+    URLs are returned as stored.
+    """
+    expires_in = 3600
+    is_admin = bool(x_admin_key) and hmac.compare_digest(
+        x_admin_key, settings.admin_review_key
+    )
+    try:
+        url = await verification_service.get_presigned_url(
+            db=db,
+            doc_id=doc_id,
+            requester_user_id=current_user_id,
+            expires_seconds=expires_in,
+            admin=is_admin,
+        )
+    except PermissionError:
+        raise_http_error(
+            status_code=403,
+            code="VERIFY_DOC_FORBIDDEN",
+            message="Cannot access another user's verification document",
+        )
+    except ValueError as exc:
+        raise_http_error(
+            status_code=404,
+            code="VERIFY_DOC_NOT_FOUND",
+            message=str(exc),
+        )
+
+    return VerificationDocUrlResponse(doc_id=doc_id, url=url, expires_in=expires_in)
 
 
 @router.patch("/{doc_id}/review", response_model=VerificationReviewResponse)

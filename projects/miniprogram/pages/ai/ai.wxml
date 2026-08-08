@@ -1,0 +1,149 @@
+<view class="page">
+  <view class="header">
+    <view>
+      <text class="h1">{{headerTitle}}</text>
+      <text class="muted">{{headerSub}}</text>
+    </view>
+    <view
+      class="call"
+      wx:if="{{aiMode !== 'plan'}}"
+      bindtap="openVoice"
+      aria-role="button"
+      aria-label="通话"
+    >
+      <view class="icon-phone call-icon">
+        <view class="icon-phone-body"></view>
+        <view class="icon-phone-ear"></view>
+      </view>
+    </view>
+  </view>
+
+  <view class="modes">
+    <view
+      wx:for="{{modes}}"
+      wx:key="*this"
+      class="mode {{aiMode === item ? 'on' : ''}}"
+      data-mode="{{item}}"
+      bindtap="switchMode"
+    >{{labels[item]}}</view>
+  </view>
+
+  <view wx:if="{{coverageTip}}" class="coverage-tip">
+    <text>✧ {{coverageTip}}</text>
+  </view>
+
+  <view class="plan-box card" wx:if="{{aiMode === 'plan'}}">
+    <text class="plan-title">{{planTitle}}</text>
+    <text class="muted">发现方向 → 确认计划 → 教练陪伴。不会改匹配状态。</text>
+    <view class="btn-primary plan-btn" wx:if="{{!planConfirmed}}" bindtap="confirmPlan">确认提升计划</view>
+  </view>
+
+  <scroll-view scroll-y class="msgs safe-bottom" scroll-into-view="{{scrollInto}}">
+    <view wx:for="{{messages}}" wx:key="index" id="m{{index}}" class="row {{item.role}}">
+      <view class="bubble">{{item.content || '…'}}</view>
+    </view>
+  </scroll-view>
+
+  <view class="composer safe-pad">
+    <input class="input flex" value="{{draft}}" bindinput="onDraft" placeholder="{{placeholder}}" confirm-type="send" bindconfirm="sendText" />
+    <view
+      class="icon-btn send"
+      bindtap="sendText"
+      aria-role="button"
+      aria-label="发送"
+    >
+      <view class="icon-send">
+        <view class="icon-send-arrow"></view>
+      </view>
+    </view>
+  </view>
+
+  <!-- Voice session overlay: 陪聊 / 倾听 (aligned with iOS VoiceChatView) -->
+  <view class="overlay" wx:if="{{listening}}">
+    <view class="overlay-hd">
+      <view
+        class="icon-btn"
+        bindtap="closeListening"
+        aria-role="button"
+        aria-label="关闭"
+      >
+        <view class="icon-close"></view>
+      </view>
+      <view class="center">
+        <text class="voice-eyebrow">合拍语音助手</text>
+        <view class="voice-modes">
+          <view
+            class="voice-mode {{listening === 'companion' ? 'on' : ''}}"
+            data-kind="companion"
+            bindtap="switchVoiceMode"
+            aria-role="button"
+            aria-label="陪聊"
+          >陪聊</view>
+          <view
+            class="voice-mode {{listening === 'listening' ? 'on' : ''}}"
+            data-kind="listening"
+            bindtap="switchVoiceMode"
+            aria-role="button"
+            aria-label="倾听记录"
+          >倾听记录</view>
+        </view>
+        <text class="muted voice-sub">{{listeningHint}}</text>
+      </view>
+      <view class="spacer"></view>
+    </view>
+
+    <scroll-view scroll-y class="overlay-msgs">
+      <view wx:for="{{listenLog}}" wx:key="index" class="row {{item.role}}">
+        <view class="bubble">{{item.content || '…'}}</view>
+      </view>
+    </scroll-view>
+
+    <view wx:if="{{recording || liveCaption || pendingListenText}}" class="live-caption">
+      <text class="live-label">{{recording ? '你正在说' : '你刚刚说'}}</text>
+      <text class="live-text">{{liveCaption || pendingListenText || '正在聆听…'}}</text>
+    </view>
+
+    <view wx:if="{{coverageTip}}" class="coverage-tip coverage-tip--voice">
+      <text>✧ {{coverageTip}}</text>
+    </view>
+
+    <view class="overlay-ft">
+      <!-- 陪聊：push-to-talk mic（对齐 iOS showsComposerMicButton） -->
+      <view
+        wx:if="{{listening === 'companion'}}"
+        class="icon-btn big {{recording?'rec':''}}"
+        bindtap="toggleMic"
+        aria-role="button"
+        aria-label="{{recording ? '结束说话' : '开始说话'}}"
+      >
+        <view wx:if="{{recording}}" class="icon-stop icon-stop--lg"></view>
+        <view wx:else class="icon-mic icon-mic--lg">
+          <view class="icon-mic-capsule"></view>
+          <view class="icon-mic-arc"></view>
+          <view class="icon-mic-stem"></view>
+          <view class="icon-mic-base"></view>
+        </view>
+      </view>
+      <!-- 倾听：连续录音，点「我说完了」再反馈；麦按钮隐藏 -->
+      <view
+        wx:if="{{listening === 'listening'}}"
+        class="listening-orb {{recording ? 'on' : ''}}"
+        aria-role="text"
+        aria-label="正在倾听"
+      >
+        <view class="listening-orb-core"></view>
+      </view>
+      <view
+        wx:if="{{listening === 'listening'}}"
+        class="btn-primary"
+        bindtap="finishUtterance"
+      >我说完了</view>
+      <text class="muted tip" wx:if="{{listening === 'listening'}}">
+        点「我说完了」后 AI 会总结并反馈；会话保持打开直到点关闭
+      </text>
+      <text class="muted tip" wx:else>
+        点麦克风说话；识别文字会实时出现在上方。关闭按钮退出通话
+      </text>
+    </view>
+  </view>
+</view>

@@ -78,6 +78,8 @@ class VoiceTurnCommitResponse(BaseModel):
     accepted: bool
     extraction_status: str
     memory_version: int
+    covered_topics: list[str] | None = None
+    can_extract: bool | None = None
 
 
 class VoiceSessionFinalizeRequest(BaseModel):

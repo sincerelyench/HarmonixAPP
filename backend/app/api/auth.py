@@ -1,10 +1,17 @@
 import logging
+from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import get_current_user
 from app.db.database import get_db_session
-from app.schemas.auth import WxLoginRequest, WxLoginResponse
+from app.schemas.auth import (
+    WxLoginRequest,
+    WxLoginResponse,
+    WxPhoneRequest,
+    WxPhoneResponse,
+)
 from app.services import auth_service
 from app.utils.errors import raise_http_error
 
@@ -45,4 +52,34 @@ async def wx_login(
         access_token=access_token,
         user_id=user_id,
         is_new_user=is_new_user,
+    )
+
+
+@router.post("/wx_phone", response_model=WxPhoneResponse)
+async def wx_phone(
+    payload: WxPhoneRequest,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> WxPhoneResponse:
+    """Bind WeChat phone number from `getPhoneNumber` button code.
+
+    Requires an authenticated session. Optional for shipping; call after login
+    when the user grants the phone capability.
+    """
+    try:
+        bound, masked = await auth_service.bind_wx_phone(
+            user_id=current_user_id,
+            code=payload.code,
+            db=db,
+        )
+    except ValueError as exc:
+        raise_http_error(
+            status_code=400,
+            code="WX_PHONE_FAILED",
+            message=str(exc),
+        )
+    return WxPhoneResponse(
+        user_id=current_user_id,
+        phone_bound=bound,
+        phone_masked=masked,
     )

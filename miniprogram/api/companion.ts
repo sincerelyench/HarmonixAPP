@@ -2,7 +2,7 @@
 // WeChat does NOT support EventSource. We use wx.request with enableChunked:true
 // to consume the SSE stream from POST /companion/chat.
 
-import { apiRequest, API_BASE_URL, arrayBufferToString } from './client'
+import { apiRequest, API_BASE_URL, createUtf8StreamDecoder } from './client'
 import { store } from '../store/store'
 import { logger } from '../utils/logger'
 
@@ -11,6 +11,7 @@ import { logger } from '../utils/logger'
 export interface CompanionChatMeta {
   session_id: string
   message_count: number
+  covered_topics?: string[]
 }
 
 export interface SessionSummary {
@@ -60,6 +61,7 @@ export function streamCompanionChat(
 
   let cancelled = false
   let buffer = ''
+  const utf8 = createUtf8StreamDecoder()
 
   logger.debug('companion', `stream POST /companion/chat session=${sessionId ?? 'new'}`)
 
@@ -72,9 +74,12 @@ export function streamCompanionChat(
       ...authHeader,
     },
     enableChunked: true,
-    responseType: 'text',
+    responseType: 'arraybuffer',
     success() {
-      if (!cancelled) onDone()
+      if (!cancelled) {
+        buffer += utf8.flush()
+        onDone()
+      }
     },
     fail(err) {
       if (!cancelled) {
@@ -87,9 +92,8 @@ export function streamCompanionChat(
   requestTask.onChunkReceived((res) => {
     if (cancelled) return
 
-    // Decode ArrayBuffer → string
-    const chunk = arrayBufferToString(res.data)
-    buffer += chunk
+    // Decode ArrayBuffer → UTF-8 string (stream-safe across chunks)
+    buffer += utf8.decode(res.data)
 
     // Parse SSE lines: "data: <json>\n\n"
     const lines = buffer.split('\n')

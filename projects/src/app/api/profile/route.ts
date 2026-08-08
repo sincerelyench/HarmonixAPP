@@ -1,0 +1,161 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getDbPool, ensureHa2Schema } from "@/lib/db";
+import {
+  ensureHa2UserPersisted,
+  resolveHa2UserFromRequest,
+  type Ha2User,
+} from "@/lib/ha2-auth";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+function normalizeAge(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round(n);
+}
+
+function asProfileObject(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+async function updateUserProfile(request: NextRequest) {
+  await ensureHa2Schema();
+  const pool = getDbPool();
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body) {
+    return NextResponse.json({ error: "请求体无效" }, { status: 400 });
+  }
+
+  const currentUser = await resolveHa2UserFromRequest(request);
+  const requestedId = typeof body.userId === "string" ? body.userId : null;
+  // Prefer authenticated session user; ignore spoofed userId from other accounts.
+  let targetUserId = currentUser?.id ?? requestedId;
+  if (currentUser && requestedId && requestedId !== currentUser.id) {
+    targetUserId = currentUser.id;
+  }
+
+  if (!targetUserId) {
+    return NextResponse.json({ error: "缺少 userId" }, { status: 400 });
+  }
+
+  const nickname = typeof body.nickname === "string" ? body.nickname.trim() || null : null;
+  const age = normalizeAge(body.age);
+  const gender = typeof body.gender === "string" ? body.gender : null;
+  const nested = asProfileObject(body.profile);
+  const profile = nested ?? (asProfileObject(body) ? (() => {
+    const { userId: _u, nickname: _n, age: _a, gender: _g, ...rest } = body;
+    return Object.keys(rest).length > 0 ? rest : null;
+  })() : null);
+  const profileJson =
+    profile && Object.keys(profile).length > 0 ? JSON.stringify(profile) : null;
+
+  // Demo / ephemeral session users may not have a DB row yet.
+  if (currentUser && currentUser.id === targetUserId) {
+    const persisted = await ensureHa2UserPersisted(currentUser);
+    targetUserId = persisted.id;
+  } else if (requestedId === targetUserId) {
+    const stub: Ha2User = {
+      id: targetUserId,
+      email: `${targetUserId}@ha2.local`,
+      nickname,
+      age,
+      gender,
+      profile,
+    };
+    // Only ensure when we know it's the known demo id; otherwise require auth.
+    if (targetUserId === "ha2-demo-111") {
+      await ensureHa2UserPersisted({
+        ...stub,
+        email: "111@111",
+        nickname: nickname ?? "演示用户",
+      });
+    }
+  }
+
+  const result = await pool.query(
+    `UPDATE ha2_users
+     SET nickname = COALESCE($2, nickname),
+         age = COALESCE($3, age),
+         gender = COALESCE($4, gender),
+         profile = COALESCE($5::jsonb, profile),
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING id, email, nickname, age, gender, profile, created_at, updated_at`,
+    [targetUserId, nickname, age, gender, profileJson],
+  );
+  const user = result.rows[0];
+  if (!user) {
+    return NextResponse.json({ error: "用户不存在" }, { status: 404 });
+  }
+
+  return NextResponse.json({ user });
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    await ensureHa2Schema();
+    const pool = getDbPool();
+    const { searchParams } = new URL(request.url);
+    const currentUser = await resolveHa2UserFromRequest(request);
+    const userId = searchParams.get("userId") ?? currentUser?.id;
+
+    if (!userId) {
+      return NextResponse.json({ error: "缺少 userId" }, { status: 400 });
+    }
+
+    if (currentUser && currentUser.id === userId) {
+      await ensureHa2UserPersisted(currentUser);
+    }
+
+    const result = await pool.query(
+      `SELECT id, email, nickname, age, gender, profile, created_at, updated_at
+       FROM ha2_users
+       WHERE id = $1
+       LIMIT 1`,
+      [userId],
+    );
+    const user = result.rows[0];
+    if (!user) {
+      // Still return demo session shape so clients don't break before first save.
+      if (currentUser && currentUser.id === userId) {
+        return NextResponse.json({ user: currentUser });
+      }
+      return NextResponse.json({ error: "用户不存在" }, { status: 404 });
+    }
+
+    return NextResponse.json({ user });
+  } catch (error) {
+    console.error("[profile] GET error:", error);
+    return NextResponse.json({ error: "获取用户信息失败" }, { status: 500 });
+  }
+}
+
+export async function PUT(request: NextRequest) {
+  try {
+    return await updateUserProfile(request);
+  } catch (error) {
+    console.error("[profile] PUT error:", error);
+    const detail = error instanceof Error ? error.message : "未知错误";
+    return NextResponse.json(
+      { error: "更新用户信息失败", detail: detail.slice(0, 200) },
+      { status: 500 },
+    );
+  }
+}
+
+/** WeChat mini program clients are more reliable with POST than PUT for JSON bodies. */
+export async function POST(request: NextRequest) {
+  try {
+    return await updateUserProfile(request);
+  } catch (error) {
+    console.error("[profile] POST error:", error);
+    const detail = error instanceof Error ? error.message : "未知错误";
+    return NextResponse.json(
+      { error: "更新用户信息失败", detail: detail.slice(0, 200) },
+      { status: 500 },
+    );
+  }
+}

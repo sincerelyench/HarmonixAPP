@@ -15,6 +15,7 @@ from app.schemas.match import (
     MatchPreferencesResponse,
     MatchPriorityRequest,
     MatchPriorityResponse,
+    MatchRequestVerificationResponse,
     ExpressedInterestsResponse,
     ReceivedInterestsResponse,
 )
@@ -196,6 +197,30 @@ async def update_match_priority(
             message=str(exc),
         )
     return MatchPriorityResponse(match_id=match_id, interest_priority=priority)
+
+
+@router.post("/{match_id}/request-verification", response_model=MatchRequestVerificationResponse)
+async def request_match_verification(
+    match_id: int,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> MatchRequestVerificationResponse:
+    """Ask the other party to upload authenticity materials (photo/docs)."""
+    try:
+        result = await match_engine_service.request_verification(
+            db=db, match_id=match_id, user_id=current_user_id
+        )
+    except ValueError as exc:
+        raise_http_error(
+            status_code=400,
+            code="MATCH_REQUEST_VERIFICATION_FAILED",
+            message=str(exc),
+        )
+    return MatchRequestVerificationResponse(
+        match_id=int(result["match_id"]),
+        requested_by=int(result["requested_by"]),
+        target_user_id=int(result["target_user_id"]),
+    )
 
 
 @router.post("/{match_id}/feedback", response_model=MatchFeedbackResponse)

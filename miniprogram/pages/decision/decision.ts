@@ -131,6 +131,12 @@ Page({
           }, 60)
           // Update store
           store.set('hasHeartbeat', true)
+          // Prefer updating any open tab-bar instance when returning to main shell
+          try {
+            const pages = getCurrentPages()
+            const top = pages[pages.length - 1] as { getTabBar?: () => { setHeartbeat?: (v: boolean) => void } }
+            top?.getTabBar?.()?.setHeartbeat?.(true)
+          } catch { /* ignore */ }
         } else {
           showSuccess('心动已发送，等待对方确认 💌')
         }

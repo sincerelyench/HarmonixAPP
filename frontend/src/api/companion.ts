@@ -6,6 +6,7 @@ import { API_BASE_URL, apiRequest } from "./client";
 export interface CompanionChatMeta {
   session_id: string;
   message_count: number;
+  covered_topics?: string[];
 }
 
 export interface SessionSummary {

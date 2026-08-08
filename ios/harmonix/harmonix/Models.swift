@@ -341,6 +341,7 @@ struct OnboardSessionResponse: Decodable {
     let sessionId: String
     let openingMessage: String
     let coveredTopics: [String]
+    let insights: [String]
     let canExtract: Bool
     let phase: String
     let messageCount: Int
@@ -351,11 +352,24 @@ struct OnboardSessionResponse: Decodable {
         case sessionId = "session_id"
         case openingMessage = "opening_message"
         case coveredTopics = "covered_topics"
+        case insights
         case canExtract = "can_extract"
         case phase
         case messageCount = "message_count"
         case insights
         case history
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sessionId = try container.decode(String.self, forKey: .sessionId)
+        openingMessage = try container.decode(String.self, forKey: .openingMessage)
+        coveredTopics = try container.decode([String].self, forKey: .coveredTopics)
+        insights = try container.decodeIfPresent([String].self, forKey: .insights) ?? []
+        canExtract = try container.decode(Bool.self, forKey: .canExtract)
+        phase = try container.decode(String.self, forKey: .phase)
+        messageCount = try container.decode(Int.self, forKey: .messageCount)
+        history = try container.decode([HistoryItem].self, forKey: .history)
     }
 }
 
@@ -676,6 +690,7 @@ struct VoiceConversationContextPayload: Decodable {
     let sessionID: String
     let openingMessage: String
     let coveredTopics: [String]
+    let insights: [String]?
     let canExtract: Bool
     let phase: String
     let messageCount: Int
@@ -685,6 +700,7 @@ struct VoiceConversationContextPayload: Decodable {
         case sessionID = "session_id"
         case openingMessage = "opening_message"
         case coveredTopics = "covered_topics"
+        case insights
         case canExtract = "can_extract"
         case phase
         case messageCount = "message_count"
@@ -694,6 +710,7 @@ struct VoiceConversationContextPayload: Decodable {
 
 struct VoiceOnboardingMetaPayload: Decodable {
     let coveredTopics: [String]?
+    let insights: [String]?
     let canExtract: Bool?
     let phase: String?
     let messageCount: Int?
@@ -701,6 +718,7 @@ struct VoiceOnboardingMetaPayload: Decodable {
 
     enum CodingKeys: String, CodingKey {
         case coveredTopics = "covered_topics"
+        case insights
         case canExtract = "can_extract"
         case phase
         case messageCount = "message_count"
@@ -768,6 +786,8 @@ struct VoiceTurnCommitResponse: Decodable {
     let accepted: Bool
     let extractionStatus: String
     let memoryVersion: Int
+    let coveredTopics: [String]?
+    let canExtract: Bool?
 
     enum CodingKeys: String, CodingKey {
         case sessionID = "session_id"
@@ -775,6 +795,8 @@ struct VoiceTurnCommitResponse: Decodable {
         case accepted
         case extractionStatus = "extraction_status"
         case memoryVersion = "memory_version"
+        case coveredTopics = "covered_topics"
+        case canExtract = "can_extract"
     }
 }
 
@@ -914,6 +936,7 @@ enum StreamEvent {
 
 struct StreamMeta {
     let coveredTopics: [String]?
+    let insights: [String]?
     let canExtract: Bool?
     let phase: String?
     let messageCount: Int?
@@ -926,6 +949,7 @@ struct StreamEnvelope: Decodable {
     let text: String?
     let message: String?
     let coveredTopics: [String]?
+    let insights: [String]?
     let canExtract: Bool?
     let phase: String?
     let messageCount: Int?
@@ -941,6 +965,7 @@ struct StreamEnvelope: Decodable {
         case text
         case message
         case coveredTopics = "covered_topics"
+        case insights
         case canExtract = "can_extract"
         case phase
         case messageCount = "message_count"

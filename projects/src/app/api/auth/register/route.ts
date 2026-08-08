@@ -1,0 +1,39 @@
+import { NextRequest, NextResponse } from "next/server";
+import {
+  attachHa2SessionCookie,
+  createHa2Session,
+  createHa2User,
+  findHa2UserByEmail,
+} from "@/lib/ha2-auth";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = (await request.json()) as { email?: string; password?: string };
+    const email = body.email?.trim().toLowerCase() ?? "";
+    const password = body.password ?? "";
+
+    if (!email || !password) {
+      return NextResponse.json({ error: "请填写邮箱和密码" }, { status: 400 });
+    }
+    if (password.length < 6) {
+      return NextResponse.json({ error: "密码至少需要 6 个字符" }, { status: 400 });
+    }
+
+    const existing = await findHa2UserByEmail(email);
+    if (existing) {
+      return NextResponse.json({ error: "该邮箱已注册" }, { status: 409 });
+    }
+
+    const user = await createHa2User(email, password);
+    const token = await createHa2Session(user);
+    const response = NextResponse.json({ session: { user }, token });
+    attachHa2SessionCookie(response, token);
+    return response;
+  } catch (error) {
+    console.error("[ha2-auth/register] POST error:", error);
+    return NextResponse.json({ error: "注册失败，请稍后重试" }, { status: 500 });
+  }
+}

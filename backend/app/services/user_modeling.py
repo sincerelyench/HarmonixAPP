@@ -163,8 +163,23 @@ class UserModelingService:
         allowed = {
             k: v
             for k, v in payload.items()
-            if k in {"nickname", "gender", "age", "location", "occupation", "avatar_url"}
+            if k in {"nickname", "gender", "age", "location", "occupation", "avatar_url", "onboarding_stage"}
         }
+        if not allowed:
+            return user
+
+        if "onboarding_stage" in allowed:
+            requested = allowed["onboarding_stage"]
+            current = user.onboarding_stage or "init"
+            # Only allow init → intro_seen from clients; other transitions stay server-side.
+            if requested == "intro_seen" and current in ("init", "", "intro_seen"):
+                if current == "intro_seen":
+                    allowed.pop("onboarding_stage")
+            else:
+                raise ValueError(
+                    f"Cannot set onboarding_stage to '{requested}' from '{current}'"
+                )
+
         if not allowed:
             return user
 

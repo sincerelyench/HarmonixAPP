@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.db.database import get_db_session
 from app.db.redis import cache_get_json, cache_set_json
-from app.models.user import User
+from app.models.user import User, UserTrait
 from app.schemas.ai import (
     DailyQuestionAnswerRequest,
     DailyQuestionAnswerResponse,
@@ -276,8 +276,8 @@ def _deterministic_pick(items: list[dict], seed_key: str) -> dict:
 def _sample_topics(
     onboarding_stage: str | None = None,
     seed_key: str = "",
-    user_traits: dict | None = None,  # TODO: use for personalised scoring
-    click_history: list[str] | None = None,  # TODO: use for down-ranking seen topics
+    user_traits: dict | None = None,
+    click_history: list[str] | None = None,
 ) -> list[DiscoverTopic]:
     """
     Pick 3 topics deterministically for a given seed (user + day + time slot), so
@@ -289,33 +289,56 @@ def _sample_topics(
         user back into the AI deep-dive.
       - After onboarding: drop the back-to-onboarding nudges and lead with a
         reflective "daily" topic instead.
+      - Optional: down-rank ids in click_history; soft-boost categories hinted by
+        attachment / conflict traits (still rule-based, never LLM ranking).
     The remaining two slots are an emotional/reflective topic and a coach/skill topic.
     """
     by_cat: dict[str, list[dict]] = {}
     for t in _TOPIC_POOL:
         by_cat.setdefault(t["category"], []).append(t)
 
-    onboarding_done = onboarding_stage not in (None, "", "init")
+    seen = set(click_history or [])
 
-    if onboarding_done:
-        first_pool = by_cat.get("daily", []) or _TOPIC_POOL
-        first_pick = _deterministic_pick(first_pool, f"{seed_key}:lead-daily")
-    else:
-        first_pool = by_cat.get("progress", _TOPIC_POOL[:1])
+    def _pool(items: list[dict]) -> list[dict]:
+        fresh = [t for t in items if t["id"] not in seen]
+        return fresh or list(items)
+
+    onboarding_done = onboarding_stage not in (None, "", "init", "intro_seen")
+
+    # Soft category bias from traits (deterministic; does not change match scores).
+    preferred_lead = "daily" if onboarding_done else "progress"
+    if user_traits:
+        attachment = str(user_traits.get("attachment_style") or "").lower()
+        conflict = str(user_traits.get("conflict_style") or "").lower()
+        if onboarding_done and attachment in {"anxious", "avoidant", "disorganized"}:
+            preferred_lead = "emotion"
+        if conflict in {"avoidant", "competitive"}:
+            # Prefer coach tips when conflict style is high-friction.
+            preferred_lead = "coach" if onboarding_done else preferred_lead
+
+    if preferred_lead == "progress":
+        first_pool = _pool(by_cat.get("progress", _TOPIC_POOL[:1]))
         first_pick = _deterministic_pick(first_pool, f"{seed_key}:lead-progress")
+    elif preferred_lead == "emotion":
+        first_pool = _pool(by_cat.get("emotion", []) + by_cat.get("daily", []))
+        first_pick = _deterministic_pick(first_pool or _TOPIC_POOL, f"{seed_key}:lead-emotion")
+    elif preferred_lead == "coach":
+        first_pool = _pool(by_cat.get("coach", []) + by_cat.get("daily", []))
+        first_pick = _deterministic_pick(first_pool or _TOPIC_POOL, f"{seed_key}:lead-coach")
+    else:
+        first_pool = _pool(by_cat.get("daily", []) or _TOPIC_POOL)
+        first_pick = _deterministic_pick(first_pool, f"{seed_key}:lead-daily")
 
     emotional_pool = [
-        t for t in (by_cat.get("emotion", []) + by_cat.get("daily", []))
+        t for t in _pool(by_cat.get("emotion", []) + by_cat.get("daily", []))
         if t["id"] != first_pick["id"]
     ]
-    # Fallbacks always exclude already-picked ids so the 3 topics stay unique
-    # even if a category pool is unexpectedly empty.
     emotional_fallback = [t for t in _TOPIC_POOL if t["id"] != first_pick["id"]]
     emotional_pick = _deterministic_pick(emotional_pool or emotional_fallback, f"{seed_key}:emotion")
 
     picked_ids = {first_pick["id"], emotional_pick["id"]}
     coach_pool = [
-        t for t in (by_cat.get("coach", []) + by_cat.get("daily", []))
+        t for t in _pool(by_cat.get("coach", []) + by_cat.get("daily", []))
         if t["id"] not in picked_ids
     ]
     coach_fallback = [t for t in _TOPIC_POOL if t["id"] not in picked_ids]
@@ -351,9 +374,6 @@ async def get_discover_topics(
     Selection is deterministic per (user, day, time slot) and rule-based:
     topics are stage-aware (pre- vs post-onboarding) but never depend on the LLM
     or on match scoring, preserving the deterministic product boundary.
-
-    TODO: Further personalise using user_traits + click_history once available.
-    See _sample_topics() for the planned upgrade path.
     """
     onboarding_stage: str | None = None
     result = await db.execute(select(User.onboarding_stage).where(User.id == current_user_id))
@@ -361,9 +381,40 @@ async def get_discover_topics(
     if row is not None:
         onboarding_stage = row[0]
 
+    # Optional personalisation inputs (still rule-based).
+    trait_map: dict[str, object] = {}
+    trait_rows = await db.execute(
+        select(UserTrait.trait_key, UserTrait.trait_text, UserTrait.trait_value).where(
+            UserTrait.user_id == current_user_id
+        )
+    )
+    for key, text, value in trait_rows.all():
+        trait_map[str(key)] = text if text is not None else value
+
+    click_history: list[str] = []
+    try:
+        from app.db.redis import _get_redis_or_none
+
+        client = _get_redis_or_none()
+        if client is not None:
+            raw = await client.get(f"discover_clicks:{current_user_id}")
+            if raw:
+                import json
+
+                parsed = json.loads(raw)
+                if isinstance(parsed, list):
+                    click_history = [str(x) for x in parsed][:50]
+    except Exception:
+        click_history = []
+
     slot = _time_slot()
     seed_key = f"discover:{current_user_id}:{_today_str()}:{slot}"
-    topics = _sample_topics(onboarding_stage=onboarding_stage, seed_key=seed_key)
+    topics = _sample_topics(
+        onboarding_stage=onboarding_stage,
+        seed_key=seed_key,
+        user_traits=trait_map or None,
+        click_history=click_history or None,
+    )
     logger.info(
         "discover_topics.served user_id=%s stage=%s count=%s",
         current_user_id, onboarding_stage, len(topics),

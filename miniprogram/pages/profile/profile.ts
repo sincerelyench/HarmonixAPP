@@ -112,7 +112,7 @@ Page({
 
   onShow() {
     const tabBar = this.getTabBar() as unknown as { init: (i: number) => void } | null
-    tabBar?.init?.(3)
+    tabBar?.init?.(2)
     this._loadAll()
   },
 

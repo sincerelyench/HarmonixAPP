@@ -19,9 +19,11 @@ export const useToastStore = create<ToastState>((set, get) => ({
   push: (type, message) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
     set({ items: [...get().items, { id, type, message }] });
+    // Errors stay longer so mic/permission failures are not missed.
+    const ttl = type === "error" ? 4200 : 2800;
     window.setTimeout(() => {
       get().remove(id);
-    }, 2400);
+    }, ttl);
   },
   remove: (id) => set({ items: get().items.filter((item) => item.id !== id) })
 }));

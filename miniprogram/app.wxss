@@ -157,3 +157,84 @@ page {
   0%, 100% { transform: scale(1); }
   50%       { transform: scale(1.18); }
 }
+
+/* ── Icon primitives (mic / phone) — CSS only, no emoji / heavy deps ─ */
+.icon-mic {
+  position: relative;
+  width: 36rpx;
+  height: 44rpx;
+  color: inherit;
+}
+.icon-mic-capsule {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 18rpx;
+  height: 26rpx;
+  margin-left: -9rpx;
+  border: 3rpx solid currentColor;
+  border-radius: 999rpx;
+  box-sizing: border-box;
+}
+.icon-mic-arc {
+  position: absolute;
+  left: 50%;
+  bottom: 10rpx;
+  width: 28rpx;
+  height: 14rpx;
+  margin-left: -14rpx;
+  border: 3rpx solid currentColor;
+  border-top: 0;
+  border-radius: 0 0 28rpx 28rpx;
+  box-sizing: border-box;
+}
+.icon-mic-stem {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 3rpx;
+  height: 10rpx;
+  margin-left: -1.5rpx;
+  background: currentColor;
+  border-radius: 2rpx;
+}
+.icon-mic-base {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 16rpx;
+  height: 3rpx;
+  margin-left: -8rpx;
+  background: currentColor;
+  border-radius: 2rpx;
+}
+
+.icon-phone {
+  position: relative;
+  width: 36rpx;
+  height: 36rpx;
+  color: inherit;
+}
+.icon-phone-body {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22rpx;
+  height: 28rpx;
+  margin: -14rpx 0 0 -11rpx;
+  border: 3rpx solid currentColor;
+  border-radius: 6rpx;
+  box-sizing: border-box;
+  transform: rotate(-28deg);
+}
+.icon-phone-ear {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10rpx;
+  height: 4rpx;
+  margin: -12rpx 0 0 -5rpx;
+  background: currentColor;
+  border-radius: 2rpx;
+  transform: rotate(-28deg);
+}

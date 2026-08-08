@@ -1,0 +1,11 @@
+<view class="page">
+  <scroll-view scroll-y class="msgs" scroll-into-view="{{scrollInto}}">
+    <view wx:for="{{messages}}" wx:key="id" id="m{{index}}" class="row {{item.role}}">
+      <view class="bubble">{{item.content}}</view>
+    </view>
+  </scroll-view>
+  <view class="composer">
+    <input class="input flex" value="{{draft}}" bindinput="onDraft" placeholder="说点什么…" confirm-type="send" bindconfirm="send" />
+    <view class="btn-primary small" bindtap="send">发送</view>
+  </view>
+</view>

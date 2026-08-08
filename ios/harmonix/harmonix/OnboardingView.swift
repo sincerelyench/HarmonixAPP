@@ -19,6 +19,24 @@ private let onboardingNudgeMap: [String: String] = [
     "self_awareness": "我对自己性格的认识",
 ]
 
+private let onboardingScopeLabelMap: [String: String] = [
+    "conflict_approach": "感情经历",
+    "self_awareness": "性格特质",
+    "family_timeline": "原生家庭",
+    "relationship_vision": "理想画像",
+    "lifestyle_values": "婚姻观",
+    "work_identity": "找对象困难",
+]
+
+private let onboardingScopeOrder = [
+    "conflict_approach",
+    "self_awareness",
+    "family_timeline",
+    "relationship_vision",
+    "lifestyle_values",
+    "work_identity",
+]
+
 enum ExtractionStage: Equatable {
     case collecting
     case extracting
@@ -59,7 +77,14 @@ struct OnboardingView: View {
     @State private var sessionID: String?
     @State private var canExtract = false
     @State private var coveredTopics: [String] = []
+<<<<<<< Updated upstream
     @State private var insights: [OnboardInsight] = []
+=======
+    @State private var insights: [String] = []
+    @State private var insightToastItems: [String] = []
+    @State private var insightJustUpdated = false
+    @State private var insightToastVersion = 0
+>>>>>>> Stashed changes
     @State private var messageCount = 0
     @State private var messages: [ChatMessage] = []
     @State private var draft = ""
@@ -68,6 +93,7 @@ struct OnboardingView: View {
     @State private var isTranscribing = false
     @State private var isExtracting = false
     @State private var extractionStage: ExtractionStage = .collecting
+    @State private var sendTask: Task<Void, Never>?
     @State private var recordingLevel: CGFloat = 0.18
     @State private var waveformPhase: CGFloat = 0
     @State private var showVoiceEntry = false
@@ -101,6 +127,17 @@ struct OnboardingView: View {
                     bottomComposerArea
                 }
                 .padding(.top, HXSpacing.sm)
+
+                if !insightToastItems.isEmpty {
+                    VStack {
+                        Spacer()
+                        insightToast
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 92)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    .allowsHitTesting(false)
+                }
             }
             .toolbar(.hidden, for: .navigationBar)
             .contentShape(Rectangle())
@@ -116,10 +153,11 @@ struct OnboardingView: View {
             }
         }
         .task {
-            await loadSession()
-            if !showVoiceEntry {
-                showVoiceEntry = true
-            }
+            let loaded = await loadSession()
+            // Auto-enter voice only after session is ready. Opening the cover while a
+            // RootView error alert is also presenting makes SwiftUI dismiss the cover.
+            guard loaded, store.errorMessage == nil, !showVoiceEntry else { return }
+            showVoiceEntry = true
         }
         .onChange(of: store.voiceSyncStatus) { _, newValue in
             switch newValue {
@@ -141,6 +179,8 @@ struct OnboardingView: View {
             refreshRecordingMeter()
         }
         .onDisappear {
+            sendTask?.cancel()
+            sendTask = nil
             if isRecording {
                 store.speechService.cancelRecording()
                 isRecording = false
@@ -156,6 +196,7 @@ struct OnboardingView: View {
                     if store.voiceSyncStatus == .syncing {
                         syncBanner
                     }
+                    // Welcome can still explain what we collect; no permanent dimension checklist.
                     if messages.count <= 1 {
                         coachCard
                     }
@@ -236,18 +277,15 @@ struct OnboardingView: View {
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(HXColor.accent)
 
-                    TextField(
-                        "",
+                    IMESafeChatTextField(
                         text: $draft,
-                        prompt: Text("说点关于你的事…")
-                            .font(.system(size: 17, weight: .medium))
-                            .foregroundStyle(HXColor.textTertiary)
-                    )
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(HXColor.textPrimary)
-                        .tint(HXColor.accent)
-                        .focused($inputFocused)
+                        placeholder: isStreaming ? "AI 正在回复，你也可以继续说…" : "说点关于你的事…",
+                        isFocused: $inputFocused,
+                        isSubmitEnabled: !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            && !isExtracting
+                    ) {
+                        send()
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 14)
@@ -268,10 +306,10 @@ struct OnboardingView: View {
                         )
                         .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 7, x: 0, y: 3)
                 }
-                .disabled(isStreaming || isTranscribing || isExtracting)
+                .disabled(isTranscribing || isExtracting)
 
                 Button {
-                    Task { await send() }
+                    send()
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 16, weight: .bold))
@@ -279,7 +317,8 @@ struct OnboardingView: View {
                         .frame(width: 46, height: 46)
                         .background(HXColor.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isStreaming || isExtracting)
+                .accessibilityLabel(isStreaming ? "发送并打断上一条回复" : "发送")
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isExtracting)
             }
 
             privacyBadge
@@ -419,6 +458,81 @@ struct OnboardingView: View {
                 #endif
             }
         }
+    }
+
+    private var profileScopePanel: some View {
+        let total = max(1, allOnboardingTopics.count)
+        let percent = Int((Double(coveredTopics.count) / Double(total) * 100).rounded())
+        return VStack(spacing: 12) {
+            HStack {
+                Text("对话进度")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(HXColor.textSecondary)
+                Spacer()
+                Text("\(percent)%")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(HXColor.textSecondary)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule(style: .continuous)
+                        .fill(HXColor.cardStroke.opacity(0.7))
+                    Capsule(style: .continuous)
+                        .fill(HXColor.accentGradient)
+                        .frame(width: geo.size.width * CGFloat(min(1, max(0, Double(coveredTopics.count) / Double(total)))))
+                }
+            }
+            .frame(height: 8)
+
+            HStack(alignment: .top, spacing: 12) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 18) {
+                        ForEach(onboardingScopeOrder, id: \.self) { key in
+                            let label = onboardingScopeLabelMap[key] ?? key
+                            let covered = coveredTopics.contains(key)
+                            Text(label)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(covered ? HXColor.textPrimary : HXColor.textTertiary)
+                        }
+                    }
+                    .padding(.horizontal, 2)
+                }
+                Text("\(coveredTopics.count)/\(total)")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(HXColor.textSecondary)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(HXColor.cardStroke, lineWidth: 1)
+        )
+        .padding(.top, HXSpacing.sm)
+    }
+
+    private var insightToast: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("✧")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(HXColor.accent)
+                Text(insightToastItems.first ?? "对你的了解增加了")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(HXColor.textPrimary)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(insightJustUpdated ? HXColor.accent.opacity(0.55) : HXColor.accent.opacity(0.35), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
     }
 
     private var coachCard: some View {
@@ -711,13 +825,20 @@ struct OnboardingView: View {
         Self.chatTimeFormatter.string(from: date)
     }
 
-    private func loadSession() async {
+    private func loadSession() async -> Bool {
         do {
-            let resp = try await store.onboardService.getSession()
+            let resp = try await store.withAuthRetry {
+                try await store.onboardService.getSession()
+            }
             sessionID = resp.sessionId
             canExtract = resp.canExtract
             coveredTopics = resp.coveredTopics
+<<<<<<< Updated upstream
             insights = resp.insights ?? []
+=======
+            insights = resp.insights
+            insightToastItems = []
+>>>>>>> Stashed changes
             messageCount = resp.messageCount
 
             if !resp.history.isEmpty {
@@ -727,47 +848,128 @@ struct OnboardingView: View {
             } else {
                 messages = [ChatMessage(id: "h-0", role: "assistant", content: resp.openingMessage)]
             }
+            return true
         } catch {
             store.errorMessage = error.localizedDescription
+            return false
         }
     }
 
-    private func send() async {
+    private func interruptCurrentStream() {
+        sendTask?.cancel()
+        sendTask = nil
+        isStreaming = false
+        if let idx = messages.lastIndex(where: { $0.role == "assistant" && $0.streaming }) {
+            messages[idx].streaming = false
+        }
+    }
+
+    private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
+
+        if isStreaming {
+            interruptCurrentStream()
+        }
 
         draft = ""
         isStreaming = true
         messages.append(ChatMessage(role: "user", content: text))
         messages.append(ChatMessage(role: "assistant", content: "", streaming: true))
 
+        sendTask = Task { @MainActor in
+            do {
+                try await consumeOnboardChatStream(message: text, allowAuthRetry: true)
+                finishStream()
+            } catch is CancellationError {
+                finishStream()
+            } catch APIError.unauthorized {
+                replaceStreamingMessage(with: "登录状态失效，请重新发送一次")
+                finishStream()
+                store.errorMessage = APIError.unauthorized.localizedDescription
+            } catch let apiError as APIError {
+                replaceStreamingMessage(with: friendlyChatError(apiError))
+                finishStream()
+                store.errorMessage = apiError.localizedDescription
+            } catch {
+                replaceStreamingMessage(with: "AI 暂时不可用，请稍后重试")
+                finishStream()
+                store.errorMessage = error.localizedDescription
+            }
+            sendTask = nil
+        }
+    }
+
+    private func consumeOnboardChatStream(message: String, allowAuthRetry: Bool) async throws {
+        try await store.ensureAuthenticated()
+        let stream = try store.onboardService.streamChat(message: message, sessionID: sessionID)
         do {
-            let stream = try store.onboardService.streamChat(message: text, sessionID: sessionID)
             for try await event in stream {
                 switch event {
                 case let .delta(chunk):
                     appendChunk(chunk)
                 case let .meta(meta):
                     canExtract = meta.canExtract ?? canExtract
+<<<<<<< Updated upstream
                     coveredTopics = meta.coveredTopics ?? coveredTopics
                     if let updatedInsights = meta.insights {
                         withAnimation(.easeOut(duration: 0.28)) {
                             insights = updatedInsights
                         }
                     }
+=======
+>>>>>>> Stashed changes
                     messageCount = meta.messageCount ?? messageCount
+                    if let nextCovered = meta.coveredTopics {
+                        let oldSet = Set(coveredTopics)
+                        let newly = nextCovered.filter { !oldSet.contains($0) && allOnboardingTopics.contains($0) }
+                        coveredTopics = nextCovered
+                        if let first = newly.first {
+                            let label = VoiceChatView.onboardingTopicLabel(first)
+                            // Prefer product copy with aspect name; fall back to legacy insight tags.
+                            insightToastItems = ["对你的「\(label)」了解增加了"]
+                            insightJustUpdated = true
+                            insightToastVersion += 1
+                            let version = insightToastVersion
+                            Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: 2_600_000_000)
+                                guard version == insightToastVersion else { return }
+                                insightJustUpdated = false
+                                insightToastItems = []
+                            }
+                        }
+                    }
+                    if let next = meta.insights {
+                        insights = next
+                    }
                 case .done:
-                    finishStream()
+                    break
                 case let .error(message):
                     replaceStreamingMessage(with: message)
-                    finishStream()
                 }
             }
-            finishStream()
-        } catch {
-            replaceStreamingMessage(with: "AI 暂时不可用，请稍后重试")
-            finishStream()
-            store.errorMessage = error.localizedDescription
+        } catch APIError.unauthorized where allowAuthRetry {
+            let recovered = await store.recoverAuthSession()
+            guard recovered else { throw APIError.unauthorized }
+            // Fresh identity: drop stale session id so backend opens a new onboard session.
+            sessionID = nil
+            await store.refreshProfileState()
+            try await consumeOnboardChatStream(message: message, allowAuthRetry: false)
+        }
+    }
+
+    private func friendlyChatError(_ error: APIError) -> String {
+        switch error {
+        case .unauthorized:
+            return "登录状态失效，请重新发送一次"
+        case let .httpStatus(code, _) where code == 401:
+            return "登录状态失效，请重新发送一次"
+        case let .httpStatus(code, _):
+            return "请求失败 (\(code))"
+        case let .network(message):
+            return message
+        default:
+            return "AI 暂时不可用，请稍后重试"
         }
     }
 
@@ -808,28 +1010,51 @@ struct OnboardingView: View {
         }
 
         do {
-            let resp = try await store.onboardService.extract(sessionID: sessionID)
+            let resp = try await store.withAuthRetry {
+                try await store.onboardService.extract(sessionID: sessionID)
+            }
             isExtracting = false
             store.completeOnboarding(with: resp.traits)
         } catch {
             isExtracting = false
+            // Proxy/client may time out while backend still finishes successfully.
+            if await recoverIfTraitsAlreadyExtracted() {
+                return
+            }
             let msg = friendlyExtractionError(error)
             extractionStage = .failed(msg)
-            store.errorMessage = msg
+            // Keep a single inline failure card — do not also raise RootView "提示" alert.
+        }
+    }
+
+    private func recoverIfTraitsAlreadyExtracted() async -> Bool {
+        do {
+            let profile = try await store.userService.me()
+            guard RootRouting.onboardingStageIndicatesTraitsExtracted(profile.onboardingStage) else {
+                return false
+            }
+            store.completeOnboarding(with: profile.traits)
+            return true
+        } catch {
+            return false
         }
     }
 
     private func friendlyExtractionError(_ error: Error) -> String {
         let raw = error.localizedDescription
+        let lower = raw.lowercased()
 
-        if raw.contains("USER_ONBOARD_AI_UNAVAILABLE") {
+        if raw.contains("USER_ONBOARD_AI_UNAVAILABLE") || raw.contains("AI 正在忙") {
             return "AI 现在有点忙，特质提炼还没完成。你可以稍等几秒再试。"
         }
-        if raw.contains("USER_ONBOARD_VALIDATION_FAILED") {
+        if raw.contains("USER_ONBOARD_VALIDATION_FAILED") || raw.contains("对话内容不足") {
             return "现在的信息还不够完整，再多聊一点，我们才能更准确地提炼你的特质。"
         }
         if raw.contains("ONBOARD_SESSION_UNAVAILABLE") {
             return "当前对话还没准备好，请退出后重新进入或稍后再试。"
+        }
+        if lower.contains("超时") || lower.contains("timed out") || lower.contains("timeout") {
+            return "提炼时间有点长，可能已经完成。请点「再试一次」，或稍后重新进入。"
         }
 
         if let apiError = error as? APIError {
@@ -840,6 +1065,10 @@ struct OnboardingView: View {
                 return "登录状态失效，请重新登录"
             case .decodingFailed:
                 return "返回数据解析失败，请稍后重试"
+            case let .httpStatus(code, _) where (500 ... 599).contains(code):
+                return "特质提炼暂时没成功，请稍后再试一次。"
+            case let .network(message):
+                return message
             default:
                 break
             }
@@ -850,7 +1079,7 @@ struct OnboardingView: View {
 
     private func sendChip(_ chip: String) async {
         draft = chip
-        await send()
+        send()
     }
 
     private func toggleRecording() async {
@@ -884,12 +1113,14 @@ struct OnboardingView: View {
         isTranscribing = true
         recordingLevel = 0.24
         do {
-            let text = try await store.speechService.stopAndTranscribe()
+            let text = try await store.withAuthRetry {
+                try await store.speechService.stopAndTranscribe()
+            }
             isTranscribing = false
             recordingLevel = 0.18
             draft = text
             if autoSend {
-                await send()
+                send()
             }
         } catch {
             isTranscribing = false

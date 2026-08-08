@@ -1,0 +1,21 @@
+<view class="page" wx:if="{{candidate}}">
+  <view class="avatar">{{candidate.initial}}</view>
+  <text class="name">{{candidate.nickname}} · {{candidate.age}}岁</text>
+  <text class="muted bio">{{candidate.bio}}</text>
+  <view class="card block" wx:if="{{candidate.profile.personality}}">
+    <text class="label">性格</text>
+    <text>{{candidate.profile.personality}}</text>
+  </view>
+  <view class="card block" wx:if="{{candidate.profile.values}}">
+    <text class="label">价值观</text>
+    <text>{{candidate.profile.values}}</text>
+  </view>
+  <view class="card block" wx:if="{{interestsText}}">
+    <text class="label">兴趣</text>
+    <text>{{interestsText}}</text>
+  </view>
+  <view class="btn-primary" bindtap="onInterest">表达心动</view>
+</view>
+<view class="page" wx:else>
+  <text class="muted">加载中…</text>
+</view>

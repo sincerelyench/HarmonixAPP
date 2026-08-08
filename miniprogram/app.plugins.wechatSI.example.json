@@ -1,0 +1,9 @@
+{
+  "_comment": "OPTIONAL — copy the plugins block into app.json ONLY after WechatSI is authorized for your AppID (mp.weixin.qq.com → 设置 → 第三方设置 → 添加插件 → wx069ba97219f66d99). Declaring plugins without authorization makes DevTools refuse to start the project.",
+  "plugins": {
+    "WechatSI": {
+      "version": "0.3.5",
+      "provider": "wx069ba97219f66d99"
+    }
+  }
+}

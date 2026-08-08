@@ -1,0 +1,42 @@
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { NextRequest } from "next/server";
+import HomeClient from "./home-client";
+import { resolveHa2UserFromRequest } from "@/lib/ha2-auth";
+
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const cookieStore = await cookies();
+  const sessionCookie = cookieStore.get("ha2_session")?.value;
+  if (!sessionCookie) {
+    redirect("/login");
+  }
+
+  const headerStore = await headers();
+  const host = headerStore.get("x-forwarded-host") || headerStore.get("host") || "localhost";
+  const proto = headerStore.get("x-forwarded-proto") || "https";
+  const request = new NextRequest(`${proto}://${host}/ha2`, {
+    headers: {
+      cookie: `ha2_session=${sessionCookie}`,
+    },
+  });
+  const user = await resolveHa2UserFromRequest(request);
+
+  return (
+    <HomeClient
+      initialUser={
+        user
+          ? {
+              id: user.id,
+              email: user.email,
+              nickname: user.nickname,
+              age: user.age,
+              gender: user.gender,
+              profile: (user.profile as Record<string, unknown> | null) ?? null,
+            }
+          : null
+      }
+    />
+  );
+}

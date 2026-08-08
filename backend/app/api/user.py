@@ -85,6 +85,7 @@ async def get_onboard_session(
         session_id=session.session_id,
         opening_message=opening_message,
         covered_topics=session.covered_topics,
+        insights=list(getattr(session, "insights", []) or []),
         can_extract=session.can_extract,
         phase=session.phase,
         message_count=session.message_count,
@@ -123,6 +124,19 @@ async def onboard_chat(
     The `meta` event is sent once after the stream completes.
     Frontend should update canExtract from meta.can_extract.
     """
+    from app.utils.rate_limit import allow_request, hour_bucket
+
+    allowed, _remaining = await allow_request(
+        f"chat:{current_user_id}:{hour_bucket()}",
+        limit=60,
+        window_seconds=3600,
+    )
+    if not allowed:
+        raise_http_error(
+            status_code=429,
+            code="RATE_LIMIT_CHAT",
+            message="对话太频繁了，请稍后再试（每小时最多 60 次）",
+        )
 
     async def _generate() -> AsyncGenerator[str, None]:
         gen = await onboard_chat_service.stream_chat_turn(
@@ -152,6 +166,20 @@ async def onboard_user(
     current_user_id: Annotated[int, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db_session),
 ) -> UserOnboardResponse:
+    from app.utils.rate_limit import allow_request, day_bucket
+
+    allowed, _remaining = await allow_request(
+        f"onboard:{current_user_id}:{day_bucket()}",
+        limit=10,
+        window_seconds=86400,
+    )
+    if not allowed:
+        raise_http_error(
+            status_code=429,
+            code="RATE_LIMIT_ONBOARD",
+            message="今日特质提炼次数已达上限（每天最多 10 次），请明天再试",
+        )
+
     chat_history = payload.chat_history
 
     canonical_or_runtime = await onboard_chat_service.load_history_for_extraction(

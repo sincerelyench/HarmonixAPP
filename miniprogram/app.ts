@@ -30,7 +30,9 @@ App<IAppOption>({
         })
         .catch((err) => {
           logger.warn('app', `wx_login failed: ${String(err)}`)
-          // Leave token null — pages will handle unauthenticated state
+          // Unblock queued callers even on failure so pages can surface errors
+          flushLoginQueue()
+          this._emitLoginDone()
         })
     }
 
@@ -44,10 +46,14 @@ App<IAppOption>({
             doAuth(res.code, false)
           } else {
             logger.warn('app', `wx.login failed to get code: ${res.errMsg || 'unknown error'}`)
+            flushLoginQueue()
+            this._emitLoginDone()
           }
         },
         fail: (err) => {
           logger.warn('app', `wx.login failed: ${err.errMsg || 'unknown error'}`)
+          flushLoginQueue()
+          this._emitLoginDone()
         }
       })
     }

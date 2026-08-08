@@ -179,12 +179,13 @@ class ProviderSessionBroker:
         )
 
     def _build_start_engine_payload(self, *, user_id: int, mode: str) -> dict[str, Any]:
-        del mode
         bot_name = "合拍语音助手"
         input_mod = "default"
         speech_rate = 0
         loudness_rate = 0
         dialog_model = settings.doubao_realtime_dialog_model
+        # Onboarding ("AI 倾听模式"): wait longer after pauses before AI replies.
+        end_smooth_window_ms = 1800 if mode == "onboarding" else 1200
 
         return {
             "dialog": {
@@ -202,8 +203,14 @@ class ProviderSessionBroker:
                     "sample_rate": 16000,
                     "channel": 1,
                 },
+                "extra": {
+                    "end_smooth_window_ms": end_smooth_window_ms,
+                    "enable_custom_vad": True,
+                },
             },
             "tts": {
+                # Canonical speaker = iOS VoiceToneOption.default (vv).
+                "speaker": settings.doubao_realtime_tts_speaker,
                 "audio_config": {
                     "format": "pcm",
                     "sample_rate": 24000,

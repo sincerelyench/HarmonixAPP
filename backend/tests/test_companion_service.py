@@ -4,7 +4,95 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.services.companion_service import CompanionSession, companion_service
+from app.services.companion_service import (
+    CompanionSession,
+    build_archive_steering_block,
+    companion_service,
+    needs_archive_collection,
+)
+
+
+def test_needs_archive_collection_gates_on_onboarding_stage() -> None:
+    assert needs_archive_collection(None) is False
+    assert needs_archive_collection("init") is True
+    assert needs_archive_collection("") is True
+    assert needs_archive_collection("active") is False
+    assert needs_archive_collection("traits_extracted") is False
+    assert needs_archive_collection("  CONFIRMED  ") is False
+
+
+def test_build_archive_steering_block_targets_next_uncovered_facet() -> None:
+    block = build_archive_steering_block(["work_identity"])
+    assert "建档引导" in block
+    assert "婚恋" in block
+    assert "工作与日常" in block
+    assert "理想关系" in block
+    assert "本轮优先补齐：理想关系" in block
+    assert build_archive_steering_block(
+        [
+            "work_identity",
+            "relationship_vision",
+            "conflict_approach",
+            "lifestyle_values",
+            "family_timeline",
+            "self_awareness",
+        ]
+    ) == ""
+
+
+@pytest.mark.asyncio
+async def test_stream_listening_reflection_uses_pre_portrait_prompt(monkeypatch) -> None:
+    captured: list[list[dict[str, str]]] = []
+
+    async def _stream_with_messages(messages):
+        captured.append(messages)
+        yield "听到了"
+
+    async def _load_archive_steering(**_kwargs):
+        return "【建档引导】本轮优先补齐：理想关系"
+
+    monkeypatch.setattr(companion_service, "_stream_with_messages", _stream_with_messages)
+    monkeypatch.setattr(companion_service, "_load_archive_steering", _load_archive_steering)
+
+    chunks: list[str] = []
+    async for token in companion_service.stream_listening_reflection(
+        history=[{"role": "user", "content": "我想找一个稳定的伴侣"}],
+        user_id=101,
+        db=object(),
+    ):
+        chunks.append(token)
+
+    assert "".join(chunks) == "听到了"
+    assert len(captured) == 1
+    system = captured[0][0]["content"]
+    assert "婚恋画像尚未建立" in system
+    assert "本轮优先补齐：理想关系" in system
+
+
+@pytest.mark.asyncio
+async def test_stream_listening_reflection_keeps_daily_prompt_when_complete(monkeypatch) -> None:
+    captured: list[list[dict[str, str]]] = []
+
+    async def _stream_with_messages(messages):
+        captured.append(messages)
+        yield "嗯"
+
+    async def _load_archive_steering(**_kwargs):
+        return ""
+
+    monkeypatch.setattr(companion_service, "_stream_with_messages", _stream_with_messages)
+    monkeypatch.setattr(companion_service, "_load_archive_steering", _load_archive_steering)
+
+    async for _ in companion_service.stream_listening_reflection(
+        history=[{"role": "user", "content": "今天有点累"}],
+        user_id=101,
+        db=object(),
+    ):
+        pass
+
+    system = captured[0][0]["content"]
+    assert "婚恋画像尚未建立" not in system
+    assert "我说完了" in system
 
 
 @pytest.mark.asyncio

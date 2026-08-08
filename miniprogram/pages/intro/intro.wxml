@@ -2,10 +2,10 @@
   <!-- Progress dots: totalSteps dots, active = wider -->
   <view class="dots-row">
     <view
-      wx:for="{{totalSteps}}"
-      wx:key="index"
+      wx:for="{{stepDots}}"
+      wx:key="*this"
       class="dot {{index === step ? 'dot--active' : index < step ? 'dot--done' : ''}}"
-    />
+    ></view>
   </view>
 
   <!-- ── Info slides (steps 0-2) ───────────────────────────────────────────── -->
@@ -29,7 +29,7 @@
           wx:key="index"
           class="bullet-item"
         >
-          <view class="bullet-dot {{item[0] === '✗' ? 'bullet-dot--muted' : ''}}" />
+          <view class="bullet-dot {{item[0] === '✗' ? 'bullet-dot--muted' : ''}}"></view>
           <text class="bullet-text {{item[0] === '✗' ? 'bullet-text--muted' : ''}}">{{item}}</text>
         </view>
       </view>

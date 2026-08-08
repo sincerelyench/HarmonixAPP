@@ -1,0 +1,10 @@
+<view class="page">
+  <text class="h1">API Base</text>
+  <text class="muted tip">开发者工具可改本地地址；留空恢复默认生产地址。</text>
+  <input class="input" value="{{apiBase}}" bindinput="onBase" placeholder="https://yqchen.blog/ha2/api" />
+  <view class="btn-primary" bindtap="saveBase">保存并重启会话检查</view>
+  <view class="btn-ghost" bindtap="resetBase">恢复默认</view>
+
+  <text class="h1 mt">演示账号</text>
+  <text class="muted">登录名 111@111 / 密码 111111</text>
+</view>

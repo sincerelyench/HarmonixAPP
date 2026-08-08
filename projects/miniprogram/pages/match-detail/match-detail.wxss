@@ -1,0 +1,11 @@
+.page { padding: 48rpx 40rpx; }
+.avatar {
+  width: 140rpx; height: 140rpx; border-radius: 50%; margin: 0 auto 24rpx;
+  background: linear-gradient(135deg, rgba(245,201,168,0.3), rgba(155,127,232,0.3));
+  display: flex; align-items: center; justify-content: center; color: #F5C9A8; font-size: 48rpx;
+}
+.name { display: block; text-align: center; font-size: 36rpx; margin-bottom: 12rpx; }
+.bio { display: block; text-align: center; margin-bottom: 40rpx; line-height: 1.5; }
+.block { margin-bottom: 20rpx; }
+.label { display: block; color: #9C95A8; font-size: 22rpx; margin-bottom: 8rpx; }
+.btn-primary { margin-top: 40rpx; }

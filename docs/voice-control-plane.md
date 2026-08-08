@@ -78,9 +78,14 @@ Response body:
           "format": "pcm",
           "sample_rate": 16000,
           "channel": 1
+        },
+        "extra": {
+          "end_smooth_window_ms": 1800,
+          "enable_custom_vad": true
         }
       },
       "tts": {
+        "speaker": "zh_female_vv_jupiter_bigtts",
         "audio_config": {
           "format": "pcm",
           "sample_rate": 24000,
@@ -103,9 +108,16 @@ Response body:
     "reply_style": "warm_concise",
     "interruptible": true,
     "no_scoring": true
-  }
+  },
+  "conversation_context": null
 }
 ```
+
+Bootstrap `conversation_context` rules:
+
+- `onboarding`: always includes opening + `covered_topics` / phase / `can_extract`
+- `listening_record`: includes shared user-level `covered_topics` when onboarding state exists, plus opening that points users to「我说完了」
+- `companion`: includes shared `covered_topics` **only when** matching archive is still incomplete; otherwise `null` (free-form companion)
 
 Provider bootstrap hard requirement:
 
@@ -160,7 +172,8 @@ Response body:
 Rules:
 
 - `mode=onboarding` returns onboarding `conversation_context` (`opening_message`, `covered_topics`, `can_extract`, `phase`, `message_count`)
-- `mode=companion` or `mode=listening_record` returns `conversation_context=null`
+- `mode=listening_record` returns `conversation_context` with shared user-level `covered_topics` when onboarding state exists (read-only; no new onboarding session)
+- `mode=companion` returns `conversation_context` with shared `covered_topics` **only when** the user's matching archive is still incomplete (`onboarding_stage` not yet extracted/active); after archive completion it returns `null` so companion stays free-form
 - this endpoint does not return provider auth/bootstrap payload
 
 ### 2) Commit Turn
@@ -263,6 +276,8 @@ Canonical history migration policy:
 
 - In the target architecture, committed voice turns should also be written into the unified AI conversation ledger.
 - Partial subtitles remain presentation-only and must not become canonical history rows.
+
+Live caption UX (clients): interim ASR text is UI-only; companion/onboarding/listening tips on newly covered facets are also presentation-only.
 
 ## Error Semantics
 

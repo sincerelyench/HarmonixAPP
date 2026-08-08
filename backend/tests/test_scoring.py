@@ -94,6 +94,7 @@ _RANDOM_PAIRS = _generate_random_pairs(500)
 # A. 原有基础测试（保留，扩充注释）
 # ===========================================================================
 
+@pytest.mark.smoke
 def test_compute_score_is_bounded() -> None:
     """分数和所有 breakdown 项必须在 [0, 1] 内。"""
     a = _traits(0.65, "secure", "direct", "acts", "collaborative", "balanced", 0.8)
@@ -106,6 +107,7 @@ def test_compute_score_is_bounded() -> None:
     assert all(0.0 <= part <= 1.0 for part in breakdown.values())
 
 
+@pytest.mark.smoke
 def test_compute_score_is_symmetric() -> None:
     """compute_score(A, B) 必须等于 compute_score(B, A)。"""
     a = _traits(0.72, "anxious", "expressive", "time", "avoidant", "saver", 0.86)
@@ -226,6 +228,7 @@ def test_attachment_matrix_exact_values(style_a: str, style_b: str, expected: fl
 
 # ── C2. 权重之和 = 1.0 ───────────────────────────────────────────────────────
 
+@pytest.mark.smoke
 def test_weights_sum_to_one() -> None:
     """所有维度权重之和必须恰好等于 1.0。"""
     total = sum(WEIGHTS.values())

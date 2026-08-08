@@ -18,11 +18,15 @@
   - voice-first entry
   - fake fallback assistant message removed
   - onboarding voice screen restyled as AI listening mode
+  - listening modes hide composer mic; 「我说完了」 triggers EndASR and keeps AI coaching until user closes
 - Onboarding review:
    - upgraded from flat tag wall to 4 structured review panels
    - saves structured relationship profile through `PATCH /api/v1/user/relationship-profile`
 - AI tab:
    - unified chat positioned as canonical long-term AI conversation surface
+   - three switchable modes: 完善档案 / 陪伴 / 吸引力提升 (`AITabMode` + `AITabRouting`; page title 吸引力和关系提升计划)
+   - default mode follows archive completeness (`onboarding_stage` complete stages → 陪伴, else 完善档案)
+   - 完善档案 uses onboard text/voice steering (6 facets); 陪伴 uses companion; 吸引力提升 embeds `ImprovementPlanView`
    - sent bubbles + send action restyled with brand gradient + depth
 - Matches / Decision:
    - candidate explanation and ranking expression strengthened

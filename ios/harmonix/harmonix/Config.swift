@@ -11,8 +11,9 @@ func hxDebugLog(_ message: @autoclosure () -> String) {
 }
 
 enum BuildConfig {
-    private static let deviceDefaultBaseURL = "http://39.103.57.240/ha/api/v1"
-    private static let simulatorDefaultBaseURL = "http://39.103.57.240/ha/api/v1"
+    // Public HTTPS origin (required for browser mic; iOS ATS-friendly).
+    private static let deviceDefaultBaseURL = "https://yqchen.blog/ha/api/v1"
+    private static let simulatorDefaultBaseURL = "https://yqchen.blog/ha/api/v1"
 
     private static var isRunningOnSimulator: Bool {
 #if targetEnvironment(simulator)
@@ -114,7 +115,8 @@ enum APIError: LocalizedError {
         guard let data = raw.data(using: .utf8),
               let envelope = try? JSONDecoder().decode(APIErrorEnvelope.self, from: data)
         else { return nil }
-        return envelope.detail.message
+        // Keep machine code in the string so call sites can branch on it.
+        return "\(envelope.detail.code): \(envelope.detail.message)"
     }
 }
 

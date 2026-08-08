@@ -8,12 +8,26 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./styles.css";
 
 const queryClient = new QueryClient();
+const ROUTER_BASENAME = "/ha";
+
+function normalizePathForBasename() {
+  const { pathname, search, hash } = window.location;
+
+  if (pathname === ROUTER_BASENAME || pathname.startsWith(`${ROUTER_BASENAME}/`)) {
+    return;
+  }
+
+  const normalizedPath = pathname === "/" ? `${ROUTER_BASENAME}/` : `${ROUTER_BASENAME}${pathname}`;
+  window.history.replaceState(null, "", `${normalizedPath}${search}${hash}`);
+}
+
+normalizePathForBasename();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
+        <BrowserRouter basename={ROUTER_BASENAME}>
           <App />
         </BrowserRouter>
       </QueryClientProvider>

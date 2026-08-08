@@ -12,11 +12,11 @@ Before any code edit, agent must read in order:
 
 If a task conflicts with these docs, update docs first or document exception in PR/commit notes.
 
-## Current client platform (mandatory)
+## Current client platforms (mandatory)
 
-- Active client debugging platform is now **native iOS on real device**.
+- Active clients run in **parallel**: native **iOS** (real device) + **miniprogram**, shared backend.
 - Do not assume local backend `127.0.0.1` is reachable from iPhone.
-- Ignore `miniprogram/` by default unless the user explicitly asks for mini program work.
+- Do **not** ignore `miniprogram/` by default; scope to the track(s) in the task.
 - For iOS network failures, check base URL/domain reachability before changing business logic.
 
 ## Known mistakes and prevention
@@ -63,6 +63,75 @@ If a task conflicts with these docs, update docs first or document exception in 
   - use `DOUBAO_SPEECH_*` for `/ai/speech-to-text`
   - use `DOUBAO_REALTIME_*` for `/voice/*` `companion` / `onboarding`
   - use `DOUBAO_SAUC_ASR_*` for `/voice/*` `listening_record`
+  - keep TTS speaker = iOS default `zh_female_vv_jupiter_bigtts` via `DOUBAO_REALTIME_TTS_SPEAKER` / `DOUBAO_TTS_SPEAKER` (backend bootstrap + ha2 `/api/tts`); do not invent a different Doubao speaker per client
+
+### 5a) Mistake: web onboarding mic "does nothing" after record
+
+- Symptom: https://yqchen.blog/ha/onboarding mic click → record UI → stop → spinner → silence (no text, no toast).
+- Root cause: Chrome `MediaRecorder` produces webm/opus; backend maps webm → Doubao `ogg_opus`; Doubao returns 503 `audio convert failed`; frontend swallowed 401/503 in catch.
+- Prevention:
+  - web clients must upload real `wav`/`mp3`/`m4a` (prefer AudioContext PCM→WAV), not browser webm labeled as `ogg_opus`
+  - never silent-fail ASR: toast on 401/503/empty transcript; optional Web Speech API fallback
+
+### 5a2) Mistake: ASR transcript duplicated in input/messages
+
+- Symptom: voice result shows the same sentence twice (e.g.「你好世界你好世界」).
+- Root cause: Doubao returns both complete `result.text` and nested `utterances[].text`; naive walk+concat joined both.
+- Prevention:
+  - prefer `result.text` / top-level `text`; only join utterances when full text is absent
+  - also collapse exact 2× concatenations; mini program `normalizeAsrTranscript` as client safety net
+  - do not fire the same final transcript twice from overlapping `onStop` handlers
+
+### 5b) Mistake: onboarding trait extraction times out behind 60s proxy
+
+- Symptom: iOS shows "服务暂时不可用" / "特质提炼未完成" at 6/6; backend log still has `user_modeling.onboarding_llm_success` a few seconds later.
+- Root cause: nginx global `proxy_read_timeout 60` cuts `POST /user/onboard` while Doubao structured extraction takes ~45–70s; wasting time on Responses API empty-text before chat.completions fallback makes it worse. iOS also raised both RootView alert and the bottom failure card.
+- Prevention:
+  - `llm_service.structured_output` must prefer chat.completions for JSON (Responses is fallback only)
+  - keep `/ha/api/` nginx `proxy_read_timeout` ≥ 120s
+  - iOS extract request timeout ≥ 120s; on failure, recover via `GET /user/me` if traits already written
+  - surface extraction errors only in the inline failure card (no duplicate alert)
+
+### 5c) Mistake: AI listening mode 「我说完了」 dismissed the voice session
+
+- Symptom: user taps 「我说完了」 expecting AI to continue guiding; voice page closes or hangs waiting for a mic press.
+- Root cause: button called `closeAndDismiss`; composer mic was a no-op affordance in continuous-capture modes.
+- Prevention:
+  - 「我说完了」 must keep the session open for AI-led turns (onboarding: Doubao `EndASR`; listening_record: accumulate SAUC → `/voice/text-turn` reflection)
+  - hide composer mic for `onboarding` / `listening_record`; exit only via close control
+  - Web / mini program do not use Doubao realtime WS; use `/voice/session/open` + ASR + `/voice/text-turn`, and still keep the session open after 「我说完了」
+  - `listening_record` text-turn must stream summarize + deepened-understanding + feedback (not empty / no-reply)
+
+### 5d) Mistake: mini program SSE Chinese mojibake (`æå½¢…`)
+
+- Symptom: onboarding/companion streamed AI replies show Latin-1 garbled Chinese; local opening + user text look fine.
+- Root cause: `wx.request` `onChunkReceived` yields ArrayBuffer; fallback `String.fromCharCode(byte)` treats UTF-8 as Latin-1. WeChat often lacks `TextDecoder`, and even when present, per-chunk decode without `{stream:true}` breaks multi-byte chars at chunk boundaries.
+- Prevention:
+  - always UTF-8 decode streamed chunks (`TextDecoder` with `stream:true`, or manual UTF-8 with pending bytes)
+  - never raw `fromCharCode` on UTF-8 bytes; use `responseType: 'arraybuffer'` with chunked SSE
+  - ha2 chat route already sends `Content-Type: text/event-stream; charset=utf-8` — client decode is the usual fix
+
+### 5e) Mistake: ha2 demo save →「更新用户信息失败」
+
+- Symptom: miniprogram onboarding「确认并进入 AI」toasts profile update failure; summary showed raw JSON.
+- Root causes (stacked):
+  1. Host systemd ha2 used `DATABASE_URL=...@postgres:5432` (Docker DNS). Host cannot resolve `postgres` → `EAI_AGAIN` → 500「更新用户信息失败」.
+  2. Demo `111@111` was in-memory only (`ha2-demo-111`); even with reachable DB, UPDATE 0 rows until upserted.
+  3. Client dumped `JSON.stringify(summary)` instead of cards; confirm used PUT `/profile` without finish-save alignment.
+- Prevention:
+  - ha2 host override: `DATABASE_URL`/`REDIS_URL` → `127.0.0.1` published ports (`harmonix-ha2.service.d/override.conf`)
+  - `ensureHa2UserPersisted` on login (soft-fail) + profile/onboarding save; session resolve prefers DB demo profile
+  - summary UI: self/ideal/plan cards; confirm: `onboarding/save` finish + `POST /profile`
+
+### 5f) Mistake: ha2 onboarding chat shows「暂时无法回复」during deploy
+
+- Symptom: ha2 mini program onboarding（「开始了解你」）replies with「暂时无法回复，请稍后再试。」while progress is already 6/6; opening message still looks fine.
+- Root cause: `harmonix-ha2.service` restarted while `.next` was mid-replace (`BUILD_ID` / `middleware-manifest.json` ENOENT), or briefly without host `DATABASE_URL=127.0.0.1` → `/ha2/api/llm/chat` 5xx. Opening text is local (`archiveOpeningMessage`), so only later turns fail. Client catch hid the real status.
+- Prevention:
+  - finish `pnpm build` (`.next` complete) **before** `systemctl restart harmonix-ha2`
+  - keep `harmonix-ha2.service.d/override.conf` with `DATABASE_URL`/`REDIS_URL` on `127.0.0.1`
+  - mini program should surface `err.message` (status / SSE error), not only a generic bubble
+  - 「我说完了 · 生成画像」uses `/llm/summary` (has FALLBACK) and does **not** require chat replies to succeed
 
 ### 6) Mistake: editing onboarding flow without updating the full P0 demo quad
 
@@ -90,6 +159,15 @@ If a task conflicts with these docs, update docs first or document exception in 
   - main match list (`GET /api/v1/match/{user_id}`) is for "合拍候选" only
   - never merge these two data sources into a single query
 
+### 8a) Mistake: match upsert wiped seeded/LLM reasons and stalled 合拍列表
+
+- Symptom: after `seed_demo.py`, `GET /match/` hangs 30–90s+ even though DB rows exist; logs show repeated `llm.generate` / Responses empty-text fallbacks.
+- Root cause: `_upsert_match` rewrote `ai_reason_text` to the English `"Overall compatibility…"` stub on every list refresh, so `_generate_ai_reason` re-ran for each candidate.
+- Prevention:
+  - upsert may refresh score/breakdown, but must not replace non-deterministic (seed/LLM) reasons
+  - seed reasons must not start with `"Overall compatibility"` (use Chinese demo copy)
+  - demo login openids are `"101"`…`"115"` (not `demo_101`) so quick-switch hits seeded personas
+
 ### 9) Mistake: Decision page mutual banner missing after both sides confirm
 
 - Symptom: Decision page shows no banner even when match `status = mutual`.
@@ -106,12 +184,43 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Prevention:
   - format display values in page/component TS first (e.g., `scoreText`), bind preformatted text in WXML.
 
+### 10a) Mistake: invalid mini program `appid` placeholder blocks DevTools startup
+
+- Symptom: 微信开发者工具无法打开/编译 `miniprogram/`（appid 无效或项目启动失败）。
+- Root cause: `project.config.json` used non-AppID string `__LOCAL_WECHAT_APPID__`.
+- Prevention:
+  - public `project.config.json` must use `touristappid` (or a real AppID)
+  - put developer/team AppID in `project.private.config.json` (overrides public)
+  - open the `miniprogram/` directory, not the repo root; for ha2 open `projects/` (`miniprogramRoot: miniprogram/`)
+  - keep TypeScript plugin green: no missing required fields / wrong `logger` arity that fail compile
+  - live caption may use WechatSI when authorized; without auth, code must fall back to RecorderManager + file ASR with honest「正在聆听…」, never fake interim text
+
+### 10b) Mistake: declaring WechatSI in `app.json` without MP plugin authorization
+
+- Symptom: 微信开发者工具「启动失败」/「插件未授权」；ha2 / root 小程序无法编译预览。常出现在刚为实时字幕把 `plugins.WechatSI` 写进 `app.json` 之后。
+- Root cause: `app.json` → `plugins` 是启动硬依赖。AppID（含 `touristappid`）未在公众平台添加同声传译插件（`wx069ba97219f66d99`）时，整包拒绝启动；运行期 `requirePlugin` 兜底来不及执行。
+- Prevention:
+  - **默认不要**在 `app.json` 声明 `plugins.WechatSI`；语音走 `RecorderManager` + ASR，「正在聆听…」诚实回退（`utils/liveSpeech.ts` / `utils/voice.ts` 已支持）
+  - 需要 interim 流式字幕时：先在 mp.weixin.qq.com → 设置 → 第三方设置 → 添加插件，再把 `app.plugins.wechatSI.example.json` 里的 `plugins` 块合并进对应包的 `app.json`
+  - 两边都适用：`projects/miniprogram/`（ha2）与根目录 `miniprogram/`
+  - ha2 公共 `project.config.json` 用 `touristappid`；真实 AppID 只放 `project.private.config.json`
+
 ### 11) Mistake: custom tab bar switched to page not present in `tabBar.list`
 
 - Symptom: `wx.switchTab` fails silently or cannot navigate to the intended tab page.
 - Root cause: dynamic custom tab bar included a page (e.g., `pages/chat/chat`) missing from `app.json` `tabBar.list`.
 - Prevention:
   - all pages used by `wx.switchTab` must be declared in `app.json` `tabBar.list`, even if hidden by custom rendering logic.
+  - Product UI shows only 3 tabs (`AI | 合拍↔心动 | 我的`); keep both match+chat/crush pages in `tabBar.list` but render one middle entry via custom tab bar.
+
+### 11a) Mistake: edited root `miniprogram/` while user was on ha2 `projects/miniprogram/`
+
+- Symptom: screenshot still shows「录/麦/发/通话」text buttons after icon CSS landed in `miniprogram/pages/discover`.
+- Root cause: dark AI 陪伴 UI +「文字 + 语音随时聊」is **ha2** (`projects/miniprogram/pages/ai/`), not root Harmonix discover (light theme).
+- Prevention:
+  - Match screenshot copy/theme to package before editing: dark peach → `projects/miniprogram`; light coral → root `miniprogram/`.
+  - Dual-track: if task says「小程序」and screenshot is ambiguous, confirm which package or fix both.
+  - ha2 AI Tab: voice entry is header「通话」→ overlay tabs 陪聊/倾听；composer has **no** bottom mic/record. Live caption via WechatSI or honest「正在聆听…」— never fake interim.
 
 ### 12) Mistake: editing Intro flow without treating it as an atomic unit
 
@@ -128,10 +237,11 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Symptom: companion chat session leaks into onboarding state, or vice versa — e.g. onboarding topics appear in companion history, or companion session count interferes with onboarding Redis TTL.
 - Root cause: both services use Redis and SSE; they look similar and it is tempting to share helpers.
 - Prevention:
-  - Companion service (`companion_service.py`) and onboarding chat service (`onboard_chat_service.py`) must remain fully isolated: different Redis key prefixes, different system prompts, different session management logic.
+  - Companion service (`companion_service.py`) and onboarding chat service (`onboard_chat_service.py`) must keep separate Redis key prefixes, chat histories, and session management logic.
   - Companion Redis keys: `companion_session:{session_id}` and `companion_index:{user_id}`.
   - Onboarding Redis key: `onboard_session:{user_id}`.
-  - Never read or write across these key namespaces.
+  - Never merge chat histories across these key namespaces.
+  - Allowed shared signal: user-level `covered_topics` via `get_state` / `record_topics_from_turn` so companion (and listening_record) can steer/advance archive facets while onboarding is incomplete — this is not sharing session history.
   - Companion sessions are keyed by UUID `session_id` (one user → many sessions). Onboarding is keyed by `user_id` (one active session per user). Do not conflate these models.
   - SSE event protocol (`delta`/`meta`/`done`/`error`) is shared by convention only; the payload schemas differ. Do not assume companion and onboarding `meta` fields are identical.
 
@@ -153,6 +263,20 @@ If a task conflicts with these docs, update docs first or document exception in 
   - in develop mode on real devices, default API base to a reachable HTTPS domain
   - keep localhost base only for DevTools simulator/local machine workflows
 
+### 15b) Mistake: iOS voice「连接异常」from broken Doubao handshake
+
+- Symptom: AI 倾听 /「通话」shows `中断` + `连接异常` + `连接异常，请重试`;「重新连接」repeats the same failure;「建档进度」may still render (onboarding voice entry).
+- Root cause (stacked):
+  1. `StartConnection` was encoded with a sequence field (`flags=0x05`) while Doubao's official example is event-only (`flags=0x04`, bytes `[17 20 16 0 0 0 0 1 0 0 0 2 123 125]`).
+  2. `StartSession` was sent immediately without waiting for WebSocket `didOpen` / `ConnectionStarted` (event 50).
+  3. `connectionFailed` / `sessionFailed` were only logged, so failures collapsed to generic `humanReadableError` →「连接异常，请重试」.
+  4.「重新连接」re-entered `startCompanionRuntime` without tearing down the half-open socket / clearing `sessionID`.
+- Prevention:
+  - encode StartConnection/StartSession as event-only frames (`sequence: 0`); keep connect id in `X-Api-Connect-Id` header
+  - handshake order: WS open → StartConnection → wait event 50 → StartSession (prefer backend `start_engine_payload`) → wait event 150
+  - surface `PROVIDER_CONNECTION_FAILED` / `PROVIDER_SESSION_FAILED` / timeout codes in UI
+  -「重新连接」must `teardownRealtimeRuntime`, clear `sessionID`, then open+bootstrap again
+
 ### 16) Mistake: adding another independent AI chat ledger
 
 - Symptom: a new AI feature appears to work locally but history continuity breaks across onboarding, companion, and voice surfaces.
@@ -172,14 +296,38 @@ If a task conflicts with these docs, update docs first or document exception in 
 - `VoiceChatView` should be a live voice/subtitle surface, not a second transcript/history product
 - committed final turns may be stored canonically, but live partials should remain presentation-only
 
+### 17a) Mistake: voice insight strip always visible with `+0` rows
+
+- Symptom: companion / listening / onboarding voice always shows「我对你的了解正在增加」plus「对你的了解 +0」「理想对象画像 +0」etc.
+- Root cause: permanent facet checklist rendered by default; `+\(captured)` displays zero when no topics are covered; discovery poll also set `skipNextCoverageTip` on every refresh and could swallow real increases.
+- Prevention:
+  - do **not** render a permanent insight/facet strip during voice or AI chat
+  - show a transient tip only when `covered_topics` gains a new archive facet (never tip on empty / no-op / bootstrap seed)
+  - auto-dismiss tip in ~2.6s; never show `+0` rows
+  - bootstrap/open may suppress tip once; discovery polls must not suppress real deltas
+  - apply to companion + listening + archive/onboarding voice and text surfaces (iOS / ha / ha2 / miniprogram)
+
 ### 18) Mistake: iOS stale token never recovers after backend token invalidation
 
-- Symptom: app repeatedly shows "登录状态失效，请重新登录" on every authenticated API call.
-- Root cause: bootstrap only checked whether token exists, not whether token is still valid.
+- Symptom: app repeatedly shows "登录状态失效，请重新登录" / onboarding bubble "请求失败 (401)" on chat/voice.
+- Root cause: bootstrap only checked whether token exists, not whether token is still valid; SSE/`stream` mapped non-2xx to generic errors and never re-logged in; missing token silently omitted `Authorization`.
 - Prevention:
   - during bootstrap profile sync, treat `401` as recoverable and auto re-login once
   - clear stale keychain token before re-login, then retry profile fetch
+  - runtime authenticated calls (`onboard-chat`, ASR, voice bootstrap) must use `AppStore.withAuthRetry` / recover-once on `APIError.unauthorized`
+  - `APIClient.stream` must throw `.unauthorized` on HTTP 401 (not `.invalidResponse`)
+  - `requiresAuth` requests with empty token must throw `.unauthorized` instead of sending bare
   - keep non-auth network failures as soft-fail so local flow state still works offline
+
+### 19) Mistake: SwiftUI TextField.onSubmit steals Return from Chinese IME
+
+- Symptom: Simulator/device chat cannot finish Chinese Pinyin composition; Return sends incomplete latin text or aborts IME.
+- Root cause: `TextField` + `.submitLabel(.send)` + `.onSubmit` treats IME-confirm Return as send.
+- Prevention:
+  - chat composers use `IMESafeChatTextField` (UIKit) and only send on Return when `markedTextRange == nil`
+  - keep an explicit send button as the primary path
+  - do not reintroduce bare `.onSubmit` on chat `TextField`s
+- Simulator Chinese input also needs: Settings → General → Keyboard → add Chinese; I/O → Keyboard → uncheck **Connect Hardware Keyboard** for soft-keyboard Pinyin
 
 - For onboarding/matching/decision changes:
   - check deterministic boundary is preserved
@@ -190,6 +338,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 
 ## Fast verification list
 
+- run `make verify` (backend `@pytest.mark.smoke`) before claiming verification — see `docs/verification.md`
 - backend starts and responds
 - onboarding endpoint returns expected status (success or explicit AI unavailable)
 - matches endpoint returns ranked candidates

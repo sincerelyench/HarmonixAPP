@@ -50,6 +50,7 @@ struct RelationshipChatView: View {
     @State private var generatingIntent: String?
     // Chat coaching: polishing the user's current draft via /chat/suggest.
     @State private var isPolishing = false
+    @FocusState private var inputFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -227,13 +228,16 @@ struct RelationshipChatView: View {
 
     private var composer: some View {
         HStack(spacing: 8) {
-            TextField(
-                "",
+            IMESafeChatTextField(
                 text: $draft,
-                prompt: Text("输入要发给对方的消息...")
-                    .foregroundStyle(HXColor.textTertiary)
-            )
-                .textFieldStyle(.plain)
+                placeholder: "输入要发给对方的消息...",
+                isFocused: $inputFocused,
+                isSubmitEnabled: selectedMatchID != nil
+                    && !isSending
+                    && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ) {
+                Task { await send() }
+            }
                 .padding(.horizontal, 12)
                 .frame(height: 44)
                 .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

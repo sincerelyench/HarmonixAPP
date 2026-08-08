@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 
-import { getUser } from "../api/user";
+import { getUser, patchRelationshipProfile } from "../api/user";
 import type { UserTraitItem } from "../api/user";
 import { useAppStore } from "../store/app";
 
@@ -233,7 +233,23 @@ export function OnboardingReviewPage() {
       <div className="px-4 mt-5 space-y-3">
         <button
           type="button"
-          onClick={() => navigate("/matches")}
+          onClick={() => {
+            void (async () => {
+              if (sections) {
+                try {
+                  await patchRelationshipProfile({
+                    self_profile: sections.strength,
+                    ideal_partner_profile: sections.ideal,
+                    relationship_priorities: sections.priority,
+                    growth_plan: sections.challenge,
+                  });
+                } catch {
+                  // Non-fatal: still allow navigation.
+                }
+              }
+              navigate("/matches");
+            })();
+          }}
           className="w-full py-4 rounded-2xl text-sm font-semibold text-white transition active:scale-[0.98]"
           style={{
             background: "linear-gradient(135deg, #C4786B, #8B3A3A)",

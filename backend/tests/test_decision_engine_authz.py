@@ -15,6 +15,7 @@ class _FakeDB:
         return self.match
 
 
+@pytest.mark.smoke
 @pytest.mark.asyncio
 async def test_analyze_match_rejects_non_member() -> None:
     db = _FakeDB(SimpleNamespace(id=301, user_low=101, user_high=102, status="mutual"))

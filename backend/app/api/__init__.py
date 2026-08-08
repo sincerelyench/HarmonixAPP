@@ -5,6 +5,7 @@ from app.api.companion import router as companion_router
 from app.api.conversation import router as conversation_router
 from app.api.decision import router as decision_router
 from app.api.heartbeat import router as heartbeat_router
+from app.api.improvement import router as improvement_router
 from app.api.match import router as match_router
 from app.api.memory import router as memory_router
 from app.api.system import router as system_router
@@ -26,6 +27,7 @@ __all__ = [
     "conversation_router",
     "verification_router",
     "companion_router",
+    "improvement_router",
     "memory_router",
     "voice_router",
 ]

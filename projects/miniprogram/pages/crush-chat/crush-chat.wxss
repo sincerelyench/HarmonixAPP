@@ -1,0 +1,16 @@
+.page { display: flex; flex-direction: column; height: 100vh; }
+.msgs { flex: 1; padding: 24rpx 32rpx; box-sizing: border-box; }
+.row { display: flex; margin-bottom: 16rpx; }
+.row.user { justify-content: flex-end; }
+.bubble {
+  max-width: 75%; padding: 18rpx 24rpx; border-radius: 20rpx;
+  background: rgba(255,255,255,0.06); font-size: 28rpx; line-height: 1.5;
+}
+.row.user .bubble { background: #F5C9A8; color: #0E0B1A; }
+.composer {
+  display: flex; gap: 12rpx; align-items: center;
+  padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));
+  border-top: 1rpx solid rgba(255,255,255,0.06);
+}
+.flex { flex: 1; }
+.small { padding: 18rpx 28rpx; font-size: 26rpx; }

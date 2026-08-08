@@ -1,0 +1,72 @@
+.page {
+  min-height: 100vh;
+  padding: 120rpx 48rpx 80rpx;
+  background: linear-gradient(180deg, #0E0B1A 0%, #1A1430 100%);
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 80rpx;
+}
+
+.logo {
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 28rpx;
+  background: linear-gradient(135deg, rgba(245, 201, 168, 0.25), rgba(155, 127, 232, 0.25));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48rpx;
+  color: #F5C9A8;
+  margin-bottom: 28rpx;
+}
+
+.title {
+  font-size: 44rpx;
+  color: #F2EDE5;
+  margin-bottom: 12rpx;
+}
+
+.sub {
+  font-size: 26rpx;
+  color: #9C95A8;
+  text-align: center;
+}
+
+.form .label {
+  display: block;
+  font-size: 22rpx;
+  color: #9C95A8;
+  margin: 24rpx 0 12rpx;
+}
+
+.form .input {
+  margin-bottom: 8rpx;
+}
+
+.error {
+  margin-top: 20rpx;
+  padding: 16rpx 20rpx;
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+  font-size: 24rpx;
+  border-radius: 12rpx;
+}
+
+.btn-primary {
+  margin-top: 40rpx;
+}
+
+.demo {
+  margin-top: 20rpx;
+}
+
+.link {
+  margin-top: 40rpx;
+  text-align: center;
+  color: #F5C9A8;
+  font-size: 26rpx;
+}

@@ -1,0 +1,20 @@
+<view class="page safe-bottom">
+  <view class="header card">
+    <view class="avatar">{{initial}}</view>
+    <view class="meta">
+      <text class="name">{{nickname}}</text>
+      <text class="muted">{{email}}</text>
+      <text class="muted" wx:if="{{ageText}}">{{ageText}}</text>
+    </view>
+  </view>
+
+  <view class="menu">
+    <view class="row card" bindtap="goSettings">设置</view>
+    <view class="row card" bindtap="goOnboarding">重新完善档案</view>
+    <view class="row card danger" bindtap="onLogout">退出登录</view>
+  </view>
+
+  <view class="card tip muted">
+    API：{{apiBase}}
+  </view>
+</view>

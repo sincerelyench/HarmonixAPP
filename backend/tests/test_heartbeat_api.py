@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.api.deps import get_current_user
@@ -32,6 +33,7 @@ def _clear_overrides() -> None:
     app.dependency_overrides.clear()
 
 
+@pytest.mark.smoke
 def test_heartbeat_lists_and_sends_bilateral_messages(monkeypatch) -> None:
     monkeypatch.setattr("app.main.init_db", _noop)
     monkeypatch.setattr("app.main.init_redis", _noop)

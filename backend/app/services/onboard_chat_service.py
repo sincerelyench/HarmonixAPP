@@ -31,9 +31,13 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+<<<<<<< Updated upstream
 from app.ai.gateway import ai_gateway
 from app.db.database import SessionLocal
 from app.db.redis import cache_get_json, cache_set_json
+=======
+from app.db.redis import cache_delete, cache_get_json, cache_set_json
+>>>>>>> Stashed changes
 from app.models.user import User
 from app.services.conversation_service import conversation_service
 from app.services.llm_service import llm_service
@@ -45,7 +49,11 @@ logger = get_logger(__name__)
 
 SESSION_TTL_SECONDS = 86_400  # 24 hours
 SESSION_KEY_PREFIX = "onboard_session"
+<<<<<<< Updated upstream
 MAX_INSIGHTS = 8
+=======
+ONBOARDING_SESSION_VERSION = "profile_focus_v2"
+>>>>>>> Stashed changes
 
 # The 6 domains we must cover for a high-quality trait extraction
 ALL_TOPICS = [
@@ -79,6 +87,9 @@ CAN_EXTRACT_MESSAGES = 8
 STEERING_INTERVAL = 10
 VOICE_STEERING_INTERVAL = 4
 
+INSIGHTS_MAX = 8
+INSIGHTS_PER_TURN = 2
+
 
 # ── Session Data Class ────────────────────────────────────────────────────────
 
@@ -88,6 +99,7 @@ class OnboardSession:
     __slots__ = (
         "session_id",
         "user_id",
+        "prompt_version",
         "phase",
         "message_count",
         "last_steering_at",
@@ -103,11 +115,16 @@ class OnboardSession:
         self,
         session_id: str,
         user_id: int,
+        prompt_version: str = ONBOARDING_SESSION_VERSION,
         phase: str = "rapport",
         message_count: int = 0,
         last_steering_at: int = 0,
         covered_topics: list[str] | None = None,
+<<<<<<< Updated upstream
         insights: list[dict[str, str]] | None = None,
+=======
+        insights: list[str] | None = None,
+>>>>>>> Stashed changes
         history: list[dict[str, str]] | None = None,
         can_extract: bool = False,
         created_at: float | None = None,
@@ -116,11 +133,16 @@ class OnboardSession:
         now = time()
         self.session_id = session_id
         self.user_id = user_id
+        self.prompt_version = prompt_version
         self.phase = phase
         self.message_count = message_count
         self.last_steering_at = last_steering_at
         self.covered_topics: list[str] = covered_topics or []
+<<<<<<< Updated upstream
         self.insights: list[dict[str, str]] = insights or []
+=======
+        self.insights: list[str] = insights or []
+>>>>>>> Stashed changes
         self.history: list[dict[str, str]] = history or []
         self.can_extract = can_extract
         self.created_at = created_at or now
@@ -130,6 +152,7 @@ class OnboardSession:
         return {
             "session_id": self.session_id,
             "user_id": self.user_id,
+            "prompt_version": self.prompt_version,
             "phase": self.phase,
             "message_count": self.message_count,
             "last_steering_at": self.last_steering_at,
@@ -143,7 +166,10 @@ class OnboardSession:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "OnboardSession":
-        return cls(**data)
+        normalized = dict(data)
+        normalized["prompt_version"] = str(normalized.get("prompt_version") or "")
+        normalized["insights"] = list(normalized.get("insights") or [])
+        return cls(**normalized)
 
     def format_history_for_extraction(self) -> str:
         """Format full history as plain text for the trait extraction prompt."""
@@ -165,7 +191,17 @@ async def _load_session(user_id: int) -> OnboardSession | None:
     if data is None:
         return None
     try:
-        return OnboardSession.from_dict(data)
+        session = OnboardSession.from_dict(data)
+        if session.prompt_version != ONBOARDING_SESSION_VERSION:
+            await cache_delete(_session_key(user_id))
+            logger.info(
+                "onboard_chat.session_invalidated_for_prompt_version user_id=%s stored=%s current=%s",
+                user_id,
+                session.prompt_version or "missing",
+                ONBOARDING_SESSION_VERSION,
+            )
+            return None
+        return session
     except Exception as exc:
         logger.warning("onboard_chat.session_load_failed user_id=%s error=%s", user_id, exc)
         return None
@@ -202,9 +238,10 @@ _OPENING_SYSTEM_PROMPT = """你是合拍语音助手，负责 onboarding 建档�
 输出要求：
 - 只输出中文开场白本身，不超过 2 句话
 - 第一句尽量使用固定风格："你好{可选昵称}，我是合拍语音助手..."，自然说明这几轮轻松对话会帮助更准确地了解用户，方便后面匹配更合适的人
-- 第二句给出一个低压力、容易回答的切入口，优先从最近的状态、生活节奏、关系期待中选择
+- 第二句给出一个低压力、容易回答、但明确服务于建档的切入口，优先从最近的状态、生活节奏、关系期待中选择
 - 不要提模型、系统故障、技术细节
-- 不要使用 emoji，不要过度热情"""
+- 不要使用 emoji，不要过度热情
+- 不要给泛陪伴式寒暄，不要问和建档无关的开放闲聊问题"""
 
 def _build_opening_prompt(nickname: str | None, age: int | None, gender: str | None) -> str:
     profile_parts = []
@@ -223,7 +260,7 @@ def _build_opening_prompt(nickname: str | None, age: int | None, gender: str | N
 - 如果知道昵称，可以自然地用昵称打招呼，让用户感到被看见
 - 开场白要让用户理解：这段对话会帮助合拍建立更准确的匹配档案
 - 第一话尽量用更像产品开场的固定句式，不要写成长说明书
-- 切入口要轻松自然，避免像在盘问或填表
+- 切入口要轻松自然，避免像在盘问或填表，但必须明显围绕建档信息
 - 只输出开场白本身，不要加任何前缀说明"""
 
 
@@ -262,11 +299,15 @@ def _build_system_prompt(session: OnboardSession, steering_instruction: str | No
 当前阶段：{phase_desc}
 {steering_block}
 【对话规则】
-- 每次只问一个问题，回复不超过3句话
+- 每次只问一个问题，回复尽量控制在1~2句话
 - 不要连问多个问题，不要像发问卷
 - 如果用户自然提到了某个领域，顺着深挖，不要生硬跳题
 - 已了解的领域不要重复问
 - 对话要像被理解和被引导，不像闲聊，也不像心理测试
+- 每一轮都必须服务于“建立更准确的匹配档案”这个目标；你的追问必须能帮助补全6个建档领域之一
+- 不要问与建档无关的泛闲聊问题，例如单纯的天气、娱乐八卦、随意寒暄、没有信息增量的情绪陪伴句
+- 优先围绕未覆盖领域发问；如果用户刚提到某一领域，优先围绕该领域追问更具体的事实、偏好、期待或处理方式
+- 提问尽量落到可提炼的档案信息：生活节奏、关系期待、矛盾处理、价值观、婚姻家庭计划、自我认知
 - 如果用户说得很少，温和追问一句让话题展开
 - 让用户始终感觉这段对话有明确方向：是在帮助 TA 建立更准确的匹配档案
 - 如果covering ≥ 4个领域，可以说"我已经对你有了不少了解，随时可以帮你提炼"之类的"""
@@ -463,6 +504,65 @@ def _merge_insights(
     return merged[-MAX_INSIGHTS:]
 
 
+def _build_insights_prompt(user_message: str, ai_reply: str) -> str:
+    return f"""你是合拍语音助手，正在 onboarding 建档对话中。
+
+请从“用户刚刚的表达”里提炼 0~2 条你新增的、可用于建立档案的短标签，用于 UI 展示。
+
+用户：{user_message}
+AI：{ai_reply}
+
+要求：
+- 必须和建档信息有关（性格特质/关系期待/生活方式/婚姻家庭/矛盾处理/工作生活节奏等）
+- 只在你有把握时才输出；不确定就输出空数组
+- 标签要短（每条不超过 10 个字），要像“档案字段”而不是完整句
+- 优先使用“状态 / 倾向 / 意愿 / 节奏 / 困扰”这种名词短语或判断短语
+- 允许的风格示例：
+  - 有明确婚恋意愿
+  - 单身较久
+  - 偏向主动沟通
+  - 工作节奏较忙
+  - 看重情绪价值
+  - 倾向稳定关系
+- 不要输出以下风格：
+  - 想认真找对象了
+  - 感觉你是个很好的人
+  - 他会主动沟通
+  - 希望未来能被陪伴
+- 不要复述用户原话，不要写成长句，不要使用“我/你/他/她”
+- 不要 emoji，不要情绪安慰句，不要评价对错
+- 返回 JSON，字段名必须完全一致：
+{{"insights": ["..."]}}
+
+只返回 JSON，不要任何解释。"""
+
+
+async def _detect_insights(user_message: str, ai_reply: str, session: OnboardSession) -> list[str]:
+    prompt = _build_insights_prompt(user_message, ai_reply)
+    started = perf_counter()
+    try:
+        result = await llm_service.structured_output(
+            prompt=prompt,
+            schema={
+                "type": "object",
+                "properties": {
+                    "insights": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["insights"],
+            },
+            max_tokens=120,
+        )
+        elapsed = int((perf_counter() - started) * 1000)
+        items = [str(t).strip() for t in (result.get("insights") or []) if str(t).strip()]
+        items = items[:INSIGHTS_PER_TURN]
+        if items:
+            logger.info("onboard_chat.insights_detected user_id=%s count=%s latency_ms=%s", session.user_id, len(items), elapsed)
+        return items
+    except Exception as exc:
+        logger.warning("onboard_chat.insights_detection_failed user_id=%s error=%s", session.user_id, exc)
+        return []
+
+
 # ── Main service class ────────────────────────────────────────────────────────
 
 class OnboardChatService:
@@ -483,9 +583,20 @@ class OnboardChatService:
 
         turns = await conversation_service.list_turns(db=db, session_id=canonical.session_id)
         metadata = canonical.metadata_json or {}
+        prompt_version = str(metadata.get("prompt_version") or "")
+        if prompt_version != ONBOARDING_SESSION_VERSION:
+            logger.info(
+                "onboard_chat.canonical_session_ignored_for_prompt_version user_id=%s session_id=%s stored=%s current=%s",
+                user_id,
+                canonical.session_id,
+                prompt_version or "missing",
+                ONBOARDING_SESSION_VERSION,
+            )
+            return None
         return OnboardSession(
             session_id=canonical.session_id,
             user_id=canonical.user_id,
+            prompt_version=prompt_version,
             phase=metadata.get("phase", "rapport"),
             message_count=metadata.get("message_count", max(len([t for t in turns if t.role == "user"]), 0)),
             covered_topics=list(metadata.get("covered_topics") or []),
@@ -530,6 +641,7 @@ class OnboardChatService:
                 metadata_json={
                     "source": "onboard_session",
                     "mirrors_onboard_session_id": session.session_id,
+                    "prompt_version": session.prompt_version,
                     "phase": session.phase,
                     "covered_topics": session.covered_topics,
                     "insights": session.insights,
@@ -542,6 +654,7 @@ class OnboardChatService:
                 **(canonical.metadata_json or {}),
                 "source": "onboard_session",
                 "mirrors_onboard_session_id": session.session_id,
+                "prompt_version": session.prompt_version,
                 "phase": session.phase,
                 "covered_topics": session.covered_topics,
                 "insights": session.insights,
@@ -661,6 +774,21 @@ class OnboardChatService:
             session.history.append({"role": "assistant", "content": assistant_message})
         session.message_count += 1
 
+<<<<<<< Updated upstream
+=======
+        if assistant_message:
+            newly_covered = await _detect_topics(user_message, assistant_message, session)
+            for topic in newly_covered:
+                if topic not in session.covered_topics:
+                    session.covered_topics.append(topic)
+            insights = await _detect_insights(user_message, assistant_message, session)
+            for insight in insights:
+                if insight not in session.insights:
+                    session.insights.append(insight)
+            if len(session.insights) > INSIGHTS_MAX:
+                session.insights = session.insights[-INSIGHTS_MAX:]
+
+>>>>>>> Stashed changes
         session.phase = _calculate_phase(session.message_count, len(session.covered_topics))
         session.can_extract = _calculate_can_extract(session.message_count, len(session.covered_topics))
 
@@ -735,6 +863,7 @@ class OnboardChatService:
             return
         canonical.metadata_json = {
             **(canonical.metadata_json or {}),
+            "prompt_version": session.prompt_version,
             "phase": session.phase,
             "covered_topics": session.covered_topics,
             "insights": session.insights,
@@ -826,7 +955,7 @@ class OnboardChatService:
             name_part = f"{nickname}，" if nickname else ""
             return (
                 f"你好，{name_part}我是合拍语音助手，这几轮轻松对话会帮我更准确地了解你，方便后面为你匹配更合适的人。"
-                "我们先从你最近的状态开始聊，好吗？"
+                "我们先从你最近的生活节奏、状态和感情期待开始聊，好吗？"
             )
 
     async def stream_chat_turn(
@@ -902,7 +1031,25 @@ class OnboardChatService:
         # Append AI reply to history
         session.history.append({"role": "assistant", "content": full_ai_reply})
 
+<<<<<<< Updated upstream
         # 主链只根据当前快照更新确定性门槛；新 insight/topic 由旁路稍后合并。
+=======
+        # Detect newly covered topics (post-stream, non-blocking best-effort)
+        newly_covered = await _detect_topics(user_message, full_ai_reply, session)
+        for topic in newly_covered:
+            if topic not in session.covered_topics:
+                session.covered_topics.append(topic)
+
+        if session.message_count <= 12 and full_ai_reply.strip():
+            insights = await _detect_insights(user_message, full_ai_reply, session)
+            for insight in insights:
+                if insight not in session.insights:
+                    session.insights.append(insight)
+            if len(session.insights) > INSIGHTS_MAX:
+                session.insights = session.insights[-INSIGHTS_MAX:]
+
+        # Recalculate phase and can_extract
+>>>>>>> Stashed changes
         session.phase = _calculate_phase(session.message_count, len(session.covered_topics))
         session.can_extract = _calculate_can_extract(session.message_count, len(session.covered_topics))
 
@@ -952,8 +1099,20 @@ class OnboardChatService:
             async for chunk in ai_gateway.stream_chat(
                 purpose="onboard.chat",
                 messages=messages,  # type: ignore[arg-type]
+<<<<<<< Updated upstream
             ):
                 yield chunk
+=======
+                max_tokens=220,
+                temperature=0.75,
+                top_p=0.9,
+                stream=True,
+            )
+            async for chunk in stream_response:
+                delta = chunk.choices[0].delta if chunk.choices else None
+                if delta and delta.content:
+                    yield delta.content
+>>>>>>> Stashed changes
         except Exception as exc:
             logger.warning("onboard_chat.stream_chat_failed error=%s — falling back", exc)
             # Fallback: non-streaming via generate
@@ -966,8 +1125,13 @@ class OnboardChatService:
                 if m["role"] != "system"
             )
             combined_prompt = f"{system_content}\n\n对话历史：\n{history_str}"
+<<<<<<< Updated upstream
             text = await llm_service.generate(prompt=combined_prompt, max_tokens=400)
             for chunk in llm_service.chunk_text(text, size=8):
+=======
+            text = await llm_service.generate(prompt=combined_prompt, max_tokens=220)
+            for chunk in llm_service._chunk_text(text, size=8):
+>>>>>>> Stashed changes
                 yield chunk
 
     async def generate_reply_from_history(
@@ -1018,6 +1182,14 @@ class OnboardChatService:
             if topic not in session.covered_topics:
                 session.covered_topics.append(topic)
         session.insights = _merge_insights(session.insights, insights)
+
+        if session.message_count <= 12 and assistant_message.strip():
+            insights = await _detect_insights(user_message, assistant_message, session)
+            for insight in insights:
+                if insight not in session.insights:
+                    session.insights.append(insight)
+            if len(session.insights) > INSIGHTS_MAX:
+                session.insights = session.insights[-INSIGHTS_MAX:]
 
         session.phase = _calculate_phase(session.message_count, len(session.covered_topics))
         session.can_extract = _calculate_can_extract(session.message_count, len(session.covered_topics))

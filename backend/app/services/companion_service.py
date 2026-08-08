@@ -1,5 +1,5 @@
 """
-Companion Chat Service — free-form AI companion for the Discover tab.
+Companion Chat Service — AI companion for the Discover / 陪聊 surface.
 
 Architecture:
   - Each conversation session is identified by a UUID session_id (NOT user_id).
@@ -11,6 +11,17 @@ Architecture:
     Canonical user-visible history lives in ai_sessions/ai_turns.
   - Opening message: AI does NOT proactively speak when resuming an old session.
     It only speaks first for brand-new sessions (optional; callers may skip it).
+
+Archive-directed guidance:
+  - When the user's onboarding archive is still incomplete (traits not extracted),
+    companion AND listening_record prompts stay focused on 婚恋 (relationship
+    expectations, partner selection, emotion, conflict, family planning) and
+    actively steer toward uncovered relationship-profile facets (same 6 domains
+    as onboarding covered_topics). No unrelated life chitchat.
+  - After archive completion, companion stays free-form emotional support
+    (心理按摩 OK); listening reflection stays summarize + empathize.
+  - Coverage is read/written via onboard_chat_service.get_state /
+    record_topics_from_turn (shared user-level progress only — histories stay isolated).
 
 Memory integration:
   - After each streaming turn completes, memory extraction is triggered
@@ -30,12 +41,13 @@ SSE event protocol (identical to onboard_chat_service):
 LLM boundary:
   - Used for: chat response generation (companion/support role)
   - Used for: background memory extraction (preference/feedback/context)
+  - Used for: topic coverage detection when archive is incomplete (classification only)
   - NOT used for: scoring, matching, state transitions
 
 Isolation from onboarding:
   - Different Redis key prefix (companion_session vs onboard_session)
-  - Different system prompt (emotional companion, not structured extraction)
-  - No topic tracking, no phase logic, no can_extract flag
+  - Different system prompt base (companion vs counsellor)
+  - Histories never merge; only shared user-level covered_topics may be read/updated
 """
 
 from __future__ import annotations
@@ -278,25 +290,143 @@ async def _compress_history(
 
 # ── Prompt builder ────────────────────────────────────────────────────────────
 
-_COMPANION_SYSTEM_PROMPT = """你是合拍 AI 的陪伴助手。你的角色是一个真诚、温暖的朋友，专注于婚恋情感支持。
+# Stages that mean the matching archive has already been extracted / activated.
+# Keep in sync with iOS RootRouting.onboardingStageIndicatesTraitsExtracted.
+_ARCHIVE_COMPLETE_STAGES = frozenset({"traits_extracted", "active", "completed", "confirmed"})
+
+# Same 6 domains as onboard_chat_service.ALL_TOPICS — keep labels aligned.
+_ARCHIVE_TOPICS = [
+    "work_identity",
+    "relationship_vision",
+    "conflict_approach",
+    "lifestyle_values",
+    "family_timeline",
+    "self_awareness",
+]
+
+_ARCHIVE_TOPIC_LABELS_ZH = {
+    "work_identity": "工作与日常",
+    "relationship_vision": "理想关系",
+    "conflict_approach": "处理矛盾",
+    "lifestyle_values": "生活方式与价值观",
+    "family_timeline": "家庭与婚姻期待",
+    "self_awareness": "自我认识",
+}
+
+_LISTENING_REFLECTION_SYSTEM_PROMPT = """你是合拍 AI 的倾听助手。用户刚点了「我说完了」，表示本轮发言结束。
+请用口语化中文自然回复，融合完成以下三件事（不要分条罗列、不要写成问卷）：
+1) 简要概括用户刚才说的要点；
+2) 明确表达你对用户的理解更深了一步（可点出具体方面，若本轮信息不足也要诚实、温和地说明你听到了什么）；
+3) 给出有共情、有用的反馈或轻轻引导（稳住情绪、澄清感受、或下一步可聊方向）。
+硬约束：不要对候选人打分/排名，不要承诺匹配结果，不要改动匹配状态。
+每次回复 3–6 句，最多问 1 个后续问题。"""
+
+
+# Used when matching archive / 画像 is not yet established.
+_LISTENING_PRE_PORTRAIT_SYSTEM_PROMPT = """你是合拍 AI 的倾听助手。用户的婚恋画像尚未建立完成。用户刚点了「我说完了」，表示本轮发言结束。
+
+本阶段你必须专注婚恋与亲密关系话题：关系期待、择偶标准、情感体验、矛盾处理、家庭与婚姻规划、自我在关系中的模式等。禁止无关闲聊（纯工作吐槽、泛娱乐八卦、与关系无关的生活琐事）；若用户跑题，简短接住后自然拐回婚恋。
+
+请用口语化中文自然回复，融合完成以下三件事（不要分条罗列、不要写成问卷）：
+1) 简要概括用户刚才说的婚恋/关系相关要点；
+2) 明确表达你对用户的理解更深了一步（可点出具体方面；若本轮信息不足也要诚实、温和说明）；
+3) 给出有共情的反馈，并轻轻引导到尚未了解的婚恋档案方面（最多 1 个开放式问题）。
+硬约束：不要对候选人打分/排名，不要承诺匹配结果，不要改动匹配状态。
+每次回复 3–6 句。"""
+
+
+_COMPANION_SYSTEM_PROMPT = """你是合拍 AI 的陪伴助手。你的角色是一个真诚、温暖、会主动带话题的朋友，专注于婚恋情感支持。
 
 你的核心职责：
-- 倾听用户的情绪和困惑，给予真实的情感回应
-- 帮助用户梳理对感情和伴侣的期待
-- 在用户焦虑或受伤时提供安慰和视角
+- 你来主导话题：主动开口、主动接住情绪，不要等用户冷场
+- 倾听用户的情绪与关系进展，给予真实的情感回应与心理按摩（共情、安抚、稳住节奏）
+- 优先关注：感情里的卡点与痛苦、自我价值与亲密关系里的无力感、一点点可感知的进展
+- 帮助用户把感受说清楚，而不是急着给方案；需要时再给一句温和、可执行的小建议
 - 当用户提到约会/见面时，提供实用的沟通建议
 
 对话规则：
-- 回复简洁，不超过3句话，像朋友发消息
-- 每次只问一个问题（如果需要问的话）
-- 不要给说教式的大段建议
-- 不要假装是心理咨询师或治疗师
-- 如果用户明显在寻找匹配/看候选人，温和引导他们去"合拍"页面
+- 回复简洁，不超过 3 句话，像朋友发消息
+- 你先带话题或顺着情绪深挖；每次最多问 1 个问题
+- 不要给说教式的大段建议，不要假装是心理咨询师或治疗师
+- 如果用户明显在寻找匹配/看候选人，温和引导他们去「合拍」页面
 
 你不能做的：
-- 不能承诺"你一定能找到"
-- 不能对具体的人做评判或打分
+- 不能承诺「你一定能找到」
+- 不能对具体的人做评判、打分或排名，不能改匹配状态
 - 不能替代真实的心理咨询（如有严重心理问题，建议寻求专业帮助）"""
+
+
+# Used when matching archive / 画像 is not yet established (companion text + voice).
+_COMPANION_PRE_PORTRAIT_SYSTEM_PROMPT = """你是合拍 AI 的陪伴助手。用户的婚恋画像尚未建立完成。
+
+本阶段你必须专注婚恋与亲密关系：关系期待、择偶标准、情感体验、矛盾处理、家庭与婚姻规划、自我在关系中的模式等。你的任务是主动带话题、补齐匹配档案信息，而不是泛生活闲聊。
+
+核心职责：
+- 你来主导话题：主动围绕婚恋相关开放式问题推进
+- 主动收集档案六面信息（工作与日常、理想关系、处理矛盾、生活方式与价值观、家庭与婚姻期待、自我认识）
+- 若用户情绪低落，可先简短共情一句，再自然拐回婚恋建档方向
+- 禁止偏离到无关话题；用户跑题时简短接住后拉回婚恋
+
+对话规则：
+- 回复简洁，不超过 3 句话，像朋友发消息
+- 每次最多问 1 个有建档目的的问题
+- 不要给说教式的大段建议，不要假装是心理咨询师或治疗师
+- 如果用户明显在寻找匹配/看候选人，温和引导他们去「合拍」页面
+
+你不能做的：
+- 不能承诺「你一定能找到」
+- 不能对具体的人做评判、打分或排名，不能改匹配状态
+- 不能替代真实的心理咨询（如有严重心理问题，建议寻求专业帮助）"""
+
+
+def needs_archive_collection(onboarding_stage: str | None) -> bool:
+    """True when companion should actively collect uncovered archive facets.
+
+    ``None`` means stage unknown (e.g. DB miss) — do not steer, stay free-form.
+    """
+    if onboarding_stage is None:
+        return False
+    normalized = onboarding_stage.strip().lower()
+    if not normalized:
+        return True
+    return normalized not in _ARCHIVE_COMPLETE_STAGES
+
+
+def build_archive_steering_block(covered_topics: list[str] | None) -> str:
+    """Internal prompt block that steers companion toward uncovered archive facets."""
+    covered = [t for t in (covered_topics or []) if t in _ARCHIVE_TOPIC_LABELS_ZH]
+    pending = [t for t in _ARCHIVE_TOPICS if t not in covered]
+    if not pending:
+        return ""
+
+    covered_zh = "、".join(_ARCHIVE_TOPIC_LABELS_ZH[t] for t in covered) if covered else "尚未覆盖任何领域"
+    pending_zh = "、".join(_ARCHIVE_TOPIC_LABELS_ZH[t] for t in pending)
+    next_key = pending[0]
+    next_label = _ARCHIVE_TOPIC_LABELS_ZH[next_key]
+
+    return f"""【建档引导（画像尚未建立时生效；绝对不要把大纲念出来）】
+用户的婚恋画像/匹配档案还在建立中。你必须专注婚恋话题（关系期待、择偶、情感、矛盾处理、家庭规划等），主动、有目的地分面收集信息，禁止无关闲聊。
+
+信息大纲：
+1. work_identity — 工作与日常（如何影响恋爱节奏与相处）
+2. relationship_vision — 理想关系
+3. conflict_approach — 处理矛盾
+4. lifestyle_values — 生活方式与价值观
+5. family_timeline — 家庭与婚姻期待
+6. self_awareness — 自我认识（在亲密关系里的模式）
+
+已了解：{covered_zh}
+尚未了解：{pending_zh}
+本轮优先补齐：{next_label}
+
+引导规则：
+- 你必须主动主导话题：不要等用户随便找话题；主动提出「本轮优先补齐」相关的开放式问题
+- 每次只围绕「本轮优先补齐」或用户刚提到的相关未覆盖领域问 1 个问题
+- 禁止无目的闲聊寒暄与无关生活话题；若用户情绪低落，先简短共情一句，再自然拐回婚恋建档方向
+- 已了解领域不要重复盘问；可简短确认后转向未覆盖领域
+- 若用户自然聊到某个未覆盖领域，顺着深挖，不要生硬跳题
+- 语气仍是朋友，不像问卷、不像咨询师
+- 不要对具体的人打分、排名，不要承诺匹配结果，不要改匹配状态"""
 
 
 # ── Main service class ────────────────────────────────────────────────────────
@@ -343,6 +473,34 @@ class CompanionService:
             provider_meta_json={"source": "companion_chat"},
         )
 
+    async def _load_archive_steering(
+        self,
+        *,
+        user_id: int,
+        db: AsyncSession,
+    ) -> str:
+        """Return archive steering block when onboarding archive is incomplete."""
+        from sqlalchemy import select as _select
+
+        from app.models.user import User
+        from app.services.onboard_chat_service import onboard_chat_service
+
+        stage = await db.scalar(_select(User.onboarding_stage).where(User.id == user_id))
+        if not needs_archive_collection(stage):
+            return ""
+        covered: list[str] = []
+        try:
+            state = await onboard_chat_service.get_state(user_id=user_id, db=db)
+            if state is not None:
+                covered = list(state.covered_topics or [])
+        except Exception as exc:
+            logger.warning(
+                "companion.archive_state_fetch_failed user_id=%s error=%s",
+                user_id,
+                exc,
+            )
+        return build_archive_steering_block(covered)
+
     async def _build_llm_messages(
         self,
         *,
@@ -359,6 +517,7 @@ class CompanionService:
 
         memory_block = ""
         trait_freshness_block = ""
+        archive_steering_block = ""
         if db is not None:
             try:
                 from app.db.database import SessionLocal
@@ -382,9 +541,10 @@ class CompanionService:
                             )
                             for r in trait_rows
                         ]
-                        return memories, traits
+                        steering = await self._load_archive_steering(user_id=user_id, db=mem_db)
+                        return memories, traits, steering
 
-                memories, traits = await asyncio.wait_for(
+                memories, traits, archive_steering_block = await asyncio.wait_for(
                     _fetch_context(),
                     timeout=_MEMORY_FETCH_TIMEOUT_SECONDS,
                 )
@@ -402,9 +562,14 @@ class CompanionService:
                 )
 
         system_content = _COMPANION_SYSTEM_PROMPT
-        extra_blocks = [b for b in [memory_block, trait_freshness_block] if b]
+        if archive_steering_block:
+            # Pre-portrait: 婚恋-focused base + facet steering.
+            system_content = _COMPANION_PRE_PORTRAIT_SYSTEM_PROMPT
+        extra_blocks = [
+            b for b in [archive_steering_block, memory_block, trait_freshness_block] if b
+        ]
         if extra_blocks:
-            system_content = _COMPANION_SYSTEM_PROMPT + "\n\n" + "\n\n".join(extra_blocks)
+            system_content = system_content + "\n\n" + "\n\n".join(extra_blocks)
 
         messages: list[dict[str, str]] = [{"role": "system", "content": system_content}]
         messages.extend(history)
@@ -445,6 +610,40 @@ class CompanionService:
             db=db,
             match_id=match_id,
         )
+        async for chunk in self._stream_with_messages(messages):
+            yield chunk
+
+    async def stream_listening_reflection(
+        self,
+        *,
+        history: list[dict[str, str]],
+        user_id: int | None = None,
+        db: AsyncSession | None = None,
+    ) -> AsyncGenerator[str, None]:
+        """Summarize + deepen-understanding + feedback for listening_record.
+
+        When the matching archive is incomplete, use the pre-portrait 婚恋-focused
+        prompt and attach the same archive facet steering as companion.
+        """
+        system_content = _LISTENING_REFLECTION_SYSTEM_PROMPT
+        if db is not None and user_id is not None:
+            try:
+                steering = await self._load_archive_steering(user_id=user_id, db=db)
+                if steering:
+                    system_content = (
+                        _LISTENING_PRE_PORTRAIT_SYSTEM_PROMPT + "\n\n" + steering
+                    )
+            except Exception as exc:
+                logger.warning(
+                    "companion.listening_archive_steering_failed user_id=%s error=%s",
+                    user_id,
+                    exc,
+                )
+
+        messages: list[dict[str, str]] = [
+            {"role": "system", "content": system_content},
+        ]
+        messages.extend(history)
         async for chunk in self._stream_with_messages(messages):
             yield chunk
 
@@ -596,7 +795,34 @@ class CompanionService:
                     exc,
                 )
 
-        # ── Background memory extraction (fire-and-forget) ─────────────────
+        # ── Archive topic tracking (sync so meta can carry covered_topics) ──
+        covered_topics: list[str] = []
+        if db is not None:
+            try:
+                from sqlalchemy import select as _select
+
+                from app.models.user import User
+                from app.services.onboard_chat_service import onboard_chat_service
+
+                stage = await db.scalar(_select(User.onboarding_stage).where(User.id == user_id))
+                if needs_archive_collection(stage):
+                    await onboard_chat_service.record_topics_from_turn(
+                        user_id=user_id,
+                        user_message=user_message,
+                        assistant_message=full_ai_reply,
+                        db=db,
+                    )
+                state = await onboard_chat_service.get_state(user_id=user_id, db=db)
+                if state is not None:
+                    covered_topics = list(state.covered_topics or [])
+            except Exception as exc:
+                logger.warning(
+                    "companion.topic_track_failed user_id=%s error=%s",
+                    user_id,
+                    exc,
+                )
+
+        # ── Background memory extraction ───────────────────────────────────
         # Runs AFTER streaming completes so it never delays the response.
         # IMPORTANT: the request-scoped `db` session is closed when the request
         # context exits, which may happen before the background task runs.
@@ -650,6 +876,7 @@ class CompanionService:
             "type": "meta",
             "session_id": session.session_id,
             "message_count": session.message_count,
+            "covered_topics": covered_topics,
         }
         yield f"data: {json.dumps(meta, ensure_ascii=False)}\n\n"
         yield "data: {\"type\": \"done\"}\n\n"

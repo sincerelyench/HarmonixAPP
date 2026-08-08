@@ -1,0 +1,168 @@
+<view class="page safe-bottom">
+  <!-- welcome -->
+  <view wx:if="{{step === 'welcome'}}" class="step">
+    <text class="eyebrow">合拍实验室</text>
+    <text class="h1">我是你的 AI 恋爱咨询师</text>
+    <text class="muted body">接下来我想先认真听你讲讲——你的故事、你的需求、你想找什么样的人。然后我们一起梳理清楚再出发。</text>
+
+    <view class="collect-card">
+      <text class="collect-title">我们会了解这六个方面</text>
+      <text class="collect-why">用来帮你看清真实需求，让后续匹配更贴近你；不会催促、不会打分排名。</text>
+      <view class="dim-list">
+        <view class="dim-item" wx:for="{{dimensions}}" wx:key="key">
+          <text class="dim-dot">○</text>
+          <text class="dim-label">{{item.label}}</text>
+        </view>
+      </view>
+    </view>
+
+    <view class="value-card">
+      <text class="value-line">会做：梳理婚恋需求 · 提升关系中的表达与吸引力</text>
+      <text class="value-line muted">不会做：用刺激话术催你 · 泄露你的任何信息</text>
+    </view>
+
+    <view class="btn-primary" bindtap="nextWelcome">开始了解我</view>
+  </view>
+
+  <!-- info -->
+  <view wx:elif="{{step === 'info'}}" class="step">
+    <text class="h1">基础信息</text>
+    <text class="label">昵称</text>
+    <input class="input" value="{{nickname}}" bindinput="onNick" placeholder="怎么称呼你" />
+    <text class="label">年龄</text>
+    <input class="input" type="number" value="{{age}}" bindinput="onAge" placeholder="例如 28" />
+    <text class="label">性别</text>
+    <view class="genders">
+      <view class="chip {{gender==='female'?'on':''}}" data-g="female" bindtap="onGender">女</view>
+      <view class="chip {{gender==='male'?'on':''}}" data-g="male" bindtap="onGender">男</view>
+      <view class="chip {{gender==='other'?'on':''}}" data-g="other" bindtap="onGender">其他</view>
+    </view>
+    <view class="btn-primary" bindtap="nextInfo">进入对话</view>
+    <view class="btn-ghost" bindtap="backWelcome">返回</view>
+  </view>
+
+  <!-- chat -->
+  <view wx:elif="{{step === 'chat'}}" class="step chat-step">
+    <view class="progress-box">
+      <view class="progress-hd">
+        <text class="progress-label">对话进度</text>
+        <text class="progress-pct">{{progress}}% · {{coveredCount}}/{{totalDims}}</text>
+      </view>
+      <view class="progress-track">
+        <view class="progress-fill" style="width: {{progress}}%;"></view>
+      </view>
+      <view class="dim-row">
+        <text
+          wx:for="{{dimensions}}"
+          wx:key="key"
+          class="dim-chip {{item.covered ? 'covered' : ''}}"
+        >{{item.covered ? '✓ ' : ''}}{{item.label}}</text>
+      </view>
+    </view>
+
+    <scroll-view scroll-y class="msgs" scroll-into-view="{{scrollInto}}">
+      <view wx:for="{{messages}}" wx:key="index" id="m{{index}}" class="row {{item.role}}">
+        <view class="bubble">{{item.content}}</view>
+      </view>
+    </scroll-view>
+    <view wx:if="{{recording || liveCaption}}" class="live-caption">
+      <text class="live-label">你正在说</text>
+      <text class="live-text">{{liveCaption || '正在聆听…'}}</text>
+    </view>
+    <view class="composer">
+      <input class="input flex" value="{{draft}}" bindinput="onDraft" placeholder="说说你的想法…" confirm-type="send" bindconfirm="sendText" />
+      <view
+        class="mic {{recording?'rec':''}}"
+        bindtap="toggleMic"
+        aria-role="button"
+        aria-label="{{recording ? '结束语音输入' : '开始语音输入'}}"
+      >
+        <view wx:if="{{recording}}" class="icon-stop"></view>
+        <view wx:else class="icon-mic">
+          <view class="icon-mic-capsule"></view>
+          <view class="icon-mic-arc"></view>
+          <view class="icon-mic-stem"></view>
+          <view class="icon-mic-base"></view>
+        </view>
+      </view>
+      <view class="send" bindtap="sendText" aria-role="button" aria-label="发送">
+        <view class="icon-send"><view class="icon-send-arrow"></view></view>
+      </view>
+    </view>
+    <view class="btn-ghost finish" wx:if="{{messages.length >= 4 || coveredCount >= 4}}" bindtap="finishChat">我说完了 · 生成画像</view>
+  </view>
+
+  <!-- summary -->
+  <view wx:elif="{{step === 'summary'}}" class="step summary-step">
+    <text class="eyebrow">你的专属画像</text>
+    <text class="h1">你的初步画像</text>
+    <text class="muted body summary-lead" wx:if="{{nickname}}">{{nickname}}，这是 AI 听完之后对你的理解</text>
+
+    <view wx:if="{{!summary.ready}}" class="sum-card muted">
+      <text class="sum-loading">正在生成总结…</text>
+    </view>
+
+    <block wx:else>
+      <view wx:if="{{summary.fallbackText && !summary.hasSelf && !summary.hasIdeal && !summary.hasPlan}}" class="sum-card">
+        <text class="sum-body">{{summary.fallbackText}}</text>
+      </view>
+
+      <view class="sum-card" wx:if="{{summary.hasSelf}}">
+        <text class="sum-title">我理解的你</text>
+        <view class="sum-row" wx:if="{{summary.relationship}}">
+          <text class="sum-label">自我状态</text>
+          <text class="sum-body">{{summary.relationship}}</text>
+        </view>
+        <view class="sum-row" wx:if="{{summary.personality.length}}">
+          <text class="sum-label">性格标签</text>
+          <view class="tag-row">
+            <text class="tag" wx:for="{{summary.personality}}" wx:key="*this">{{item}}</text>
+          </view>
+        </view>
+        <view class="sum-row" wx:if="{{summary.coreIssue}}">
+          <text class="sum-label">核心议题</text>
+          <text class="sum-body">{{summary.coreIssue}}</text>
+        </view>
+        <view class="sum-row" wx:if="{{summary.growthPoints.length}}">
+          <text class="sum-label">成长点</text>
+          <view class="bullet" wx:for="{{summary.growthPoints}}" wx:key="*this">
+            <text class="bullet-dot">·</text>
+            <text class="sum-body">{{item}}</text>
+          </view>
+        </view>
+      </view>
+
+      <view class="sum-card" wx:if="{{summary.hasIdeal}}">
+        <text class="sum-title">理想对象</text>
+        <text class="ideal-name" wx:if="{{summary.idealArchetype}}">{{summary.idealArchetype}}</text>
+        <text class="sum-body" wx:if="{{summary.idealDescription}}">{{summary.idealDescription}}</text>
+        <view class="aspect-grid" wx:if="{{summary.idealAspects.length}}">
+          <view class="aspect" wx:for="{{summary.idealAspects}}" wx:key="label">
+            <text class="aspect-label">{{item.label}}</text>
+            <text class="aspect-value">{{item.value}}</text>
+          </view>
+        </view>
+      </view>
+      <view class="sum-card soft" wx:elif="{{summary.ready && summary.hasSelf}}">
+        <text class="sum-title">理想对象</text>
+        <text class="sum-body muted">对话里还没怎么展开理想对象。之后在 AI「完善档案」里可以慢慢补。</text>
+      </view>
+
+      <view class="sum-card" wx:if="{{summary.hasPlan}}">
+        <text class="sum-title">行动计划</text>
+        <text class="sum-hint">按优先级，建议先做前面几项</text>
+        <view class="plan-item" wx:for="{{summary.plan}}" wx:key="title">
+          <view class="plan-hd">
+            <text class="plan-title">{{item.title}}</text>
+            <text class="prio prio-{{item.priority}}">{{item.priorityLabel}}</text>
+          </view>
+          <text class="sum-body muted" wx:if="{{item.detail}}">{{item.detail}}</text>
+        </view>
+      </view>
+    </block>
+
+    <view class="btn-primary {{confirming ? 'disabled' : ''}}" bindtap="confirmSummary">
+      {{confirming ? '保存中…' : '确认并进入 AI'}}
+    </view>
+  </view>
+</view>

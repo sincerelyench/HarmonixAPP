@@ -97,9 +97,10 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Symptom: user taps 「我说完了」 expecting AI to continue guiding; voice page closes or hangs waiting for a mic press.
 - Root cause: button called `closeAndDismiss`; composer mic was a no-op affordance in continuous-capture modes.
 - Prevention:
-  - 「我说完了」 must keep the session open for AI-led turns (onboarding: Doubao `EndASR`; listening_record: accumulate SAUC → `/voice/text-turn` reflection)
-  - hide composer mic for `onboarding` / `listening_record`; exit only via close control
-  - Web / mini program do not use Doubao realtime WS; use `/voice/session/open` + ASR + `/voice/text-turn`, and still keep the session open after 「我说完了」
+  - 「我说完了」 must keep the session open for AI-led turns (onboarding realtime: Doubao `EndASR`; listening_record: accumulate → `/voice/text-turn` reflection)
+  - In full-screen `VoiceChatView` continuous modes (`onboarding` / realtime `listening_record`), hide the secondary composer mic; exit only via close control
+  - iOS AI Tab / ha2 mini: keep composer mic (输入+麦+发送) + global 陪聊|倾听; no header「通话」overlay; recognition text goes into the chat user bubble
+  - Web / mini program / iOS AI Tab inline voice do not use Doubao realtime WS; use ASR + chat or `/voice/session/open` + `/voice/text-turn`, and still keep the session open after 「我说完了」
   - `listening_record` text-turn must stream summarize + deepened-understanding + feedback (not empty / no-reply)
 
 ### 5d) Mistake: mini program SSE Chinese mojibake (`æå½¢…`)
@@ -149,6 +150,25 @@ If a task conflicts with these docs, update docs first or document exception in 
   - `Onboarding` must never enforce a fixed question sequence
   - extract button must only appear after ≥ 2 user messages, not after a fixed step count
   - nudge chips are suggestions only (max 2 per turn); user is never forced to use them
+
+### 7b) Mistake: virtual ideal girlfriend as fixed persona / fake match data
+
+- Symptom: AI Tab「理想女友」像固定人设陪聊，或把上传/建档失败当成成功；女用户仍看到「理想女友」文案/人设。
+- Root cause: skipped user-authored profile (描述+性格+可选照片) and reused matching `ideal_partner_profile` tags or companion history; UI/prompt ignored `users.gender`.
+- Prevention:
+  - mode key is `ideal_girlfriend`; store in `user_ideal_girlfriend_profiles` + chat `ai_sessions.mode=ideal_girlfriend`
+  - require description + (tags or personality_text) before chat; photo optional via `/ideal-girlfriend/photo`
+  - chip/page/system prompt follow gender: male→理想女友, female→理想男友, unknown/other→理想对象 (accept male/female/男/女)
+  - never score/rank/transition matches; surface upload/AI errors explicitly
+
+### 7c) Mistake: improvement confirm stops at copy without tasks
+
+- Symptom: user confirms 提升计划 but only sees a confirmation sentence; no checklist or progress.
+- Root cause: confirm generated growth_plan only; clients did not render or update tasks.
+- Prevention:
+  - `confirm_plan` must return `tasks[]` + `progress`; clients show checklist
+  - complete/feedback via deterministic `PATCH /improvement/tasks/{id}` (LLM must not set done)
+  - AI failures on confirm → explicit 503, no fake progress
 
 ### 8) Mistake: P1 sub-tab "收到的心动" backed by wrong endpoint
 
@@ -200,10 +220,15 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Symptom: 微信开发者工具「启动失败」/「插件未授权」；ha2 / root 小程序无法编译预览。常出现在刚为实时字幕把 `plugins.WechatSI` 写进 `app.json` 之后。
 - Root cause: `app.json` → `plugins` 是启动硬依赖。AppID（含 `touristappid`）未在公众平台添加同声传译插件（`wx069ba97219f66d99`）时，整包拒绝启动；运行期 `requirePlugin` 兜底来不及执行。
 - Prevention:
-  - **默认不要**在 `app.json` 声明 `plugins.WechatSI`；语音走 `RecorderManager` + ASR，「正在聆听…」诚实回退（`utils/liveSpeech.ts` / `utils/voice.ts` 已支持）
-  - 需要 interim 流式字幕时：先在 mp.weixin.qq.com → 设置 → 第三方设置 → 添加插件，再把 `app.plugins.wechatSI.example.json` 里的 `plugins` 块合并进对应包的 `app.json`
-  - 两边都适用：`projects/miniprogram/`（ha2）与根目录 `miniprogram/`
-  - ha2 公共 `project.config.json` 用 `touristappid`；真实 AppID 只放 `project.private.config.json`
+  - **未授权前不要**声明 `plugins.WechatSI`；授权后必须写入才能 `requirePlugin` 做 interim 流式字幕
+  - ha2（`projects/miniprogram/app.json`）在 AppID 已添加「微信同声传译」后应保留 `plugins.WechatSI`（`0.3.5` / `wx069ba97219f66d99`）；用 `project.private.config.json` 的真实 AppID 打开，不要用裸 `touristappid` 测插件
+  - 语音路径：`requirePlugin('WechatSI')` + `getRecordRecognitionManager`（provider `wx069ba97219f66d99`）。**勿只靠 `onRecognize`**：0.3.5+ 社区反馈已失效；用短 chunk（~3s）`onStop` 累加并自动 restart 做渐进上屏，并写入对话气泡
+  - 插件不可用时 `voice.ts` 回退 RecorderManager +「正在聆听…」（不造假字）；看控制台 `[liveSpeech] probe` / `[voice] fallback`
+  - **不要**在创建 VoiceRecorder 时立刻 `getRecorderManager()`：与 WechatSI 共用录音单例会抢 `onStop`，导致实时识别无字幕；仅 fallback 时再懒创建
+  - 通话 overlay 字幕区须放在底部 `overlay-ft` 内（`flex-shrink:0`），勿夹在 `flex:1` 消息区与 footer 之间否则会被挤出屏
+  - 开麦后立刻 `setData(recording/liveCaption)`，勿只等插件 `onStart`
+  - 插件版本号须与公众平台已启用版本一致；升级后台版本时同步改 `app.json`
+  - 参考副本：`app.plugins.wechatSI.example.json`
 
 ### 11) Mistake: custom tab bar switched to page not present in `tabBar.list`
 
@@ -211,7 +236,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Root cause: dynamic custom tab bar included a page (e.g., `pages/chat/chat`) missing from `app.json` `tabBar.list`.
 - Prevention:
   - all pages used by `wx.switchTab` must be declared in `app.json` `tabBar.list`, even if hidden by custom rendering logic.
-  - Product UI shows only 3 tabs (`AI | 合拍↔心动 | 我的`); keep both match+chat/crush pages in `tabBar.list` but render one middle entry via custom tab bar.
+  - Product UI shows only 3 tabs (`专属AI | 合拍↔心动 | 我的`); keep both match+chat/crush pages in `tabBar.list` but render one middle entry via custom tab bar.
 
 ### 11a) Mistake: edited root `miniprogram/` while user was on ha2 `projects/miniprogram/`
 
@@ -220,7 +245,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Prevention:
   - Match screenshot copy/theme to package before editing: dark peach → `projects/miniprogram`; light coral → root `miniprogram/`.
   - Dual-track: if task says「小程序」and screenshot is ambiguous, confirm which package or fix both.
-  - ha2 AI Tab: voice entry is header「通话」→ overlay tabs 陪聊/倾听；composer has **no** bottom mic/record. Live caption via WechatSI or honest「正在聆听…」— never fake interim.
+  - ha2 AI Tab: global 陪聊|倾听 under composer; mic beside input; no header「通话」overlay. Live caption via WechatSI or honest「正在聆听…」— never fake interim.
 
 ### 12) Mistake: editing Intro flow without treating it as an atomic unit
 

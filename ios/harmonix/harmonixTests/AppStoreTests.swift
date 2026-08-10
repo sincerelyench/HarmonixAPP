@@ -14,13 +14,16 @@ final class AppStoreTests: XCTestCase {
             userService: UserService(api: api),
             onboardService: OnboardService(api: api),
             companionService: CompanionService(api: api),
+            idealGirlfriendService: IdealGirlfriendService(api: api),
+            improvementService: ImprovementService(api: api),
             conversationService: ConversationService(api: api),
             speechService: SpeechService(api: api),
             voiceControlPlaneClient: VoiceControlPlaneClient(api: api),
             matchService: MatchService(api: api),
             heartbeatService: HeartbeatService(api: api),
             decisionService: DecisionService(api: api),
-            verifyService: VerifyService(api: api)
+            verifyService: VerifyService(api: api),
+            aiService: AIService(api: api)
         )
     }
 

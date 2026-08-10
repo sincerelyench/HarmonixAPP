@@ -108,8 +108,8 @@ DiscoverPage (AI tab, after intro seen):
 ```
 
 导航结构（3-tab互斥）:
-- 无 heartbeat：AI | 合拍 | 我的
-- 有 heartbeat：AI | 心动 | 我的
+- 无 heartbeat：专属AI | 合拍 | 我的
+- 有 heartbeat：专属AI | 心动 | 我的
 
 合拍页子tab（P1）:
 - "合拍候选"：匹配列表，含优先级排序（▲▼）和等待时限 pill

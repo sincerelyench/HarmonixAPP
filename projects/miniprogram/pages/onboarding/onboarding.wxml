@@ -1,4 +1,5 @@
 <view class="page safe-bottom">
+  <nav-bar title="开始了解你" show-back="{{true}}" />
   <!-- welcome -->
   <view wx:if="{{step === 'welcome'}}" class="step">
     <text class="eyebrow">合拍实验室</text>

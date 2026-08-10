@@ -19,7 +19,6 @@ enum VoiceModePolicy {
         mode == .onboarding
     }
 
-<<<<<<< Updated upstream
     static func supportsSegmentedFallback(mode: VoiceChatView.Mode) -> Bool {
         mode == .companion || mode == .onboarding
     }
@@ -33,8 +32,6 @@ enum VoiceModePolicy {
         }
     }
 
-    static func assistantOpeningMessage(mode: VoiceChatView.Mode, onboardingOpeningMessage: String) -> String? {
-=======
     /// AI 倾听 / 倾听记录：等用户点「我说完了」再回复，避免短暂停顿就被抢话。
     static func waitsForUserToFinishBeforeAssistantSpeech(mode: VoiceChatView.Mode) -> Bool {
         mode == .onboarding || mode == .listeningRecord
@@ -42,7 +39,6 @@ enum VoiceModePolicy {
 
     /// Continuous always-on capture — no push-to-talk mic affordance in the composer.
     static func showsComposerMicButton(mode: VoiceChatView.Mode) -> Bool {
->>>>>>> Stashed changes
         switch mode {
         case .companion:
             return true

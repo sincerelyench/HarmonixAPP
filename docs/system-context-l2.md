@@ -140,17 +140,26 @@ Purpose: compact but actionable architecture and implementation notes for agents
 - Profile page includes authenticity data management section (submitted vs pending items)
 - Decision page shows `mutual` state banner when both sides confirmed interest
 
-### iOS AI Tab — three switchable modes
+### iOS AI Tab — four switchable modes
 
-Canonical AI surface: `UnifiedChatView` inside `MainTabShellView` (tab “AI”).
+Canonical AI surface: `UnifiedChatView` inside `MainTabShellView` (tab “专属AI”).
 
 | Mode | Title | Content | Default when |
 |------|-------|---------|--------------|
-| `archive` | 完善档案 | Text via `POST /user/onboard-chat`; voice via `VoiceChatView` onboarding entry (AI 倾听模式); sparse `covered_topics` progress | Archive incomplete |
-| `companion` | 陪伴 | Text via `POST /companion/chat`; voice companion (+ optional listening-record button) | Archive complete |
-| `plan` | 吸引力提升 (page: 吸引力和关系提升计划) | Embedded `ImprovementPlanView` | Manual switch only |
+| `archive` | 完善档案 | Text via `POST /user/onboard-chat`; composer mic + 陪聊\|倾听（同页）；Onboarding 流程「进入语音」仍可开 `VoiceChatView` realtime | Archive incomplete |
+| `companion` | 陪伴 | Text via `POST /companion/chat`; composer mic + 陪聊\|倾听（同页，无通话 overlay） | Archive complete |
+| `plan` | 提升计划 (page: 吸引力和关系提升计划) | Embedded `ImprovementPlanView` + `/improvement/*` tasks after confirm | Manual switch only |
+| `ideal_girlfriend` | 理想对象 (chip/page by gender: 女/男/对象) | Embedded `IdealGirlfriendView`: profile setup → `/ideal-girlfriend/*` chat; prompt uses viewer `users.gender` | Manual switch only |
 
-**AI 倾听模式（onboarding voice）UX:**
+**iOS AI Tab composer（对齐 ha2 mini）:**
+- No header「通话」/ full-screen voice entry on `UnifiedChatView`.
+- Composer = text + mic + send; below it global 陪聊 \| 倾听 (default 陪聊).
+- 陪聊: text or one voice take → immediate `onboard-chat` / `companion/chat` reply on the same page.
+- 倾听: voice accumulates into a streaming user bubble; 「我说完了」 (or text send) → `listening_record` `open` + `/voice/text-turn` reflection streamed into the same transcript.
+- Live speech shows in the **conversation user bubble** (honest「正在聆听…」until file ASR final on AI Tab; WechatSI interim on ha2 mini).
+- Doubao realtime handshake remains in `VoiceChatView` for Onboarding「进入语音」and related entry points — do not regress StartConnection sequence.
+
+**AI 倾听模式（onboarding `VoiceChatView`）UX:**
 - Continuous mic capture; composer mic button is hidden (also hidden in `listening_record`).
 - 「我说完了」 ends the current user utterance (onboarding: Doubao `EndASR`; listening_record: SAUC buffer → `POST /voice/text-turn`) and keeps the session open so AI continues guiding; exit is only via the close control.
 - After「我说完了」in **倾听记录** (`listening_record`), AI must summarize the utterance, acknowledge deepened understanding, and give empathetic feedback (no match scores).
@@ -160,7 +169,7 @@ Canonical AI surface: `UnifiedChatView` inside `MainTabShellView` (tab “AI”)
 `users.onboarding_stage ∈ {traits_extracted, active, completed, confirmed}`.
 iOS gate: `store.hasCompletedOnboarding` (server-reconciled via `RootRouting` / `AITabRouting`).
 
-Default mode helper: `AITabRouting.defaultMode(archiveComplete:)`. User can switch among the three anytime; explicit 陪伴 uses companion behavior even if archive is still incomplete (backend may soft-steer facets until stage completes).
+Default mode helper: `AITabRouting.defaultMode(archiveComplete:)`. User can switch among the four anytime; explicit 陪伴 uses companion behavior even if archive is still incomplete (backend may soft-steer facets until stage completes).
 
 ### Discover / AI Tab — client parity (ha / ha2 / miniprogram)
 
@@ -170,18 +179,22 @@ Canonical AI surface matches iOS `UnifiedChatView` mode switcher:
 |------|-------|------------------|-------------------|-------------|
 | archive | 完善档案 | `POST /user/onboard-chat` + voice `onboarding` | local LLM + archive system prompt | same Harmonix APIs as ha |
 | companion | 陪伴 | `POST /companion/chat` + voice companion / listening_record | local LLM companion prompt + VoiceInput | same Harmonix APIs as ha |
-| plan | 吸引力提升 | `GET/POST /improvement/*` + relationship-profile growth_plan | local LLM coach prompt + confirm CTA | same Harmonix APIs as ha |
+| plan | 提升计划 | `GET/POST /improvement/*` + tasks (`PATCH /improvement/tasks/{id}`) | local LLM coach + local task checklist after confirm | same Harmonix APIs as ha |
+| ideal_girlfriend | 理想对象* | `GET/PUT /ideal-girlfriend/profile`, `POST /photo`, SSE `/chat` | localStorage persona + local LLM prompt (gender-aware) | same Harmonix APIs as ha |
 
-**Voice gap (honest):** iOS uses Doubao realtime WS via `VoiceChatView`. Web and mini program use control-plane `POST /voice/session/open` + file ASR + `POST /voice/text-turn` SSE. 「我说完了」 must keep the session open (not dismiss). Full realtime Duplex is not available in WeChat mini program.
+\* Chip/page/prompt: `users.gender` male→理想女友 / female→理想男友 / else→理想对象. Mode key stays `ideal_girlfriend`.
 
+**Improvement tasks:** After `POST /improvement/confirm`, backend LLM drafts `tasks[]` (title/detail); clients show progress and toggle status via deterministic `PATCH /improvement/tasks/{task_id}` (status/feedback). LLM must not invent completion or touch match state.
 
-**Voice「通话」default (all ports):** AI Tab header「通话」opens **companion / 陪聊**, not onboarding listening or listening_record. Explicit「倾听记录」entry stays secondary (iOS composer waveform; ha2 mini: mode tab inside the same voice overlay). Onboarding flow's own「进入语音」may still open onboarding voice.
+**Ideal partner (mode `ideal_girlfriend`):** Profile stored in `user_ideal_girlfriend_profiles` (not matching `ideal_partner_profile` tags). Photos at `{user_id}/ideal_girlfriend/…` via public upload helper. Chat mirrors `ai_sessions.mode=ideal_girlfriend`. Backend `ideal_girlfriend_service` reads `users.gender` for system prompt / session title; clients mirror the same gender→copy mapping for chips and page titles.
 
-**ha2 mini voice UX (`projects/miniprogram/pages/ai/`):** Composer has text + send only (no bottom mic / record). Header phone「通话」opens overlay titled「合拍语音助手」with tabs 陪聊 | 倾听记录 (iOS `VoiceChatView` parity). 陪聊 = push-to-talk mic; 倾听 = auto-capture, mic hidden,「我说完了」keeps session. Default `app.json` omits WechatSI (startup-safe); live caption is「正在聆听…」+ file ASR unless plugin is authorized and merged from `app.plugins.wechatSI.example.json`. Onboarding chat mic uses the same path.
+**Voice gap (honest):** Onboarding / dedicated `VoiceChatView` on iOS still uses Doubao realtime WS. iOS AI Tab inline mic, web, and mini program use control-plane / chat paths: file ASR (or WechatSI) + companion/onboard chat or `/voice/text-turn` SSE. 「我说完了」 must keep the session open (not dismiss). Full realtime Duplex is not available in WeChat mini program.
+
+**AI Tab voice UX (iOS + ha2 mini):** No header「通话」/ full-screen overlay as the AI Tab entry. Composer = text + mic + send; global 陪聊|倾听 under the composer (default 陪聊). Both modes accept text + voice. Progressive speech text streams into the **chat user bubble** (ha2: WechatSI chunks + caption; iOS AI Tab:「正在聆听…」then ASR final into the bubble). ha web may still expose a legacy「通话」entry until aligned. Onboarding flow's own「进入语音」may still open onboarding realtime voice on iOS.
 
 **Listening live caption + coverage tip (all ports):**
-- Listening / onboarding voice: show live user speech while speaking (iOS Doubao/SAUC partial ASR; web Web Speech interim when available; WeChat mini program uses WechatSI interim when the plugin is authorized, otherwise honest「正在聆听…」until file ASR finalizes — no fake transcripts).
-- Explicit「我说完了」control is required in listening overlays; stop/mic alone is not enough product copy on ha2/miniprogram.
+- Listening / onboarding voice: show live user speech while speaking (iOS Doubao/SAUC partial ASR in `VoiceChatView`; iOS AI Tab / web: honest placeholder until ASR final or Web Speech interim; WeChat mini program uses WechatSI interim when authorized, otherwise「正在聆听…」— no fake transcripts).
+- Explicit「我说完了」control is required in listening mode; stop/mic alone is not enough product copy.
 - On「我说完了」in `listening_record`: backend `text-turn` streams a reflection reply (summarize + deepened understanding + feedback) via `companion_service.stream_listening_reflection`; also tracks shared `covered_topics`.
 - Archive / companion / listening: do **not** show a permanent six-dimension checklist during chat. Only when a `covered_topics` facet newly increases, show a transient tip/popup「对你的「某方面」了解增加了」(~2.6s). Welcome can still explain what we collect.
 - Companion AI: always AI-led. Archive incomplete → **婚恋-only** focus (关系期待、择偶、情感、矛盾处理、家庭规划) + proactive facet collection (shared covered_topics); no unrelated life chitchat. Archive complete → free-form but prefer emotional progress / pain points / 心理按摩. Listening (`listening_record`) uses the same incomplete/complete gate for reflection prompts. LLM must not score/rank/transition matches.
@@ -191,14 +204,14 @@ Canonical AI surface matches iOS `UnifiedChatView` mode switcher:
 
 ha AI Tab lives in `frontend/src/pages/Discover.tsx` (RouteGate allows incomplete archive on `/`). ha2 AI Tab is `projects/src/app/ai/page.tsx`. Mini program AI Tab is `miniprogram/pages/discover/`.
 
-Legacy P3 Discover-only companion overlay is replaced by the three-mode surface above.
+Legacy P3 Discover-only companion overlay is replaced by the four-mode surface above.
 
 ### ha2 mini program (`projects/miniprogram/`)
 
 - Separate package from root `miniprogram/`; open `projects/` in 微信开发者工具 (`miniprogramRoot: miniprogram/`).
 - Calls **ha2 Next APIs** at `https://yqchen.blog/ha2/api` (override `ha2_api_base`); not Harmonix FastAPI.
 - Auth: email/login password → `token` in JSON + `Authorization: Bearer` / `X-Ha2-Session` (web keeps httpOnly cookie).
-- Tabs (mutually exclusive, like iOS): AI | 合拍 **or** 心动 | 我的 — middle label flips when crush `status === 'mutual'`. Details: `docs/ha2-miniprogram.md`.
+- Tabs (mutually exclusive, like iOS): 专属AI | 合拍 **or** 心动 | 我的 — middle label flips when crush `status === 'mutual'`. Details: `docs/ha2-miniprogram.md`.
 - Onboarding summary: structured cards (not JSON dump); confirm via `/onboarding/save` + `POST /profile`.
 - Host deploy: systemd ha2 must use `127.0.0.1` for DB/Redis (not docker DNS `postgres`).
 
@@ -209,10 +222,10 @@ Legacy P3 Discover-only companion overlay is replaced by the three-mode surface 
 - AI Tab three modes + 倾听/陪聊 voice overlays are on `pages/discover/` (see `docs/miniprogram-ai-tab.md`).
 - API base: `https://yqchen.blog/ha/api/v1` (`miniprogram/config.ts`); local override via `wx.setStorageSync('harmonix_api_base', 'http://127.0.0.1:8000/ha/api/v1')`.
 - Open `miniprogram/` (root Harmonix) or `projects/` (ha2) in DevTools; public `appid` is `touristappid`, real AppID goes in `project.private.config.json` (do not use invalid `__LOCAL_WECHAT_APPID__`).
-- Do **not** put `plugins.WechatSI` in `app.json` until the AppID has authorized the plugin — otherwise DevTools startup fails. Opt-in via `app.plugins.wechatSI.example.json`; default voice path is RecorderManager + file ASR.
+- ha2 `app.json` includes `plugins.WechatSI` after MP authorization; open with real AppID in `project.private.config.json`. Do **not** declare the plugin on unauthorized / tourist AppIDs — DevTools will refuse to start.
 - Mini program tab mode is mutually exclusive (custom tab bar, 3 visible entries):
-  - no heartbeat: `AI | 合拍 | 我的` → middle opens `pages/matches`
-  - heartbeat active (`match.status === 'heartbeat'`): `AI | 心动 | 我的` → middle opens `pages/chat`
+  - no heartbeat: `专属AI | 合拍 | 我的` → middle opens `pages/matches`
+  - heartbeat active (`match.status === 'heartbeat'`): `专属AI | 心动 | 我的` → middle opens `pages/chat`
   - Both pages remain in `app.json` `tabBar.list` so `wx.switchTab` works; UI only renders the active middle tab.
 - Streaming uses `wx.request({ enableChunked: true })`; cancel via `requestTask.abort()` + abort-id guards.
 - Voice recording: prefer WechatSI live recognition (interim caption) when plugin available; else `wx.getRecorderManager` → `POST /ai/speech-to-text` → `/voice/text-turn`.
@@ -284,8 +297,8 @@ Covers the deterministic scoring algorithm in `backend/app/utils/scoring.py`. No
 - `Onboarding` — refactored to counsellor-paced open dialogue (no fixed 5-step script)
 - `OnboardingReview` — post-extraction confirmation card with editable/deletable trait tags
 - 3-tab navigation (mutually exclusive):
-  - No heartbeat: `AI | 合拍 | 我的`
-  - Active heartbeat: `AI | 心动 | 我的`
+  - No heartbeat: `专属AI | 合拍 | 我的`
+  - Active heartbeat: `专属AI | 心动 | 我的`
 
 ## 9. P1 additions summary (Week 2)
 
@@ -532,14 +545,11 @@ Migration note:
   - `start_engine_payload` (preferred StartSession JSON for companion/onboarding)
 - Missing any required provider field returns `503 PROVIDER_NOT_CONFIGURED`.
 - iOS voice UI must block listening state on bootstrap/provider connection failure and surface explicit error copy.
-<<<<<<< Updated upstream
 - `companion` / `onboarding` 可由用户显式切换到分段语音：文件 ASR → `/voice/text-turn` → 文字回复。
 - 分段模式不是实时通话，不伪造实时字幕、用户转写或 AI 回复，也不新建历史账本。
-=======
 - iOS Doubao handshake (`RealtimeEngineController`):
   1. wait WebSocket open
   2. send StartConnection as official event-only frame (no sequence)
   3. wait `ConnectionStarted` (50) before StartSession
   4. StartSession uses backend `start_engine_payload` when present, then wait `SessionStarted` (150)
   5.「重新连接」tears down socket + clears `sessionID` before open/bootstrap again
->>>>>>> Stashed changes

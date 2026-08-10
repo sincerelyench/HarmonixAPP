@@ -103,6 +103,26 @@ class UserRelationshipProfile(Base):
     updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
 
 
+class UserIdealGirlfriendProfile(Base):
+    """User-authored virtual ideal girlfriend persona (AI Tab mode).
+
+    Separate from matching `ideal_partner_profile` tags. Not used for scoring /
+    ranking / match state transitions.
+    """
+
+    __tablename__ = "user_ideal_girlfriend_profiles"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    personality_tags: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    personality_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    photo_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+
+
 class MatchPreferences(Base):
     __tablename__ = "match_preferences"
 

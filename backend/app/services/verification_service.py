@@ -215,6 +215,30 @@ class VerificationService:
         await db.refresh(user)
         return file_url
 
+    async def upload_public_image(
+        self,
+        *,
+        user_id: int,
+        folder: str,
+        filename: str,
+        content_type: str,
+        payload: bytes,
+    ) -> str:
+        """Store a public image under `{user_id}/{folder}/…` (avatar-style CDN URL).
+
+        Used for non-verification assets such as ideal-girlfriend reference photos.
+        Does not write `users.avatar_url` or `user_documents`.
+        """
+        safe_folder = (folder or "misc").strip().strip("/") or "misc"
+        object_name = f"{user_id}/{safe_folder}/{uuid4().hex}-{filename}"
+        return await self._upload_object(
+            object_name=object_name,
+            payload=payload,
+            content_type=content_type,
+            doc_type=None,
+            is_avatar=True,
+        )
+
     async def get_status(
         self, db: AsyncSession, user_id: int
     ) -> list[VerificationStatusItem]:

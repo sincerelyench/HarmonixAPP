@@ -1,4 +1,5 @@
 <view class="page">
+  <nav-bar title="注册" show-back="{{true}}" />
   <text class="title">创建账号</text>
   <text class="sub muted">注册后进入 Onboarding</text>
   <text class="label">邮箱</text>

@@ -4,7 +4,7 @@
   right: 0;
   bottom: 0;
   display: flex;
-  height: 100rpx;
+  height: 110rpx;
   padding-bottom: env(safe-area-inset-bottom);
   background: rgba(14, 11, 26, 0.96);
   border-top: 1rpx solid rgba(255, 255, 255, 0.06);
@@ -17,7 +17,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4rpx;
+  gap: 6rpx;
   color: #9C95A8;
 }
 
@@ -26,10 +26,24 @@
 }
 
 .icon {
-  font-size: 28rpx;
+  font-size: 32rpx;
   line-height: 1;
 }
 
+/* Keep below AI mode chip (28rpx); 专属AI is 4 chars — slightly smaller + no wrap */
 .label {
-  font-size: 20rpx;
+  font-size: 22rpx;
+  font-weight: 500;
+  line-height: 1.1;
+  max-width: 100%;
+  padding: 0 4rpx;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.tab-item.active .label {
+  font-weight: 600;
 }

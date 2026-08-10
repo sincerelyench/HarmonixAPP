@@ -1,11 +1,16 @@
 import { asrFromBase64 } from '../api/ai'
 import { toast } from './toast'
 import { normalizeAsrTranscript } from './asrText'
-import { isLiveSpeechAvailable, startLiveSpeech, stopLiveSpeech } from './liveSpeech'
+import {
+  getLiveSpeechProbeDetail,
+  isLiveSpeechAvailable,
+  startLiveSpeech,
+  stopLiveSpeech,
+} from './liveSpeech'
 
 export type VoiceRecorderCallbacks = {
   onTranscript: (text: string) => void
-  /** Streaming interim text from WechatSI when available. Never invents text. */
+  /** Progressive text while capturing. Never invents speech content. */
   onInterim?: (text: string) => void
   onStart?: () => void
   onError?: (msg: string) => void
@@ -15,13 +20,16 @@ export type VoiceRecorder = {
   isRecording: () => boolean
   start: () => void
   stop: () => void
-  /** true when WechatSI path is active for current take */
   usesLiveSpeech: () => boolean
 }
 
+/** WechatSI onRecognize is unreliable on 0.3.5+; use short auto-stop chunks. */
+const LIVE_CHUNK_MS = 3000
+const CHUNK_GAP_MS = 120
+
 /**
- * Voice capture with WechatSI interim when available;
- * otherwise RecorderManager → base64 → ha2 /api/asr (honest「正在聆听…」only).
+ * Prefer WechatSI with chunked progressive captions.
+ * Lazy-init file RecorderManager only for fallback (singleton conflicts with plugin).
  */
 export function createVoiceRecorder(
   onTranscriptOrOpts: ((text: string) => void) | VoiceRecorderCallbacks,
@@ -31,12 +39,31 @@ export function createVoiceRecorder(
       ? { onTranscript: onTranscriptOrOpts }
       : onTranscriptOrOpts
 
-  const recorder = wx.getRecorderManager()
+  type FileRecorder = {
+    start: (opts: Record<string, unknown>) => void
+    stop: () => void
+    onStop: (cb: (res: { tempFilePath: string; duration: number }) => void) => void
+    onError: (cb: (err: { errMsg: string }) => void) => void
+  }
+  let fileRecorder: FileRecorder | null = null
   let recording = false
   let usingLive = false
+  let wantRecording = false
   let busy = false
   let lastText = ''
   let lastAt = 0
+  let warnedFallback = false
+  let announcedLive = false
+  /** Text finalized by completed chunks in this press. */
+  let committed = ''
+  let restartTimer: ReturnType<typeof setTimeout> | null = null
+
+  const clearRestartTimer = () => {
+    if (restartTimer) {
+      clearTimeout(restartTimer)
+      restartTimer = null
+    }
+  }
 
   const emitTranscript = (text: string) => {
     const normalized = normalizeAsrTranscript(text || '')
@@ -50,6 +77,15 @@ export function createVoiceRecorder(
     lastText = normalized
     lastAt = now
     cbs.onTranscript(normalized)
+  }
+
+  const publishProgress = (chunkPartial: string) => {
+    const show = chunkPartial
+      ? committed
+        ? `${committed}${chunkPartial}`
+        : chunkPartial
+      : committed || '正在聆听…'
+    cbs.onInterim?.(show)
   }
 
   const asrFromTempFile = (tempFilePath: string) => {
@@ -91,28 +127,42 @@ export function createVoiceRecorder(
     })
   }
 
-  recorder.onStop((res) => {
-    if (usingLive) return
-    recording = false
-    asrFromTempFile(res.tempFilePath)
-  })
-
-  recorder.onError((err) => {
-    if (usingLive) return
-    recording = false
-    busy = false
-    const msg = err.errMsg || '录音失败'
-    toast(msg)
-    cbs.onError?.(msg)
-  })
+  const ensureFileRecorder = () => {
+    if (fileRecorder) return fileRecorder
+    const recorder = wx.getRecorderManager()
+    recorder.onStop((res) => {
+      if (usingLive) return
+      recording = false
+      wantRecording = false
+      asrFromTempFile(res.tempFilePath)
+    })
+    recorder.onError((err) => {
+      if (usingLive) return
+      recording = false
+      wantRecording = false
+      busy = false
+      const msg = err.errMsg || '录音失败'
+      toast(msg)
+      cbs.onError?.(msg)
+    })
+    fileRecorder = recorder
+    return recorder
+  }
 
   const startRecorderFallback = () => {
     usingLive = false
     recording = true
+    wantRecording = true
+    committed = ''
     cbs.onStart?.()
-    // Honest placeholder only — no fake interim characters.
     cbs.onInterim?.('正在聆听…')
-    recorder.start({
+    if (!warnedFallback) {
+      warnedFallback = true
+      const detail = getLiveSpeechProbeDetail()
+      toast(detail ? `实时插件不可用，松手后出字` : '实时识别不可用，松手后出字')
+      console.warn('[voice] fallback recorder; probe=', detail)
+    }
+    ensureFileRecorder().start({
       duration: 60000,
       sampleRate: 16000,
       numberOfChannels: 1,
@@ -121,84 +171,146 @@ export function createVoiceRecorder(
     })
   }
 
-  const startLive = (): boolean => {
-    if (!isLiveSpeechAvailable()) return false
+  const finishLiveSession = (lastTempPath?: string) => {
+    recording = false
+    usingLive = false
+    wantRecording = false
+    clearRestartTimer()
+    const text = normalizeAsrTranscript(committed)
+    if (text) {
+      emitTranscript(text)
+      committed = ''
+      return
+    }
+    if (lastTempPath) {
+      asrFromTempFile(lastTempPath)
+      return
+    }
+    toast('未识别到语音，请重试或改用文字')
+    cbs.onError?.('未识别到语音')
+  }
+
+  const startLiveChunk = (): boolean => {
+    if (!wantRecording) return false
     usingLive = true
     recording = true
     const ok = startLiveSpeech(
       {
         onStart: () => {
           cbs.onStart?.()
-          cbs.onInterim?.('正在聆听…')
+          if (!committed) cbs.onInterim?.('正在聆听…')
+          else publishProgress('')
         },
-        onInterim: (text) => {
-          if (!recording || !usingLive) return
-          if (text) cbs.onInterim?.(text)
+        onInterim: (partial) => {
+          if (!wantRecording || !usingLive) return
+          // Bonus path if onRecognize still works on some builds.
+          publishProgress(partial)
         },
         onFinal: (res) => {
-          recording = false
-          usingLive = false
           if (res.text) {
-            emitTranscript(res.text)
-          } else if (res.tempFilePath) {
-            asrFromTempFile(res.tempFilePath)
-          } else {
-            toast('未识别到语音，请重试或改用文字')
+            committed = committed ? `${committed}${res.text}` : res.text
           }
+          publishProgress('')
+          if (wantRecording) {
+            // Plugin auto-stopped at chunk duration — continue for progressive UI.
+            clearRestartTimer()
+            restartTimer = setTimeout(() => {
+              restartTimer = null
+              if (!wantRecording) return
+              if (!startLiveChunk()) {
+                finishLiveSession(res.tempFilePath)
+              }
+            }, CHUNK_GAP_MS)
+            return
+          }
+          finishLiveSession(res.tempFilePath)
         },
         onError: (msg) => {
-          recording = false
+          console.warn('[voice] live chunk error:', msg)
+          if (wantRecording && committed) {
+            // Keep what we have; stop rather than silent fail.
+            wantRecording = false
+            finishLiveSession()
+            return
+          }
           usingLive = false
-          // Fall back to file recorder for this take if live path fails mid-flight.
-          console.warn('[voice] liveSpeech error, falling back to recorder:', msg)
+          recording = false
+          wantRecording = false
+          clearRestartTimer()
           startRecorderFallback()
         },
       },
-      { duration: 60000 },
+      { duration: LIVE_CHUNK_MS },
     )
-    if (!ok) {
-      recording = false
-      usingLive = false
-      return false
+    return ok
+  }
+
+  const beginLive = (): boolean => {
+    if (!isLiveSpeechAvailable()) return false
+    wantRecording = true
+    usingLive = true
+    recording = true
+    committed = ''
+    cbs.onStart?.()
+    cbs.onInterim?.('正在聆听…')
+    if (!announcedLive) {
+      announcedLive = true
+      console.log('[voice] WechatSI chunked live', getLiveSpeechProbeDetail())
     }
-    return true
+    return startLiveChunk()
+  }
+
+  const beginCapture = () => {
+    if (recording || wantRecording) return
+    if (beginLive()) return
+    startRecorderFallback()
   }
 
   return {
-    isRecording: () => recording,
+    isRecording: () => recording || wantRecording,
     usesLiveSpeech: () => usingLive,
     start() {
       wx.getSetting({
         success(setting) {
           const ok = setting.authSetting['scope.record']
-          const begin = () => {
-            if (startLive()) return
-            startRecorderFallback()
-          }
           if (ok === false) {
             toast('请在设置中开启麦克风权限')
             wx.openSetting({})
             return
           }
           if (ok) {
-            begin()
+            beginCapture()
             return
           }
           wx.authorize({
             scope: 'scope.record',
-            success: begin,
+            success: beginCapture,
             fail: () => toast('需要麦克风权限才能语音输入'),
+          })
+        },
+        fail: () => {
+          wx.authorize({
+            scope: 'scope.record',
+            success: beginCapture,
+            fail: () => beginCapture(),
           })
         },
       })
     },
     stop() {
-      if (!recording) return
+      if (!recording && !wantRecording) return
+      wantRecording = false
       if (usingLive) {
+        clearRestartTimer()
         stopLiveSpeech()
+        // onFinal will call finishLiveSession when wantRecording is false
         return
       }
-      recorder.stop()
+      try {
+        fileRecorder?.stop()
+      } catch {
+        /* ignore */
+      }
     },
   }
 }

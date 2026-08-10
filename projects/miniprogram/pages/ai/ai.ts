@@ -8,7 +8,10 @@ import {
   AI_TAB_MODES,
   ARCHIVE_DIMENSIONS,
   MODE_SYSTEM_PROMPTS,
+  IDEAL_GF_PERSONALITY_TAGS,
+  aiTabLabel,
   buildCompanionSystemPrompt,
+  buildIdealGirlfriendSystemPrompt,
   buildListeningReflectionPrompt,
   OPENING_MESSAGES,
   PLAN_PAGE_TITLE,
@@ -18,39 +21,66 @@ import {
   defaultAITabMode,
   dimensionsFromCovered,
   hasCompletedOnboarding,
+  idealPartnerCopy,
   inferCoveredFromMessages,
   isArchiveCompleteFromProfile,
+  isIdealGirlfriendProfileReady,
   type AITabMode,
   type DimensionView,
 } from '../../utils/aiTab'
 
+function labelsForGender(gender: string | null | undefined): Record<AITabMode, string> {
+  return {
+    archive: AI_TAB_LABELS.archive,
+    companion: AI_TAB_LABELS.companion,
+    plan: AI_TAB_LABELS.plan,
+    ideal_girlfriend: aiTabLabel('ideal_girlfriend', gender),
+  }
+}
+
+type LocalPlanTask = { id: string; title: string; status: 'pending' | 'done' }
+type LocalIdealProfile = {
+  description: string
+  personality_tags: string[]
+  personality_text: string
+  photo_path?: string
+}
+
+function idealGfSummaryMeta(tags: string[], hasPhoto: boolean, photoLabel = '已选照片'): string {
+  const base = tags.length ? tags.join(' · ') : '无标签'
+  return hasPhoto ? `${base} · ${photoLabel}` : base
+}
+
 interface Msg {
   role: 'user' | 'assistant'
   content: string
+  /** In-progress voice recognition bubble in the chat list. */
+  streaming?: boolean
 }
 
-/** Voice overlay mode — mirrors iOS VoiceChatView companion / listeningRecord. */
-type ListeningKind = 'companion' | 'listening'
+/** Global interaction style under the composer — not a separate overlay. */
+type VoiceKind = 'companion' | 'listening'
 
 function emptyMessages(nickname = ''): Record<AITabMode, Msg[]> {
   return {
     archive: [{ role: 'assistant', content: archiveOpeningMessage(nickname) }],
     companion: [{ role: 'assistant', content: OPENING_MESSAGES.companion }],
     plan: [{ role: 'assistant', content: OPENING_MESSAGES.plan }],
+    ideal_girlfriend: [{ role: 'assistant', content: OPENING_MESSAGES.ideal_girlfriend }],
   }
 }
 
-function hintForKind(kind: ListeningKind): string {
+function hintForKind(kind: VoiceKind): string {
   return kind === 'listening'
-    ? '慢慢说，说完点「我说完了」；会话不会退出'
-    : '点麦克风说话，文字会实时出现在上方'
+    ? '倾听：文字或语音都行；说完点「我说完了」再总结反馈'
+    : '陪聊：文字或语音都行；说完一轮会立刻回复'
 }
 
 Page({
   data: {
     aiMode: 'companion' as AITabMode,
     modes: AI_TAB_MODES,
-    labels: AI_TAB_LABELS,
+    labels: labelsForGender(null),
     planTitle: PLAN_PAGE_TITLE,
     headerTitle: 'AI 陪伴',
     headerSub: '文字 + 语音随时聊',
@@ -62,9 +92,19 @@ Page({
     recording: false,
     scrollInto: '',
     planConfirmed: false,
-    listening: null as ListeningKind | null,
-    listeningHint: '',
-    listenLog: [] as Msg[],
+    planTasks: [] as LocalPlanTask[],
+    planDone: 0,
+    idealGfTitle: idealPartnerCopy(null).pageTitle,
+    idealGfTags: IDEAL_GF_PERSONALITY_TAGS,
+    idealGfEditing: true,
+    idealGfReady: false,
+    idealGfDescription: '',
+    idealGfPersonalityText: '',
+    idealGfSelectedTags: [] as string[],
+    idealGfPhotoPath: '',
+    idealGfSummaryMeta: '无标签',
+    voiceKind: 'companion' as VoiceKind,
+    voiceHint: hintForKind('companion'),
     pendingListenText: '',
     liveCaption: '',
     coverageTip: '',
@@ -78,8 +118,10 @@ Page({
   _didDefault: false,
   _coveredKeys: [] as string[],
   _coverageTipTimer: null as ReturnType<typeof setTimeout> | null,
-  /** When true, next listening transcript flushes via「我说完了」instead of accumulate+restart. */
+  /** Listening: next transcript flush goes to reflection send. */
   _finishingUtterance: false,
+  /** Index of the in-chat streaming user bubble for current voice take. */
+  _voiceBubbleIndex: -1,
 
   onShow() {
     this.getTabBar?.()?.init?.(0)
@@ -105,6 +147,11 @@ Page({
           this.setData({ messagesByMode: byMode })
         }
       }
+      const copy = idealPartnerCopy(user.gender)
+      this.setData({
+        labels: labelsForGender(user.gender),
+        idealGfTitle: copy.pageTitle,
+      })
       if (!this._didDefault) {
         const mode = defaultAITabMode(isArchiveCompleteFromProfile(user.profile))
         this._didDefault = true
@@ -117,49 +164,94 @@ Page({
     if (!this._voice) {
       this._voice = createVoiceRecorder({
         onStart: () => {
-          this.setData({ recording: true, liveCaption: '正在聆听…' })
+          const seed =
+            this.data.voiceKind === 'listening'
+              ? (this.data.pendingListenText || '').trim() || '正在聆听…'
+              : '正在聆听…'
+          this.setData({ recording: true, liveCaption: seed })
+          this._upsertVoiceBubble(seed)
         },
         onInterim: (text) => {
-          if (!this.data.listening && !this.data.recording) return
-          this.setData({ liveCaption: text || '正在聆听…', recording: true })
+          let show = (text || '').trim() || '正在聆听…'
+          if (this.data.voiceKind === 'listening') {
+            const prev = (this.data.pendingListenText || '').trim()
+            if (show !== '正在聆听…' && prev && !show.startsWith(prev)) {
+              show = `${prev}${show}`
+            } else if (show === '正在聆听…' && prev) {
+              show = prev
+            }
+          }
+          this.setData({ liveCaption: show, recording: true })
+          this._upsertVoiceBubble(show)
         },
         onTranscript: (text) => {
           this.setData({ recording: false })
-          if (!this.data.listening) {
-            this.setData({ liveCaption: '' })
-            void this._send(text)
-            return
-          }
-          if (this.data.listening === 'listening') {
+          if (this.data.voiceKind === 'listening') {
             const prev = (this.data.pendingListenText || '').trim()
             const merged = prev ? `${prev}${text}` : text
             this.setData({
               pendingListenText: merged,
               liveCaption: merged,
             })
+            this._upsertVoiceBubble(merged, { streaming: true })
             if (this._finishingUtterance) {
               this._finishingUtterance = false
               void this._sendListening(merged)
-              return
-            }
-            // Keep listening open: restart capture for continuous listen.
-            if (this.data.listening === 'listening' && this._voice) {
-              this._voice.start()
             }
             return
           }
-          // 陪聊：一轮说完即发送，保持 overlay
-          this.setData({ pendingListenText: '', liveCaption: '' })
-          void this._sendListening(text)
+          this.setData({ pendingListenText: '', liveCaption: text })
+          this._upsertVoiceBubble(text, { streaming: false })
+          void this._send(text, { reuseVoiceBubble: true })
         },
         onError: () => {
           this.setData({ recording: false })
+          this._dropEmptyVoiceBubble()
           if (this._finishingUtterance) {
             this._finishingUtterance = false
             this._flushListeningUtterance()
           }
         },
       })
+    }
+  },
+
+  _upsertVoiceBubble(text: string, opts?: { streaming?: boolean }) {
+    const mode = this.data.aiMode
+    const streaming = opts?.streaming !== false
+    const byMode = { ...this.data.messagesByMode }
+    const list = [...byMode[mode]]
+    const idx = this._voiceBubbleIndex
+    if (idx >= 0 && idx < list.length && list[idx].role === 'user') {
+      list[idx] = { role: 'user', content: text, streaming }
+    } else {
+      list.push({ role: 'user', content: text, streaming })
+      this._voiceBubbleIndex = list.length - 1
+    }
+    byMode[mode] = list
+    this.setData({
+      messagesByMode: byMode,
+      messages: list,
+      scrollInto: `m${list.length - 1}`,
+    })
+  },
+
+  _dropEmptyVoiceBubble() {
+    const mode = this.data.aiMode
+    const idx = this._voiceBubbleIndex
+    if (idx < 0) return
+    const byMode = { ...this.data.messagesByMode }
+    const list = [...byMode[mode]]
+    const cur = list[idx]
+    if (
+      cur?.role === 'user' &&
+      cur.streaming &&
+      (!cur.content || cur.content === '正在聆听…')
+    ) {
+      list.splice(idx, 1)
+      byMode[mode] = list
+      this._voiceBubbleIndex = -1
+      this.setData({ messagesByMode: byMode, messages: list, liveCaption: '' })
     }
   },
 
@@ -211,15 +303,30 @@ Page({
   },
 
   _applyMode(mode: AITabMode) {
+    const gender = store.get('user')?.gender
+    const copy = idealPartnerCopy(gender)
     const headerTitle =
-      mode === 'archive' ? '完善档案' : mode === 'plan' ? '吸引力提升' : 'AI 陪伴'
+      mode === 'archive'
+        ? '完善档案'
+        : mode === 'plan'
+          ? '提升计划'
+          : mode === 'ideal_girlfriend'
+            ? copy.pageTitle
+            : 'AI 陪伴'
     const headerSub =
       mode === 'plan'
         ? PLAN_PAGE_TITLE
-        : mode === 'archive'
-          ? '围绕六个方面慢慢了解你'
-          : '文字 + 语音随时聊'
-    const placeholder = mode === 'archive' ? '说说真实想法…' : '输入消息...'
+        : mode === 'ideal_girlfriend'
+          ? copy.pageTitle
+          : mode === 'archive'
+            ? '围绕六个方面慢慢了解你'
+            : '文字 + 语音随时聊'
+    const placeholder =
+      mode === 'archive'
+        ? '说说真实想法…'
+        : mode === 'ideal_girlfriend'
+          ? '和你的理想对象聊聊…'
+          : '输入消息...'
     const messages = this.data.messagesByMode[mode]
     this.setData({
       aiMode: mode,
@@ -227,14 +334,55 @@ Page({
       headerSub,
       placeholder,
       messages,
+      labels: labelsForGender(gender),
+      idealGfTitle: copy.pageTitle,
     })
     if (mode === 'archive') this._refreshArchiveProgress(messages)
+    if (mode === 'ideal_girlfriend') this._loadLocalIdealGf()
+  },
+
+  _loadLocalIdealGf() {
+    try {
+      const raw = wx.getStorageSync('ha2_ideal_gf_profile') as LocalIdealProfile | ''
+      if (!raw || typeof raw !== 'object') return
+      const ready = isIdealGirlfriendProfileReady(raw)
+      const tags = raw.personality_tags || []
+      const photo = raw.photo_path || ''
+      this.setData({
+        idealGfDescription: raw.description || '',
+        idealGfPersonalityText: raw.personality_text || '',
+        idealGfSelectedTags: tags,
+        idealGfPhotoPath: photo,
+        idealGfSummaryMeta: idealGfSummaryMeta(tags, !!photo),
+        idealGfReady: ready,
+        idealGfEditing: !ready,
+      })
+    } catch {
+      /* ignore */
+    }
   },
 
   switchMode(e: WechatMiniprogram.TouchEvent) {
     const mode = String(e.currentTarget.dataset['mode']) as AITabMode
     if (!AI_TAB_MODES.includes(mode)) return
     this._applyMode(mode)
+  },
+
+  switchVoiceKind(e: WechatMiniprogram.TouchEvent) {
+    const kind = String(e.currentTarget.dataset['kind'] || '') as VoiceKind
+    if (kind !== 'companion' && kind !== 'listening') return
+    if (this.data.voiceKind === kind) return
+    this._finishingUtterance = false
+    this._stopVoiceQuiet()
+    this._dropEmptyVoiceBubble()
+    this._voiceBubbleIndex = -1
+    this.setData({
+      voiceKind: kind,
+      voiceHint: hintForKind(kind),
+      pendingListenText: '',
+      liveCaption: '',
+      recording: false,
+    })
   },
 
   onDraft(e: { detail: { value: string } }) {
@@ -245,74 +393,126 @@ Page({
     const text = this.data.draft.trim()
     if (!text) return
     this.setData({ draft: '' })
+    if (this.data.voiceKind === 'listening') {
+      // 倾听：文字也可先写入待总结，或直接当一轮总结输入
+      const prev = (this.data.pendingListenText || '').trim()
+      const merged = prev ? `${prev}\n${text}` : text
+      this.setData({ pendingListenText: merged, liveCaption: merged })
+      void this._sendListening(merged)
+      return
+    }
     void this._send(text)
+  },
+
+  togglePlanTask(e: WechatMiniprogram.TouchEvent) {
+    const id = String(e.currentTarget.dataset['id'] || '')
+    const tasks = (this.data.planTasks || []).map((t) =>
+      t.id === id
+        ? { ...t, status: (t.status === 'done' ? 'pending' : 'done') as 'pending' | 'done' }
+        : t,
+    )
+    this.setData({
+      planTasks: tasks,
+      planDone: tasks.filter((t) => t.status === 'done').length,
+    })
+  },
+
+  onIdealGfDesc(e: { detail: { value: string } }) {
+    this.setData({ idealGfDescription: e.detail.value })
+  },
+  onIdealGfPersonality(e: { detail: { value: string } }) {
+    this.setData({ idealGfPersonalityText: e.detail.value })
+  },
+  onIdealGfTag(e: WechatMiniprogram.TouchEvent) {
+    const tag = String(e.currentTarget.dataset['tag'] || '')
+    const selected = [...(this.data.idealGfSelectedTags || [])]
+    const idx = selected.indexOf(tag)
+    if (idx >= 0) selected.splice(idx, 1)
+    else if (selected.length < 12) selected.push(tag)
+    this.setData({
+      idealGfSelectedTags: selected,
+      idealGfSummaryMeta: idealGfSummaryMeta(selected, !!this.data.idealGfPhotoPath),
+    })
+  },
+  onIdealGfEdit() {
+    this.setData({ idealGfEditing: true })
+  },
+  onIdealGfPickPhoto() {
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      success: (res) => {
+        const path = res.tempFiles?.[0]?.tempFilePath || ''
+        if (path) {
+          this.setData({
+            idealGfPhotoPath: path,
+            idealGfSummaryMeta: idealGfSummaryMeta(this.data.idealGfSelectedTags || [], true),
+          })
+        }
+      },
+    })
+  },
+  onIdealGfSave() {
+    const profile: LocalIdealProfile = {
+      description: (this.data.idealGfDescription || '').trim(),
+      personality_tags: this.data.idealGfSelectedTags || [],
+      personality_text: (this.data.idealGfPersonalityText || '').trim(),
+      photo_path: this.data.idealGfPhotoPath || '',
+    }
+    if (!isIdealGirlfriendProfileReady(profile)) {
+      toast('请填写描述，并选择性格标签或补充性格')
+      return
+    }
+    try {
+      wx.setStorageSync('ha2_ideal_gf_profile', profile)
+    } catch {
+      toast('本地保存失败')
+      return
+    }
+    const byMode = { ...this.data.messagesByMode }
+    byMode.ideal_girlfriend = [
+      {
+        role: 'assistant',
+        content: '我是按你描述塑造的理想伴侣。想先聊聊今天的心情，还是做一次沟通演练？',
+      },
+    ]
+    this.setData({
+      idealGfReady: true,
+      idealGfEditing: false,
+      idealGfSummaryMeta: idealGfSummaryMeta(profile.personality_tags, !!profile.photo_path),
+      messagesByMode: byMode,
+      messages: byMode.ideal_girlfriend,
+    })
+    toast('理想对象档案已保存')
   },
 
   confirmPlan() {
     const mode: AITabMode = 'plan'
+    const tasks: LocalPlanTask[] = [
+      { id: 't1', title: '今天完成一次 15 分钟形象或表达练习', status: 'pending' },
+      { id: 't2', title: '写一段想改进的沟通场景并复盘', status: 'pending' },
+      { id: 't3', title: '安排一次轻量社交/约会节奏练习', status: 'pending' },
+    ]
     const byMode = { ...this.data.messagesByMode }
     byMode[mode] = [
       ...byMode[mode],
       {
         role: 'assistant',
-        content: '好，计划已确认。我们按这些方向慢慢练，你今天想先从哪一项开始？',
+        content: `好，计划已确认，我为你安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
       },
     ]
     this.setData({
       planConfirmed: true,
+      planTasks: tasks,
+      planDone: 0,
       messagesByMode: byMode,
       messages: byMode[mode],
     })
   },
 
-  /** Header「通话」→ voice overlay, default 陪聊 (iOS openVoiceForCurrentMode). */
-  openVoice() {
-    this._enterVoice('companion')
-  },
-
-  switchVoiceMode(e: WechatMiniprogram.TouchEvent) {
-    const kind = String(e.currentTarget.dataset['kind'] || '') as ListeningKind
-    if (kind !== 'companion' && kind !== 'listening') return
-    if (this.data.listening === kind) return
-    this._enterVoice(kind, { keepLog: true })
-  },
-
-  _enterVoice(kind: ListeningKind, opts?: { keepLog?: boolean }) {
-    this._finishingUtterance = false
-    this._stopVoiceQuiet()
-    this.setData({
-      listening: kind,
-      listeningHint: hintForKind(kind),
-      listenLog: opts?.keepLog ? this.data.listenLog : [],
-      pendingListenText: '',
-      liveCaption: '',
-      recording: false,
-    })
-    // 倾听：自动开麦连续录入（对齐 iOS continuous capture / 隐藏 composer mic）
-    if (kind === 'listening' && this._voice) {
-      this._voice.start()
-    }
-  },
-
-  closeListening() {
-    this._finishingUtterance = false
-    this._stopVoiceQuiet()
-    this.setData({
-      listening: null,
-      recording: false,
-      liveCaption: '',
-      pendingListenText: '',
-    })
-  },
-
-  /**
-   * 「我说完了」— keep overlay open; stop mic to flush ASR into pending,
-   * then send reflection turn (listening_record).
-   */
   finishUtterance() {
-    if (this.data.listening !== 'listening') return
+    if (this.data.voiceKind !== 'listening') return
     if (this.data.recording && this._voice) {
-      // Stop → onTranscript with _finishingUtterance sends reflection turn.
       this._finishingUtterance = true
       this._voice.stop()
       return
@@ -331,44 +531,81 @@ Page({
       void this._sendListening(caption)
       return
     }
-    toast('请先说话或录音')
+    toast('请先说话或输入文字')
   },
 
   toggleMic() {
-    if (!this._voice || this.data.listening !== 'companion') return
+    if (!this._voice) return
     if (this.data.recording) {
       this._voice.stop()
       this.setData({ recording: false })
-    } else {
-      this._voice.start()
+      return
     }
+    this.setData({ recording: true, liveCaption: '正在聆听…' })
+    this._voice.start()
   },
 
-  async _send(text: string) {
+  async _send(text: string, opts?: { reuseVoiceBubble?: boolean }) {
     if (this.data.loading || !text.trim()) return
     const mode = this.data.aiMode
     const byMode = { ...this.data.messagesByMode }
-    const history = [...byMode[mode], { role: 'user' as const, content: text }]
-    byMode[mode] = [...history, { role: 'assistant', content: '' }]
+    let list = [...byMode[mode]]
+    let history: Msg[]
+    if (
+      opts?.reuseVoiceBubble &&
+      this._voiceBubbleIndex >= 0 &&
+      this._voiceBubbleIndex < list.length &&
+      list[this._voiceBubbleIndex].role === 'user'
+    ) {
+      list[this._voiceBubbleIndex] = { role: 'user', content: text }
+      history = list.slice(0, this._voiceBubbleIndex + 1)
+      list = [...history, { role: 'assistant', content: '' }]
+      this._voiceBubbleIndex = -1
+    } else {
+      history = [...list, { role: 'user', content: text }]
+      list = [...history, { role: 'assistant', content: '' }]
+      this._voiceBubbleIndex = -1
+    }
+    byMode[mode] = list
     this.setData({
       messagesByMode: byMode,
-      messages: byMode[mode],
+      messages: list,
       loading: true,
-      scrollInto: `m${byMode[mode].length - 1}`,
+      liveCaption: '',
+      scrollInto: `m${list.length - 1}`,
     })
     if (mode === 'archive' || mode === 'companion') this._noteCoverageFromMessages(history)
 
     const user = store.get('user')
     const coveredKeys = mode === 'archive' ? inferCoveredFromMessages(history) : []
-    const systemOverride =
-      mode === 'archive'
-        ? buildArchiveSystemPrompt(user?.nickname || '', coveredKeys)
-        : mode === 'companion'
-          ? buildCompanionSystemPrompt({
-              archiveComplete: isArchiveCompleteFromProfile(user?.profile),
-              coveredKeys: this._coveredKeys,
-            })
-          : undefined
+    let systemOverride: string | undefined
+    if (mode === 'archive') {
+      systemOverride = buildArchiveSystemPrompt(user?.nickname || '', coveredKeys)
+    } else if (mode === 'companion') {
+      systemOverride = buildCompanionSystemPrompt({
+        archiveComplete: isArchiveCompleteFromProfile(user?.profile),
+        coveredKeys: this._coveredKeys,
+      })
+    } else if (mode === 'ideal_girlfriend') {
+      if (!this.data.idealGfReady) {
+        toast('请先完善理想对象档案')
+        this.setData({ loading: false })
+        return
+      }
+      systemOverride = buildIdealGirlfriendSystemPrompt({
+        description: this.data.idealGfDescription,
+        personalityTags: this.data.idealGfSelectedTags,
+        personalityText: this.data.idealGfPersonalityText,
+        hasPhoto: !!this.data.idealGfPhotoPath,
+        gender: user?.gender,
+      })
+    } else if (mode === 'plan' && this.data.planTasks.length) {
+      const prog = `${this.data.planDone}/${this.data.planTasks.length}`
+      const lines = this.data.planTasks
+        .map((t) => `${t.status === 'done' ? '✓' : '○'} ${t.title}`)
+        .join('\n')
+      systemOverride = `${MODE_SYSTEM_PROMPTS.plan}\n\n【任务进度 ${prog}】\n${lines}`
+    }
 
     let assistant = ''
     try {
@@ -412,77 +649,86 @@ Page({
     }
   },
 
+  /** 倾听模式：总结反馈，写入当前 AI Tab 主对话。 */
   async _sendListening(text: string) {
-    if (!this.data.listening || !text.trim()) return
-    // Pause capture while AI replies
+    if (this.data.voiceKind !== 'listening' || !text.trim()) return
+    if (this.data.loading) return
     this._stopVoiceQuiet()
-    const modeForPrompt: AITabMode =
-      this.data.listening === 'companion'
-        ? 'companion'
-        : this.data.aiMode === 'archive'
-          ? 'archive'
-          : 'companion'
-    const userMsg: Msg = { role: 'user', content: text }
-    const prevLog = this.data.listenLog
-    const historyForPrompt = [...prevLog, userMsg]
-    const log = [...prevLog, userMsg, { role: 'assistant' as const, content: '' }]
-    this.setData({ listenLog: log, pendingListenText: '', liveCaption: '' })
-    this._noteCoverageFromMessages(historyForPrompt)
 
-    let assistant = ''
+    const mode = this.data.aiMode
+    const byMode = { ...this.data.messagesByMode }
+    let list = [...byMode[mode]]
+    let history: Msg[]
+    if (
+      this._voiceBubbleIndex >= 0 &&
+      this._voiceBubbleIndex < list.length &&
+      list[this._voiceBubbleIndex].role === 'user'
+    ) {
+      list[this._voiceBubbleIndex] = { role: 'user', content: text }
+      history = list.slice(0, this._voiceBubbleIndex + 1)
+      list = [...history, { role: 'assistant', content: '' }]
+      this._voiceBubbleIndex = -1
+    } else {
+      history = [...list, { role: 'user', content: text }]
+      list = [...history, { role: 'assistant', content: '' }]
+    }
+    byMode[mode] = list
+    this.setData({
+      messagesByMode: byMode,
+      messages: list,
+      loading: true,
+      pendingListenText: '',
+      liveCaption: '',
+      scrollInto: `m${list.length - 1}`,
+    })
+    this._noteCoverageFromMessages(history)
+
     const user = store.get('user')
     const archiveComplete = isArchiveCompleteFromProfile(user?.profile)
-    const coveredKeys =
-      modeForPrompt === 'archive' ? inferCoveredFromMessages(historyForPrompt) : []
+    const coveredKeys = mode === 'archive' ? inferCoveredFromMessages(history) : []
     const system =
-      this.data.listening === 'listening'
+      mode === 'archive'
         ? buildListeningReflectionPrompt({
+            archiveComplete,
+            coveredKeys,
+          })
+        : buildListeningReflectionPrompt({
             archiveComplete,
             coveredKeys: this._coveredKeys,
           })
-        : modeForPrompt === 'archive'
-          ? buildArchiveSystemPrompt(user?.nickname || '', coveredKeys)
-          : modeForPrompt === 'companion'
-            ? buildCompanionSystemPrompt({
-                archiveComplete,
-                coveredKeys: this._coveredKeys,
-              })
-            : MODE_SYSTEM_PROMPTS[modeForPrompt]
 
+    let assistant = ''
     try {
       const { promise } = streamLlmChat(
-        modeForPrompt,
-        historyForPrompt.map((m) => ({ role: m.role, content: m.content })),
+        mode === 'plan' ? 'companion' : mode,
+        history.map((m) => ({ role: m.role, content: m.content })),
         (chunk) => {
           assistant += chunk
-          const copy = [...this.data.listenLog]
-          copy[copy.length - 1] = { role: 'assistant', content: assistant }
-          this.setData({ listenLog: copy })
+          const copy = { ...this.data.messagesByMode }
+          const list = [...copy[mode]]
+          list[list.length - 1] = { role: 'assistant', content: assistant }
+          copy[mode] = list
+          this.setData({ messagesByMode: copy, messages: list, scrollInto: `m${list.length - 1}` })
         },
-        system,
+        system || MODE_SYSTEM_PROMPTS.companion,
       )
       await promise
-      const byMode = { ...this.data.messagesByMode }
-      byMode[modeForPrompt] = [
-        ...byMode[modeForPrompt],
-        userMsg,
-        { role: 'assistant', content: assistant || '我在。' },
-      ]
-      this.setData({
-        messagesByMode: byMode,
-        messages: this.data.aiMode === modeForPrompt ? byMode[modeForPrompt] : this.data.messages,
-        pendingListenText: '',
-      })
-      if (modeForPrompt === 'archive') this._refreshArchiveProgress(byMode.archive)
-    } catch {
-      const copy = [...this.data.listenLog]
-      copy[copy.length - 1] = { role: 'assistant', content: '这一轮没听清，可以再说一次。' }
-      this.setData({ listenLog: copy })
-    } finally {
-      // Resume continuous listen after reflection
-      if (this.data.listening === 'listening' && this._voice) {
-        this._voice.start()
+      if (!assistant) {
+        const copy = { ...this.data.messagesByMode }
+        const list = [...copy[mode]]
+        list[list.length - 1] = { role: 'assistant', content: '我在。可以继续说。' }
+        copy[mode] = list
+        this.setData({ messagesByMode: copy, messages: list })
       }
+      if (mode === 'archive') this._refreshArchiveProgress(this.data.messagesByMode.archive)
+    } catch {
+      const copy = { ...this.data.messagesByMode }
+      const list = [...copy[mode]]
+      list[list.length - 1] = { role: 'assistant', content: '这一轮没听清，可以再说一次。' }
+      copy[mode] = list
+      this.setData({ messagesByMode: copy, messages: list })
+    } finally {
+      this.setData({ loading: false, pendingListenText: '' })
     }
   },
 })

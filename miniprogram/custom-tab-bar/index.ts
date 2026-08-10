@@ -1,8 +1,8 @@
 // custom-tab-bar/index.ts
 //
 // Mutually exclusive 3-tab navigation (iOS / L1):
-//   no heartbeat → AI | 合拍 | 我的
-//   heartbeat active → AI | 心动 | 我的
+//   no heartbeat → 专属AI | 合拍 | 我的
+//   heartbeat active → 专属AI | 心动 | 我的
 // Both matches + chat stay in app.json tabBar.list so switchTab works.
 
 import { store } from '../store/store'
@@ -15,7 +15,7 @@ interface TabDef {
 }
 
 const TAB_AI: TabDef = {
-  text: 'AI',
+  text: '专属AI',
   page: 'pages/discover/discover',
   icon: '✧',
   iconActive: '✧',

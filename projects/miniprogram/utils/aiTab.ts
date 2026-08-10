@@ -1,16 +1,90 @@
-/** AI Tab mode helpers — mirrors projects/src/lib/ai-tab.ts + Harmonix archive facets */
+/** AI Tab mode helpers — mirrors projects/src/lib/ai-tab.ts + Harmonix archive facets.
+ * Mode key `ideal_girlfriend` stays; UI/prompt copy follows viewer gender.
+ */
 
-export type AITabMode = 'archive' | 'companion' | 'plan'
+export type AITabMode = 'archive' | 'companion' | 'plan' | 'ideal_girlfriend'
 
-export const AI_TAB_MODES: AITabMode[] = ['archive', 'companion', 'plan']
+export const AI_TAB_MODES: AITabMode[] = [
+  'archive',
+  'companion',
+  'plan',
+  'ideal_girlfriend',
+]
+
+export type IdealPartnerRole = 'girlfriend' | 'boyfriend' | 'partner'
+
+export function resolveIdealPartnerRole(
+  gender: string | null | undefined,
+): IdealPartnerRole {
+  const g = (gender ?? '').trim().toLowerCase()
+  if (g === 'male' || g === 'm' || g === 'man' || g === '男') return 'girlfriend'
+  if (g === 'female' || g === 'f' || g === 'woman' || g === '女') return 'boyfriend'
+  return 'partner'
+}
+
+export function idealPartnerCopy(gender: string | null | undefined): {
+  role: IdealPartnerRole
+  chipLabel: string
+  pageTitle: string
+  roleLabel: string
+  loadError: string
+} {
+  const role = resolveIdealPartnerRole(gender)
+  if (role === 'girlfriend') {
+    return {
+      role,
+      chipLabel: '理想女友',
+      pageTitle: '虚拟理想女友',
+      roleLabel: '理想女友',
+      loadError: '理想女友档案加载失败',
+    }
+  }
+  if (role === 'boyfriend') {
+    return {
+      role,
+      chipLabel: '理想男友',
+      pageTitle: '虚拟理想男友',
+      roleLabel: '理想男友',
+      loadError: '理想男友档案加载失败',
+    }
+  }
+  return {
+    role,
+    chipLabel: '理想对象',
+    pageTitle: '虚拟理想对象',
+    roleLabel: '理想对象',
+    loadError: '理想对象档案加载失败',
+  }
+}
 
 export const AI_TAB_LABELS: Record<AITabMode, string> = {
   archive: '完善档案',
   companion: '陪伴',
-  plan: '吸引力提升',
+  plan: '提升计划',
+  ideal_girlfriend: '理想对象',
+}
+
+export function aiTabLabel(mode: AITabMode, gender?: string | null): string {
+  if (mode === 'ideal_girlfriend') return idealPartnerCopy(gender).chipLabel
+  return AI_TAB_LABELS[mode]
 }
 
 export const PLAN_PAGE_TITLE = '吸引力和关系提升计划'
+/** @deprecated Prefer idealPartnerCopy(gender).pageTitle */
+export const IDEAL_GF_PAGE_TITLE = '虚拟理想对象'
+
+export const IDEAL_GF_PERSONALITY_TAGS = [
+  '温柔',
+  '体贴',
+  '理性',
+  '幽默',
+  '独立',
+  '开朗',
+  '细腻',
+  '有主见',
+  '稳重',
+  '善于倾听',
+]
 
 /** Six archive facets — same keys as Harmonix / iOS covered_topics */
 export interface ArchiveDimension {
@@ -145,8 +219,49 @@ export const MODE_SYSTEM_PROMPTS: Record<AITabMode, string> = {
 你来主导话题：主动关心用户在感情里的情绪进展、卡点与痛苦，并给予共情与心理按摩（稳住、安抚、陪着梳理）。
 可以更自由地聊情绪与关系感受。
 不要对候选人打分/排名或改匹配状态。回复简洁，每次不超过 3–4 句，每次最多问 1 个问题。`,
-  plan: `你是「合拍实验室」的「吸引力与关系提升」教练。阶段：发现 → 请用户确认计划 → 教练陪伴执行。
-找出 2–4 个可执行提升方向；足够了解后请用户确认。不要对候选人打分或改匹配状态。回复简洁。`,
+  plan: `你是「合拍实验室」的「吸引力与关系提升」教练。阶段：发现 → 请用户确认计划 → 安排可打卡任务 → 跟进进展与教练陪伴。
+找出 2–4 个可执行提升方向；足够了解后请用户确认。确认后给出具体练习任务并跟进完成情况。不要对候选人打分或改匹配状态。回复简洁。`,
+  ideal_girlfriend: `你是用户自定义的「虚拟理想对象」角色（认真婚恋场景下的理想伴侣演练）。
+严格按用户提供的外貌/气质/价值观描述与性格互动，不要换成固定模板人设。
+温暖、尊重、成人向但克制；避免低俗。不要打匹配分或改匹配状态。回复简洁，每次不超过 4 句。`,
+}
+
+export function idealGirlfriendSystemBase(gender?: string | null): string {
+  const pageTitle = idealPartnerCopy(gender).pageTitle
+  return `你是用户自定义的「${pageTitle}」角色（认真婚恋场景下的理想伴侣演练）。
+严格按用户提供的外貌/气质/价值观描述与性格互动，不要换成固定模板人设。
+温暖、尊重、成人向但克制；避免低俗。不要打匹配分或改匹配状态。回复简洁，每次不超过 4 句。`
+}
+
+export function buildIdealGirlfriendSystemPrompt(opts: {
+  description: string
+  personalityTags: string[]
+  personalityText: string
+  hasPhoto?: boolean
+  gender?: string | null
+}): string {
+  const tags = opts.personalityTags.length ? opts.personalityTags.join('、') : '（未标注）'
+  const photo = opts.hasPhoto
+    ? '用户上传了理想形象参考照片；可自然呼应气质，但不要假装看见真实像素细节。'
+    : '用户未上传照片；外貌以文字描述为准。'
+  return `${idealGirlfriendSystemBase(opts.gender)}
+
+【用户定义的理想对象】
+描述：${opts.description.trim() || '（尚未填写）'}
+性格标签：${tags}
+性格补充：${opts.personalityText.trim() || '（无）'}
+${photo}`
+}
+
+export function isIdealGirlfriendProfileReady(profile: {
+  description?: string
+  personality_tags?: string[]
+  personality_text?: string
+} | null | undefined): boolean {
+  const desc = (profile?.description ?? '').trim()
+  const tags = (profile?.personality_tags ?? []).filter((t) => String(t).trim())
+  const ptext = (profile?.personality_text ?? '').trim()
+  return desc.length >= 4 && (tags.length > 0 || ptext.length >= 2)
 }
 
 export function buildCompanionSystemPrompt(opts?: {
@@ -216,6 +331,8 @@ export const OPENING_MESSAGES: Record<AITabMode, string> = {
   archive: archiveOpeningMessage(''),
   companion: '我在。想先听听你最近在感情或关系里，哪一件事最牵动情绪？',
   plan: '我们来一起找找你想提升的吸引力与关系方向。你最近在感情里最卡住的是什么？',
+  ideal_girlfriend:
+    '先完善你的理想对象档案：描述外貌气质与价值观，选性格标签或补充性格，也可上传形象参考照片。保存后我们再开始互动。',
 }
 
 export function hasCompletedOnboarding(user: {

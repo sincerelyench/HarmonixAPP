@@ -15,7 +15,7 @@ struct MainTabShellView: View {
             UnifiedChatView(store: store)
                 .tag(MainTab.ai)
                 .tabItem {
-                    Label("AI", systemImage: "sparkles")
+                    Label("专属AI", systemImage: "sparkles")
                 }
 
             RelationshipHubView(store: store)

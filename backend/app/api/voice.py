@@ -535,19 +535,6 @@ async def bootstrap_session(
             "message_count": onboard_session.message_count,
         }
     elif payload.mode == "listening_record":
-<<<<<<< Updated upstream
-        onboard_state = await onboard_chat_service.get_state(user_id=current_user_id, db=db)
-        if onboard_state is not None:
-            conversation_context = {
-                "session_id": onboard_state.session_id,
-                "opening_message": "",
-                "covered_topics": onboard_state.covered_topics,
-                "insights": getattr(onboard_state, "insights", []),
-                "can_extract": onboard_state.can_extract,
-                "phase": onboard_state.phase,
-                "message_count": onboard_state.message_count,
-            }
-=======
         conversation_context = await _listening_record_conversation_context(
             db=db,
             user_id=current_user_id,
@@ -558,7 +545,6 @@ async def bootstrap_session(
             db=db,
             user_id=current_user_id,
         )
->>>>>>> Stashed changes
 
     _voice_log(
         "voice.bootstrap.succeeded",
@@ -1115,6 +1101,7 @@ async def text_turn(
             await _mirror_voice_text_turn_to_conversation(
                 db=db,
                 session=session,
+                turn_id=turn_id,
                 user_message=text,
                 assistant_message=assistant_message or None,
             )
@@ -1126,25 +1113,11 @@ async def text_turn(
 
         if session.mode == "listening_record":
             try:
-<<<<<<< Updated upstream
-                await _mirror_voice_text_turn_to_conversation(
-                    db=db,
-                    session=session,
-                    turn_id=turn_id,
-=======
                 await onboard_chat_service.record_topics_from_turn(
                     user_id=current_user_id,
->>>>>>> Stashed changes
                     user_message=text,
                     assistant_message=assistant_message,
                     db=db,
-<<<<<<< Updated upstream
-                    session=session,
-                    turn_id=turn_id,
-                    user_message=text,
-                    assistant_message=None,
-=======
->>>>>>> Stashed changes
                 )
             except Exception as exc:
                 logger.warning(

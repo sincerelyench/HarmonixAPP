@@ -109,6 +109,18 @@ CREATE TABLE IF NOT EXISTS user_relationship_profiles (
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
+-- AI Tab「虚拟理想女友」：用户自定义理想对象档案（描述+性格+可选照片）。
+-- 独立于匹配用 ideal_partner_profile；不做评分/排名/状态流转。
+CREATE TABLE IF NOT EXISTS user_ideal_girlfriend_profiles (
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  description TEXT NOT NULL DEFAULT '',
+  personality_tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+  personality_text TEXT NOT NULL DEFAULT '',
+  photo_url TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS match_preferences (
   user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   min_age INT,

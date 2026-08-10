@@ -13,7 +13,7 @@ interface TabItem {
 const tabs: TabItem[] = [
   {
     key: "ai",
-    label: "AI",
+    label: "专属AI",
     path: "/ai",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-6 w-6">
@@ -67,7 +67,7 @@ export function BottomNav() {
               key={tab.key}
               onClick={() => router.push(tab.path)}
               className={cn(
-                "flex flex-col items-center gap-1 rounded-xl px-4 py-2 transition-all duration-200",
+                "flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl px-2 py-2 transition-all duration-200",
                 active
                   ? "text-[#F5C9A8]"
                   : "text-[#9C95A8] hover:text-[#F2EDE5]"
@@ -79,7 +79,9 @@ export function BottomNav() {
               )}>
                 {tab.icon}
               </div>
-              <span className="text-xs font-medium">{tab.label}</span>
+              <span className="max-w-full truncate whitespace-nowrap text-[11px] font-medium tracking-tight">
+                {tab.label}
+              </span>
             </button>
           );
         })}

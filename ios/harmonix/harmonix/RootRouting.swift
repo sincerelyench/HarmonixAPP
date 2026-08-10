@@ -13,21 +13,70 @@ enum RootRoute: Equatable {
     case main
 }
 
-/// AI Tab surface modes (完善档案 / 陪伴 / 吸引力提升).
-/// Compact tab label for `.plan` is 「吸引力提升」; page titles use full
-/// 「吸引力和关系提升计划」 (see `ImprovementPlanView`).
+/// Ideal-partner persona direction from `users.gender`.
+/// Mode API key stays `ideal_girlfriend`; UI/prompt copy follows this role.
+enum IdealPartnerRole: Equatable {
+    case girlfriend
+    case boyfriend
+    case partner
+
+    /// Accepts male/female/男/女; unknown/other → neutral partner.
+    static func resolve(gender: String?) -> IdealPartnerRole {
+        let g = (gender ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        if ["male", "m", "man", "男"].contains(g) { return .girlfriend }
+        if ["female", "f", "woman", "女"].contains(g) { return .boyfriend }
+        return .partner
+    }
+
+    var chipLabel: String {
+        switch self {
+        case .girlfriend: return "理想女友"
+        case .boyfriend: return "理想男友"
+        case .partner: return "理想对象"
+        }
+    }
+
+    var pageTitle: String {
+        switch self {
+        case .girlfriend: return "虚拟理想女友"
+        case .boyfriend: return "虚拟理想男友"
+        case .partner: return "虚拟理想对象"
+        }
+    }
+
+    var loadError: String {
+        switch self {
+        case .girlfriend: return "理想女友档案加载失败"
+        case .boyfriend: return "理想男友档案加载失败"
+        case .partner: return "理想对象档案加载失败"
+        }
+    }
+}
+
+/// AI Tab surface modes (完善档案 / 陪伴 / 提升计划 / 理想对象).
+/// Compact chip labels fit a 4-up switcher; page titles use full product names
+/// (提升计划 → 「吸引力和关系提升计划」; ideal → gender-aware 虚拟理想*).
 enum AITabMode: String, CaseIterable, Identifiable, Equatable {
     case archive
     case companion
     case plan
+    case idealGirlfriend = "ideal_girlfriend"
 
     var id: String { rawValue }
 
+    /// Static fallback (neutral). Prefer `title(gender:)`.
     var title: String {
+        title(gender: nil)
+    }
+
+    func title(gender: String?) -> String {
         switch self {
         case .archive: return "完善档案"
         case .companion: return "陪伴"
-        case .plan: return "吸引力提升"
+        case .plan: return "提升计划"
+        case .idealGirlfriend: return IdealPartnerRole.resolve(gender: gender).chipLabel
         }
     }
 }

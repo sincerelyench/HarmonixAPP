@@ -15,6 +15,7 @@ from app.api import (
     conversation_router,
     decision_router,
     heartbeat_router,
+    ideal_girlfriend_router,
     improvement_router,
     match_router,
     memory_router,
@@ -69,6 +70,7 @@ app.include_router(verification_router, prefix=settings.api_prefix)
 app.include_router(ai_router, prefix=settings.api_prefix)
 app.include_router(companion_router, prefix=settings.api_prefix)
 app.include_router(improvement_router, prefix=settings.api_prefix)
+app.include_router(ideal_girlfriend_router, prefix=settings.api_prefix)
 app.include_router(memory_router, prefix=settings.api_prefix)
 app.include_router(voice_router, prefix=settings.api_prefix)
 

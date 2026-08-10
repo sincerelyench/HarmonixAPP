@@ -7,17 +7,19 @@ Purpose: ultra-compact context for agents before coding.
 - Chinese name: 合拍实验室 / English name: **Harmonix**
 - Domain: serious relationship matching + AI coaching MVP
 - Core path: Intro (4-step, forced on first launch) → Onboarding (counsellor-paced) → OnboardingReview → Matches → mutual confirm → heartbeat
-- Navigation: 3-tab mutually exclusive — AI | 合拍 (no heartbeat / no mutual) or AI | 心动 (heartbeat active / mutual contact) | 我的；never show 合拍+心动 as two tabs
-- AI Tab modes (iOS / ha / ha2 / miniprogram): 完善档案 | 陪伴 | 吸引力提升 — switchable anytime
+- Navigation: 3-tab mutually exclusive — 专属AI | 合拍 (no heartbeat / no mutual) or 专属AI | 心动 (heartbeat active / mutual contact) | 我的；never show 合拍+心动 as two tabs
+- AI Tab modes (iOS / ha / ha2 / miniprogram): 完善档案 | 陪伴 | 提升计划 | 理想对象 — switchable anytime
   - Archive incomplete (`onboarding_stage` not in traits_extracted/active/completed/confirmed) → default 完善档案
   - Archive complete → default 陪伴
-  - 完善档案: onboard-chat + onboarding voice (AI 倾听模式); sparse covered_topics progress
-  - 陪伴: companion chat/voice (+ 倾听记录 entry); soft archive steer while incomplete
+  - 完善档案: onboard-chat (+ 同页麦/陪聊|倾听); Onboarding「进入语音」仍可开 Doubao realtime `VoiceChatView`
+  - 陪伴: companion chat; soft archive steer while incomplete
     - Archive incomplete (`needs_archive_collection`): companion + listening stay 婚恋-focused (关系期待/择偶/情感/矛盾/家庭规划) and collect facets; no unrelated chitchat
     - Archive complete: free-form emotional support / 心理按摩 OK
-  - 吸引力提升 (tab short label; page title 吸引力和关系提升计划): growth plan + improvement coach (discover → confirm → coaching) on ha/miniprogram; ha2 uses local LLM coach prompts
-  - Web/miniprogram voice: `/voice/session/open` + ASR + `/voice/text-turn` (not Doubao realtime WS); 「我说完了」 ends utterance and keeps session open
-  - ha2 mini (`projects/miniprogram`): AI「通话」→ overlay with 陪聊/倾听 tabs (no composer mic); WechatSI interim only if plugin authorized + declared; else「正在聆听…」（勿在未授权时写 `app.json` plugins）
+  - 提升计划 (chip; page title 吸引力和关系提升计划): discover → confirm → **tasks + progress** → coaching; task complete/feedback is deterministic (not LLM match state)
+  - 理想对象 (mode key `ideal_girlfriend`): chip/page/prompt follow `users.gender` — male→理想女友, female→理想男友, unknown/other→理想对象; user-authored persona (描述 + 性格 + 可选照片) → chat; no match scoring
+  - iOS AI Tab / ha2 mini: 无右上角「通话」全屏入口；composer = 输入 + 麦 + 发送；下方全局 陪聊|倾听（均可文字+语音）；识别过程写入对话区用户气泡
+  - Web/miniprogram / iOS AI Tab inline voice: ASR（或 WechatSI）+ chat / `/voice/text-turn`；「我说完了」结束倾听本轮并保持会话
+  - ha2 mini (`projects/miniprogram`): WechatSI interim；用已授权真实 AppID
 - Welcome page: **deleted** (P3). Replaced by Intro Step 4 (profile form + ConsentModal).
 
 ## LLM Boundary
@@ -33,17 +35,10 @@ Purpose: ultra-compact context for agents before coding.
 - Backend: FastAPI async (`backend/app`)
 - Data: PostgreSQL + pgvector, Redis, MinIO (local/dev) or Tencent COS when `COS_SECRET_ID`/`COS_SECRET_KEY` set; presigned via `GET /verify/doc/{doc_id}/url`
 - Frontend: React + TypeScript (`frontend/src`)
-<<<<<<< Updated upstream
-- iOS app: native iOS client (active client target)
-- Mini Program: native WeChat + TypeScript (`miniprogram/`, legacy unless explicitly requested)
-- Active debug client: iOS real device (network assumptions must follow device constraints)
-- AI providers: Doubao only，统一经 `backend/app/ai/` 能力网关按 purpose 路由
-=======
 - iOS app: native iOS client (active client track)
 - Mini Program: native WeChat + TypeScript (`miniprogram/`, active client track in parallel with iOS); ha2 port at `projects/miniprogram/` (ha2 Next `/ha2/api`, see `docs/ha2-miniprogram.md`)
 - Active debug: iOS real device + miniprogram (network assumptions must follow each client’s constraints)
 - AI providers: Doubao only (Ark for chat/embedding, Speech for ASR/realtime)
->>>>>>> Stashed changes
 - Embedding dimension baseline: `2048`
 - Embedding 记录包含 model / dim / content hash / schema version；不一致时 plain recall 降级
 

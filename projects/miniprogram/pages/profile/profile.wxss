@@ -1,5 +1,5 @@
-.page { padding: 32rpx 32rpx 160rpx; }
-.header { display: flex; gap: 24rpx; align-items: center; margin-bottom: 28rpx; }
+.page { padding: 0 32rpx 160rpx; }
+.header { display: flex; gap: 24rpx; align-items: center; margin: 24rpx 0 28rpx; }
 .avatar {
   width: 112rpx; height: 112rpx; border-radius: 50%;
   background: linear-gradient(135deg, rgba(245,201,168,0.3), rgba(155,127,232,0.3));

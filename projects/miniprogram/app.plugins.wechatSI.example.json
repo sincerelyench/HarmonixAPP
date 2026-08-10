@@ -1,5 +1,5 @@
 {
-  "_comment": "OPTIONAL — copy the plugins block into app.json ONLY after WechatSI is authorized for your AppID (mp.weixin.qq.com → 设置 → 第三方设置 → 添加插件 → wx069ba97219f66d99). Declaring plugins without authorization makes DevTools refuse to start the project.",
+  "_comment": "Reference copy. ha2 app.json already includes this plugins block after MP authorization (微信同声传译 wx069ba97219f66d99 @ 0.3.5). If you remove plugins from app.json to debug touristappid startup, re-merge this block before expecting interim captions. Version must match the plugin version enabled in MP admin.",
   "plugins": {
     "WechatSI": {
       "version": "0.3.5",

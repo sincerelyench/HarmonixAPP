@@ -1,36 +1,52 @@
 import SwiftUI
 
-/// C2: the improvement-plan detail page.
+/// Attraction improvement plan: growth items + coaching tasks after confirm.
 ///
-/// Reachable from both the AI Tab and the Profile tab. It renders the full
-/// growth plan (every item, prioritized by the order the backend returns) with
-/// the supporting relationship priorities for context. Items are shown verbatim
-/// from `relationship-profile.growth_plan`; nothing is fabricated when the plan
-/// is empty.
+/// Embedded in AI Tab or opened from Profile. Loads `/improvement/session` for
+/// task progress when available; falls back to `relationship-profile.growth_plan`.
 struct ImprovementPlanView: View {
     @Bindable var store: AppStore
-    /// When embedded in the AI Tab mode switcher, hide the nav title (mode chip already labels it).
     var embedded: Bool = false
 
     @State private var isLoading = false
     @State private var profile: RelationshipProfileResponse?
+    @State private var session: ImprovementSessionResponse?
+    @State private var tasks: [ImprovementTaskItem] = []
+    @State private var progress: ImprovementProgressInfo?
     @State private var loadError: String?
+    @State private var busyTaskID: String?
+    @State private var confirming = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 headerCard
 
-                if isLoading && profile == nil {
+                if isLoading && profile == nil && session == nil {
                     ProgressView("正在加载吸引力和关系提升计划...")
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 40)
-                } else if let profile {
-                    planCard(profile)
-                    if !profile.relationshipPriorities.isEmpty {
-                        prioritiesCard(profile)
+                } else {
+                    if let profile {
+                        planCard(profile)
+                        if !profile.relationshipPriorities.isEmpty {
+                            prioritiesCard(profile)
+                        }
                     }
-                } else if loadError != nil {
+                    if let session, session.phase == "awaiting_confirm" || !(session.proposedFocus.isEmpty) && session.phase != "coaching" {
+                        confirmCard(session)
+                    }
+                    if !tasks.isEmpty {
+                        tasksCard
+                    } else if session?.phase == "coaching" {
+                        Text("计划已确认。若任务尚未生成，请稍后下拉刷新；或继续在对话里让教练安排练习。")
+                            .font(.caption)
+                            .foregroundStyle(HXColor.textSecondary)
+                            .hxCard()
+                    }
+                }
+
+                if loadError != nil {
                     HXInlineRetry(
                         title: "暂时无法加载吸引力和关系提升计划",
                         message: "请检查网络后重试"
@@ -45,12 +61,8 @@ struct ImprovementPlanView: View {
         .navigationTitle(embedded ? "" : "吸引力和关系提升计划")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(embedded ? .hidden : .automatic, for: .navigationBar)
-        .task {
-            await load()
-        }
-        .refreshable {
-            await load()
-        }
+        .task { await load() }
+        .refreshable { await load() }
     }
 
     private var headerCard: some View {
@@ -58,10 +70,16 @@ struct ImprovementPlanView: View {
             Text("吸引力和关系提升计划")
                 .hxHeadline()
 
-            Text("这些建议来自你的结构化婚恋档案，按优先级排序。先从靠前的方向开始，会更高效地改善你的关系体验。")
+            Text("确认计划后会安排可打卡任务并跟进进展。不会对合拍候选人打分或改匹配状态。")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
                 .lineSpacing(3)
+
+            if let progress, progress.total > 0 {
+                Text("任务进度 \(progress.done)/\(progress.total)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(HXColor.accent)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .hxCard()
@@ -93,6 +111,88 @@ struct ImprovementPlanView: View {
             }
         }
         .hxCard()
+    }
+
+    private func confirmCard(_ session: ImprovementSessionResponse) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("待确认提升方向")
+                .font(.headline)
+            ForEach(session.proposedFocus, id: \.key) { focus in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(focus.title)
+                        .font(.subheadline.weight(.semibold))
+                    Text(focus.reason)
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textSecondary)
+                }
+            }
+            Button {
+                Task { await confirmPlan(session) }
+            } label: {
+                Text(confirming ? "确认中…" : "确认提升计划并安排任务")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(HXColor.accent, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .disabled(confirming)
+        }
+        .hxCard()
+    }
+
+    private var tasksCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("练习任务")
+                    .font(.headline)
+                Spacer()
+                if let progress {
+                    Text("\(progress.done)/\(progress.total)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(HXColor.textTertiary)
+                }
+            }
+            ForEach(tasks) { task in
+                taskRow(task)
+            }
+        }
+        .hxCard()
+    }
+
+    private func taskRow(_ task: ImprovementTaskItem) -> some View {
+        let done = task.status == "done"
+        return HStack(alignment: .top, spacing: 10) {
+            Button {
+                Task { await toggleTask(task) }
+            } label: {
+                Image(systemName: done ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(done ? HXColor.accent : HXColor.textTertiary)
+            }
+            .buttonStyle(.plain)
+            .disabled(busyTaskID == task.id)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(task.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(done ? HXColor.textTertiary : HXColor.textPrimary)
+                    .strikethrough(done)
+                if let detail = task.detail, !detail.isEmpty {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textSecondary)
+                }
+                if let feedback = task.feedback, !feedback.isEmpty {
+                    Text("反馈：\(feedback)")
+                        .font(.caption2)
+                        .foregroundStyle(HXColor.accent)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(10)
+        .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private func planRow(priority: Int, detail: String) -> some View {
@@ -163,13 +263,56 @@ struct ImprovementPlanView: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            profile = try await store.userService.relationshipProfile()
+            async let profileTask = store.userService.relationshipProfile()
+            async let sessionTask = store.improvementService.getSession()
+            profile = try await profileTask
+            let s = try await sessionTask
+            session = s
+            tasks = s.tasks ?? []
+            progress = s.progress
             loadError = nil
         } catch {
             loadError = error.localizedDescription
             if profile != nil {
                 store.errorMessage = error.localizedDescription
             }
+        }
+    }
+
+    private func confirmPlan(_ session: ImprovementSessionResponse) async {
+        confirming = true
+        defer { confirming = false }
+        do {
+            let keys = session.proposedFocus.map(\.key)
+            let res = try await store.improvementService.confirm(
+                sessionID: session.sessionId,
+                selectedKeys: keys.isEmpty ? nil : keys
+            )
+            tasks = res.tasks ?? []
+            progress = res.progress
+            store.showToast("提升计划已确认，任务已安排")
+            await load()
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func toggleTask(_ task: ImprovementTaskItem) async {
+        guard let sessionID = session?.sessionId else { return }
+        busyTaskID = task.id
+        defer { busyTaskID = nil }
+        let next = task.status == "done" ? "pending" : "done"
+        do {
+            let res = try await store.improvementService.updateTask(
+                taskID: task.id,
+                sessionID: sessionID,
+                status: next,
+                feedback: nil
+            )
+            tasks = res.tasks
+            progress = res.progress
+        } catch {
+            store.errorMessage = error.localizedDescription
         }
     }
 }

@@ -144,14 +144,14 @@ export function App() {
 
   const tabs = hasHeartbeat
     ? [
-        { to: "/",        label: "AI",   Icon: IconAI       },
-        { to: "/chat",    label: "消息", Icon: IconHeartbeat },
-        { to: "/profile", label: "我的",  Icon: IconMatches   },
+        { to: "/",        label: "专属AI", Icon: IconAI       },
+        { to: "/chat",    label: "消息",   Icon: IconHeartbeat },
+        { to: "/profile", label: "我的",   Icon: IconMatches   },
       ]
     : [
-        { to: "/",        label: "AI",   Icon: IconAI      },
-        { to: "/matches", label: "合拍", Icon: IconMatches  },
-        { to: "/profile", label: "我的",  Icon: IconMatches },
+        { to: "/",        label: "专属AI", Icon: IconAI      },
+        { to: "/matches", label: "合拍",   Icon: IconMatches  },
+        { to: "/profile", label: "我的",   Icon: IconMatches },
       ];
 
   return (
@@ -241,7 +241,7 @@ export function App() {
                 >
                   <tab.Icon active={isActive} />
                   <span
-                    className="text-[10px] font-medium"
+                    className="max-w-full truncate whitespace-nowrap px-0.5 text-center text-[10px] font-medium tracking-tight"
                     style={{ color: isActive ? "var(--color-primary)" : "var(--color-text-secondary)" }}
                   >
                     {tab.to === "/matches" && matchCount > 0 ? (

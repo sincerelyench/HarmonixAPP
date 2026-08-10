@@ -5,7 +5,7 @@
   align-items: stretch;
   background: #ffffff;
   border-top: 1rpx solid #f5f0f0;
-  height: 100rpx;
+  height: 110rpx;
   padding-bottom: env(safe-area-inset-bottom);
   box-shadow: 0 -4rpx 20rpx rgba(0,0,0,0.04);
 }
@@ -50,13 +50,20 @@
   transform: translateY(-2rpx);
 }
 
-/* ── Label ── */
+/* ── Label（专属AI 四字：略小字号、不换行） ── */
 .tab-label {
-  font-size: 20rpx;
+  font-size: 22rpx;
   color: #b0b8c8;
   font-weight: 500;
   line-height: 1;
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
+  max-width: 100%;
+  padding: 0 4rpx;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  box-sizing: border-box;
 }
 
 .tab-label--active {

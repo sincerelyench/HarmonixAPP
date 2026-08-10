@@ -8,18 +8,29 @@ import { BottomNav } from "@/components/bottom-nav";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
 import {
-  AI_TAB_LABELS,
   AI_TAB_MODES,
+  IDEAL_GF_PERSONALITY_TAGS,
   MODE_SYSTEM_PROMPTS,
   PLAN_PAGE_TITLE,
+  aiTabLabel,
   defaultAITabMode,
+  idealPartnerCopy,
   isArchiveCompleteFromProfile,
+  isIdealGirlfriendProfileReady,
   inferCoveredFromMessages,
   archiveTopicLabel,
   buildCompanionSystemPrompt,
+  buildIdealGirlfriendSystemPrompt,
   buildListeningReflectionPrompt,
   type AITabMode,
 } from "@/lib/ai-tab";
+
+type LocalPlanTask = { id: string; title: string; status: "pending" | "done" };
+type LocalIdealProfile = {
+  description: string;
+  personality_tags: string[];
+  personality_text: string;
+};
 import { Sparkles, Loader2, MessageCircle, Phone, AudioWaveform, X } from "lucide-react";
 
 interface Message {
@@ -40,8 +51,20 @@ export default function AITabPage() {
     archive: [{ role: "assistant", content: "你好，我们开始建立你的档案吧。你最近的工作生活节奏是怎样的？" }],
     companion: [{ role: "assistant", content: "我在。想先听听你最近在感情或关系里，哪一件事最牵动情绪？" }],
     plan: [{ role: "assistant", content: "我们来一起找找你想提升的吸引力与关系方向。你最近在感情里最卡住的是什么？" }],
+    ideal_girlfriend: [
+      {
+        role: "assistant",
+        content:
+          "先完善你的理想对象档案：描述外貌气质与价值观，选性格标签或补充性格。保存后我们再开始互动。",
+      },
+    ],
   });
   const [planConfirmed, setPlanConfirmed] = useState(false);
+  const [planTasks, setPlanTasks] = useState<LocalPlanTask[]>([]);
+  const [idealEditing, setIdealEditing] = useState(true);
+  const [idealDescription, setIdealDescription] = useState("");
+  const [idealPersonalityText, setIdealPersonalityText] = useState("");
+  const [idealTags, setIdealTags] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [textDialogOpen, setTextDialogOpen] = useState(false);
   const [listening, setListening] = useState<ListeningKind>(null);
@@ -100,6 +123,24 @@ export default function AITabPage() {
           }, 2600);
         }
       }
+      if (
+        mode === "ideal_girlfriend" &&
+        !isIdealGirlfriendProfileReady({
+          description: idealDescription,
+          personality_tags: idealTags,
+          personality_text: idealPersonalityText,
+        })
+      ) {
+        setMessagesByMode((prev) => ({
+          ...prev,
+          [mode]: [
+            ...prev[mode],
+            { role: "assistant", content: "请先完善理想对象档案（描述 + 性格）后再开始对话。" },
+          ],
+        }));
+        return;
+      }
+
       setLoading(true);
 
       try {
@@ -108,17 +149,32 @@ export default function AITabPage() {
           content: m.content,
         }));
 
+        let system = MODE_SYSTEM_PROMPTS[mode];
+        if (mode === "companion") {
+          system = buildCompanionSystemPrompt({
+            archiveComplete,
+            coveredKeys: coveredKeysRef.current,
+          });
+        } else if (mode === "ideal_girlfriend") {
+          system = buildIdealGirlfriendSystemPrompt({
+            description: idealDescription,
+            personalityTags: idealTags,
+            personalityText: idealPersonalityText,
+            gender: user?.gender,
+          });
+        } else if (mode === "plan" && planTasks.length) {
+          const done = planTasks.filter((t) => t.status === "done").length;
+          const lines = planTasks
+            .map((t) => `${t.status === "done" ? "✓" : "○"} ${t.title}`)
+            .join("\n");
+          system = `${MODE_SYSTEM_PROMPTS.plan}\n\n【任务进度 ${done}/${planTasks.length}】\n${lines}`;
+        }
+
         const res = await fetch(apiPath("/api/llm/chat"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            system:
-              mode === "companion"
-                ? buildCompanionSystemPrompt({
-                    archiveComplete,
-                    coveredKeys: coveredKeysRef.current,
-                  })
-                : MODE_SYSTEM_PROMPTS[mode],
+            system,
             messages: history,
           }),
         });
@@ -169,7 +225,17 @@ export default function AITabPage() {
         setLoading(false);
       }
     },
-    [aiMode, loading, messagesByMode],
+    [
+      aiMode,
+      loading,
+      messagesByMode,
+      archiveComplete,
+      idealDescription,
+      idealTags,
+      idealPersonalityText,
+      planTasks,
+      user?.gender,
+    ],
   );
 
   const sendListeningTurn = useCallback(
@@ -277,8 +343,16 @@ export default function AITabPage() {
       ? (user.profile!.growthPlan as string[])
       : [];
 
+  const idealCopy = idealPartnerCopy(user.gender);
+
   const headerTitle =
-    aiMode === "archive" ? "完善档案" : aiMode === "plan" ? "吸引力提升" : "AI 陪伴";
+    aiMode === "archive"
+      ? "完善档案"
+      : aiMode === "plan"
+        ? "提升计划"
+        : aiMode === "ideal_girlfriend"
+          ? idealCopy.pageTitle
+          : "AI 陪伴";
 
   return (
     <div className="flex h-screen flex-col bg-gradient-to-b from-[#0E0B1A] to-[#1A1430]">
@@ -321,7 +395,7 @@ export default function AITabPage() {
                 aiMode === mode ? "bg-[#F5C9A8] text-[#0E0B1A]" : "text-[#9C95A8]"
               }`}
             >
-              {AI_TAB_LABELS[mode]}
+              {aiTabLabel(mode, user.gender)}
             </button>
           ))}
         </div>
@@ -331,7 +405,7 @@ export default function AITabPage() {
         <div className="mx-5 mb-2 rounded-2xl bg-white/5 px-4 py-3">
           <p className="text-sm font-medium text-[#F2EDE5]">{PLAN_PAGE_TITLE}</p>
           <p className="mt-1 text-[11px] text-[#9C95A8]">
-            发现方向 → 确认计划 → 教练陪伴。不会改匹配状态。
+            发现方向 → 确认计划 → 安排任务并跟进。不会改匹配状态。
           </p>
           {growthPlan.length > 0 && (
             <ul className="mt-2 space-y-1">
@@ -344,6 +418,12 @@ export default function AITabPage() {
             <button
               type="button"
               onClick={() => {
+                const tasks: LocalPlanTask[] = [
+                  { id: "t1", title: "今天完成一次 15 分钟形象或表达练习", status: "pending" },
+                  { id: "t2", title: "写一段想改进的沟通场景并复盘", status: "pending" },
+                  { id: "t3", title: "安排一次轻量社交/约会节奏练习", status: "pending" },
+                ];
+                setPlanTasks(tasks);
                 setPlanConfirmed(true);
                 setMessagesByMode((prev) => ({
                   ...prev,
@@ -351,7 +431,7 @@ export default function AITabPage() {
                     ...prev.plan,
                     {
                       role: "assistant",
-                      content: "好，计划已确认。我们按这些方向慢慢练，你今天想先从哪一项开始？",
+                      content: `好，计划已确认，我为你安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
                     },
                   ],
                 }));
@@ -360,6 +440,118 @@ export default function AITabPage() {
             >
               确认提升计划
             </button>
+          )}
+          {planConfirmed && planTasks.length > 0 && (
+            <ul className="mt-3 space-y-2">
+              <li className="text-[11px] text-[#9C95A8]">
+                进度 {planTasks.filter((t) => t.status === "done").length}/{planTasks.length}
+              </li>
+              {planTasks.map((task) => (
+                <li key={task.id}>
+                  <button
+                    type="button"
+                    className="text-left text-xs text-[#F2EDE5]"
+                    onClick={() =>
+                      setPlanTasks((prev) =>
+                        prev.map((t) =>
+                          t.id === task.id
+                            ? { ...t, status: t.status === "done" ? "pending" : "done" }
+                            : t,
+                        ),
+                      )
+                    }
+                  >
+                    {task.status === "done" ? "✓" : "○"} {task.title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {aiMode === "ideal_girlfriend" && (
+        <div className="mx-5 mb-2 rounded-2xl bg-white/5 px-4 py-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium text-[#F2EDE5]">{idealCopy.pageTitle}</p>
+              <p className="mt-1 text-[11px] text-[#9C95A8]">
+                先创建理想对象档案，再互动。不做匹配打分。
+              </p>
+            </div>
+            {!idealEditing && (
+              <button
+                type="button"
+                className="text-[11px] text-[#F5C9A8]"
+                onClick={() => setIdealEditing(true)}
+              >
+                编辑
+              </button>
+            )}
+          </div>
+          {idealEditing ? (
+            <div className="mt-3 space-y-2">
+              <textarea
+                value={idealDescription}
+                onChange={(e) => setIdealDescription(e.target.value)}
+                rows={3}
+                placeholder="外貌、气质、价值观…"
+                className="w-full rounded-xl bg-white/5 px-3 py-2 text-sm text-[#F2EDE5]"
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {IDEAL_GF_PERSONALITY_TAGS.map((tag) => {
+                  const on = idealTags.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() =>
+                        setIdealTags((prev) =>
+                          on ? prev.filter((t) => t !== tag) : [...prev, tag].slice(0, 12),
+                        )
+                      }
+                      className={`rounded-full px-2.5 py-1 text-[11px] ${
+                        on ? "bg-[#F5C9A8] text-[#0E0B1A]" : "bg-white/10 text-[#9C95A8]"
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  );
+                })}
+              </div>
+              <input
+                value={idealPersonalityText}
+                onChange={(e) => setIdealPersonalityText(e.target.value)}
+                placeholder="性格补充…"
+                className="w-full rounded-xl bg-white/5 px-3 py-2 text-sm text-[#F2EDE5]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const profile: LocalIdealProfile = {
+                    description: idealDescription.trim(),
+                    personality_tags: idealTags,
+                    personality_text: idealPersonalityText.trim(),
+                  };
+                  if (!isIdealGirlfriendProfileReady(profile)) return;
+                  setIdealEditing(false);
+                  setMessagesByMode((prev) => ({
+                    ...prev,
+                    ideal_girlfriend: [
+                      {
+                        role: "assistant",
+                        content: "我是按你描述塑造的理想伴侣。想先聊聊今天的心情，还是做一次沟通演练？",
+                      },
+                    ],
+                  }));
+                }}
+                className="w-full rounded-xl bg-[#F5C9A8] py-2 text-xs font-semibold text-[#0E0B1A]"
+              >
+                保存并开始互动
+              </button>
+            </div>
+          ) : (
+            <p className="mt-2 line-clamp-2 text-xs text-[#F2EDE5]">{idealDescription}</p>
           )}
         </div>
       )}

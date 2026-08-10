@@ -13,6 +13,7 @@
   ],
   "window": {
     "backgroundTextStyle": "light",
+    "navigationStyle": "custom",
     "navigationBarBackgroundColor": "#0E0B1A",
     "navigationBarTitleText": "合拍实验室",
     "navigationBarTextStyle": "white",
@@ -27,7 +28,7 @@
     "list": [
       {
         "pagePath": "pages/ai/ai",
-        "text": "AI"
+        "text": "专属AI"
       },
       {
         "pagePath": "pages/match/match",
@@ -48,7 +49,15 @@
       "desc": "用于 AI 倾听模式与语音输入"
     }
   },
-  "usingComponents": {},
+  "plugins": {
+    "WechatSI": {
+      "version": "0.3.5",
+      "provider": "wx069ba97219f66d99"
+    }
+  },
+  "usingComponents": {
+    "nav-bar": "/components/nav-bar/nav-bar"
+  },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
   "lazyCodeLoading": "requiredComponents"

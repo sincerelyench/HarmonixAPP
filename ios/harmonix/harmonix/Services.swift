@@ -706,8 +706,7 @@ final class OnboardService {
                                     canExtract: envelope.canExtract,
                                     phase: envelope.phase,
                                     messageCount: envelope.messageCount,
-                                    sessionId: envelope.sessionId,
-                                    insights: envelope.insights
+                                    sessionId: envelope.sessionId
                                 )
                             ))
                         case "done":
@@ -769,8 +768,7 @@ final class CompanionService {
                                     canExtract: envelope.canExtract,
                                     phase: envelope.phase,
                                     messageCount: envelope.messageCount,
-                                    sessionId: envelope.sessionId,
-                                    insights: nil
+                                    sessionId: envelope.sessionId
                                 )
                             ))
                         case "done":
@@ -788,6 +786,149 @@ final class CompanionService {
             }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+}
+
+final class IdealGirlfriendService {
+    private let api: APIClient
+
+    init(api: APIClient) {
+        self.api = api
+    }
+
+    func getProfile() async throws -> IdealGirlfriendProfileResponse {
+        let req = try api.makeRequest(path: "ideal-girlfriend/profile", method: "GET")
+        return try await api.send(req)
+    }
+
+    func putProfile(
+        description: String,
+        personalityTags: [String],
+        personalityText: String,
+        photoURL: String?
+    ) async throws -> IdealGirlfriendProfileResponse {
+        let req = try api.makeRequest(
+            path: "ideal-girlfriend/profile",
+            method: "PUT",
+            body: IdealGirlfriendProfilePut(
+                description: description,
+                personalityTags: personalityTags,
+                personalityText: personalityText,
+                photoUrl: photoURL
+            )
+        )
+        return try await api.send(req)
+    }
+
+    func uploadPhoto(data: Data, mimeType: String, fileName: String) async throws -> IdealGirlfriendPhotoUploadResponse {
+        try await api.uploadData(
+            path: "ideal-girlfriend/photo",
+            data: data,
+            mimeType: mimeType,
+            fileName: fileName
+        )
+    }
+
+    func getSession(sessionID: String? = nil) async throws -> IdealGirlfriendSessionResponse {
+        var queryItems: [URLQueryItem] = []
+        if let sessionID, !sessionID.isEmpty {
+            queryItems.append(URLQueryItem(name: "session_id", value: sessionID))
+        }
+        let req = try api.makeRequest(
+            path: "ideal-girlfriend/session",
+            method: "GET",
+            queryItems: queryItems
+        )
+        return try await api.send(req)
+    }
+
+    func streamChat(message: String, sessionID: String?) throws -> AsyncThrowingStream<StreamEvent, Error> {
+        let req = try api.makeRequest(
+            path: "ideal-girlfriend/chat",
+            method: "POST",
+            body: IdealGirlfriendChatRequest(message: message, sessionId: sessionID)
+        )
+        return mapStream(api.stream(req))
+    }
+
+    private func mapStream(_ source: AsyncThrowingStream<StreamEnvelope, Error>) -> AsyncThrowingStream<StreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    for try await envelope in source {
+                        switch envelope.type {
+                        case "delta":
+                            continuation.yield(.delta(envelope.text ?? ""))
+                        case "meta":
+                            continuation.yield(.meta(
+                                StreamMeta(
+                                    coveredTopics: envelope.coveredTopics,
+                                    insights: envelope.insights,
+                                    canExtract: envelope.canExtract,
+                                    phase: envelope.phase,
+                                    messageCount: envelope.messageCount,
+                                    sessionId: envelope.sessionId
+                                )
+                            ))
+                        case "done":
+                            continuation.yield(.done)
+                        case "error":
+                            continuation.yield(.error(envelope.message ?? "AI 暂时不可用"))
+                        default:
+                            break
+                        }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+final class ImprovementService {
+    private let api: APIClient
+
+    init(api: APIClient) {
+        self.api = api
+    }
+
+    func getSession(sessionID: String? = nil) async throws -> ImprovementSessionResponse {
+        var queryItems: [URLQueryItem] = []
+        if let sessionID, !sessionID.isEmpty {
+            queryItems.append(URLQueryItem(name: "session_id", value: sessionID))
+        }
+        let req = try api.makeRequest(
+            path: "improvement/session",
+            method: "GET",
+            queryItems: queryItems
+        )
+        return try await api.send(req)
+    }
+
+    func confirm(sessionID: String, selectedKeys: [String]?) async throws -> ImprovementConfirmResponse {
+        let req = try api.makeRequest(
+            path: "improvement/confirm",
+            method: "POST",
+            body: ImprovementConfirmRequest(sessionId: sessionID, selectedKeys: selectedKeys)
+        )
+        return try await api.send(req)
+    }
+
+    func updateTask(
+        taskID: String,
+        sessionID: String,
+        status: String?,
+        feedback: String?
+    ) async throws -> ImprovementTaskUpdateResponse {
+        let req = try api.makeRequest(
+            path: "improvement/tasks/\(taskID)",
+            method: "PATCH",
+            body: ImprovementTaskUpdateRequest(sessionId: sessionID, status: status, feedback: feedback)
+        )
+        return try await api.send(req)
     }
 }
 

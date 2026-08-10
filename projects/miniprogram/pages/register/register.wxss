@@ -1,6 +1,6 @@
 .page {
   min-height: 100vh;
-  padding: 80rpx 48rpx;
+  padding: 32rpx 48rpx 80rpx;
   background: #0E0B1A;
 }
 .title { font-size: 40rpx; display: block; margin-bottom: 8rpx; }

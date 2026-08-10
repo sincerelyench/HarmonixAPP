@@ -47,7 +47,6 @@ class OnboardSessionResponse(BaseModel):
     session_id: str
     opening_message: str
     covered_topics: list[str]
-    insights: list[str] = []
     can_extract: bool
     phase: str
     message_count: int
@@ -59,7 +58,6 @@ class OnboardSessionResponse(BaseModel):
 
 class OnboardChatMeta(BaseModel):
     covered_topics: list[str]
-    insights: list[str] = []
     can_extract: bool
     phase: str
     message_count: int

@@ -31,13 +31,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-<<<<<<< Updated upstream
 from app.ai.gateway import ai_gateway
 from app.db.database import SessionLocal
-from app.db.redis import cache_get_json, cache_set_json
-=======
 from app.db.redis import cache_delete, cache_get_json, cache_set_json
->>>>>>> Stashed changes
 from app.models.user import User
 from app.services.conversation_service import conversation_service
 from app.services.llm_service import llm_service
@@ -49,11 +45,8 @@ logger = get_logger(__name__)
 
 SESSION_TTL_SECONDS = 86_400  # 24 hours
 SESSION_KEY_PREFIX = "onboard_session"
-<<<<<<< Updated upstream
 MAX_INSIGHTS = 8
-=======
 ONBOARDING_SESSION_VERSION = "profile_focus_v2"
->>>>>>> Stashed changes
 
 # The 6 domains we must cover for a high-quality trait extraction
 ALL_TOPICS = [
@@ -120,11 +113,7 @@ class OnboardSession:
         message_count: int = 0,
         last_steering_at: int = 0,
         covered_topics: list[str] | None = None,
-<<<<<<< Updated upstream
         insights: list[dict[str, str]] | None = None,
-=======
-        insights: list[str] | None = None,
->>>>>>> Stashed changes
         history: list[dict[str, str]] | None = None,
         can_extract: bool = False,
         created_at: float | None = None,
@@ -138,11 +127,7 @@ class OnboardSession:
         self.message_count = message_count
         self.last_steering_at = last_steering_at
         self.covered_topics: list[str] = covered_topics or []
-<<<<<<< Updated upstream
         self.insights: list[dict[str, str]] = insights or []
-=======
-        self.insights: list[str] = insights or []
->>>>>>> Stashed changes
         self.history: list[dict[str, str]] = history or []
         self.can_extract = can_extract
         self.created_at = created_at or now
@@ -774,21 +759,7 @@ class OnboardChatService:
             session.history.append({"role": "assistant", "content": assistant_message})
         session.message_count += 1
 
-<<<<<<< Updated upstream
-=======
-        if assistant_message:
-            newly_covered = await _detect_topics(user_message, assistant_message, session)
-            for topic in newly_covered:
-                if topic not in session.covered_topics:
-                    session.covered_topics.append(topic)
-            insights = await _detect_insights(user_message, assistant_message, session)
-            for insight in insights:
-                if insight not in session.insights:
-                    session.insights.append(insight)
-            if len(session.insights) > INSIGHTS_MAX:
-                session.insights = session.insights[-INSIGHTS_MAX:]
 
->>>>>>> Stashed changes
         session.phase = _calculate_phase(session.message_count, len(session.covered_topics))
         session.can_extract = _calculate_can_extract(session.message_count, len(session.covered_topics))
 
@@ -1031,25 +1002,7 @@ class OnboardChatService:
         # Append AI reply to history
         session.history.append({"role": "assistant", "content": full_ai_reply})
 
-<<<<<<< Updated upstream
         # 主链只根据当前快照更新确定性门槛；新 insight/topic 由旁路稍后合并。
-=======
-        # Detect newly covered topics (post-stream, non-blocking best-effort)
-        newly_covered = await _detect_topics(user_message, full_ai_reply, session)
-        for topic in newly_covered:
-            if topic not in session.covered_topics:
-                session.covered_topics.append(topic)
-
-        if session.message_count <= 12 and full_ai_reply.strip():
-            insights = await _detect_insights(user_message, full_ai_reply, session)
-            for insight in insights:
-                if insight not in session.insights:
-                    session.insights.append(insight)
-            if len(session.insights) > INSIGHTS_MAX:
-                session.insights = session.insights[-INSIGHTS_MAX:]
-
-        # Recalculate phase and can_extract
->>>>>>> Stashed changes
         session.phase = _calculate_phase(session.message_count, len(session.covered_topics))
         session.can_extract = _calculate_can_extract(session.message_count, len(session.covered_topics))
 
@@ -1099,20 +1052,8 @@ class OnboardChatService:
             async for chunk in ai_gateway.stream_chat(
                 purpose="onboard.chat",
                 messages=messages,  # type: ignore[arg-type]
-<<<<<<< Updated upstream
             ):
                 yield chunk
-=======
-                max_tokens=220,
-                temperature=0.75,
-                top_p=0.9,
-                stream=True,
-            )
-            async for chunk in stream_response:
-                delta = chunk.choices[0].delta if chunk.choices else None
-                if delta and delta.content:
-                    yield delta.content
->>>>>>> Stashed changes
         except Exception as exc:
             logger.warning("onboard_chat.stream_chat_failed error=%s — falling back", exc)
             # Fallback: non-streaming via generate
@@ -1125,13 +1066,8 @@ class OnboardChatService:
                 if m["role"] != "system"
             )
             combined_prompt = f"{system_content}\n\n对话历史：\n{history_str}"
-<<<<<<< Updated upstream
             text = await llm_service.generate(prompt=combined_prompt, max_tokens=400)
             for chunk in llm_service.chunk_text(text, size=8):
-=======
-            text = await llm_service.generate(prompt=combined_prompt, max_tokens=220)
-            for chunk in llm_service._chunk_text(text, size=8):
->>>>>>> Stashed changes
                 yield chunk
 
     async def generate_reply_from_history(

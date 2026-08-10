@@ -17,6 +17,8 @@ final class AppStore {
     var toast: HXToastData?
 
     var currentUserID: Int?
+    /// From `GET /user/me` (`users.gender`); drives ideal-partner copy.
+    var currentUserGender: String?
     var hasCompletedIntro: Bool
     var hasCompletedOnboarding: Bool
     var needsOnboardingReview: Bool
@@ -29,6 +31,8 @@ final class AppStore {
     let userService: UserService
     let onboardService: OnboardService
     let companionService: CompanionService
+    let idealGirlfriendService: IdealGirlfriendService
+    let improvementService: ImprovementService
     let conversationService: ConversationService
     let speechService: SpeechService
     let voiceControlPlaneClient: VoiceControlPlaneClient
@@ -56,6 +60,8 @@ final class AppStore {
         self.userService = UserService(api: api)
         self.onboardService = OnboardService(api: api)
         self.companionService = CompanionService(api: api)
+        self.idealGirlfriendService = IdealGirlfriendService(api: api)
+        self.improvementService = ImprovementService(api: api)
         self.conversationService = ConversationService(api: api)
         self.speechService = SpeechService(api: api)
         self.voiceControlPlaneClient = VoiceControlPlaneClient(api: api)
@@ -83,6 +89,8 @@ final class AppStore {
             userService: UserService(api: api),
             onboardService: OnboardService(api: api),
             companionService: CompanionService(api: api),
+            idealGirlfriendService: IdealGirlfriendService(api: api),
+            improvementService: ImprovementService(api: api),
             conversationService: ConversationService(api: api),
             speechService: SpeechService(api: api),
             voiceControlPlaneClient: VoiceControlPlaneClient(api: api),
@@ -100,6 +108,8 @@ final class AppStore {
         userService: UserService,
         onboardService: OnboardService,
         companionService: CompanionService,
+        idealGirlfriendService: IdealGirlfriendService,
+        improvementService: ImprovementService,
         conversationService: ConversationService,
         speechService: SpeechService,
         voiceControlPlaneClient: VoiceControlPlaneClient,
@@ -114,6 +124,8 @@ final class AppStore {
         self.userService = userService
         self.onboardService = onboardService
         self.companionService = companionService
+        self.idealGirlfriendService = idealGirlfriendService
+        self.improvementService = improvementService
         self.conversationService = conversationService
         self.speechService = speechService
         self.voiceControlPlaneClient = voiceControlPlaneClient
@@ -205,6 +217,7 @@ final class AppStore {
         let task = Task { @MainActor in
             authService.clear()
             currentUserID = nil
+            currentUserGender = nil
             do {
                 let resp = try await authService.loginDev()
                 currentUserID = resp.userId
@@ -332,6 +345,7 @@ final class AppStore {
             onboardingStage: profile.onboardingStage
         )
 
+        currentUserGender = profile.gender
         setIntroCompleted(gates.introCompleted)
         setOnboardingCompleted(gates.onboardingCompleted)
 
@@ -371,6 +385,7 @@ final class AppStore {
     private func resetLocalSession() {
         authService.clear()
         currentUserID = nil
+        currentUserGender = nil
         extractedTraits = []
         pendingSessionID = nil
         setIntroCompleted(false)

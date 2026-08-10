@@ -7,7 +7,7 @@
 1. 安装 [微信开发者工具](https://developers.weixin.qq.com/miniprogram/dev/devtools/download.html)
 2. 导入项目：选择仓库内 **`projects/`** 目录（不是 `projects/miniprogram/`，也不是仓库根）
 3. `project.config.json` 已设置 `"miniprogramRoot": "miniprogram/"`；公共 appid 为 `touristappid`，真实 AppID 在 `project.private.config.json`
-4. **不要**在未授权时往 `app.json` 加 `plugins.WechatSI`（会启动失败）。实时字幕可选：公众平台授权后合并 `app.plugins.wechatSI.example.json`
+4. `app.json` 已声明 **微信同声传译** `WechatSI`（`wx069ba97219f66d99` @ `0.3.5`）用于陪聊/倾听流式字幕。请用 `project.private.config.json` 里已授权该插件的真实 AppID 打开；裸 `touristappid` 会因插件未授权而启动失败
 5. 本地调试勾选 **不校验合法域名**；编译后从登录页开始：演示账号 `111@111` / `111111`
 
 ## API Base
@@ -43,8 +43,8 @@ projects/
       ai (三模式), match, match-detail
       crush, crush-chat
       profile, settings
-    custom-tab-bar/            # AI | 合拍↔心动 | 我的（互斥三 Tab）
-    utils/                     # aiTab, voice(RecorderManager+ASR)
+    custom-tab-bar/            # 专属AI | 合拍↔心动 | 我的（互斥三 Tab）
+    utils/                     # aiTab, voice(WechatSI interim + RecorderManager ASR)
     store/
 ```
 
@@ -52,15 +52,15 @@ projects/
 
 - 登录 / 注册 / 会话恢复 / 退出
 - Onboarding：欢迎（说明六维收集）→ 基础信息 → 对话（进度条+维度勾选，文字+语音）→ 总结确认
-- AI Tab：完善档案 / 陪伴 / 吸引力提升；SSE 调 `/llm/chat`；右上角通话进入陪聊/倾听 overlay（模式切换对齐 iOS）；「我说完了」不关会话；WechatSI 实时字幕（不可用则「正在聆听…」）；输入栏仅文字+发送
-- Tab：`AI | 合拍↔心动 | 我的`（mutual crush 后中间入口改「心动」）
+- AI Tab：完善档案 / 陪伴 / 吸引力提升；SSE 调 `/llm/chat`；输入栏文字+语音+发送；下方全局「陪聊|倾听」二选一（均可文字/语音）；倾听用「我说完了」总结；WechatSI 实时字幕
+- Tab：`专属AI | 合拍↔心动 | 我的`（mutual crush 后中间入口改「心动」）
 - 合拍列表 / 详情 / 表达心动
 - 心动列表 / 简单对话
 - 我的 / 设置（API base）
 
 ## 与 Web（ha2）的已知差距
 
-- **无 Doubao realtime duplex**：默认 `RecorderManager` → `/asr` → `/llm/chat`（录音中「正在聆听…」）；若已授权并合并 WechatSI 插件块则可 interim 流式上屏
+- **无 Doubao realtime duplex**：陪聊/倾听优先 WechatSI interim 流式上屏 → `/llm/chat`；插件失败才回退 `RecorderManager` → `/asr` +「正在聆听…」
 - **无浏览器 TTS**；未接 `/tts` 播放。后续若接 `POST /api/tts`，默认 speaker 须与 iOS 一致：`zh_female_vv_jupiter_bigtts`
 - Onboarding UI 有进度维度；完整认知卡片动画 / Aura 仍简化
 - ASR：服务端须优先 `result.text`（勿与 utterances 拼接）；客户端另有 normalize。生产需部署含该修复的 ha2

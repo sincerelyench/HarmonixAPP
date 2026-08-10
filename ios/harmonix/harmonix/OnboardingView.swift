@@ -77,14 +77,10 @@ struct OnboardingView: View {
     @State private var sessionID: String?
     @State private var canExtract = false
     @State private var coveredTopics: [String] = []
-<<<<<<< Updated upstream
     @State private var insights: [OnboardInsight] = []
-=======
-    @State private var insights: [String] = []
     @State private var insightToastItems: [String] = []
     @State private var insightJustUpdated = false
     @State private var insightToastVersion = 0
->>>>>>> Stashed changes
     @State private var messageCount = 0
     @State private var messages: [ChatMessage] = []
     @State private var draft = ""
@@ -833,12 +829,8 @@ struct OnboardingView: View {
             sessionID = resp.sessionId
             canExtract = resp.canExtract
             coveredTopics = resp.coveredTopics
-<<<<<<< Updated upstream
-            insights = resp.insights ?? []
-=======
             insights = resp.insights
             insightToastItems = []
->>>>>>> Stashed changes
             messageCount = resp.messageCount
 
             if !resp.history.isEmpty {
@@ -910,15 +902,6 @@ struct OnboardingView: View {
                     appendChunk(chunk)
                 case let .meta(meta):
                     canExtract = meta.canExtract ?? canExtract
-<<<<<<< Updated upstream
-                    coveredTopics = meta.coveredTopics ?? coveredTopics
-                    if let updatedInsights = meta.insights {
-                        withAnimation(.easeOut(duration: 0.28)) {
-                            insights = updatedInsights
-                        }
-                    }
-=======
->>>>>>> Stashed changes
                     messageCount = meta.messageCount ?? messageCount
                     if let nextCovered = meta.coveredTopics {
                         let oldSet = Set(coveredTopics)
@@ -939,8 +922,10 @@ struct OnboardingView: View {
                             }
                         }
                     }
-                    if let next = meta.insights {
-                        insights = next
+                    if let updatedInsights = meta.insights {
+                        withAnimation(.easeOut(duration: 0.28)) {
+                            insights = updatedInsights
+                        }
                     }
                 case .done:
                     break

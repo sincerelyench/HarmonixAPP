@@ -1,4 +1,5 @@
-.page { min-height: 100vh; padding: 40rpx 40rpx 160rpx; background: #0E0B1A; }
+.page { min-height: 100vh; padding: 0 40rpx 160rpx; background: #0E0B1A; }
+.step { margin-top: 32rpx; }
 .eyebrow { display: block; font-size: 20rpx; letter-spacing: 0.3em; color: #9C95A8; margin-bottom: 16rpx; }
 .step .h1 { font-size: 40rpx; display: block; margin-bottom: 20rpx; color: #F2EDE5; }
 .body { display: block; line-height: 1.7; margin-bottom: 32rpx; color: #9C95A8; font-size: 28rpx; }

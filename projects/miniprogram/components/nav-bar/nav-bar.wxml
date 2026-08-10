@@ -1,0 +1,10 @@
+<view class="nav-bar" style="padding-top: {{statusBarHeight}}px">
+  <view class="nav-inner" style="height: {{navContentHeight}}px">
+    <view wx:if="{{showBack}}" class="side left" bindtap="onBack" aria-role="button" aria-label="返回">
+      <text class="back">‹</text>
+    </view>
+    <view wx:else class="side left" />
+    <text class="title">{{title}}</text>
+    <view class="side right" />
+  </view>
+</view>

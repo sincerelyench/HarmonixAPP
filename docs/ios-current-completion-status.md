@@ -24,9 +24,10 @@
    - saves structured relationship profile through `PATCH /api/v1/user/relationship-profile`
 - AI tab:
    - unified chat positioned as canonical long-term AI conversation surface
-   - three switchable modes: 完善档案 / 陪伴 / 吸引力提升 (`AITabMode` + `AITabRouting`; page title 吸引力和关系提升计划)
+   - four switchable modes: 完善档案 / 陪伴 / 提升计划 / 理想对象 (`AITabMode` + `AITabRouting`; plan page 吸引力和关系提升计划；ideal page title by gender: 虚拟理想女友/男友/对象)
    - default mode follows archive completeness (`onboarding_stage` complete stages → 陪伴, else 完善档案)
-   - 完善档案 uses onboard text/voice steering (6 facets); 陪伴 uses companion; 吸引力提升 embeds `ImprovementPlanView`
+   - 完善档案 uses onboard text/voice steering (6 facets); 陪伴 uses companion; 提升计划 embeds `ImprovementPlanView`（含任务进度）；理想对象 embeds `IdealGirlfriendView`（文案随 `currentUserGender`）
+   - AI Tab composer aligned with ha2 mini: no header「通话」overlay; 输入 + 麦 + 发送; global 陪聊|倾听; streaming user bubble during ASR; 倾听「我说完了」→ `/voice/text-turn` on the same page (Doubao realtime remains for Onboarding「进入语音」)
    - sent bubbles + send action restyled with brand gradient + depth
 - Matches / Decision:
    - candidate explanation and ranking expression strengthened

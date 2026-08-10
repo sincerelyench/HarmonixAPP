@@ -22,8 +22,12 @@ Scope: native iOS app + supporting backend. Ignore `miniprogram/` unless explici
 - [ ] AI Tab first screen shows the **structured profile summary** (self / ideal / priorities chips),
       not just session counts. (C2)
 - [ ] "最近认知更新" row appears when trait-refresh candidates exist; absent otherwise (no crash).
-- [ ] "吸引力提升" / 吸引力和关系提升计划 entry from the AI Tab opens `ImprovementPlanView` with the full,
-      prioritized growth plan. (C2)
+- [ ] "提升计划" / 吸引力和关系提升计划 entry from the AI Tab opens `ImprovementPlanView` with tasks after confirm, and the full prioritized growth plan. (C2)
+- [ ] AI Tab has **no** header「通话」/ full-screen voice overlay entry; composer = 输入 + 麦 + 发送.
+- [ ] Under composer, global **陪聊 | 倾听** (default 陪聊); both accept text + voice.
+- [ ] 陪聊：voice take → ASR → immediate onboard/companion reply on the same page.
+- [ ] 倾听：recording shows streaming user bubble（「正在聆听…」then transcript）;「我说完了」keeps session open and streams listening reflection.
+- [ ] 「理想女友」mode still available and is not regressed by the composer voice work.
 
 ## 2) Matching → Received interests → Decision → Heartbeat
 

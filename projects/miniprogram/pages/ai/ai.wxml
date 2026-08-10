@@ -1,20 +1,9 @@
 <view class="page">
+  <nav-bar title="AI" />
   <view class="header">
     <view>
       <text class="h1">{{headerTitle}}</text>
       <text class="muted">{{headerSub}}</text>
-    </view>
-    <view
-      class="call"
-      wx:if="{{aiMode !== 'plan'}}"
-      bindtap="openVoice"
-      aria-role="button"
-      aria-label="通话"
-    >
-      <view class="icon-phone call-icon">
-        <view class="icon-phone-body"></view>
-        <view class="icon-phone-ear"></view>
-      </view>
     </view>
   </view>
 
@@ -25,7 +14,9 @@
       class="mode {{aiMode === item ? 'on' : ''}}"
       data-mode="{{item}}"
       bindtap="switchMode"
-    >{{labels[item]}}</view>
+    >
+      <text class="mode-text">{{labels[item]}}</text>
+    </view>
   </view>
 
   <view wx:if="{{coverageTip}}" class="coverage-tip">
@@ -34,116 +25,157 @@
 
   <view class="plan-box card" wx:if="{{aiMode === 'plan'}}">
     <text class="plan-title">{{planTitle}}</text>
-    <text class="muted">发现方向 → 确认计划 → 教练陪伴。不会改匹配状态。</text>
+    <text class="muted">发现方向 → 确认计划 → 安排任务并跟进。不会改匹配状态。</text>
     <view class="btn-primary plan-btn" wx:if="{{!planConfirmed}}" bindtap="confirmPlan">确认提升计划</view>
-  </view>
-
-  <scroll-view scroll-y class="msgs safe-bottom" scroll-into-view="{{scrollInto}}">
-    <view wx:for="{{messages}}" wx:key="index" id="m{{index}}" class="row {{item.role}}">
-      <view class="bubble">{{item.content || '…'}}</view>
-    </view>
-  </scroll-view>
-
-  <view class="composer safe-pad">
-    <input class="input flex" value="{{draft}}" bindinput="onDraft" placeholder="{{placeholder}}" confirm-type="send" bindconfirm="sendText" />
-    <view
-      class="icon-btn send"
-      bindtap="sendText"
-      aria-role="button"
-      aria-label="发送"
-    >
-      <view class="icon-send">
-        <view class="icon-send-arrow"></view>
-      </view>
-    </view>
-  </view>
-
-  <!-- Voice session overlay: 陪聊 / 倾听 (aligned with iOS VoiceChatView) -->
-  <view class="overlay" wx:if="{{listening}}">
-    <view class="overlay-hd">
+    <view wx:if="{{planConfirmed && planTasks.length}}" class="task-list">
+      <text class="muted">进度 {{planDone}}/{{planTasks.length}}</text>
       <view
-        class="icon-btn"
-        bindtap="closeListening"
-        aria-role="button"
-        aria-label="关闭"
+        wx:for="{{planTasks}}"
+        wx:key="id"
+        class="task-row"
+        data-id="{{item.id}}"
+        bindtap="togglePlanTask"
       >
-        <view class="icon-close"></view>
+        <text>{{item.status === 'done' ? '✓' : '○'}} {{item.title}}</text>
       </view>
-      <view class="center">
-        <text class="voice-eyebrow">合拍语音助手</text>
-        <view class="voice-modes">
-          <view
-            class="voice-mode {{listening === 'companion' ? 'on' : ''}}"
-            data-kind="companion"
-            bindtap="switchVoiceMode"
-            aria-role="button"
-            aria-label="陪聊"
-          >陪聊</view>
-          <view
-            class="voice-mode {{listening === 'listening' ? 'on' : ''}}"
-            data-kind="listening"
-            bindtap="switchVoiceMode"
-            aria-role="button"
-            aria-label="倾听记录"
-          >倾听记录</view>
-        </view>
-        <text class="muted voice-sub">{{listeningHint}}</text>
-      </view>
-      <view class="spacer"></view>
     </view>
+  </view>
 
-    <scroll-view scroll-y class="overlay-msgs">
-      <view wx:for="{{listenLog}}" wx:key="index" class="row {{item.role}}">
+  <view class="plan-box card ig-card {{idealGfEditing ? 'ig-card--edit' : ''}}" wx:if="{{aiMode === 'ideal_girlfriend'}}">
+    <view class="row-between">
+      <text class="plan-title">{{idealGfTitle}}</text>
+      <text wx:if="{{idealGfReady && !idealGfEditing}}" class="link" bindtap="onIdealGfEdit">编辑</text>
+    </view>
+    <text class="muted ig-lead">先创建理想对象档案，再互动。照片仅本机参考（ha2 本地）。</text>
+
+    <scroll-view wx:if="{{idealGfEditing}}" scroll-y class="ig-editor" enhanced show-scrollbar="{{false}}">
+      <text class="ig-label">理想对象描述</text>
+      <textarea
+        class="ig-textarea"
+        value="{{idealGfDescription}}"
+        bindinput="onIdealGfDesc"
+        placeholder="外貌、气质、价值观、相处方式…"
+        maxlength="800"
+        auto-height
+      />
+      <text class="ig-label">性格标签</text>
+      <view class="ig-tags">
+        <view
+          wx:for="{{idealGfTags}}"
+          wx:key="*this"
+          class="ig-tag {{idealGfSelectedTags.indexOf(item) >= 0 ? 'on' : ''}}"
+          data-tag="{{item}}"
+          bindtap="onIdealGfTag"
+        >{{item}}</view>
+      </view>
+      <text class="ig-label">性格补充</text>
+      <input
+        class="ig-input"
+        value="{{idealGfPersonalityText}}"
+        bindinput="onIdealGfPersonality"
+        placeholder="自由描述性格…"
+      />
+      <view class="ig-photo-row" bindtap="onIdealGfPickPhoto">
+        <image
+          wx:if="{{idealGfPhotoPath}}"
+          class="ig-photo-thumb"
+          src="{{idealGfPhotoPath}}"
+          mode="aspectFill"
+        />
+        <view wx:else class="ig-photo-placeholder">
+          <text class="ig-photo-placeholder-text">无照片</text>
+        </view>
+        <view class="ig-photo-meta">
+          <text class="link">{{idealGfPhotoPath ? '已选照片 · 点此更换' : '选择形象参考照片'}}</text>
+          <text class="muted ig-photo-hint">可选 · 仅本机</text>
+        </view>
+      </view>
+      <view class="btn-primary plan-btn" bindtap="onIdealGfSave">保存并开始互动</view>
+    </scroll-view>
+
+    <view wx:elif="{{idealGfReady}}" class="ig-summary">
+      <text class="ig-summary-desc">{{idealGfDescription}}</text>
+      <text class="muted ig-summary-meta">{{idealGfSummaryMeta}}</text>
+    </view>
+  </view>
+
+  <!-- 建档编辑时隐藏对话与输入，避免表单与 composer 抢高度 -->
+  <block wx:if="{{aiMode !== 'ideal_girlfriend' || !idealGfEditing}}">
+    <scroll-view scroll-y class="msgs" scroll-into-view="{{scrollInto}}">
+      <view
+        wx:for="{{messages}}"
+        wx:key="index"
+        id="m{{index}}"
+        class="row {{item.role}} {{item.streaming ? 'streaming' : ''}}"
+      >
         <view class="bubble">{{item.content || '…'}}</view>
       </view>
     </scroll-view>
 
-    <view wx:if="{{recording || liveCaption || pendingListenText}}" class="live-caption">
-      <text class="live-label">{{recording ? '你正在说' : '你刚刚说'}}</text>
-      <text class="live-text">{{liveCaption || pendingListenText || '正在聆听…'}}</text>
-    </view>
+    <view class="composer-wrap safe-pad">
+      <view wx:if="{{recording || liveCaption || pendingListenText}}" class="live-caption">
+        <text class="live-label">{{recording ? '实时识别' : '你刚刚说'}}</text>
+        <text class="live-text">{{liveCaption || pendingListenText || '正在聆听…'}}</text>
+      </view>
 
-    <view wx:if="{{coverageTip}}" class="coverage-tip coverage-tip--voice">
-      <text>✧ {{coverageTip}}</text>
-    </view>
-
-    <view class="overlay-ft">
-      <!-- 陪聊：push-to-talk mic（对齐 iOS showsComposerMicButton） -->
-      <view
-        wx:if="{{listening === 'companion'}}"
-        class="icon-btn big {{recording?'rec':''}}"
-        bindtap="toggleMic"
-        aria-role="button"
-        aria-label="{{recording ? '结束说话' : '开始说话'}}"
-      >
-        <view wx:if="{{recording}}" class="icon-stop icon-stop--lg"></view>
-        <view wx:else class="icon-mic icon-mic--lg">
-          <view class="icon-mic-capsule"></view>
-          <view class="icon-mic-arc"></view>
-          <view class="icon-mic-stem"></view>
-          <view class="icon-mic-base"></view>
+      <view class="composer">
+        <input
+          class="input flex"
+          value="{{draft}}"
+          bindinput="onDraft"
+          placeholder="{{placeholder}}"
+          confirm-type="send"
+          bindconfirm="sendText"
+        />
+        <view
+          class="icon-btn {{recording ? 'rec' : ''}}"
+          bindtap="toggleMic"
+          aria-role="button"
+          aria-label="{{recording ? '结束说话' : '语音输入'}}"
+        >
+          <view wx:if="{{recording}}" class="icon-stop"></view>
+          <view wx:else class="icon-mic">
+            <view class="icon-mic-capsule"></view>
+            <view class="icon-mic-arc"></view>
+            <view class="icon-mic-stem"></view>
+            <view class="icon-mic-base"></view>
+          </view>
+        </view>
+        <view
+          class="icon-btn send"
+          bindtap="sendText"
+          aria-role="button"
+          aria-label="发送"
+        >
+          <view class="icon-send">
+            <view class="icon-send-arrow"></view>
+          </view>
         </view>
       </view>
-      <!-- 倾听：连续录音，点「我说完了」再反馈；麦按钮隐藏 -->
-      <view
-        wx:if="{{listening === 'listening'}}"
-        class="listening-orb {{recording ? 'on' : ''}}"
-        aria-role="text"
-        aria-label="正在倾听"
-      >
-        <view class="listening-orb-core"></view>
+
+      <view class="voice-kinds">
+        <view
+          class="voice-kind {{voiceKind === 'companion' ? 'on' : ''}}"
+          data-kind="companion"
+          bindtap="switchVoiceKind"
+          aria-role="button"
+          aria-label="陪聊"
+        >陪聊</view>
+        <view
+          class="voice-kind {{voiceKind === 'listening' ? 'on' : ''}}"
+          data-kind="listening"
+          bindtap="switchVoiceKind"
+          aria-role="button"
+          aria-label="倾听"
+        >倾听</view>
       </view>
+      <text class="muted voice-hint">{{voiceHint}}</text>
+
       <view
-        wx:if="{{listening === 'listening'}}"
-        class="btn-primary"
+        wx:if="{{voiceKind === 'listening' && (recording || pendingListenText || (liveCaption && liveCaption !== '正在聆听…'))}}"
+        class="btn-primary finish-btn"
         bindtap="finishUtterance"
       >我说完了</view>
-      <text class="muted tip" wx:if="{{listening === 'listening'}}">
-        点「我说完了」后 AI 会总结并反馈；会话保持打开直到点关闭
-      </text>
-      <text class="muted tip" wx:else>
-        点麦克风说话；识别文字会实时出现在上方。关闭按钮退出通话
-      </text>
     </view>
-  </view>
+  </block>
 </view>

@@ -10,6 +10,21 @@ export interface ImprovementFocus {
   reason: string
 }
 
+export interface ImprovementTask {
+  id: string
+  title: string
+  detail?: string
+  status: string
+  feedback?: string
+  completed_at?: number | null
+}
+
+export interface ImprovementProgress {
+  total: number
+  done: number
+  pending: number
+}
+
 export interface ImprovementSession {
   session_id: string
   phase: string
@@ -17,6 +32,8 @@ export interface ImprovementSession {
   proposed_focus: ImprovementFocus[]
   plan_items: string[]
   modules: Array<Record<string, unknown>>
+  tasks?: ImprovementTask[]
+  progress?: ImprovementProgress
   history: Array<{ role: string; content: string }>
   opening_message?: string | null
 }
@@ -27,6 +44,8 @@ export interface ImprovementChatMeta {
   message_count: number
   proposed_focus?: ImprovementFocus[]
   plan_items?: string[]
+  tasks?: ImprovementTask[]
+  progress?: ImprovementProgress
 }
 
 export function getImprovementSession(sessionId?: string | null): Promise<ImprovementSession> {
@@ -43,6 +62,27 @@ export function confirmImprovementPlan(
     data: {
       session_id: sessionId,
       selected_keys: selectedKeys ?? null,
+    } as unknown as Record<string, unknown>,
+  })
+}
+
+export function updateImprovementTask(
+  taskId: string,
+  sessionId: string,
+  payload: { status?: 'pending' | 'done'; feedback?: string },
+): Promise<{
+  session_id: string
+  phase: string
+  tasks: ImprovementTask[]
+  progress: ImprovementProgress
+  task: ImprovementTask
+}> {
+  return apiRequest(`/improvement/tasks/${encodeURIComponent(taskId)}`, {
+    method: 'PATCH',
+    data: {
+      session_id: sessionId,
+      status: payload.status ?? null,
+      feedback: payload.feedback ?? null,
     } as unknown as Record<string, unknown>,
   })
 }
@@ -107,6 +147,8 @@ export function streamImprovementChat(
           message_count?: number
           proposed_focus?: ImprovementFocus[]
           plan_items?: string[]
+          tasks?: ImprovementTask[]
+          progress?: ImprovementProgress
         }
         if (event.type === 'delta' && event.text) onDelta(event.text)
         else if (event.type === 'meta') {
@@ -116,6 +158,8 @@ export function streamImprovementChat(
             message_count: event.message_count ?? 0,
             proposed_focus: event.proposed_focus,
             plan_items: event.plan_items,
+            tasks: event.tasks,
+            progress: event.progress,
           })
         } else if (event.type === 'done') {
           onDone()

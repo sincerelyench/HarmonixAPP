@@ -11,7 +11,7 @@
         </view>
         <view class="top-nav-actions">
           <view
-            wx:if="{{aiMode !== 'plan'}}"
+            wx:if="{{aiMode !== 'plan' && aiMode !== 'ideal_girlfriend'}}"
             class="call-btn"
             bindtap="onOpenVoiceCall"
             aria-role="button"
@@ -38,7 +38,7 @@
         data-mode="{{item.mode}}"
         bindtap="onModeTap"
       >
-        <text>{{item.label}}</text>
+        <text class="mode-chip-text">{{item.label}}</text>
       </view>
     </view>
 
@@ -59,7 +59,7 @@
     <!-- Plan header -->
     <view wx:if="{{aiMode === 'plan'}}" class="plan-card">
       <text class="plan-title">{{planPageTitle}}</text>
-      <text class="plan-sub">发现需要提升的点 → 确认计划 → 教练陪伴执行。不会对合拍候选人打分或改匹配状态。</text>
+      <text class="plan-sub">发现方向 → 确认计划 → 安排任务并跟进进展。不会对合拍候选人打分或改匹配状态。</text>
       <view wx:if="{{proposedFocus.length && planPhase !== 'coaching'}}" class="focus-list">
         <view wx:for="{{proposedFocus}}" wx:key="key" class="focus-item">
           <text class="focus-title">{{item.title}}</text>
@@ -79,92 +79,173 @@
       >
         <text>{{planConfirming ? '确认中…' : '确认提升计划'}}</text>
       </view>
+      <view wx:if="{{planPhase === 'coaching' && planTasks.length}}" class="task-block">
+        <view class="task-head">
+          <text class="task-title">练习任务</text>
+          <text class="task-progress">进度 {{planProgress.done || 0}}/{{planProgress.total || planTasks.length}}</text>
+        </view>
+        <view
+          wx:for="{{planTasks}}"
+          wx:key="id"
+          class="task-row"
+          data-id="{{item.id}}"
+          bindtap="onTogglePlanTask"
+        >
+          <text class="task-check">{{item.status === 'done' ? '✓' : '○'}}</text>
+          <view class="task-body">
+            <text class="task-name {{item.status === 'done' ? 'task-name--done' : ''}}">{{item.title}}</text>
+            <text wx:if="{{item.detail}}" class="task-detail">{{item.detail}}</text>
+          </view>
+        </view>
+      </view>
     </view>
 
-    <scroll-view
-      class="page-scroll"
-      scroll-y
-      scroll-into-view="{{chatScrollAnchor}}"
-      scroll-with-animation
-    >
-      <!-- Companion empty topics -->
-      <view wx:if="{{aiMode === 'companion' && chatMessages.length === 0}}" class="empty-block">
-        <text class="empty-title">把今天真实的状态说出来</text>
-        <text class="empty-sub">可以直接打字，或点右上角「通话」进入陪聊模式；需要倾听记录时点输入栏旁入口。</text>
-        <view wx:if="{{topicsLoading}}" class="topics-skeleton">
-          <view class="skeleton-row"></view>
-          <view class="skeleton-row"></view>
-        </view>
-        <view wx:else class="topics-list">
+    <!-- Ideal girlfriend setup -->
+    <view wx:if="{{aiMode === 'ideal_girlfriend'}}" class="plan-card {{idealGfEditing ? 'plan-card--ig-edit' : ''}}">
+      <view class="plan-title-row">
+        <text class="plan-title">{{idealGfPageTitle}}</text>
+        <text wx:if="{{idealGfReady && !idealGfEditing}}" class="extract-link" bindtap="onIdealGfEdit">编辑档案</text>
+      </view>
+      <text class="plan-sub">先创建理想对象档案（描述 + 性格 + 可选照片），再开始互动。不做匹配打分。</text>
+      <scroll-view wx:if="{{idealGfEditing}}" scroll-y class="ig-editor" enhanced show-scrollbar="{{false}}">
+        <text class="ig-label">理想对象描述</text>
+        <textarea
+          class="ig-textarea"
+          placeholder="外貌、气质、价值观、相处方式…"
+          value="{{idealGfDescription}}"
+          bindinput="onIdealGfDescInput"
+          maxlength="800"
+          auto-height
+        />
+        <text class="ig-label">性格标签</text>
+        <view class="ig-tags">
           <view
-            wx:for="{{topics}}"
-            wx:key="id"
-            class="topic-row"
-            data-prompt="{{item.prompt}}"
-            bindtap="onTopicTap"
-          >
-            <text class="topic-text">{{item.text}}</text>
-            <text class="topic-chevron">›</text>
+            wx:for="{{idealGfTags}}"
+            wx:key="*this"
+            class="ig-tag {{idealGfSelectedTags.indexOf(item) >= 0 ? 'ig-tag--on' : ''}}"
+            data-tag="{{item}}"
+            bindtap="onIdealGfTagTap"
+          >{{item}}</view>
+        </view>
+        <text class="ig-label">性格补充</text>
+        <input
+          class="ig-input"
+          placeholder="自由描述性格…"
+          value="{{idealGfPersonalityText}}"
+          bindinput="onIdealGfPersonalityInput"
+        />
+        <view class="ig-photo-row" bindtap="onIdealGfPickPhoto">
+          <image
+            wx:if="{{idealGfPhotoUrl}}"
+            class="ig-photo-thumb"
+            src="{{idealGfPhotoUrl}}"
+            mode="aspectFill"
+          />
+          <view wx:else class="ig-photo-placeholder">
+            <text class="ig-photo-placeholder-text">无照片</text>
+          </view>
+          <view class="ig-photo-meta">
+            <text class="ig-photo-link">{{idealGfUploading ? '上传中…' : (idealGfPhotoUrl ? '已上传照片 · 点此更换' : '上传形象参考照片')}}</text>
+            <text class="ig-photo-hint">可选 · 不做匹配打分</text>
           </view>
         </view>
-        <view class="jump-row">
-          <view class="jump-btn jump-btn--secondary" bindtap="onGoMatches">
-            <text>查看合拍对象</text>
-          </view>
+        <view class="confirm-plan-btn {{idealGfSaving ? 'confirm-plan-btn--disabled' : ''}}" bindtap="onIdealGfSave">
+          <text>{{idealGfSaving ? '保存中…' : '保存并开始互动'}}</text>
         </view>
-      </view>
-
-      <view
-        wx:for="{{chatMessages}}"
-        wx:key="id"
-        class="msg-row {{item.from === 'user' ? 'msg-row--user' : 'msg-row--ai'}}"
-      >
-        <view wx:if="{{item.from === 'ai'}}" class="msg-ai-avatar"><text>✨</text></view>
-        <view class="msg-bubble {{item.from === 'user' ? 'msg-bubble--user' : 'msg-bubble--ai'}}">
-          <text>{{item.text}}</text>
-          <view wx:if="{{item.streaming && !item.text}}" class="typing-dots">
-            <view class="typing-dot"></view>
-            <view class="typing-dot"></view>
-            <view class="typing-dot"></view>
-          </view>
-        </view>
-      </view>
-      <view id="chat-bottom" style="height: 1rpx;"></view>
-    </scroll-view>
-
-    <!-- Composer -->
-    <view class="composer">
-      <input
-        class="composer-input"
-        type="text"
-        value="{{chatDraft}}"
-        placeholder="{{composerPlaceholder}}"
-        bindinput="onChatDraftInput"
-        bindconfirm="onChatSend"
-        confirm-type="send"
-        disabled="{{chatStreaming}}"
-      />
-      <view
-        wx:if="{{aiMode === 'companion'}}"
-        class="composer-icon-btn"
-        bindtap="onOpenListening"
-        aria-role="button"
-        aria-label="倾听记录"
-      >
-        <view class="icon-mic composer-mic-icon">
-          <view class="icon-mic-capsule"></view>
-          <view class="icon-mic-arc"></view>
-          <view class="icon-mic-stem"></view>
-          <view class="icon-mic-base"></view>
-        </view>
-      </view>
-      <view
-        class="composer-send {{(!chatDraft || chatStreaming) ? 'composer-send--disabled' : ''}}"
-        bindtap="onChatSend"
-      >
-        <text>➤</text>
+      </scroll-view>
+      <view wx:elif="{{idealGfReady}}" class="ig-summary">
+        <text class="ig-summary-desc">{{idealGfDescription}}</text>
+        <text class="ig-summary-meta">{{idealGfSummaryMeta}}</text>
       </view>
     </view>
+
+    <!-- 建档编辑时隐藏对话与输入，避免表单与 composer 抢高度 -->
+    <block wx:if="{{aiMode !== 'ideal_girlfriend' || !idealGfEditing}}">
+      <scroll-view
+        class="page-scroll"
+        scroll-y
+        scroll-into-view="{{chatScrollAnchor}}"
+        scroll-with-animation
+      >
+        <!-- Companion empty topics -->
+        <view wx:if="{{aiMode === 'companion' && chatMessages.length === 0}}" class="empty-block">
+          <text class="empty-title">把今天真实的状态说出来</text>
+          <text class="empty-sub">可以直接打字，或点右上角「通话」进入陪聊模式；需要倾听记录时点输入栏旁入口。</text>
+          <view wx:if="{{topicsLoading}}" class="topics-skeleton">
+            <view class="skeleton-row"></view>
+            <view class="skeleton-row"></view>
+          </view>
+          <view wx:else class="topics-list">
+            <view
+              wx:for="{{topics}}"
+              wx:key="id"
+              class="topic-row"
+              data-prompt="{{item.prompt}}"
+              bindtap="onTopicTap"
+            >
+              <text class="topic-text">{{item.text}}</text>
+              <text class="topic-chevron">›</text>
+            </view>
+          </view>
+          <view class="jump-row">
+            <view class="jump-btn jump-btn--secondary" bindtap="onGoMatches">
+              <text>查看合拍对象</text>
+            </view>
+          </view>
+        </view>
+
+        <view
+          wx:for="{{chatMessages}}"
+          wx:key="id"
+          class="msg-row {{item.from === 'user' ? 'msg-row--user' : 'msg-row--ai'}}"
+        >
+          <view wx:if="{{item.from === 'ai'}}" class="msg-ai-avatar"><text>✨</text></view>
+          <view class="msg-bubble {{item.from === 'user' ? 'msg-bubble--user' : 'msg-bubble--ai'}}">
+            <text>{{item.text}}</text>
+            <view wx:if="{{item.streaming && !item.text}}" class="typing-dots">
+              <view class="typing-dot"></view>
+              <view class="typing-dot"></view>
+              <view class="typing-dot"></view>
+            </view>
+          </view>
+        </view>
+        <view id="chat-bottom" style="height: 1rpx;"></view>
+      </scroll-view>
+
+      <!-- Composer -->
+      <view class="composer">
+        <input
+          class="composer-input"
+          type="text"
+          value="{{chatDraft}}"
+          placeholder="{{composerPlaceholder}}"
+          bindinput="onChatDraftInput"
+          bindconfirm="onChatSend"
+          confirm-type="send"
+          disabled="{{chatStreaming}}"
+        />
+        <view
+          wx:if="{{aiMode === 'companion'}}"
+          class="composer-icon-btn"
+          bindtap="onOpenListening"
+          aria-role="button"
+          aria-label="倾听记录"
+        >
+          <view class="icon-mic composer-mic-icon">
+            <view class="icon-mic-capsule"></view>
+            <view class="icon-mic-arc"></view>
+            <view class="icon-mic-stem"></view>
+            <view class="icon-mic-base"></view>
+          </view>
+        </view>
+        <view
+          class="composer-send {{(!chatDraft || chatStreaming) ? 'composer-send--disabled' : ''}}"
+          bindtap="onChatSend"
+        >
+          <text>➤</text>
+        </view>
+      </view>
+    </block>
   </view>
 
   <!-- History panel -->

@@ -85,7 +85,6 @@ async def get_onboard_session(
         session_id=session.session_id,
         opening_message=opening_message,
         covered_topics=session.covered_topics,
-        insights=list(getattr(session, "insights", []) or []),
         can_extract=session.can_extract,
         phase=session.phase,
         message_count=session.message_count,
@@ -96,7 +95,8 @@ async def get_onboard_session(
                 text=item["text"],
             )
             for item in getattr(session, "insights", [])
-            if all(key in item for key in ("topic", "dimension", "text"))
+            if isinstance(item, dict)
+            and all(key in item for key in ("topic", "dimension", "text"))
         ],
         history=[
             OnboardSessionHistoryItem(role=m["role"], content=m["content"])

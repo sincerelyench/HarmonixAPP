@@ -1,0 +1,53 @@
+.nav-bar {
+  flex-shrink: 0;
+  background: #0E0B1A;
+  /* Break out of page horizontal padding so title bar is edge-to-edge */
+  width: 100vw;
+  position: relative;
+  left: 50%;
+  right: 50%;
+  margin-left: -50vw;
+  margin-right: -50vw;
+}
+
+.nav-inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24rpx;
+  box-sizing: border-box;
+}
+
+.side {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 88rpx;
+  display: flex;
+  align-items: center;
+}
+
+.side.left { left: 8rpx; }
+.side.right { right: 8rpx; }
+
+.back {
+  font-size: 52rpx;
+  line-height: 1;
+  color: #F2EDE5;
+  padding: 0 12rpx;
+  font-weight: 300;
+}
+
+/* Larger than WeChat native nav title (~32rpx) for readability */
+.title {
+  max-width: 60%;
+  font-size: 36rpx;
+  font-weight: 600;
+  color: #F2EDE5;
+  line-height: 1.2;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

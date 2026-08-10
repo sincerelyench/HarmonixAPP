@@ -1,5 +1,5 @@
 // custom-tab-bar — mutually exclusive 3 tabs (aligned with iOS / L1):
-// AI | 合拍 (default)  OR  AI | 心动 (mutual contact) | 我的
+// 专属AI | 合拍 (default)  OR  专属AI | 心动 (mutual contact) | 我的
 // Both match + crush pages stay in app.json tabBar.list for switchTab.
 
 interface TabDef {
@@ -8,7 +8,7 @@ interface TabDef {
   icon: string
 }
 
-const TAB_AI: TabDef = { text: 'AI', page: 'pages/ai/ai', icon: '✧' }
+const TAB_AI: TabDef = { text: '专属AI', page: 'pages/ai/ai', icon: '✧' }
 const TAB_MATCH: TabDef = { text: '合拍', page: 'pages/match/match', icon: '♡' }
 const TAB_CRUSH: TabDef = { text: '心动', page: 'pages/crush/crush', icon: '💬' }
 const TAB_PROFILE: TabDef = { text: '我的', page: 'pages/profile/profile', icon: '👤' }

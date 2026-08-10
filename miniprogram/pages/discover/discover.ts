@@ -1,5 +1,5 @@
 // pages/discover/discover.ts — AI Tab parity with iOS UnifiedChatView
-// Modes: 完善档案 | 陪伴 | 吸引力提升 + 倾听/陪聊 voice overlays
+// Modes: 完善档案 | 陪伴 | 提升计划 | 理想对象(性别文案) + 倾听/陪聊 voice overlays
 
 import { store } from '../../store/store'
 import { getDiscoverTopics } from '../../api/ai'
@@ -14,8 +14,19 @@ import {
   getImprovementSession,
   streamImprovementChat,
   confirmImprovementPlan,
+  updateImprovementTask,
   type ImprovementFocus,
+  type ImprovementTask,
+  type ImprovementProgress,
 } from '../../api/improvement'
+import {
+  getIdealGirlfriendProfile,
+  getIdealGirlfriendSession,
+  putIdealGirlfriendProfile,
+  uploadIdealGirlfriendPhoto,
+  streamIdealGirlfriendChat,
+  type IdealGirlfriendProfile,
+} from '../../api/idealGirlfriend'
 import {
   openVoiceSession,
   finalizeVoiceSession,
@@ -35,20 +46,28 @@ import {
   type LiveSpeechFinal,
 } from '../../utils/liveSpeech'
 import {
-  AI_TAB_LABELS,
   AI_TAB_MODES,
   ARCHIVE_ALL_TOPICS,
   ARCHIVE_TOPIC_LABELS,
+  IDEAL_GF_PERSONALITY_TAGS,
   PLAN_PAGE_TITLE,
+  aiTabLabel,
   archiveDimensionsFromCovered,
   defaultAITabMode,
+  idealPartnerCopy,
   isArchiveComplete,
+  isIdealGirlfriendProfileReady,
   type AITabMode,
 } from '../../utils/aiTab'
 import type { DiscoverTopic } from '../../api/ai'
 import type { SessionSummary, SessionHistory } from '../../api/companion'
 
 type ChatMessage = { id: number; from: 'ai' | 'user'; text: string; streaming: boolean }
+
+function idealGfSummaryMeta(tags: string[], hasPhoto: boolean): string {
+  const base = tags.length ? tags.join(' · ') : '无标签'
+  return hasPhoto ? `${base} · 已上传照片` : base
+}
 
 const FALLBACK_TOPICS: DiscoverTopic[] = [
   { id: 'f1', category: 'self', text: '我在感情里最害怕什么？', prompt: '帮我聊聊我在感情里最深的恐惧' },
@@ -76,7 +95,8 @@ Page({
     llmStatusColor: '#94a3b8',
 
     aiMode: 'companion' as AITabMode,
-    modeChips: AI_TAB_MODES.map((m) => ({ mode: m, label: AI_TAB_LABELS[m] })),
+    viewerGender: null as string | null,
+    modeChips: AI_TAB_MODES.map((m) => ({ mode: m, label: aiTabLabel(m, null) })),
     planPageTitle: PLAN_PAGE_TITLE,
     archiveComplete: false,
     coveredCount: 0,
@@ -89,8 +109,23 @@ Page({
     planPhase: 'discover',
     planItems: [] as string[],
     proposedFocus: [] as ImprovementFocus[],
+    planTasks: [] as ImprovementTask[],
+    planProgress: null as ImprovementProgress | null,
     showConfirmPlan: false,
     planConfirming: false,
+
+    idealGfPageTitle: idealPartnerCopy(null).pageTitle,
+    idealGfTags: IDEAL_GF_PERSONALITY_TAGS,
+    idealGfEditing: true,
+    idealGfReady: false,
+    idealGfDescription: '',
+    idealGfPersonalityText: '',
+    idealGfSelectedTags: [] as string[],
+    idealGfPhotoUrl: '',
+    idealGfSummaryMeta: '无标签',
+    idealGfSaving: false,
+    idealGfUploading: false,
+    idealGfSessionId: null as string | null,
 
     topics: [] as DiscoverTopic[],
     topicsLoading: true,
@@ -234,11 +269,19 @@ Page({
     try {
       const user = await getUser()
       const complete = isArchiveComplete(user.onboarding_stage)
+      const gender = user.gender ?? null
+      const copy = idealPartnerCopy(gender)
       const mode = this._didApplyDefault
         ? (this.data.aiMode as AITabMode)
         : defaultAITabMode(complete)
       this._didApplyDefault = true
-      this.setData({ archiveComplete: complete, aiMode: mode })
+      this.setData({
+        archiveComplete: complete,
+        aiMode: mode,
+        viewerGender: gender,
+        modeChips: AI_TAB_MODES.map((m) => ({ mode: m, label: aiTabLabel(m, gender) })),
+        idealGfPageTitle: copy.pageTitle,
+      })
       await this._loadModeSurface(mode)
     } catch (err) {
       logger.warn('discover', `bootstrap failed: ${String(err)}`)
@@ -274,13 +317,22 @@ Page({
       chatStreaming: false,
       chatDraft: '',
       planConfirming: false,
-      headerTitle: mode === 'archive' ? '完善档案' : mode === 'plan' ? '吸引力提升' : '合拍 AI',
+      headerTitle:
+        mode === 'archive'
+          ? '完善档案'
+          : mode === 'plan'
+            ? '提升计划'
+            : mode === 'ideal_girlfriend'
+              ? idealPartnerCopy(this.data.viewerGender).pageTitle
+              : '合拍 AI',
       composerPlaceholder:
         mode === 'archive'
           ? '说说和婚恋相关的真实想法…'
           : mode === 'plan'
-            ? '说说你想提升的方向…'
-            : '把你现在最真实的想法发给我…',
+            ? '说说你想提升的方向或任务进展…'
+            : mode === 'ideal_girlfriend'
+              ? '和你的理想对象聊聊…'
+              : '把你现在最真实的想法发给我…',
     })
 
     if (mode === 'companion') {
@@ -331,6 +383,47 @@ Page({
       return
     }
 
+    if (mode === 'ideal_girlfriend') {
+      try {
+        const profile = await getIdealGirlfriendProfile()
+        const tags = profile.personality_tags || []
+        const photo = profile.photo_url || ''
+        this.setData({
+          idealGfReady: profile.ready,
+          idealGfEditing: !profile.ready,
+          idealGfDescription: profile.description || '',
+          idealGfPersonalityText: profile.personality_text || '',
+          idealGfSelectedTags: tags,
+          idealGfPhotoUrl: photo,
+          idealGfSummaryMeta: idealGfSummaryMeta(tags, !!photo),
+        })
+        if (profile.ready) {
+          const session = await getIdealGirlfriendSession()
+          const history = session.history ?? []
+          const msgs: ChatMessage[] =
+            history.length > 0
+              ? history.map((h, i) => ({
+                  id: i,
+                  from: h.role === 'assistant' || h.role === 'ai' ? 'ai' : 'user',
+                  text: h.content,
+                  streaming: false,
+                }))
+              : session.opening_message
+                ? [{ id: 0, from: 'ai', text: session.opening_message, streaming: false }]
+                : []
+          this.setData({ idealGfSessionId: session.session_id, chatMessages: msgs })
+          this._scrollToBottom()
+        }
+      } catch (err) {
+        showError(
+          err instanceof Error
+            ? err.message
+            : idealPartnerCopy(this.data.viewerGender).loadError,
+        )
+      }
+      return
+    }
+
     // plan
     try {
       const [session, profile] = await Promise.all([
@@ -358,6 +451,8 @@ Page({
         planPhase: session.phase,
         planItems,
         proposedFocus: session.proposed_focus ?? [],
+        planTasks: session.tasks ?? [],
+        planProgress: session.progress ?? null,
         showConfirmPlan: session.phase === 'awaiting_confirm' || (session.proposed_focus?.length ?? 0) > 0,
         chatMessages: msgs,
       })
@@ -484,7 +579,7 @@ Page({
         onDone,
         onError,
       )
-    } else {
+    } else if (mode === 'plan') {
       this._chatCancel = streamImprovementChat(
         text,
         this.data.planSessionId,
@@ -496,10 +591,28 @@ Page({
             planPhase: meta.phase,
             proposedFocus: meta.proposed_focus ?? this.data.proposedFocus,
             planItems: meta.plan_items ?? this.data.planItems,
+            planTasks: meta.tasks ?? this.data.planTasks,
+            planProgress: meta.progress ?? this.data.planProgress,
             showConfirmPlan:
               meta.phase === 'awaiting_confirm' ||
               (meta.proposed_focus?.length ?? 0) > 0,
           })
+        },
+        onDone,
+        onError,
+      )
+    } else if (mode === 'ideal_girlfriend') {
+      if (!this.data.idealGfReady) {
+        onError('请先完善理想对象档案后再对话')
+        return
+      }
+      this._chatCancel = streamIdealGirlfriendChat(
+        text,
+        this.data.idealGfSessionId,
+        onDelta,
+        (meta) => {
+          if (this._streamAbortId !== myAbortId) return
+          this.setData({ idealGfSessionId: meta.session_id })
         },
         onDone,
         onError,
@@ -514,10 +627,12 @@ Page({
     this.setData({ planConfirming: true })
     confirmImprovementPlan(sid, keys.length ? keys : null)
       .then((result) => {
-        showSuccess('提升计划已确认')
+        showSuccess('提升计划已确认，任务已安排')
         this.setData({
           planPhase: String(result.phase ?? 'coaching'),
           planItems: Array.isArray(result.plan_items) ? (result.plan_items as string[]) : this.data.planItems,
+          planTasks: Array.isArray(result.tasks) ? (result.tasks as ImprovementTask[]) : this.data.planTasks,
+          planProgress: (result.progress as ImprovementProgress) || this.data.planProgress,
           showConfirmPlan: false,
           planConfirming: false,
         })
@@ -527,6 +642,113 @@ Page({
         this.setData({ planConfirming: false })
         showError(err instanceof Error ? err.message : '确认失败')
       })
+  },
+
+  onTogglePlanTask(e: WechatMiniprogram.TouchEvent) {
+    const taskId = String(e.currentTarget.dataset['id'] || '')
+    const sid = this.data.planSessionId
+    if (!taskId || !sid) return
+    const task = (this.data.planTasks || []).find((t) => t.id === taskId)
+    if (!task) return
+    const next = task.status === 'done' ? 'pending' : 'done'
+    updateImprovementTask(taskId, sid, { status: next })
+      .then((res) => {
+        this.setData({ planTasks: res.tasks, planProgress: res.progress })
+      })
+      .catch((err) => showError(err instanceof Error ? err.message : '更新任务失败'))
+  },
+
+  onIdealGfDescInput(e: WechatMiniprogram.Input) {
+    this.setData({ idealGfDescription: e.detail.value })
+  },
+
+  onIdealGfPersonalityInput(e: WechatMiniprogram.Input) {
+    this.setData({ idealGfPersonalityText: e.detail.value })
+  },
+
+  onIdealGfTagTap(e: WechatMiniprogram.TouchEvent) {
+    const tag = String(e.currentTarget.dataset['tag'] || '')
+    if (!tag) return
+    const selected = [...(this.data.idealGfSelectedTags || [])]
+    const idx = selected.indexOf(tag)
+    if (idx >= 0) selected.splice(idx, 1)
+    else if (selected.length < 12) selected.push(tag)
+    this.setData({
+      idealGfSelectedTags: selected,
+      idealGfSummaryMeta: idealGfSummaryMeta(selected, !!this.data.idealGfPhotoUrl),
+    })
+  },
+
+  onIdealGfEdit() {
+    this.setData({ idealGfEditing: true })
+  },
+
+  onIdealGfSave() {
+    const description = (this.data.idealGfDescription || '').trim()
+    const personality_text = (this.data.idealGfPersonalityText || '').trim()
+    const personality_tags = this.data.idealGfSelectedTags || []
+    if (!isIdealGirlfriendProfileReady({ description, personality_tags, personality_text })) {
+      showError('请填写描述，并选择性格标签或补充性格文字')
+      return
+    }
+    this.setData({ idealGfSaving: true })
+    putIdealGirlfriendProfile({
+      description,
+      personality_tags,
+      personality_text,
+      photo_url: this.data.idealGfPhotoUrl || null,
+    })
+      .then(async (profile: IdealGirlfriendProfile) => {
+        showSuccess('理想对象档案已保存')
+        const tags = profile.personality_tags || []
+        const photo = profile.photo_url || this.data.idealGfPhotoUrl || ''
+        this.setData({
+          idealGfReady: profile.ready,
+          idealGfEditing: false,
+          idealGfSaving: false,
+          idealGfSummaryMeta: idealGfSummaryMeta(tags, !!photo),
+        })
+        const session = await getIdealGirlfriendSession()
+        this.setData({
+          idealGfSessionId: session.session_id,
+          chatMessages: session.opening_message
+            ? [{ id: 0, from: 'ai', text: session.opening_message, streaming: false }]
+            : [],
+        })
+      })
+      .catch((err) => {
+        this.setData({ idealGfSaving: false })
+        showError(err instanceof Error ? err.message : '保存失败')
+      })
+  },
+
+  onIdealGfPickPhoto() {
+    if (this.data.idealGfUploading) return
+    wx.chooseMedia({
+      count: 1,
+      mediaType: ['image'],
+      success: (res) => {
+        const path = res.tempFiles?.[0]?.tempFilePath
+        if (!path) return
+        this.setData({ idealGfUploading: true })
+        uploadIdealGirlfriendPhoto(path)
+          .then((r) => {
+            const tags = r.profile.personality_tags || this.data.idealGfSelectedTags || []
+            this.setData({
+              idealGfPhotoUrl: r.photo_url,
+              idealGfReady: r.profile.ready,
+              idealGfUploading: false,
+              idealGfSummaryMeta: idealGfSummaryMeta(tags, !!r.photo_url),
+            })
+            showSuccess('照片已上传')
+          })
+          .catch((err) => {
+            this.setData({ idealGfUploading: false })
+            showError(err instanceof Error ? err.message : '照片上传失败')
+          })
+      },
+      fail: () => showError('未选择照片'),
+    })
   },
 
   onGoExtract() {

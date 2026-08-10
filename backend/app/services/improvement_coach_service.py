@@ -77,10 +77,43 @@ _PLAN_SCHEMA = {
                 "required": ["key", "title", "steps"],
             },
         },
+        "tasks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "detail": {"type": "string"},
+                },
+                "required": ["title"],
+            },
+            "minItems": 3,
+            "maxItems": 8,
+        },
         "opening_coach_message": {"type": "string"},
     },
-    "required": ["growth_plan", "modules", "opening_coach_message"],
+    "required": ["growth_plan", "modules", "tasks", "opening_coach_message"],
 }
+
+
+TaskStatus = Literal["pending", "done"]
+
+
+def _empty_task(title: str, detail: str = "") -> dict[str, Any]:
+    return {
+        "id": str(uuid.uuid4()),
+        "title": title.strip()[:120],
+        "detail": (detail or "").strip()[:400],
+        "status": "pending",
+        "feedback": "",
+        "completed_at": None,
+    }
+
+
+def task_progress(tasks: list[dict[str, Any]]) -> dict[str, int]:
+    total = len(tasks)
+    done = sum(1 for t in tasks if t.get("status") == "done")
+    return {"total": total, "done": done, "pending": max(0, total - done)}
 
 _DISCOVER_SYSTEM = """你是合拍实验室的「吸引力与关系提升」教练小合。
 
@@ -96,13 +129,13 @@ _DISCOVER_SYSTEM = """你是合拍实验室的「吸引力与关系提升」教�
 
 _COACH_SYSTEM = """你是合拍实验室的「吸引力与关系提升」教练小合。
 
-当前阶段：用户已确认提升计划，你按计划以教练身份陪伴执行。
-计划模块可包含：外表形象提升、情商沟通训练、分步日程安排、小测验/复盘、实时虚拟恋爱练习等。
+当前阶段：用户已确认提升计划，并有可打卡的任务列表。你按计划与任务进展以教练身份陪伴执行。
 
 规则：
-- 每次只推进一个小步骤或一次练习
-- 给出可执行安排（今天做什么、怎么练、如何自测）
+- 结合任务完成进度跟进：先肯定已完成项，再推进下一项 pending 任务
+- 每次只推进一个小步骤或一次练习；给出可执行安排（今天做什么、怎么练、如何自测）
 - 需要时发起简短测验或虚拟恋爱情境演练（你扮演对方，给反馈）
+- 不要伪造任务完成状态；用户标记完成才算完成
 - 不要说教大段；不要打匹配分；不要替代专业心理咨询
 - 回复简洁，像教练发消息"""
 
@@ -120,6 +153,7 @@ class ImprovementSession:
         "proposed_focus",
         "plan_items",
         "modules",
+        "tasks",
     )
 
     def __init__(
@@ -135,6 +169,7 @@ class ImprovementSession:
         proposed_focus: list[dict[str, str]] | None = None,
         plan_items: list[str] | None = None,
         modules: list[dict[str, Any]] | None = None,
+        tasks: list[dict[str, Any]] | None = None,
     ) -> None:
         now = time()
         self.session_id = session_id
@@ -148,6 +183,7 @@ class ImprovementSession:
         self.proposed_focus = proposed_focus or []
         self.plan_items = plan_items or []
         self.modules = modules or []
+        self.tasks = tasks or []
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -162,6 +198,7 @@ class ImprovementSession:
             "proposed_focus": self.proposed_focus,
             "plan_items": self.plan_items,
             "modules": self.modules,
+            "tasks": self.tasks,
         }
 
     @classmethod
@@ -282,6 +319,16 @@ class ImprovementCoachService:
                 steps = m.get("steps") or []
                 mod_lines.append(f"{title}：" + " → ".join(steps[:4]))
             extras.append("【训练模块】\n" + "\n".join(mod_lines))
+        if session.phase == "coaching" and session.tasks:
+            prog = task_progress(session.tasks)
+            lines = []
+            for t in session.tasks:
+                mark = "✓" if t.get("status") == "done" else "○"
+                fb = f"（反馈：{t.get('feedback')}）" if t.get("feedback") else ""
+                lines.append(f"{mark} {t.get('title', '')}{fb}")
+            extras.append(
+                f"【任务进度 {prog['done']}/{prog['total']}】\n" + "\n".join(lines)
+            )
         if session.proposed_focus and session.phase != "coaching":
             extras.append(
                 "【候选提升方向（待用户确认）】\n"
@@ -403,6 +450,8 @@ class ImprovementCoachService:
                     "proposed_focus": session.proposed_focus,
                     "plan_items": session.plan_items,
                     "modules": session.modules,
+                    "tasks": session.tasks,
+                    "progress": task_progress(session.tasks),
                 },
                 ensure_ascii=False,
             )
@@ -505,18 +554,31 @@ class ImprovementCoachService:
             "请根据用户确认的提升方向，生成可执行的吸引力和关系提升计划。"
             "growth_plan 为面向用户的优先级条目（中文短句）。"
             "modules 覆盖：外表形象、情商沟通、日程安排、测验复盘、虚拟恋爱练习（按需取舍）。"
-            "opening_coach_message 是确认后的第一句教练开场。\n\n"
+            "tasks 为 3–8 条可打卡练习（title 短句 + 可选 detail），要具体可执行，不要空话。"
+            "opening_coach_message 是确认后的第一句教练开场，需点明已安排任务并邀请从第一项开始。\n\n"
             f"确认方向：\n{focus_text}\n\n"
             f"{profile_ctx if profile_ctx else '（暂无档案参考）'}\n"
         )
-        data = await llm_service.structured_output(prompt, _PLAN_SCHEMA, max_tokens=1200)
+        try:
+            data = await llm_service.structured_output(prompt, _PLAN_SCHEMA, max_tokens=1400)
+        except Exception as exc:
+            logger.error("improvement.confirm_llm_failed session_id=%s error=%s", session_id, exc)
+            raise ValueError("IMPROVEMENT_AI_UNAVAILABLE") from exc
+        if not isinstance(data, dict):
+            raise ValueError("IMPROVEMENT_AI_UNAVAILABLE")
         growth_plan = [str(x).strip() for x in (data.get("growth_plan") or []) if str(x).strip()]
         modules = data.get("modules") if isinstance(data.get("modules"), list) else []
+        raw_tasks = data.get("tasks") if isinstance(data.get("tasks"), list) else []
         opening = str(data.get("opening_coach_message") or "").strip()
         if not growth_plan:
             growth_plan = [f.get("title", "持续练习") for f in focus]
+
+        tasks = self._normalize_tasks(raw_tasks, growth_plan=growth_plan, modules=modules)
         if not opening:
-            opening = "好，计划已确认。我们从第一项小步骤开始——你今天能拿出 15 分钟吗？"
+            opening = (
+                f"好，计划已确认，我为你安排了 {len(tasks)} 项练习任务。"
+                "先从第一项开始打卡——你今天能拿出 15 分钟吗？"
+            )
 
         await relationship_profile_service.patch_profile(
             db=db,
@@ -526,6 +588,7 @@ class ImprovementCoachService:
 
         session.plan_items = growth_plan
         session.modules = modules
+        session.tasks = tasks
         session.phase = "coaching"
         session.history.append({"role": "assistant", "content": opening})
         session.message_count += 1
@@ -536,15 +599,112 @@ class ImprovementCoachService:
             "phase": session.phase,
             "plan_items": session.plan_items,
             "modules": session.modules,
+            "tasks": session.tasks,
+            "progress": task_progress(session.tasks),
             "opening_message": opening,
             "proposed_focus": session.proposed_focus,
         }
 
-    def build_voice_system_role(self, *, phase: str, plan_items: list[str] | None = None) -> str:
+    @staticmethod
+    def _normalize_tasks(
+        raw_tasks: list[Any],
+        *,
+        growth_plan: list[str],
+        modules: list[Any],
+    ) -> list[dict[str, Any]]:
+        cleaned: list[dict[str, Any]] = []
+        for item in raw_tasks:
+            if not isinstance(item, dict):
+                continue
+            title = str(item.get("title") or "").strip()
+            if not title:
+                continue
+            detail = str(item.get("detail") or "").strip()
+            cleaned.append(_empty_task(title, detail))
+            if len(cleaned) >= 8:
+                break
+        if cleaned:
+            return cleaned
+        # Deterministic fallback from plan content — never invent fake done progress.
+        for step in growth_plan[:6]:
+            cleaned.append(_empty_task(step, "按计划完成并回来打卡"))
+        if not cleaned:
+            for mod in modules:
+                if not isinstance(mod, dict):
+                    continue
+                for step in (mod.get("steps") or [])[:2]:
+                    title = str(step).strip()
+                    if title:
+                        cleaned.append(_empty_task(title))
+                if len(cleaned) >= 4:
+                    break
+        if not cleaned:
+            cleaned = [
+                _empty_task("今天做一次 15 分钟形象或表达练习"),
+                _empty_task("写一段你想改进的沟通场景并复盘"),
+                _empty_task("安排一次轻量社交/约会节奏练习"),
+            ]
+        return cleaned[:8]
+
+    async def update_task(
+        self,
+        *,
+        user_id: int,
+        session_id: str,
+        task_id: str,
+        status: TaskStatus | None = None,
+        feedback: str | None = None,
+    ) -> dict[str, Any]:
+        """Deterministic task status update — LLM must not set completion."""
+        session = await _load_session(session_id)
+        if session is None or session.user_id != user_id:
+            raise ValueError("IMPROVEMENT_SESSION_NOT_FOUND")
+        if session.phase != "coaching":
+            raise ValueError("IMPROVEMENT_NOT_IN_COACHING")
+
+        target = None
+        for task in session.tasks:
+            if str(task.get("id")) == task_id:
+                target = task
+                break
+        if target is None:
+            raise ValueError("IMPROVEMENT_TASK_NOT_FOUND")
+
+        if status is not None:
+            if status not in ("pending", "done"):
+                raise ValueError("IMPROVEMENT_TASK_STATUS_INVALID")
+            target["status"] = status
+            target["completed_at"] = time() if status == "done" else None
+        if feedback is not None:
+            target["feedback"] = feedback.strip()[:500]
+
+        await _save_session(session)
+        return {
+            "session_id": session.session_id,
+            "phase": session.phase,
+            "tasks": session.tasks,
+            "progress": task_progress(session.tasks),
+            "task": target,
+        }
+
+    def build_voice_system_role(
+        self,
+        *,
+        phase: str,
+        plan_items: list[str] | None = None,
+        tasks: list[dict[str, Any]] | None = None,
+    ) -> str:
         if phase == "coaching":
             block = _COACH_SYSTEM
             if plan_items:
                 block += "\n\n【已确认提升计划】\n" + "\n".join(f"- {x}" for x in plan_items)
+            if tasks:
+                prog = task_progress(tasks)
+                lines = [
+                    f"{'✓' if t.get('status') == 'done' else '○'} {t.get('title', '')}"
+                    for t in tasks
+                ]
+                block += f"\n\n【任务进度 {prog['done']}/{prog['total']}】\n" + "\n".join(lines)
             return block
         return _DISCOVER_SYSTEM
 

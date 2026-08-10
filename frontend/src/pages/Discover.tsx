@@ -24,15 +24,20 @@ import {
   confirmImprovementPlan,
   type ImprovementChatMeta,
   type ImprovementFocus,
+  type ImprovementProgress,
+  type ImprovementTask,
 } from "../api/improvement";
 import { VoiceListenOverlay } from "../components/VoiceListenOverlay";
+import { IdealGirlfriendPanel } from "../components/IdealGirlfriendPanel";
+import { ImprovementTasksPanel } from "../components/ImprovementTasksPanel";
 import {
-  AI_TAB_LABELS,
   AI_TAB_MODES,
   ARCHIVE_ALL_TOPICS,
   ARCHIVE_TOPIC_LABELS,
   PLAN_PAGE_TITLE,
+  aiTabLabel,
   defaultAITabMode,
+  idealPartnerCopy,
   isArchiveComplete,
   type AITabMode,
 } from "../utils/aiTab";
@@ -142,6 +147,8 @@ export function DiscoverPage() {
   const [proposedFocus, setProposedFocus] = useState<ImprovementFocus[]>([]);
   const [planItems, setPlanItems] = useState<string[]>([]);
   const [growthPlan, setGrowthPlan] = useState<string[]>([]);
+  const [planTasks, setPlanTasks] = useState<ImprovementTask[]>([]);
+  const [planProgress, setPlanProgress] = useState<ImprovementProgress | null>(null);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [voice, setVoice] = useState<PresentedVoice | null>(null);
@@ -249,6 +256,8 @@ export function DiscoverPage() {
       setPlanPhase(session.phase);
       setProposedFocus(session.proposed_focus ?? []);
       setPlanItems(session.plan_items ?? []);
+      setPlanTasks(session.tasks ?? []);
+      setPlanProgress(session.progress ?? null);
       if (profile?.growth_plan?.length) setGrowthPlan(profile.growth_plan);
       else if (session.plan_items?.length) setGrowthPlan(session.plan_items);
 
@@ -273,7 +282,7 @@ export function DiscoverPage() {
     if (!didApplyDefault) return;
     if (aiMode === "companion") void loadCompanion();
     else if (aiMode === "archive") void loadArchive();
-    else void loadPlan();
+    else if (aiMode === "plan") void loadPlan();
   }, [aiMode, didApplyDefault, loadCompanion, loadArchive, loadPlan]);
 
   const handleSend = (textOverride?: string) => {
@@ -334,7 +343,7 @@ export function DiscoverPage() {
         finish,
         onError,
       );
-    } else {
+    } else if (aiMode === "plan") {
       abortRef.current = streamImprovementChat(
         textToSend,
         planSessionId,
@@ -347,6 +356,8 @@ export function DiscoverPage() {
             setPlanItems(meta.plan_items);
             setGrowthPlan(meta.plan_items);
           }
+          if (meta.tasks) setPlanTasks(meta.tasks);
+          if (meta.progress) setPlanProgress(meta.progress);
         },
         finish,
         onError,
@@ -365,7 +376,11 @@ export function DiscoverPage() {
         setPlanItems(result.plan_items as string[]);
         setGrowthPlan(result.plan_items as string[]);
       }
-      pushToast("success", "提升计划已确认");
+      if (Array.isArray(result.tasks)) setPlanTasks(result.tasks as ImprovementTask[]);
+      if (result.progress && typeof result.progress === "object") {
+        setPlanProgress(result.progress as ImprovementProgress);
+      }
+      pushToast("success", "提升计划已确认，任务已安排");
       await loadPlan();
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "确认失败");
@@ -376,18 +391,27 @@ export function DiscoverPage() {
 
   const openVoiceForMode = () => {
     // Default voice assistant entry is companion / 陪聊 (not listening / onboarding).
-    if (aiMode === "plan") return;
+    if (aiMode === "plan" || aiMode === "ideal_girlfriend") return;
     setVoice({ mode: "companion", title: "陪聊模式" });
   };
 
+  const viewerGender = profileQuery.data?.gender;
+  const idealCopy = idealPartnerCopy(viewerGender);
+
   const headerTitle =
-    aiMode === "archive" ? "完善档案" : aiMode === "plan" ? "吸引力提升" : "合拍 AI";
+    aiMode === "archive"
+      ? "完善档案"
+      : aiMode === "plan"
+        ? "提升计划"
+        : aiMode === "ideal_girlfriend"
+          ? idealCopy.pageTitle
+          : "合拍 AI";
 
   const placeholder =
     aiMode === "archive"
       ? "说说和婚恋相关的真实想法…"
       : aiMode === "plan"
-        ? "说说你想提升的方向…"
+        ? "说说你想提升的方向或任务进展…"
         : "把你现在最真实的想法发给我…";
 
   return (
@@ -396,7 +420,7 @@ export function DiscoverPage() {
       <div className="flex items-center justify-between px-4 pt-2 pb-1 shrink-0">
         <p className="text-base font-bold text-slate-800">{headerTitle}</p>
         <div className="flex items-center gap-2">
-          {aiMode !== "plan" && (
+          {aiMode !== "plan" && aiMode !== "ideal_girlfriend" && (
             <button
               type="button"
               onClick={openVoiceForMode}
@@ -419,25 +443,29 @@ export function DiscoverPage() {
       </div>
 
       {/* Mode switcher */}
-      <div className="px-4 py-2 shrink-0">
-        <div className="flex p-1 rounded-full" style={{ background: "#E8ECF2" }}>
+      <div className="px-3 py-2 shrink-0">
+        <div className="flex p-1 rounded-full gap-0.5" style={{ background: "#E8ECF2" }}>
           {AI_TAB_MODES.map((mode) => (
             <button
               key={mode}
               type="button"
               onClick={() => setAiMode(mode)}
-              className="flex-1 py-2 rounded-full text-xs font-semibold transition"
+              className="flex-1 py-2 rounded-full text-[10px] sm:text-xs font-semibold transition leading-tight px-0.5"
               style={
                 aiMode === mode
                   ? { background: "white", color: "#1e293b", boxShadow: "0 1px 4px rgba(0,0,0,0.08)" }
                   : { color: "#94a3b8" }
               }
             >
-              {AI_TAB_LABELS[mode]}
+              {aiTabLabel(mode, viewerGender)}
             </button>
           ))}
         </div>
       </div>
+
+      {aiMode === "ideal_girlfriend" && (
+        <IdealGirlfriendPanel active gender={viewerGender} />
+      )}
 
       {/* Extract affordance only — no permanent six-dimension checklist */}
       {aiMode === "archive" && archiveCanExtract && (
@@ -457,7 +485,7 @@ export function DiscoverPage() {
         <div className="mx-4 mb-2 px-4 py-3 rounded-2xl bg-white shadow-sm shrink-0">
           <p className="text-sm font-bold text-slate-800">{PLAN_PAGE_TITLE}</p>
           <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
-            发现需要提升的点 → 确认计划 → 教练陪伴执行。不会对合拍候选人打分或改匹配状态。
+            发现方向 → 确认计划 → 安排任务并跟进进展。不会对合拍候选人打分或改匹配状态。
           </p>
           {(growthPlan.length > 0 || planItems.length > 0) && (
             <ul className="mt-2 space-y-1">
@@ -480,10 +508,21 @@ export function DiscoverPage() {
               {confirming ? "确认中…" : "确认提升计划"}
             </button>
           )}
+          <ImprovementTasksPanel
+            sessionId={planSessionId}
+            phase={planPhase}
+            tasks={planTasks}
+            progress={planProgress}
+            onUpdated={(tasks, progress) => {
+              setPlanTasks(tasks);
+              setPlanProgress(progress);
+            }}
+          />
         </div>
       )}
 
       {/* Conversation */}
+      {aiMode !== "ideal_girlfriend" && (
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-2 min-h-0">
         {messages.length === 0 && !isStreaming && aiMode === "companion" && (
           <div className="py-6">
@@ -543,9 +582,10 @@ export function DiscoverPage() {
         ))}
         {isStreaming && !messages.find((m) => m.streaming && m.text) && <TypingIndicator />}
       </div>
+      )}
 
       {/* Composer */}
-      {aiMode !== "plan" || planPhase !== "done" ? (
+      {aiMode !== "ideal_girlfriend" && (aiMode !== "plan" || planPhase !== "done") ? (
         <div className="shrink-0 px-4 pb-4 pt-2 bg-white/95 border-t border-slate-100">
           <div className="flex items-center gap-2">
             <input

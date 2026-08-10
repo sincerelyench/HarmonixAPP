@@ -4,7 +4,7 @@
 Migrate existing WeChat Mini Program core product capabilities to the native iOS app with iOS-native interaction patterns, while preserving backend contracts and core product semantics.
 
 This phase delivers the shell and first relationship slice for the iOS information architecture:
-- Dynamic 3-tab IA: `AI | 合拍(无heartbeat) / 心动(有heartbeat) | 我的`
+- Dynamic 3-tab IA: `专属AI | 合拍(无heartbeat) / 心动(有heartbeat) | 我的`
 - Service/model contracts for matches/decision/verify
 - Post-onboarding route flow that lands into the main iOS app shell
 - Initial native Matches + Decision views wired to existing backend contracts

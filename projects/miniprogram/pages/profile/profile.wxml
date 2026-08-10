@@ -1,4 +1,5 @@
 <view class="page safe-bottom">
+  <nav-bar title="我的" />
   <view class="header card">
     <view class="avatar">{{initial}}</view>
     <view class="meta">

@@ -1,4 +1,5 @@
 <view class="page safe-bottom">
+  <nav-bar title="合拍" />
   <view class="header">
     <text class="h1">合拍</text>
     <text class="muted">基于你的认知画像，为你精选</text>

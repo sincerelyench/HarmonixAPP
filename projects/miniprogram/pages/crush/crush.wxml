@@ -1,4 +1,5 @@
 <view class="page safe-bottom">
+  <nav-bar title="心动" />
   <view class="header">
     <text class="h1">心动</text>
     <text class="muted">双方确认后的私人空间</text>

@@ -39,7 +39,7 @@ page {
 
 /* ── Layout helpers ───────────────────────────────────────────────── */
 .page-scroll {
-  padding-bottom: 120rpx; /* clear the tab bar */
+  padding-bottom: 130rpx; /* clear the tab bar */
 }
 
 /* ── Typography ───────────────────────────────────────────────────── */

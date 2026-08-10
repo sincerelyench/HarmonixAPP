@@ -341,13 +341,10 @@ struct VoiceChatView: View {
                     .padding(.horizontal, HXSpacing.md)
                     .padding(.bottom, HXSpacing.sm)
 
-<<<<<<< Updated upstream
                 Label("实时字幕仅你与 AI 可见 · 内容由 AI 生成", systemImage: "lock.fill")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(HXColor.textTertiary)
                     .padding(.bottom, HXSpacing.md)
-=======
-                Color.clear.frame(height: HXSpacing.md)
             }
 
             if let tip = coverageIncreaseTip {
@@ -369,7 +366,6 @@ struct VoiceChatView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 .allowsHitTesting(false)
->>>>>>> Stashed changes
             }
         }
         .navigationBarBackButtonHidden(true)
@@ -670,194 +666,6 @@ struct VoiceChatView: View {
                 onboardingSuggestionPill
             }
         }
-<<<<<<< Updated upstream
-        .padding(HXSpacing.md)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(HXColor.cardBackground.opacity(0.55), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(HXColor.glassStroke, lineWidth: 1)
-        )
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint(onboardingProgressExpanded ? "轻点收起详情" : "轻点展开详情")
-        .accessibilityLabel("建档进度，已覆盖 \(onboardingTotalCovered) 个话题，共 \(Self.onboardingAllTopics.count) 个，已记住 \(onboardingRememberedCount) 个细节")
-    }
-
-    private var onboardingCollapsedBar: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 5) {
-                ForEach(0..<Self.onboardingAllTopics.count, id: \.self) { index in
-                    Capsule(style: .continuous)
-                        .fill(index < onboardingTotalCovered ? HXColor.accent : HXColor.accent.opacity(0.16))
-                        .frame(height: 6)
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.7), value: onboardingTotalCovered)
-
-            Text("\(onboardingDisplayedTopicCount)/\(Self.onboardingAllTopics.count) 话题")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(HXColor.textSecondary)
-                .contentTransition(.numericText())
-                .monospacedDigit()
-                .fixedSize()
-        }
-    }
-
-    private var onboardingPendingTopics: [String] {
-        Self.onboardingAllTopics.filter { !onboardingCoveredSet.contains($0) }
-    }
-
-    /// Shows the concrete details the AI has remembered so far, so the user can
-    /// verify what was actually captured from their input.
-    @ViewBuilder
-    private var onboardingRememberedSection: some View {
-        if !onboardingRememberedItems.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(HXColor.statusGreen)
-                    Text("已记住 \(onboardingRememberedCount) 个细节")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(HXColor.textSecondary)
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                    Spacer(minLength: 0)
-                }
-
-                ForEach(onboardingRememberedItems) { item in
-                    HStack(alignment: .top, spacing: 8) {
-                        Circle()
-                            .fill(HXColor.statusGreen.opacity(0.7))
-                            .frame(width: 5, height: 5)
-                            .padding(.top, 6)
-                        Text(item.text)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(HXColor.textPrimary)
-                            .lineSpacing(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(
-                HXColor.surfaceGlassTertiary.opacity(0.6),
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-            )
-        }
-    }
-
-    /// Lists the topics still missing, so the user knows which key information to
-    /// share next.
-    @ViewBuilder
-    private var onboardingPendingSection: some View {
-        let pending = onboardingPendingTopics
-        if !pending.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: "circle.dashed")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(HXColor.textTertiary)
-                    Text("还想多了解")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(HXColor.textSecondary)
-                    Spacer(minLength: 0)
-                }
-
-                ForEach(pending, id: \.self) { topic in
-                    HStack(spacing: 8) {
-                        Image(systemName: "circle")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(HXColor.textTertiary)
-                        Text(Self.onboardingTopicLabel(topic))
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(HXColor.textSecondary)
-                        Spacer(minLength: 0)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .background(
-                HXColor.surfaceGlassTertiary.opacity(0.4),
-                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
-            )
-        }
-    }
-
-    private var onboardingProgressRing: some View {
-        ZStack {
-            Circle()
-                .stroke(HXColor.surfaceGlassTertiary, lineWidth: 7)
-
-            Circle()
-                .trim(from: 0, to: max(0.001, onboardingProgressFraction))
-                .stroke(
-                    AngularGradient(
-                        colors: [
-                            Color(red: 0.84, green: 0.74, blue: 0.58),
-                            Color(red: 0.80, green: 0.56, blue: 0.59),
-                            Color(red: 0.66, green: 0.42, blue: 0.47),
-                            Color(red: 0.84, green: 0.74, blue: 0.58),
-                        ],
-                        center: .center
-                    ),
-                    style: StrokeStyle(lineWidth: 7, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .animation(reduceMotion ? nil : .spring(response: 0.6, dampingFraction: 0.85), value: onboardingProgressFraction)
-
-            VStack(spacing: 1) {
-                Text("\(onboardingDisplayedTopicCount)/\(Self.onboardingAllTopics.count)")
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
-                    .foregroundStyle(HXColor.textPrimary)
-                    .contentTransition(.numericText())
-                    .monospacedDigit()
-                Text("个话题")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(HXColor.textTertiary)
-            }
-        }
-        .frame(width: 92, height: 92)
-    }
-
-    private func facetRow(_ state: OnboardingFacetState) -> some View {
-        let tint = state.facet.tint
-        return HStack(spacing: 10) {
-            ZStack {
-                Circle()
-                    .fill(state.isStarted ? tint.opacity(0.16) : HXColor.surfaceGlassTertiary)
-                    .frame(width: 30, height: 30)
-                Image(systemName: state.isComplete ? "checkmark" : state.facet.icon)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(state.isStarted ? tint : HXColor.textTertiary)
-                    .contentTransition(.symbolEffect(.replace))
-            }
-
-            Text(state.facet.title)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(state.isStarted ? HXColor.textPrimary : HXColor.textSecondary)
-                .lineLimit(1)
-
-            Spacer(minLength: 8)
-
-            HStack(spacing: 4) {
-                ForEach(0..<state.total, id: \.self) { index in
-                    Capsule(style: .continuous)
-                        .fill(index < state.captured ? tint : tint.opacity(0.16))
-                        .frame(width: index < state.captured ? 16 : 10, height: 5)
-                }
-            }
-            .animation(reduceMotion ? nil : .spring(response: 0.5, dampingFraction: 0.7), value: state.captured)
-        }
-=======
->>>>>>> Stashed changes
     }
 
     private var onboardingSuggestionPill: some View {
@@ -1707,7 +1515,6 @@ struct VoiceChatView: View {
         !inputText.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).isEmpty
     }
 
-<<<<<<< Updated upstream
     private func offerSegmentedFallback(for error: Error) {
         guard VoiceModePolicy.supportsSegmentedFallback(mode: mode) else { return }
         segmentedFallbackMessage = VoiceModePolicy.segmentedFallbackCopy(mode: mode)
@@ -1795,7 +1602,8 @@ struct VoiceChatView: View {
             errorHeadline = humanReadableError(error)
             store.errorMessage = localizedErrorMessage(error)
         }
-=======
+    }
+
     private var finishedSpeakingDisabled: Bool {
         if voiceState == .error || voiceState == .connecting || voiceState == .processing || voiceState == .speaking {
             return true
@@ -1804,7 +1612,6 @@ struct VoiceChatView: View {
             return !streamingConnected || listeningReflectionBusy
         }
         return !realtimeEngineConnected
->>>>>>> Stashed changes
     }
 
 
@@ -1869,22 +1676,21 @@ struct VoiceChatView: View {
 
             //「重新连接」clears sessionID before calling here, forcing a fresh open+bootstrap.
             if sessionID.isEmpty {
-<<<<<<< Updated upstream
                 let opened: VoiceSessionOpenResponse
                 if transportMode == .segmented {
-                    opened = try await store.voiceControlPlaneClient.openSegmentedSession(
-                        mode: mode.sessionMode,
-                        matchID: nil
-                    )
+                    opened = try await store.withAuthRetry {
+                        try await store.voiceControlPlaneClient.openSegmentedSession(
+                            mode: mode.sessionMode,
+                            matchID: nil
+                        )
+                    }
                 } else {
-                    opened = try await store.voiceControlPlaneClient.openSession(
-                        mode: mode.sessionMode,
-                        matchID: nil
-                    )
-=======
-                let opened = try await store.withAuthRetry {
-                    try await store.voiceControlPlaneClient.openSession(mode: mode.sessionMode, matchID: nil)
->>>>>>> Stashed changes
+                    opened = try await store.withAuthRetry {
+                        try await store.voiceControlPlaneClient.openSession(
+                            mode: mode.sessionMode,
+                            matchID: nil
+                        )
+                    }
                 }
                 sessionID = opened.sessionID
                 lastTurnSequenceNo = 0
@@ -2078,11 +1884,8 @@ struct VoiceChatView: View {
             voiceState = .error
             applyOrbEvent(.error)
             errorHeadline = humanReadableError(error)
-<<<<<<< Updated upstream
             store.errorMessage = localizedErrorMessage(error)
             offerSegmentedFallback(for: error)
-=======
->>>>>>> Stashed changes
             appendDebugEvent("[net] companion bootstrap failed: \(localizedErrorMessage(error))")
         }
     }
@@ -2100,11 +1903,8 @@ struct VoiceChatView: View {
                 voiceState = .error
                 applyOrbEvent(.error)
                 errorHeadline = "语音连接中断"
-<<<<<<< Updated upstream
                 store.errorMessage = localizedErrorMessage(error)
                 offerSegmentedFallback(for: error)
-=======
->>>>>>> Stashed changes
             }
         }
     }
@@ -2122,11 +1922,6 @@ struct VoiceChatView: View {
 
         case let .connectionFailed(error):
             logVoiceEvent("realtime.connection.failed", fields: ["error": error])
-<<<<<<< Updated upstream
-            offerSegmentedFallback(
-                for: VoiceControlPlaneError(code: "REALTIME_CONNECTION_FAILED", message: error)
-            )
-=======
             guard !isTearingDown else { return }
             realtimeEngineConnected = false
             voiceState = .error
@@ -2134,7 +1929,9 @@ struct VoiceChatView: View {
             errorHeadline = error.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? "连接失败"
                 : error
->>>>>>> Stashed changes
+            offerSegmentedFallback(
+                for: VoiceControlPlaneError(code: "REALTIME_CONNECTION_FAILED", message: error)
+            )
 
         case .connectionFinished:
             logVoiceEvent("realtime.connection.finished", fields: ["session": sessionID])
@@ -2150,11 +1947,6 @@ struct VoiceChatView: View {
 
         case let .sessionFailed(error):
             logVoiceEvent("realtime.session.failed", fields: ["error": error])
-<<<<<<< Updated upstream
-            offerSegmentedFallback(
-                for: VoiceControlPlaneError(code: "REALTIME_SESSION_FAILED", message: error)
-            )
-=======
             guard !isTearingDown else { return }
             realtimeEngineConnected = false
             voiceState = .error
@@ -2162,7 +1954,9 @@ struct VoiceChatView: View {
             errorHeadline = error.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? "会话失败"
                 : error
->>>>>>> Stashed changes
+            offerSegmentedFallback(
+                for: VoiceControlPlaneError(code: "REALTIME_SESSION_FAILED", message: error)
+            )
 
         case let .asrPartial(text):
             guard mode != .listeningRecord else { return }
@@ -2311,13 +2105,10 @@ struct VoiceChatView: View {
             voiceState = .error
             applyOrbEvent(.error)
             errorHeadline = "实时语音错误 (\(code))"
-<<<<<<< Updated upstream
             store.errorMessage = message
             offerSegmentedFallback(
                 for: VoiceControlPlaneError(code: "REALTIME_ERROR_\(code)", message: message)
             )
-=======
->>>>>>> Stashed changes
         }
     }
 

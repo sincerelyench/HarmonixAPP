@@ -332,6 +332,34 @@ struct OnboardInsight: Decodable, Equatable, Identifiable {
     var id: String { "\(topic):\(text)" }
 }
 
+enum FlexibleOnboardInsights {
+    static func decode<C: CodingKey>(
+        from container: KeyedDecodingContainer<C>,
+        forKey key: C
+    ) -> [OnboardInsight] {
+        if let objects = try? container.decode([OnboardInsight].self, forKey: key) {
+            return objects
+        }
+        if let strings = try? container.decode([String].self, forKey: key) {
+            return strings.compactMap { raw in
+                let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return nil }
+                return OnboardInsight(topic: "", dimension: trimmed, text: trimmed)
+            }
+        }
+        return []
+    }
+
+    static func decodeIfPresent<C: CodingKey>(
+        from container: KeyedDecodingContainer<C>,
+        forKey key: C
+    ) -> [OnboardInsight]? {
+        guard container.contains(key) else { return nil }
+        if (try? container.decodeNil(forKey: key)) == true { return nil }
+        return decode(from: container, forKey: key)
+    }
+}
+
 struct OnboardSessionResponse: Decodable {
     struct HistoryItem: Decodable {
         let role: String
@@ -341,11 +369,10 @@ struct OnboardSessionResponse: Decodable {
     let sessionId: String
     let openingMessage: String
     let coveredTopics: [String]
-    let insights: [String]
+    let insights: [OnboardInsight]
     let canExtract: Bool
     let phase: String
     let messageCount: Int
-    let insights: [OnboardInsight]?
     let history: [HistoryItem]
 
     enum CodingKeys: String, CodingKey {
@@ -356,7 +383,6 @@ struct OnboardSessionResponse: Decodable {
         case canExtract = "can_extract"
         case phase
         case messageCount = "message_count"
-        case insights
         case history
     }
 
@@ -365,7 +391,7 @@ struct OnboardSessionResponse: Decodable {
         sessionId = try container.decode(String.self, forKey: .sessionId)
         openingMessage = try container.decode(String.self, forKey: .openingMessage)
         coveredTopics = try container.decode([String].self, forKey: .coveredTopics)
-        insights = try container.decodeIfPresent([String].self, forKey: .insights) ?? []
+        insights = FlexibleOnboardInsights.decode(from: container, forKey: .insights)
         canExtract = try container.decode(Bool.self, forKey: .canExtract)
         phase = try container.decode(String.self, forKey: .phase)
         messageCount = try container.decode(Int.self, forKey: .messageCount)
@@ -690,11 +716,10 @@ struct VoiceConversationContextPayload: Decodable {
     let sessionID: String
     let openingMessage: String
     let coveredTopics: [String]
-    let insights: [String]?
+    let insights: [OnboardInsight]?
     let canExtract: Bool
     let phase: String
     let messageCount: Int
-    let insights: [OnboardInsight]?
 
     enum CodingKeys: String, CodingKey {
         case sessionID = "session_id"
@@ -704,17 +729,26 @@ struct VoiceConversationContextPayload: Decodable {
         case canExtract = "can_extract"
         case phase
         case messageCount = "message_count"
-        case insights
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sessionID = try container.decode(String.self, forKey: .sessionID)
+        openingMessage = try container.decode(String.self, forKey: .openingMessage)
+        coveredTopics = try container.decode([String].self, forKey: .coveredTopics)
+        insights = FlexibleOnboardInsights.decodeIfPresent(from: container, forKey: .insights)
+        canExtract = try container.decode(Bool.self, forKey: .canExtract)
+        phase = try container.decode(String.self, forKey: .phase)
+        messageCount = try container.decode(Int.self, forKey: .messageCount)
     }
 }
 
 struct VoiceOnboardingMetaPayload: Decodable {
     let coveredTopics: [String]?
-    let insights: [String]?
+    let insights: [OnboardInsight]?
     let canExtract: Bool?
     let phase: String?
     let messageCount: Int?
-    let insights: [OnboardInsight]?
 
     enum CodingKeys: String, CodingKey {
         case coveredTopics = "covered_topics"
@@ -722,7 +756,15 @@ struct VoiceOnboardingMetaPayload: Decodable {
         case canExtract = "can_extract"
         case phase
         case messageCount = "message_count"
-        case insights
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        coveredTopics = try container.decodeIfPresent([String].self, forKey: .coveredTopics)
+        insights = FlexibleOnboardInsights.decodeIfPresent(from: container, forKey: .insights)
+        canExtract = try container.decodeIfPresent(Bool.self, forKey: .canExtract)
+        phase = try container.decodeIfPresent(String.self, forKey: .phase)
+        messageCount = try container.decodeIfPresent(Int.self, forKey: .messageCount)
     }
 }
 
@@ -936,12 +978,11 @@ enum StreamEvent {
 
 struct StreamMeta {
     let coveredTopics: [String]?
-    let insights: [String]?
+    let insights: [OnboardInsight]?
     let canExtract: Bool?
     let phase: String?
     let messageCount: Int?
     let sessionId: String?
-    let insights: [OnboardInsight]?
 }
 
 struct StreamEnvelope: Decodable {
@@ -949,12 +990,11 @@ struct StreamEnvelope: Decodable {
     let text: String?
     let message: String?
     let coveredTopics: [String]?
-    let insights: [String]?
+    let insights: [OnboardInsight]?
     let canExtract: Bool?
     let phase: String?
     let messageCount: Int?
     let sessionId: String?
-    let insights: [OnboardInsight]?
     let turnId: String?
     let assistantMessage: String?
     let memoryVersion: Int?
@@ -970,11 +1010,27 @@ struct StreamEnvelope: Decodable {
         case phase
         case messageCount = "message_count"
         case sessionId = "session_id"
-        case insights
         case turnId = "turn_id"
         case assistantMessage = "assistant_message"
         case memoryVersion = "memory_version"
         case onboardingMeta = "onboarding_meta"
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        type = try container.decode(String.self, forKey: .type)
+        text = try container.decodeIfPresent(String.self, forKey: .text)
+        message = try container.decodeIfPresent(String.self, forKey: .message)
+        coveredTopics = try container.decodeIfPresent([String].self, forKey: .coveredTopics)
+        insights = FlexibleOnboardInsights.decodeIfPresent(from: container, forKey: .insights)
+        canExtract = try container.decodeIfPresent(Bool.self, forKey: .canExtract)
+        phase = try container.decodeIfPresent(String.self, forKey: .phase)
+        messageCount = try container.decodeIfPresent(Int.self, forKey: .messageCount)
+        sessionId = try container.decodeIfPresent(String.self, forKey: .sessionId)
+        turnId = try container.decodeIfPresent(String.self, forKey: .turnId)
+        assistantMessage = try container.decodeIfPresent(String.self, forKey: .assistantMessage)
+        memoryVersion = try container.decodeIfPresent(Int.self, forKey: .memoryVersion)
+        onboardingMeta = try container.decodeIfPresent(VoiceOnboardingMetaPayload.self, forKey: .onboardingMeta)
     }
 }
 
@@ -1412,5 +1468,188 @@ struct VerifyUploadResponse: Decodable {
     enum CodingKeys: String, CodingKey {
         case docType = "doc_type"
         case status
+    }
+}
+
+// MARK: - Ideal girlfriend + improvement tasks
+
+struct IdealGirlfriendProfileResponse: Decodable {
+    let userId: Int
+    let description: String
+    let personalityTags: [String]
+    let personalityText: String
+    let photoUrl: String?
+    let ready: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case userId = "user_id"
+        case description
+        case personalityTags = "personality_tags"
+        case personalityText = "personality_text"
+        case photoUrl = "photo_url"
+        case ready
+    }
+}
+
+struct IdealGirlfriendProfilePut: Encodable {
+    let description: String
+    let personalityTags: [String]
+    let personalityText: String
+    let photoUrl: String?
+
+    enum CodingKeys: String, CodingKey {
+        case description
+        case personalityTags = "personality_tags"
+        case personalityText = "personality_text"
+        case photoUrl = "photo_url"
+    }
+}
+
+struct IdealGirlfriendPhotoUploadResponse: Decodable {
+    let photoUrl: String
+    let profile: IdealGirlfriendProfileResponse
+
+    enum CodingKeys: String, CodingKey {
+        case photoUrl = "photo_url"
+        case profile
+    }
+}
+
+struct IdealGirlfriendSessionResponse: Decodable {
+    let sessionId: String
+    let messageCount: Int
+    let history: [IdealGirlfriendHistoryItem]
+    let openingMessage: String?
+    let profileReady: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId = "session_id"
+        case messageCount = "message_count"
+        case history
+        case openingMessage = "opening_message"
+        case profileReady = "profile_ready"
+    }
+}
+
+struct IdealGirlfriendHistoryItem: Decodable {
+    let role: String
+    let content: String
+}
+
+struct IdealGirlfriendChatRequest: Encodable {
+    let message: String
+    let sessionId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case message
+        case sessionId = "session_id"
+    }
+}
+
+struct ImprovementTaskItem: Decodable, Identifiable, Hashable {
+    let id: String
+    let title: String
+    let detail: String?
+    var status: String
+    var feedback: String?
+    let completedAt: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, detail, status, feedback
+        case completedAt = "completed_at"
+    }
+}
+
+struct ImprovementProgressInfo: Decodable, Hashable {
+    let total: Int
+    let done: Int
+    let pending: Int
+}
+
+struct ImprovementSessionResponse: Decodable {
+    let sessionId: String
+    let phase: String
+    let messageCount: Int
+    let proposedFocus: [ImprovementFocusItem]
+    let planItems: [String]
+    let modules: [JSONValue]?
+    let tasks: [ImprovementTaskItem]?
+    let progress: ImprovementProgressInfo?
+    let history: [IdealGirlfriendHistoryItem]
+    let openingMessage: String?
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId = "session_id"
+        case phase
+        case messageCount = "message_count"
+        case proposedFocus = "proposed_focus"
+        case planItems = "plan_items"
+        case modules
+        case tasks
+        case progress
+        case history
+        case openingMessage = "opening_message"
+    }
+}
+
+struct ImprovementFocusItem: Decodable, Hashable {
+    let key: String
+    let title: String
+    let reason: String
+}
+
+struct ImprovementConfirmRequest: Encodable {
+    let sessionId: String
+    let selectedKeys: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId = "session_id"
+        case selectedKeys = "selected_keys"
+    }
+}
+
+struct ImprovementTaskUpdateRequest: Encodable {
+    let sessionId: String
+    let status: String?
+    let feedback: String?
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId = "session_id"
+        case status
+        case feedback
+    }
+}
+
+struct ImprovementTaskUpdateResponse: Decodable {
+    let sessionId: String
+    let phase: String
+    let tasks: [ImprovementTaskItem]
+    let progress: ImprovementProgressInfo
+    let task: ImprovementTaskItem
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId = "session_id"
+        case phase
+        case tasks
+        case progress
+        case task
+    }
+}
+
+struct ImprovementConfirmResponse: Decodable {
+    let sessionId: String
+    let phase: String
+    let planItems: [String]?
+    let tasks: [ImprovementTaskItem]?
+    let progress: ImprovementProgressInfo?
+    let openingMessage: String?
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId = "session_id"
+        case phase
+        case planItems = "plan_items"
+        case tasks
+        case progress
+        case openingMessage = "opening_message"
     }
 }

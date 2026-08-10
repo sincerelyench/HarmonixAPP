@@ -1,6 +1,6 @@
 .page {
   min-height: 100vh;
-  padding: 120rpx 48rpx 80rpx;
+  padding: 0 48rpx 80rpx;
   background: linear-gradient(180deg, #0E0B1A 0%, #1A1430 100%);
 }
 
@@ -8,6 +8,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  margin-top: 48rpx;
   margin-bottom: 80rpx;
 }
 

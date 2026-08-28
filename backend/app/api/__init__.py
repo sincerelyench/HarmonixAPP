@@ -1,5 +1,6 @@
 from app.api.ai import router as ai_router
 from app.api.auth import router as auth_router
+from app.api.billing import router as billing_router
 from app.api.chat import router as chat_router
 from app.api.companion import router as companion_router
 from app.api.conversation import router as conversation_router
@@ -18,6 +19,7 @@ from app.api.voice import router as voice_router
 __all__ = [
     "ai_router",
     "auth_router",
+    "billing_router",
     "system_router",
     "trait_refresh_router",
     "user_router",

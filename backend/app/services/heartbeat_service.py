@@ -33,14 +33,32 @@ class HeartbeatService:
     }
 
     async def list_matches(self, db: AsyncSession, user_id: int) -> list[HeartbeatMatchItem]:
-        rows = await db.scalars(
-            select(Match)
-            .where(Match.status == "heartbeat")
-            .where((Match.user_low == user_id) | (Match.user_high == user_id))
-            .order_by(desc(Match.updated_at))
-        )
+        # Product rule: at most one 心动对象. Prefer users.heartbeat_match_id.
+        user = await db.scalar(select(User).where(User.id == user_id))
+        pinned_id = user.heartbeat_match_id if user is not None else None
+        if pinned_id is not None:
+            pinned = await db.scalar(
+                select(Match).where(
+                    Match.id == pinned_id,
+                    Match.status == "heartbeat",
+                    (Match.user_low == user_id) | (Match.user_high == user_id),
+                )
+            )
+            rows = [pinned] if pinned is not None else []
+        else:
+            rows = list(
+                await db.scalars(
+                    select(Match)
+                    .where(Match.status == "heartbeat")
+                    .where((Match.user_low == user_id) | (Match.user_high == user_id))
+                    .order_by(desc(Match.updated_at))
+                    .limit(1)
+                )
+            )
         items: list[HeartbeatMatchItem] = []
         for match in rows:
+            if match is None:
+                continue
             peer_id = match.user_high if user_id == match.user_low else match.user_low
             peer = await db.scalar(select(User).where(User.id == peer_id))
             last = await db.scalar(

@@ -254,10 +254,55 @@ type RouteHandlerConfig<Route extends AppRouteHandlerRoutes = AppRouteHandlerRou
   type __Unused = __Check
 }
 
+// Validate ../../../src/app/api/match/billing/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/match/billing">> = Specific
+  const handler = {} as typeof import("../../../src/app/api/match/billing/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
 // Validate ../../../src/app/api/match/candidates/route.ts
 {
   type __IsExpected<Specific extends RouteHandlerConfig<"/api/match/candidates">> = Specific
   const handler = {} as typeof import("../../../src/app/api/match/candidates/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../src/app/api/match/feedback/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/match/feedback">> = Specific
+  const handler = {} as typeof import("../../../src/app/api/match/feedback/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../src/app/api/match/photo-unlock/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/match/photo-unlock">> = Specific
+  const handler = {} as typeof import("../../../src/app/api/match/photo-unlock/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../src/app/api/match/preferences/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/match/preferences">> = Specific
+  const handler = {} as typeof import("../../../src/app/api/match/preferences/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../src/app/api/match/received/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/match/received">> = Specific
+  const handler = {} as typeof import("../../../src/app/api/match/received/route.js")
   type __Check = __IsExpected<typeof handler>
   // @ts-ignore
   type __Unused = __Check

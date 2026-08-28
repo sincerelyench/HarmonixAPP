@@ -1,5 +1,14 @@
-.page { min-height: 100vh; padding: 0 40rpx 160rpx; background: #0E0B1A; }
-.step { margin-top: 32rpx; }
+page { height: 100%; }
+.page { min-height: 100%; padding: 0 0 160rpx; background: #0E0B1A; box-sizing: border-box; }
+.page-chat {
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+.step { margin-top: 32rpx; padding: 0 40rpx; }
 .eyebrow { display: block; font-size: 20rpx; letter-spacing: 0.3em; color: #9C95A8; margin-bottom: 16rpx; }
 .step .h1 { font-size: 40rpx; display: block; margin-bottom: 20rpx; color: #F2EDE5; }
 .body { display: block; line-height: 1.7; margin-bottom: 32rpx; color: #9C95A8; font-size: 28rpx; }
@@ -22,8 +31,24 @@
 .dim-dot { color: #F5C9A8; font-size: 22rpx; }
 .dim-label { font-size: 26rpx; color: #F2EDE5; }
 .value-line { display: block; font-size: 24rpx; line-height: 1.6; color: #F2EDE5; margin-bottom: 8rpx; }
-.chat-step { display: flex; flex-direction: column; height: calc(100vh - 80rpx); padding-bottom: 0; }
-.progress-box { margin-bottom: 16rpx; }
+.chat-step {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 40rpx;
+  padding-bottom: 0;
+  margin-top: 0;
+  height: auto;
+}
+.progress-box {
+  position: sticky;
+  top: 0;
+  flex-shrink: 0;
+  padding: 12rpx 0 16rpx;
+  background: #0E0B1A;
+  z-index: 2;
+}
 .progress-hd { display: flex; justify-content: space-between; margin-bottom: 8rpx; }
 .progress-label, .progress-pct { font-size: 20rpx; color: #9C95A8; }
 .progress-track { height: 6rpx; border-radius: 999rpx; background: rgba(255,255,255,0.08); overflow: hidden; }
@@ -31,7 +56,7 @@
 .dim-row { display: flex; flex-wrap: wrap; gap: 10rpx; margin-top: 14rpx; }
 .dim-chip { font-size: 20rpx; color: rgba(156,149,168,0.55); }
 .dim-chip.covered { color: #7DCEA0; }
-.msgs { flex: 1; height: 0; }
+.msgs { flex: 1; height: 0; min-height: 0; }
 .row { display: flex; margin-bottom: 20rpx; }
 .row.user { justify-content: flex-end; }
 .bubble { max-width: 75%; padding: 20rpx 24rpx; border-radius: 24rpx; font-size: 28rpx; line-height: 1.5; background: rgba(255,255,255,0.06); white-space: pre-wrap; }
@@ -45,7 +70,13 @@
 }
 .live-label { display: block; font-size: 20rpx; color: #F5C9A8; margin-bottom: 8rpx; }
 .live-text { display: block; font-size: 28rpx; color: #F2EDE5; line-height: 1.45; }
-.composer { display: flex; gap: 12rpx; align-items: center; padding: 16rpx 0; }
+.composer {
+  display: flex;
+  gap: 12rpx;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 16rpx 0 8rpx;
+}
 .flex { flex: 1; }
 .mic, .send {
   width: 72rpx;
@@ -59,7 +90,22 @@
   flex-shrink: 0;
 }
 .mic.rec, .send { background: #F5C9A8; color: #0E0B1A; }
-.finish { margin-top: 12rpx; }
+.finish {
+  flex-shrink: 0;
+  margin-top: 8rpx;
+  margin-bottom: 12rpx;
+}
+.finish.ready { border: 1rpx solid rgba(245, 201, 168, 0.45); color: #F5C9A8; }
+.finish-hint {
+  flex-shrink: 0;
+  margin-top: 8rpx;
+  margin-bottom: 12rpx;
+  padding: 8rpx 12rpx;
+  text-align: center;
+  font-size: 22rpx;
+  line-height: 1.45;
+  color: rgba(156, 149, 168, 0.85);
+}
 
 /* —— summary cards (consumer UI, not JSON dump) —— */
 .summary-step { padding-bottom: 40rpx; }

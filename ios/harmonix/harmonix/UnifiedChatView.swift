@@ -3,6 +3,10 @@ import SwiftUI
 struct UnifiedChatView: View {
     @Bindable var store: AppStore
 
+    /// SAUC streaming ASR (same transport as VoiceChatView listening_record) for live partials.
+    private let streamingASRClient = StreamingASRClient()
+    private let streamingAudioCapture = StreamingAudioCapture()
+
     @State private var aiMode: AITabMode = .companion
     @State private var didApplyDefaultMode = false
 
@@ -37,6 +41,13 @@ struct UnifiedChatView: View {
     @State private var pendingListenText = ""
     @State private var listeningSessionID: String?
     @State private var liveUserBubbleID: String?
+    @State private var streamingASRConnected = false
+    @State private var streamingASREventTask: Task<Void, Never>?
+    @State private var streamingChunkBuffer = Data()
+    /// Finals accumulated within the current mic take (before stop).
+    @State private var liveTakeFinalText = ""
+    @State private var liveTakePartialText = ""
+    @State private var usesFileASRFallback = false
     @State private var showHistory = false
     @FocusState private var inputFocused: Bool
 
@@ -106,8 +117,11 @@ struct UnifiedChatView: View {
                         if aiMode == .companion {
                             profileSummaryStrip
                             quickSwitcher
-                        } else if archiveCanExtract {
-                            archiveExtractStrip
+                        } else {
+                            archiveProgressPanel
+                            if archiveCanExtract {
+                                archiveExtractStrip
+                            }
                         }
                         conversationCard
                         composerSection
@@ -197,14 +211,17 @@ struct UnifiedChatView: View {
         }
         .onChange(of: aiMode) { _, newMode in
             inputFocused = false
-            resetInlineVoiceState(clearPending: true)
-            Task { await handleModeChange(newMode) }
+            Task {
+                await resetInlineVoiceState(clearPending: true)
+                await handleModeChange(newMode)
+                // 不默认开麦：仅用户点麦克风才开始聆听。
+            }
         }
         .onAppear {
             Task { await reloadCurrentSurfaceIfPossible() }
         }
         .onDisappear {
-            resetInlineVoiceState(clearPending: false)
+            Task { await resetInlineVoiceState(clearPending: false) }
         }
         .onChange(of: store.hasCompletedOnboarding) { _, complete in
             // Only auto-route when user has not manually switched yet this visit
@@ -281,7 +298,64 @@ struct UnifiedChatView: View {
         .padding(.horizontal, HXSpacing.lg)
     }
 
-    // MARK: - Archive extract affordance (no permanent dimension checklist)
+    // MARK: - Archive six-facet progress (完善档案)
+
+    private var archiveProgressPanel: some View {
+        let total = max(1, Self.archiveAllTopics.count)
+        let coveredCount = Self.archiveAllTopics.filter { archiveCoveredTopics.contains($0) }.count
+        let percent = Int((Double(coveredCount) / Double(total) * 100).rounded())
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("对话进度")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(HXColor.textSecondary)
+                Spacer()
+                Text("\(percent)% · \(coveredCount)/\(total)")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(HXColor.textSecondary)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule(style: .continuous)
+                        .fill(HXColor.cardStroke.opacity(0.7))
+                    Capsule(style: .continuous)
+                        .fill(HXColor.accentGradient)
+                        .frame(width: geo.size.width * CGFloat(min(1, max(0, Double(coveredCount) / Double(total)))))
+                }
+            }
+            .frame(height: 6)
+
+            // Concrete six facets — labels match backend TOPIC_LABELS_ZH
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 108), alignment: .leading)],
+                alignment: .leading,
+                spacing: 6
+            ) {
+                ForEach(Self.archiveAllTopics, id: \.self) { key in
+                    let label = Self.archiveTopicLabels[key] ?? DisplayLabels.traitKey(key)
+                    let covered = archiveCoveredTopics.contains(key)
+                    Text(covered ? "✓ \(label)" : label)
+                        .font(.system(size: 11, weight: covered ? .semibold : .medium))
+                        .foregroundStyle(covered ? Color(red: 0.02, green: 0.59, blue: 0.41) : HXColor.textTertiary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+
+            Text("三支柱：自我画像 · 理想对象画像 · 婚恋优先级（六切面映射）")
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(HXColor.textTertiary)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(HXColor.cardStroke, lineWidth: 1)
+        )
+        .padding(.horizontal, HXSpacing.lg)
+        .animation(.easeOut(duration: 0.25), value: archiveCoveredTopics)
+    }
 
     private var archiveExtractStrip: some View {
         Text("档案已够提炼，可以说「帮我整理画像」继续")
@@ -293,7 +367,7 @@ struct UnifiedChatView: View {
     }
 
     private func presentArchiveCoverageTip(for topicKey: String) {
-        let label = Self.archiveTopicLabels[topicKey] ?? topicKey
+        let label = Self.archiveTopicLabels[topicKey] ?? DisplayLabels.traitKey(topicKey)
         archiveCoverageTipToken += 1
         let token = archiveCoverageTipToken
         withAnimation(.spring(response: 0.4, dampingFraction: 0.86)) {
@@ -419,7 +493,7 @@ struct UnifiedChatView: View {
     private func recentUpdateText(_ item: TraitRefreshCandidateItem) -> String {
         let value = item.proposedValueText?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let value, !value.isEmpty {
-            return "\(traitKeyLabel(item.traitKey)): \(value)"
+            return "\(traitKeyLabel(item.traitKey)): \(DisplayLabels.traitValue(value, forKey: item.traitKey))"
         }
         if let number = item.proposedValueNumber {
             return "\(traitKeyLabel(item.traitKey)): \(String(format: "%.0f%%", max(0, min(number, 1)) * 100))"
@@ -428,17 +502,7 @@ struct UnifiedChatView: View {
     }
 
     private func traitKeyLabel(_ key: String) -> String {
-        let map: [String: String] = [
-            "attachment": "依恋风格",
-            "extroversion": "性格倾向",
-            "communication": "沟通风格",
-            "values": "价值观",
-            "marriage_priority": "婚恋优先级",
-            "love_language": "爱的语言",
-            "conflict_style": "冲突处理",
-            "financial": "金钱观",
-        ]
-        return map[key.lowercased()] ?? key
+        DisplayLabels.traitKey(key)
     }
 
     private var hasSummaryContent: Bool {
@@ -677,7 +741,7 @@ struct UnifiedChatView: View {
             HStack {
                 if aiMode == .companion {
                     Button {
-                        startNewConversation()
+                        Task { await startNewConversation() }
                     } label: {
                         Text("开始新对话")
                             .font(.system(size: 14, weight: .medium))
@@ -689,7 +753,7 @@ struct UnifiedChatView: View {
 
                 Spacer()
 
-                Label("对话仅你与 AI 可见", systemImage: "lock.fill")
+                Label("对话仅你与助手 可见", systemImage: "lock.fill")
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(HXColor.textTertiary)
             }
@@ -717,7 +781,7 @@ struct UnifiedChatView: View {
                 return "把今天真实的状态说出来"
             }
             if activeSessionMode == "onboarding" {
-                return "这是你的 onboarding 成长记录"
+                return "这是你的建档成长记录"
             }
             if activeSessionMode == "listening_record" {
                 return "这是你的倾听记录历史"
@@ -734,7 +798,7 @@ struct UnifiedChatView: View {
             return "我会围绕工作、理想关系、矛盾处理等六个方面引导你，把真实的你说清楚。"
         case .companion:
             if selectedSessionID == nil {
-                return "这里承载你和 AI 的长期对话。输入框旁可语音，下方可切换陪聊或倾听。"
+                return "这里承载你和助手 的长期对话。输入框旁可语音，下方可切换陪聊或倾听。"
             }
             if activeSessionMode == "onboarding" || activeSessionMode == "listening_record" {
                 return "这里保留历史查看；发送新消息会开始新的陪伴对话。"
@@ -763,7 +827,7 @@ struct UnifiedChatView: View {
         guard aiMode == .companion else { return nil }
         switch activeSessionMode {
         case "onboarding":
-            return "你现在查看的是 onboarding 历史。新消息会开启新的陪伴对话。"
+            return "你现在查看的是建档历史。新消息会开启新的陪伴对话。"
         case "listening_record":
             return "你现在查看的是倾听记录历史。新消息会开启新的陪伴对话；当前页的「倾听」会走倾听反馈。"
         default:
@@ -788,7 +852,9 @@ struct UnifiedChatView: View {
                 Spacer(minLength: 44)
                 Text(display)
                     .font(.system(size: 16.5, weight: .regular))
-                    .foregroundStyle(HXColor.userBubbleText.opacity(msg.streaming && msg.content.isEmpty ? 0.72 : 1))
+                    .foregroundStyle(HXColor.userBubbleText.opacity(
+                        msg.streaming && (msg.content.isEmpty || msg.content == "正在聆听…") ? 0.72 : 1
+                    ))
                     .lineSpacing(3)
                     .hxChatBubble(isUser: true)
             } else {
@@ -840,17 +906,24 @@ struct UnifiedChatView: View {
     }
 
     private func switchVoiceKind(_ kind: ComposerVoiceKind) {
-        guard voiceKind != kind else { return }
-        resetInlineVoiceState(clearPending: true)
-        voiceKind = kind
+        // 切 陪聊|倾听 只换模式，不自动开麦；需用户再点麦克风。
+        if voiceKind == kind { return }
+        Task {
+            await resetInlineVoiceState(clearPending: true)
+            voiceKind = kind
+        }
     }
 
-    private func resetInlineVoiceState(clearPending: Bool) {
-        if isRecording {
+    private func resetInlineVoiceState(clearPending: Bool) async {
+        if usesFileASRFallback, isRecording {
             store.speechService.cancelRecording()
         }
+        await teardownStreamingASR(sendFinalChunk: false)
         isRecording = false
         isTranscribing = false
+        usesFileASRFallback = false
+        liveTakeFinalText = ""
+        liveTakePartialText = ""
         if clearPending {
             pendingListenText = ""
             removeLiveUserBubbleIfNeeded()
@@ -899,60 +972,258 @@ struct UnifiedChatView: View {
         liveUserBubbleID = nil
     }
 
+    /// Prefer SAUC streaming ASR (live partials in bubble); fall back to file ASR if bootstrap fails.
     private func toggleMic() async {
         if isRecording {
             await stopMicAndHandleTranscript()
             return
         }
         guard !isStreaming, !isTranscribing else { return }
-        let granted = await store.speechService.requestPermission()
+
+        let granted = await streamingAudioCapture.requestPermission()
         guard granted else {
             store.errorMessage = "未获得麦克风权限"
             return
         }
+
+        liveTakeFinalText = ""
+        liveTakePartialText = ""
+        usesFileASRFallback = false
+
+        if voiceKind == .listening {
+            let prev = pendingListenText.trimmingCharacters(in: .whitespacesAndNewlines)
+            ensureLiveUserBubble(placeholder: prev.isEmpty ? "正在聆听…" : prev)
+        } else {
+            ensureLiveUserBubble(placeholder: "正在聆听…")
+        }
+
         do {
-            try store.speechService.startRecording()
+            try await startStreamingASRCapture()
             isRecording = true
-            if voiceKind == .listening {
-                let prev = pendingListenText.trimmingCharacters(in: .whitespacesAndNewlines)
-                ensureLiveUserBubble(placeholder: prev.isEmpty ? "正在聆听…" : prev)
-            } else {
-                ensureLiveUserBubble(placeholder: "正在聆听…")
+            // Clear a prior fallback notice once streaming ASR is healthy again.
+            if store.errorMessage?.contains("实时转写暂不可用") == true {
+                store.errorMessage = nil
             }
         } catch {
-            store.errorMessage = error.localizedDescription
+            // Honest fallback: file ASR still works, but only shows「正在聆听…」until stop.
+            let saucReason = error.localizedDescription
+            do {
+                try await startFileASRFallback()
+                isRecording = true
+                usesFileASRFallback = true
+                // Surface why live partials are missing — otherwise looks like "streaming disappeared".
+                store.errorMessage = "实时转写暂不可用（\(saucReason)），说完后再显示文字"
+            } catch {
+                removeLiveUserBubbleIfNeeded()
+                store.errorMessage = error.localizedDescription
+            }
         }
+    }
+
+    private func startStreamingASRCapture() async throws {
+        try await store.ensureAuthenticated()
+
+        if listeningSessionID == nil || listeningSessionID?.isEmpty == true {
+            let opened = try await store.withAuthRetry {
+                try await store.voiceControlPlaneClient.openSession(mode: .listeningRecord, matchID: nil)
+            }
+            listeningSessionID = opened.sessionID
+        }
+
+        let sessionID = listeningSessionID ?? ""
+        let bootstrap = try await store.withAuthRetry {
+            try await store.voiceControlPlaneClient.bootstrap(
+                sessionID: sessionID,
+                mode: .listeningRecord,
+                matchID: nil
+            )
+        }
+        listeningSessionID = bootstrap.sessionID
+
+        let session = bootstrap.providerSession
+        guard let wsURL = session.wsURL, !wsURL.isEmpty,
+              let apiKey = session.apiKey, !apiKey.isEmpty,
+              let resourceID = session.resourceID, !resourceID.isEmpty else {
+            throw VoiceControlPlaneError(code: "PROVIDER_SESSION_INCOMPLETE", message: "流式语音识别连接参数不完整")
+        }
+
+        let config = StreamingASRClient.Config(
+            wsURL: wsURL,
+            apiKey: apiKey,
+            resourceID: resourceID,
+            uid: store.currentUserID.map(String.init) ?? "0"
+        )
+
+        let chunkMs = 200
+        let bytesPerSecond = 16000 * 2
+        let chunkSize = bytesPerSecond * chunkMs / 1000
+        streamingChunkBuffer.removeAll(keepingCapacity: false)
+
+        streamingAudioCapture.onAudioChunk = { data in
+            streamingChunkBuffer.append(data)
+            if streamingChunkBuffer.count >= chunkSize {
+                let chunk = streamingChunkBuffer
+                streamingChunkBuffer.removeAll(keepingCapacity: true)
+                Task {
+                    await streamingASRClient.sendAudioChunk(chunk, isLast: false)
+                }
+            }
+        }
+
+        try await streamingASRClient.start(config: config)
+        startStreamingASREventLoop()
+        try streamingAudioCapture.start()
+        streamingASRConnected = true
+    }
+
+    private func startFileASRFallback() async throws {
+        let granted = await store.speechService.requestPermission()
+        guard granted else {
+            throw VoiceControlPlaneError(code: "MIC_DENIED", message: "未获得麦克风权限")
+        }
+        try store.speechService.startRecording()
+    }
+
+    private func startStreamingASREventLoop() {
+        streamingASREventTask?.cancel()
+        streamingASREventTask = Task { @MainActor in
+            let stream = await streamingASRClient.events()
+            do {
+                for try await event in stream {
+                    await handleStreamingASREvent(event)
+                }
+            } catch {
+                guard !Task.isCancelled, isRecording, streamingASRConnected else { return }
+                store.errorMessage = "流式语音识别中断，请重试"
+                await teardownStreamingASR(sendFinalChunk: false)
+                isRecording = false
+                removeLiveUserBubbleIfNeeded()
+            }
+        }
+    }
+
+    @MainActor
+    private func handleStreamingASREvent(_ event: StreamingASRClient.Event) async {
+        switch event {
+        case let .partial(text):
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            liveTakePartialText = trimmed
+            refreshLiveUserBubbleFromTake(streaming: true)
+
+        case let .final(text):
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            if liveTakeFinalText.isEmpty {
+                liveTakeFinalText = trimmed
+            } else if !liveTakeFinalText.contains(trimmed) {
+                liveTakeFinalText += " \(trimmed)"
+            }
+            liveTakePartialText = ""
+            refreshLiveUserBubbleFromTake(streaming: true)
+
+        case .completed:
+            break
+
+        case let .error(message):
+            store.errorMessage = message
+            await teardownStreamingASR(sendFinalChunk: false)
+            isRecording = false
+            removeLiveUserBubbleIfNeeded()
+        }
+    }
+
+    private func refreshLiveUserBubbleFromTake(streaming: Bool) {
+        let take = composedTakeText()
+        let prev = voiceKind == .listening
+            ? pendingListenText.trimmingCharacters(in: .whitespacesAndNewlines)
+            : ""
+        let display: String
+        if take.isEmpty {
+            display = prev.isEmpty ? "正在聆听…" : prev
+        } else if prev.isEmpty {
+            display = take
+        } else {
+            display = "\(prev) \(take)"
+        }
+        updateLiveUserBubble(text: display, streaming: streaming)
+    }
+
+    private func composedTakeText() -> String {
+        let finals = liveTakeFinalText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let partial = liveTakePartialText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if finals.isEmpty { return partial }
+        if partial.isEmpty { return finals }
+        if finals.contains(partial) { return finals }
+        return "\(finals) \(partial)"
+    }
+
+    private func teardownStreamingASR(sendFinalChunk: Bool) async {
+        streamingAudioCapture.stop()
+        streamingAudioCapture.onAudioChunk = nil
+
+        if sendFinalChunk, streamingASRConnected || !streamingChunkBuffer.isEmpty {
+            let finalChunk = streamingChunkBuffer
+            streamingChunkBuffer.removeAll(keepingCapacity: false)
+            if !finalChunk.isEmpty {
+                await streamingASRClient.sendAudioChunk(finalChunk, isLast: true)
+            } else {
+                await streamingASRClient.sendAudioChunk(Data(), isLast: true)
+            }
+            try? await Task.sleep(for: .milliseconds(450))
+        } else {
+            streamingChunkBuffer.removeAll(keepingCapacity: false)
+        }
+
+        streamingASRConnected = false
+        streamingASREventTask?.cancel()
+        streamingASREventTask = nil
+        await streamingASRClient.close()
     }
 
     private func stopMicAndHandleTranscript() async {
         guard isRecording else { return }
         isRecording = false
         isTranscribing = true
-        do {
-            let text = try await store.withAuthRetry {
-                try await store.speechService.stopAndTranscribe()
-            }
-            isTranscribing = false
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else {
+
+        let trimmed: String
+        if usesFileASRFallback {
+            do {
+                let text = try await store.withAuthRetry {
+                    try await store.speechService.stopAndTranscribe()
+                }
+                trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            } catch {
+                isTranscribing = false
+                usesFileASRFallback = false
+                store.speechService.cancelRecording()
                 removeLiveUserBubbleIfNeeded()
-                store.errorMessage = "没有识别到有效语音，请再试一次"
+                store.errorMessage = error.localizedDescription
                 return
             }
-            if voiceKind == .listening {
-                let prev = pendingListenText.trimmingCharacters(in: .whitespacesAndNewlines)
-                let merged = prev.isEmpty ? trimmed : "\(prev)\(trimmed)"
-                pendingListenText = merged
-                updateLiveUserBubble(text: merged, streaming: true)
-            } else {
-                finalizeLiveUserBubble(text: trimmed)
-                await sendMessage(text: trimmed, alreadyAppendedUser: true)
-            }
-        } catch {
-            isTranscribing = false
-            store.speechService.cancelRecording()
+            usesFileASRFallback = false
+        } else {
+            await teardownStreamingASR(sendFinalChunk: true)
+            trimmed = composedTakeText().trimmingCharacters(in: .whitespacesAndNewlines)
+            liveTakeFinalText = ""
+            liveTakePartialText = ""
+        }
+
+        isTranscribing = false
+        guard !trimmed.isEmpty else {
             removeLiveUserBubbleIfNeeded()
-            store.errorMessage = error.localizedDescription
+            store.errorMessage = "没有识别到有效语音，请再试一次"
+            return
+        }
+
+        if voiceKind == .listening {
+            let prev = pendingListenText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let merged = prev.isEmpty ? trimmed : "\(prev) \(trimmed)"
+            pendingListenText = merged
+            updateLiveUserBubble(text: merged, streaming: true)
+        } else {
+            finalizeLiveUserBubble(text: trimmed)
+            await sendMessage(text: trimmed, alreadyAppendedUser: true)
         }
     }
 
@@ -1022,7 +1293,7 @@ struct UnifiedChatView: View {
             activeSessionMode = "onboarding"
             selectedSessionID = session.sessionId
             title = "完善档案"
-            subtitle = "围绕六个领域补齐匹配档案"
+            subtitle = "围绕六个方面慢慢了解你"
             var loaded: [ChatMessage] = session.history.map {
                 ChatMessage(id: UUID().uuidString, role: $0.role, content: $0.content)
             }
@@ -1068,7 +1339,7 @@ struct UnifiedChatView: View {
                loadedSessions.contains(where: { $0.sessionId == nextSessionID }) {
                 await selectSession(nextSessionID)
             } else {
-                startNewConversation(clearDraft: false)
+                await startNewConversation(clearDraft: false)
             }
         } catch {
             guard selectionGeneration == gen else { return }
@@ -1093,7 +1364,7 @@ struct UnifiedChatView: View {
         } catch {
             guard selectionGeneration == gen else { return }
             if isConversationNotFoundError(error) {
-                startNewConversation(clearDraft: false)
+                await startNewConversation(clearDraft: false)
             } else {
                 store.errorMessage = error.localizedDescription
             }
@@ -1105,15 +1376,15 @@ struct UnifiedChatView: View {
         return raw.contains("404") && raw.contains("CONVERSATION_SESSION_NOT_FOUND")
     }
 
-    private func startNewConversation(clearDraft: Bool = true) {
+    private func startNewConversation(clearDraft: Bool = true) async {
         selectionGeneration += 1
         selectedSessionID = nil
         activeSessionMode = "companion"
         messages.removeAll()
-        title = "AI 陪伴对话"
+        title = "助手陪伴对话"
         subtitle = "文字和语音都留在同一对话里。"
         listeningSessionID = nil
-        resetInlineVoiceState(clearPending: true)
+        await resetInlineVoiceState(clearPending: true)
         if clearDraft {
             draft = ""
         }
@@ -1171,7 +1442,7 @@ struct UnifiedChatView: View {
                 }
             }
         } catch {
-            replaceStreamingAssistant(with: "AI 暂时不可用，请稍后重试")
+            replaceStreamingAssistant(with: "助手暂时不可用，请稍后重试")
             finishStreamingMessage()
             store.errorMessage = error.localizedDescription
         }
@@ -1335,7 +1606,7 @@ struct UnifiedChatView: View {
             _ = try await store.conversationService.deleteSession(sessionID)
             sessions.removeAll { $0.sessionId == sessionID }
             if selectedSessionID == sessionID {
-                startNewConversation(clearDraft: false)
+                await startNewConversation(clearDraft: false)
             }
         } catch {
             store.errorMessage = error.localizedDescription
@@ -1347,7 +1618,7 @@ struct UnifiedChatView: View {
             _ = try await store.conversationService.clearAllSessions()
             store.resetOnboardingProgressAfterHistoryClear()
             sessions.removeAll()
-            startNewConversation(clearDraft: false)
+            await startNewConversation(clearDraft: false)
             didApplyDefaultMode = false
             await applyDefaultModeIfNeeded()
             if aiMode == .companion {
@@ -1388,9 +1659,9 @@ struct UnifiedChatView: View {
         case "onboarding":
             return "认识真实的你"
         case "listening_record":
-            return "AI 倾听记录"
+            return "倾听记录"
         default:
-            return "AI 陪伴对话"
+            return "助手陪伴对话"
         }
     }
 
@@ -1398,7 +1669,7 @@ struct UnifiedChatView: View {
         let modeText: String
         switch detail.mode {
         case "onboarding":
-            modeText = "onboarding 历史"
+            modeText = "建档历史"
         case "listening_record":
             modeText = "倾听记录历史"
         default:

@@ -9,7 +9,8 @@
     "pages/onboarding/onboarding",
     "pages/match-detail/match-detail",
     "pages/crush-chat/crush-chat",
-    "pages/settings/settings"
+    "pages/settings/settings",
+    "pages/legal/legal"
   ],
   "window": {
     "backgroundTextStyle": "light",
@@ -46,7 +47,7 @@
   },
   "permission": {
     "scope.record": {
-      "desc": "用于 AI 倾听模式与语音输入"
+      "desc": "用于倾听模式与陪聊语音输入"
     }
   },
   "plugins": {

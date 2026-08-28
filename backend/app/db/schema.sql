@@ -620,3 +620,48 @@ BEGIN
     ALTER COLUMN updated_at TYPE TIMESTAMPTZ USING updated_at AT TIME ZONE 'UTC';
 END
 $$;
+
+-- Match monetization (demo-pay ready). Modes:
+-- A guarantee_3y ¥2000: covers photo/view/add for 3y; UI refund promise if unmarried
+-- C lifetime ¥500: covers photo/view/add forever; NO refund promise
+-- B per_action ¥10: unlock one candidate photo OR buy one extra match slot
+CREATE TABLE IF NOT EXISTS match_billing_memberships (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  plan_code VARCHAR(32) NOT NULL,
+  price_yuan NUMERIC(10, 2) NOT NULL,
+  payment_mode VARCHAR(16) NOT NULL DEFAULT 'demo',
+  started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ,
+  refund_promise BOOLEAN NOT NULL DEFAULT FALSE,
+  refund_status VARCHAR(32) NOT NULL DEFAULT 'none',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT chk_match_billing_plan CHECK (plan_code IN ('guarantee_3y', 'lifetime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_match_billing_memberships_user
+  ON match_billing_memberships(user_id, started_at DESC);
+
+CREATE TABLE IF NOT EXISTS match_photo_unlocks (
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  candidate_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  price_yuan NUMERIC(10, 2) NOT NULL DEFAULT 10,
+  payment_mode VARCHAR(16) NOT NULL DEFAULT 'demo',
+  unlocked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, candidate_user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_match_photo_unlocks_user
+  ON match_photo_unlocks(user_id, unlocked_at DESC);
+
+CREATE TABLE IF NOT EXISTS match_slot_purchases (
+  id BIGSERIAL PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  slots_added INT NOT NULL DEFAULT 1,
+  price_yuan NUMERIC(10, 2) NOT NULL DEFAULT 10,
+  payment_mode VARCHAR(16) NOT NULL DEFAULT 'demo',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_match_slot_purchases_user
+  ON match_slot_purchases(user_id, created_at DESC);

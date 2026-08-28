@@ -378,6 +378,11 @@
   flex-shrink: 0;
 }
 .msg-ai-avatar text { font-size: 28rpx; }
+.msg-ai-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 32rpx;
+}
 .msg-bubble {
   max-width: 68%;
   padding: 20rpx 28rpx;
@@ -624,6 +629,12 @@
   color: #059669;
   font-weight: 600;
 }
+.archive-pillars {
+  font-size: 20rpx;
+  color: #94a3b8;
+  line-height: 1.4;
+  display: block;
+}
 
 .plan-card {
   margin: 0 32rpx 16rpx;
@@ -657,16 +668,102 @@
   font-weight: 600;
 }
 .confirm-plan-btn--disabled { opacity: 0.4; }
+.regen-plan-btn {
+  margin-top: 12rpx;
+  padding: 18rpx;
+  border-radius: 20rpx;
+  text-align: center;
+  border: 1rpx solid #e7c9c2;
+  color: #8B3A3A;
+  font-size: 24rpx;
+  font-weight: 600;
+  background: #fff;
+}
+.plan-drafting { display: block; margin-top: 12rpx; font-size: 22rpx; color: #8B3A3A; }
+.preview-section-title {
+  display: block;
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 8rpx;
+}
+.preview-block {
+  margin-top: 16rpx;
+  padding: 16rpx;
+  background: #f8fafc;
+  border-radius: 16rpx;
+}
+.preview-block--nested { margin-top: 12rpx; }
+.plan-intro {
+  margin-top: 16rpx;
+  padding: 16rpx;
+  border: 1rpx solid #f1e4e0;
+  border-radius: 16rpx;
+  background: #fffaf8;
+}
+.plan-intro-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8rpx;
+}
+.plan-intro-title { margin-bottom: 0; }
+.plan-intro-toggle {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #8B3A3A;
+}
+.plan-intro-summary {
+  display: block;
+  font-size: 22rpx;
+  color: #94a3b8;
+  line-height: 1.5;
+}
+.plan-intro-dismiss {
+  margin-top: 16rpx;
+  padding: 16rpx 0;
+  text-align: center;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #8B3A3A;
+  border: 1rpx solid #e7c9c2;
+  border-radius: 16rpx;
+}
+.preview-body {
+  display: block;
+  font-size: 22rpx;
+  color: #64748b;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.plan-day { display: block; margin-top: 8rpx; font-size: 22rpx; color: #94a3b8; }
+.daily-brief { margin-top: 16rpx; padding: 16rpx; background: #f8fafc; border-radius: 16rpx; }
+.daily-brief-title { display: block; font-size: 24rpx; font-weight: 700; color: #334155; margin-bottom: 8rpx; }
+.daily-brief-text { display: block; font-size: 22rpx; color: #64748b; line-height: 1.55; white-space: pre-wrap; }
 .task-block { margin-top: 20rpx; border-top: 1rpx solid #f1f5f9; padding-top: 16rpx; }
+.task-block--today { border-top-color: #f1e4e0; }
 .task-head { display: flex; justify-content: space-between; margin-bottom: 12rpx; }
 .task-title { font-size: 24rpx; font-weight: 700; color: #334155; }
 .task-progress { font-size: 22rpx; color: #94a3b8; }
 .task-row { display: flex; gap: 12rpx; padding: 12rpx 0; }
+.task-card { padding: 16rpx; margin-bottom: 12rpx; background: #f8fafc; border-radius: 16rpx; }
 .task-check { width: 36rpx; color: #8B3A3A; font-weight: 700; }
 .task-body { flex: 1; min-width: 0; }
 .task-name { font-size: 24rpx; color: #334155; font-weight: 600; display: block; }
 .task-name--done { color: #94a3b8; text-decoration: line-through; }
 .task-detail { font-size: 20rpx; color: #94a3b8; margin-top: 4rpx; display: block; }
+.task-status { display: block; margin-top: 8rpx; font-size: 20rpx; color: #8B3A3A; font-weight: 600; }
+.task-feedback-row { display: flex; flex-wrap: wrap; gap: 12rpx; margin-top: 12rpx; }
+.task-fb-btn {
+  padding: 8rpx 16rpx;
+  border-radius: 999rpx;
+  font-size: 20rpx;
+  font-weight: 600;
+  color: #8B3A3A;
+  background: #fff;
+  border: 1rpx solid #e7c9c2;
+}
+.task-fb-btn--on { background: #8B3A3A; color: #fff; border-color: #8B3A3A; }
 .plan-title-row {
   display: flex;
   justify-content: space-between;
@@ -688,6 +785,17 @@
   font-weight: 600;
   color: #94a3b8;
 }
+.ig-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin: 16rpx 0 8rpx;
+}
+.ig-label-row .ig-label { margin: 0; }
+.ig-portrait-line { color: #64748b; }
+.ig-portrait-warn { color: #b45309; }
+.extract-link--disabled { opacity: 0.4; pointer-events: none; }
 .ig-label:first-child { margin-top: 0; }
 .ig-textarea {
   width: 100%;
@@ -701,8 +809,17 @@
   line-height: 1.5;
   box-sizing: border-box;
 }
+.ig-tag-hint {
+  display: block;
+  font-size: 20rpx;
+  color: #94a3b8;
+  margin: 4rpx 0 10rpx;
+}
 .ig-tags { display: flex; flex-wrap: wrap; gap: 12rpx; }
 .ig-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
   padding: 10rpx 18rpx;
   border-radius: 999rpx;
   background: #f1f5f9;
@@ -710,7 +827,13 @@
   font-size: 22rpx;
   font-weight: 600;
 }
-.ig-tag--on { background: #8B3A3A; color: #fff; }
+.ig-tag--on { background: #8B3A3A; color: #fff; padding-right: 14rpx; }
+.ig-tag-x {
+  font-size: 26rpx;
+  line-height: 1;
+  opacity: 0.9;
+  padding-left: 2rpx;
+}
 .ig-input {
   width: 100%;
   height: 80rpx;
@@ -725,8 +848,15 @@
 .ig-photo-row {
   display: flex;
   align-items: center;
-  gap: 20rpx;
+  gap: 16rpx;
   margin: 16rpx 0 4rpx;
+}
+.ig-photo-hit {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  flex: 1;
+  min-width: 0;
 }
 .ig-photo-thumb,
 .ig-photo-placeholder {
@@ -763,7 +893,47 @@
   font-size: 20rpx;
   color: #94a3b8;
 }
+.ig-photo-remove {
+  flex-shrink: 0;
+  font-size: 22rpx;
+  color: #94a3b8;
+  padding: 8rpx 4rpx;
+}
 .ig-summary { margin-top: 12rpx; }
+.ig-persona-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 20rpx;
+}
+.ig-persona-avatar {
+  width: 112rpx;
+  height: 112rpx;
+  border-radius: 28rpx;
+  flex-shrink: 0;
+  background: #f1f5f9;
+}
+.ig-persona-avatar--placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f8fafc;
+  border: 1rpx dashed #cbd5e1;
+}
+.ig-persona-avatar--placeholder text {
+  font-size: 36rpx;
+}
+.ig-persona-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8rpx;
+}
+.ig-persona-name {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #1e293b;
+}
 .ig-summary-desc {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -876,6 +1046,10 @@
 .voice-title { font-size: 28rpx; font-weight: 600; color: #fff; display: block; }
 .voice-hint { font-size: 22rpx; color: #94a3b8; margin-top: 4rpx; display: block; }
 .voice-messages { flex: 1; padding: 24rpx 32rpx; min-height: 0; }
+.msg-row--streaming .msg-bubble--streaming {
+  opacity: 0.88;
+  border: 1rpx dashed rgba(255, 255, 255, 0.35);
+}
 .msg-bubble--voice-ai {
   background: rgba(255,255,255,0.08);
   color: #e2e8f0;

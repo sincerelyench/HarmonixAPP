@@ -124,7 +124,7 @@ export function streamCompanionChat(
           onDone()
           cancelled = true
         } else if (event.type === 'error') {
-          onError(event.message ?? 'AI 暂时不可用')
+          onError(event.message ?? '助手暂时不可用')
           cancelled = true
         }
       } catch {

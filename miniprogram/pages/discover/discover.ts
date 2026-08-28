@@ -13,6 +13,7 @@ import {
 import {
   getImprovementSession,
   streamImprovementChat,
+  draftImprovementPlan,
   confirmImprovementPlan,
   updateImprovementTask,
   type ImprovementFocus,
@@ -24,6 +25,7 @@ import {
   getIdealGirlfriendSession,
   putIdealGirlfriendProfile,
   uploadIdealGirlfriendPhoto,
+  deleteIdealGirlfriendPhoto,
   streamIdealGirlfriendChat,
   type IdealGirlfriendProfile,
 } from '../../api/idealGirlfriend'
@@ -37,14 +39,9 @@ import { logger } from '../../utils/logger'
 import { showError, showSuccess } from '../../utils/toast'
 import { getLlmHealth } from '../../api/system'
 import { INTRO_STORAGE_KEY } from '../../utils/constants'
-import { API_BASE_URL } from '../../api/client'
+import { isPrivacyAccepted } from '../../utils/legalContent'
 import { normalizeAsrTranscript } from '../../utils/asrText'
-import {
-  isLiveSpeechAvailable,
-  startLiveSpeech,
-  stopLiveSpeech,
-  type LiveSpeechFinal,
-} from '../../utils/liveSpeech'
+import { createVoiceRecorder, type VoiceRecorder } from '../../utils/voice'
 import {
   AI_TAB_MODES,
   ARCHIVE_ALL_TOPICS,
@@ -64,9 +61,71 @@ import type { SessionSummary, SessionHistory } from '../../api/companion'
 
 type ChatMessage = { id: number; from: 'ai' | 'user'; text: string; streaming: boolean }
 
-function idealGfSummaryMeta(tags: string[], hasPhoto: boolean): string {
+function idealGfSummaryMeta(tags: string[], hasPhoto: boolean, fromPortrait = false): string {
   const base = tags.length ? tags.join(' · ') : '无标签'
-  return hasPhoto ? `${base} · 已上传照片` : base
+  const bits = [base]
+  if (fromPortrait) bits.push('性格来自画像')
+  if (hasPhoto) bits.push('已上传照片')
+  return bits.join(' · ')
+}
+
+function idealGfPortraitLine(profile: IdealGirlfriendProfile): string {
+  const p = profile.portrait
+  if (!p) return ''
+  const bits: string[] = []
+  if (p.ideal_partner_profile?.length) {
+    bits.push(`理想对象：${p.ideal_partner_profile.slice(0, 4).join('、')}`)
+  }
+  if (p.relationship_priorities?.length) {
+    bits.push(`优先级：${p.relationship_priorities.slice(0, 3).join('、')}`)
+  }
+  if (p.self_profile?.length) {
+    bits.push(`沟通画像：${p.self_profile.slice(0, 3).join('、')}`)
+  }
+  return bits.join(' · ')
+}
+
+function mergeIdealGfTags(profile: IdealGirlfriendProfile): string[] {
+  const suggested = profile.suggested_personality_tags || []
+  if (!suggested.length) return [...IDEAL_GF_PERSONALITY_TAGS]
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const t of [...suggested, ...IDEAL_GF_PERSONALITY_TAGS]) {
+    if (!t || seen.has(t)) continue
+    seen.add(t)
+    out.push(t)
+    if (out.length >= 16) break
+  }
+  return out
+}
+
+function mergeIdealGfTagPool(selected: string[], pool: string[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const t of [...selected, ...pool, ...IDEAL_GF_PERSONALITY_TAGS]) {
+    if (!t || seen.has(t)) continue
+    seen.add(t)
+    out.push(t)
+    if (out.length >= 16) break
+  }
+  return out
+}
+
+function idealGfTagPatch(
+  selected: string[],
+  pool: string[],
+  hasPhoto: boolean,
+  fromPortrait = false,
+) {
+  const sel = [...selected]
+  const all = mergeIdealGfTagPool(sel, pool)
+  const selectedSet = new Set(sel)
+  return {
+    idealGfSelectedTags: sel,
+    idealGfTags: all,
+    idealGfTagItems: all.map((name) => ({ name, on: selectedSet.has(name) })),
+    idealGfSummaryMeta: idealGfSummaryMeta(sel, hasPhoto, fromPortrait),
+  }
 }
 
 const FALLBACK_TOPICS: DiscoverTopic[] = [
@@ -91,7 +150,7 @@ Page({
     greeting: '',
     statusBarHeight: 44,
     navBarHeight: 88,
-    llmStatus: 'AI检查中',
+    llmStatus: '检查中',
     llmStatusColor: '#94a3b8',
 
     aiMode: 'companion' as AITabMode,
@@ -110,12 +169,24 @@ Page({
     planItems: [] as string[],
     proposedFocus: [] as ImprovementFocus[],
     planTasks: [] as ImprovementTask[],
+    planTodayTasks: [] as ImprovementTask[],
+    planDayIndex: 0,
+    planDailyBrief: '' as string,
     planProgress: null as ImprovementProgress | null,
+    planRationale: '',
+    planHowToExecute: '',
+    planExpectedOutcomes: [] as string[],
+    planIntroCollapsed: false,
+    planDrafting: false,
     showConfirmPlan: false,
     planConfirming: false,
 
     idealGfPageTitle: idealPartnerCopy(null).pageTitle,
     idealGfTags: IDEAL_GF_PERSONALITY_TAGS,
+    idealGfTagItems: IDEAL_GF_PERSONALITY_TAGS.map((name) => ({ name, on: false })) as Array<{
+      name: string
+      on: boolean
+    }>,
     idealGfEditing: true,
     idealGfReady: false,
     idealGfDescription: '',
@@ -123,6 +194,8 @@ Page({
     idealGfSelectedTags: [] as string[],
     idealGfPhotoUrl: '',
     idealGfSummaryMeta: '无标签',
+    idealGfPortraitLine: '',
+    idealGfHasPortrait: false,
     idealGfSaving: false,
     idealGfUploading: false,
     idealGfSessionId: null as string | null,
@@ -138,7 +211,7 @@ Page({
     planSessionId: null as string | null,
     chatScrollAnchor: '',
     composerPlaceholder: '把你现在最真实的想法发给我…',
-    headerTitle: '合拍 AI',
+    headerTitle: '合拍助手',
 
     historyOpen: false,
     sessions: [] as SessionSummary[],
@@ -160,14 +233,8 @@ Page({
   _chatCancel: null as null | (() => void),
   _voiceCancel: null as null | (() => void),
   _voiceSessionId: null as string | null,
-  _recorderManager: null as WechatMiniprogram.RecorderManager | null,
-  _voiceTempFilePath: null as string | null,
-  _expectingRecorderStop: false,
-  _usingLiveSpeech: false,
-  _liveSpeechFinalWaiter: null as null | {
-    resolve: (res: LiveSpeechFinal) => void
-    reject: (err: Error) => void
-  },
+  _voiceRecorder: null as VoiceRecorder | null,
+  _voiceBubbleId: null as number | null,
   _didApplyDefault: false,
   _skipCoverageTip: true,
   _coveredTopics: [] as string[],
@@ -204,10 +271,7 @@ Page({
     this._chatCancel?.()
     this._chatCancel = null
     this._voiceCancel?.()
-    this._usingLiveSpeech = false
-    this._liveSpeechFinalWaiter = null
-    try { stopLiveSpeech() } catch { /* ignore */ }
-    try { this._recorderManager?.stop() } catch { /* ignore */ }
+    try { this._voiceRecorder?.stop() } catch { /* ignore */ }
     if (this._voiceSessionId) {
       void finalizeVoiceSession(this._voiceSessionId).catch(() => undefined)
     }
@@ -241,6 +305,12 @@ Page({
   },
 
   _checkOnboardingGate() {
+    // Privacy + terms must be accepted before wx.login / PII APIs (WeChat review).
+    if (!isPrivacyAccepted()) {
+      logger.info('discover', 'privacy not accepted, redirecting to /intro')
+      wx.reLaunch({ url: '/pages/intro/intro' })
+      return
+    }
     const seen = wx.getStorageSync(INTRO_STORAGE_KEY) as string
     if (!seen) {
       logger.info('discover', 'intro not seen, redirecting to /intro')
@@ -248,6 +318,10 @@ Page({
       return
     }
     const app = getApp<IAppOption>()
+    // Returning users who already consented: ensure login ran (app.onLaunch may have skipped).
+    if (typeof app.startLoginAfterConsent === 'function' && !store.get('token')) {
+      app.startLoginAfterConsent()
+    }
     const wait = typeof app.waitForLogin === 'function'
       ? app.waitForLogin()
       : Promise.resolve()
@@ -295,16 +369,16 @@ Page({
         let label: string
         let color: string
         if (h.responses_api.ok) {
-          label = 'AI可用'; color = '#16a34a'
+          label = '助手可用'; color = '#16a34a'
         } else if (h.chat_completions.ok) {
-          label = 'AI兼容模式'; color = '#f59e0b'
+          label = '兼容模式'; color = '#f59e0b'
         } else {
-          label = 'AI不可用'; color = '#ef4444'
+          label = '助手不可用'; color = '#ef4444'
         }
         this.setData({ llmStatus: label, llmStatusColor: color })
       })
       .catch(() => {
-        this.setData({ llmStatus: 'AI不可用', llmStatusColor: '#ef4444' })
+        this.setData({ llmStatus: '助手不可用', llmStatusColor: '#ef4444' })
       })
   },
 
@@ -324,7 +398,11 @@ Page({
             ? '提升计划'
             : mode === 'ideal_girlfriend'
               ? idealPartnerCopy(this.data.viewerGender).pageTitle
-              : '合拍 AI',
+              : '合拍助手',
+      greeting:
+        mode === 'archive'
+          ? '围绕六个方面慢慢了解你'
+          : timeGreeting(),
       composerPlaceholder:
         mode === 'archive'
           ? '说说和婚恋相关的真实想法…'
@@ -386,17 +464,46 @@ Page({
     if (mode === 'ideal_girlfriend') {
       try {
         const profile = await getIdealGirlfriendProfile()
-        const tags = profile.personality_tags || []
+        const tags =
+          (profile.personality_tags?.length
+            ? profile.personality_tags
+            : profile.suggested_personality_tags) || []
         const photo = profile.photo_url || ''
+        const desc =
+          profile.description || profile.suggested_description || ''
+        const ptext =
+          profile.personality_text || profile.suggested_personality_text || ''
         this.setData({
           idealGfReady: profile.ready,
           idealGfEditing: !profile.ready,
-          idealGfDescription: profile.description || '',
-          idealGfPersonalityText: profile.personality_text || '',
-          idealGfSelectedTags: tags,
+          idealGfDescription: desc,
+          idealGfPersonalityText: ptext,
           idealGfPhotoUrl: photo,
-          idealGfSummaryMeta: idealGfSummaryMeta(tags, !!photo),
+          idealGfPortraitLine: idealGfPortraitLine(profile),
+          idealGfHasPortrait: Boolean(
+            profile.portrait &&
+              ((profile.portrait.ideal_partner_profile?.length ?? 0) > 0 ||
+                (profile.portrait.relationship_priorities?.length ?? 0) > 0 ||
+                ((profile.portrait.self_profile?.length ?? 0) > 0 &&
+                  (profile.portrait.trait_highlights?.length ?? 0) > 0)),
+          ),
+          ...idealGfTagPatch(
+            tags,
+            mergeIdealGfTags(profile),
+            !!photo,
+            !!profile.personality_from_portrait,
+          ),
         })
+        // Keep summary meta aligned with effective tags when portrait-derived.
+        if (profile.effective_personality_tags?.length) {
+          this.setData({
+            idealGfSummaryMeta: idealGfSummaryMeta(
+              profile.effective_personality_tags,
+              !!photo,
+              !!profile.personality_from_portrait,
+            ),
+          })
+        }
         if (profile.ready) {
           const session = await getIdealGirlfriendSession()
           const history = session.history ?? []
@@ -411,7 +518,11 @@ Page({
               : session.opening_message
                 ? [{ id: 0, from: 'ai', text: session.opening_message, streaming: false }]
                 : []
-          this.setData({ idealGfSessionId: session.session_id, chatMessages: msgs })
+          this.setData({
+            idealGfSessionId: session.session_id,
+            chatMessages: msgs,
+            idealGfPhotoUrl: session.photo_url || photo || this.data.idealGfPhotoUrl || '',
+          })
           this._scrollToBottom()
         }
       } catch (err) {
@@ -452,11 +563,26 @@ Page({
         planItems,
         proposedFocus: session.proposed_focus ?? [],
         planTasks: session.tasks ?? [],
+        planTodayTasks: session.today_tasks ?? [],
+        planDayIndex: session.day_index ?? 0,
+        planDailyBrief: session.daily_brief ?? '',
         planProgress: session.progress ?? null,
+        planRationale: session.rationale ?? '',
+        planHowToExecute: session.how_to_execute ?? '',
+        planExpectedOutcomes: session.expected_outcomes ?? [],
+        planIntroCollapsed: !!wx.getStorageSync(`plan_intro_collapsed_${session.session_id}`),
         showConfirmPlan: session.phase === 'awaiting_confirm' || (session.proposed_focus?.length ?? 0) > 0,
         chatMessages: msgs,
       })
       this._scrollToBottom()
+
+      const needsDraft =
+        session.phase !== 'coaching' &&
+        (session.proposed_focus?.length ?? 0) > 0 &&
+        (!(session.plan_items?.length) || !(session.rationale || '').trim())
+      if (needsDraft) {
+        await this._ensurePlanDraft(session.session_id, session.proposed_focus ?? [], false)
+      }
     } catch (err) {
       showError(err instanceof Error ? err.message : '提升计划加载失败')
       this.setData({
@@ -592,11 +718,25 @@ Page({
             proposedFocus: meta.proposed_focus ?? this.data.proposedFocus,
             planItems: meta.plan_items ?? this.data.planItems,
             planTasks: meta.tasks ?? this.data.planTasks,
+            planRationale: meta.rationale ?? this.data.planRationale,
+            planHowToExecute: meta.how_to_execute ?? this.data.planHowToExecute,
+            planExpectedOutcomes: meta.expected_outcomes ?? this.data.planExpectedOutcomes,
+            planTodayTasks: meta.today_tasks ?? this.data.planTodayTasks,
+            planDayIndex: meta.day_index ?? this.data.planDayIndex,
+            planDailyBrief: meta.daily_brief ?? this.data.planDailyBrief,
             planProgress: meta.progress ?? this.data.planProgress,
             showConfirmPlan:
               meta.phase === 'awaiting_confirm' ||
               (meta.proposed_focus?.length ?? 0) > 0,
           })
+          if (
+            meta.phase === 'awaiting_confirm' &&
+            (meta.proposed_focus?.length ?? 0) > 0 &&
+            !(meta.plan_items?.length) &&
+            meta.session_id
+          ) {
+            void this._ensurePlanDraft(meta.session_id, meta.proposed_focus ?? [], false)
+          }
         },
         onDone,
         onError,
@@ -620,9 +760,43 @@ Page({
     }
   },
 
+  async _ensurePlanDraft(
+    sessionId: string,
+    focus: ImprovementFocus[],
+    force: boolean,
+  ) {
+    if (this.data.planDrafting || this.data.planConfirming) return
+    this.setData({ planDrafting: true })
+    try {
+      const keys = (focus || []).map((f) => f.key)
+      const drafted = await draftImprovementPlan(sessionId, keys.length ? keys : null, force)
+      this.setData({
+        planPhase: drafted.phase,
+        planItems: drafted.plan_items ?? [],
+        proposedFocus: drafted.proposed_focus ?? focus,
+        planTasks: drafted.tasks ?? [],
+        planRationale: drafted.rationale ?? '',
+        planHowToExecute: drafted.how_to_execute ?? '',
+        planExpectedOutcomes: drafted.expected_outcomes ?? [],
+        planProgress: drafted.progress ?? this.data.planProgress,
+        showConfirmPlan: drafted.phase === 'awaiting_confirm' || (drafted.proposed_focus?.length ?? 0) > 0,
+        planDrafting: false,
+      })
+    } catch (err) {
+      this.setData({ planDrafting: false })
+      showError(err instanceof Error ? err.message : '计划预览生成失败')
+    }
+  },
+
+  onRegeneratePlan() {
+    const sid = this.data.planSessionId
+    if (!sid) return
+    void this._ensurePlanDraft(sid, this.data.proposedFocus || [], true)
+  },
+
   onConfirmPlan() {
     const sid = this.data.planSessionId
-    if (!sid || this.data.planConfirming) return
+    if (!sid || this.data.planConfirming || this.data.planDrafting) return
     const keys = (this.data.proposedFocus || []).map((f) => f.key)
     this.setData({ planConfirming: true })
     confirmImprovementPlan(sid, keys.length ? keys : null)
@@ -632,7 +806,15 @@ Page({
           planPhase: String(result.phase ?? 'coaching'),
           planItems: Array.isArray(result.plan_items) ? (result.plan_items as string[]) : this.data.planItems,
           planTasks: Array.isArray(result.tasks) ? (result.tasks as ImprovementTask[]) : this.data.planTasks,
+          planTodayTasks: Array.isArray(result.today_tasks) ? (result.today_tasks as ImprovementTask[]) : this.data.planTodayTasks,
+          planDayIndex: typeof result.day_index === 'number' ? result.day_index : this.data.planDayIndex,
+          planDailyBrief: typeof result.daily_brief === 'string' ? result.daily_brief : (typeof result.opening_message === 'string' ? result.opening_message : this.data.planDailyBrief),
           planProgress: (result.progress as ImprovementProgress) || this.data.planProgress,
+          planRationale: typeof result.rationale === 'string' ? result.rationale : this.data.planRationale,
+          planHowToExecute: typeof result.how_to_execute === 'string' ? result.how_to_execute : this.data.planHowToExecute,
+          planExpectedOutcomes: Array.isArray(result.expected_outcomes)
+            ? (result.expected_outcomes as string[])
+            : this.data.planExpectedOutcomes,
           showConfirmPlan: false,
           planConfirming: false,
         })
@@ -644,18 +826,72 @@ Page({
       })
   },
 
+  onTogglePlanIntro() {
+    const next = !this.data.planIntroCollapsed
+    this.setData({ planIntroCollapsed: next })
+    const sid = this.data.planSessionId
+    if (sid) wx.setStorageSync(`plan_intro_collapsed_${sid}`, next)
+  },
+
+  onDismissPlanIntro() {
+    this.setData({ planIntroCollapsed: true })
+    const sid = this.data.planSessionId
+    if (sid) wx.setStorageSync(`plan_intro_collapsed_${sid}`, true)
+  },
+
   onTogglePlanTask(e: WechatMiniprogram.TouchEvent) {
     const taskId = String(e.currentTarget.dataset['id'] || '')
     const sid = this.data.planSessionId
     if (!taskId || !sid) return
     const task = (this.data.planTasks || []).find((t) => t.id === taskId)
+      || (this.data.planTodayTasks || []).find((t) => t.id === taskId)
     if (!task) return
     const next = task.status === 'done' ? 'pending' : 'done'
     updateImprovementTask(taskId, sid, { status: next })
       .then((res) => {
-        this.setData({ planTasks: res.tasks, planProgress: res.progress })
+        this.setData({
+          planTasks: res.tasks,
+          planProgress: res.progress,
+          planTodayTasks: res.today_tasks ?? this.data.planTodayTasks,
+          planDayIndex: res.day_index ?? this.data.planDayIndex,
+          planDailyBrief: res.daily_brief ?? this.data.planDailyBrief,
+        })
       })
       .catch((err) => showError(err instanceof Error ? err.message : '更新任务失败'))
+  },
+
+  onPlanTaskFeedback(e: WechatMiniprogram.TouchEvent) {
+    const taskId = String(e.currentTarget.dataset['id'] || '')
+    const status = String(e.currentTarget.dataset['status'] || '') as 'done' | 'partial' | 'blocked' | 'pending'
+    const sid = this.data.planSessionId
+    if (!taskId || !sid || !status) return
+    const task = (this.data.planTodayTasks || []).find((t) => t.id === taskId)
+      || (this.data.planTasks || []).find((t) => t.id === taskId)
+    if (!task) return
+    wx.showModal({
+      title: '反馈进展',
+      editable: true,
+      placeholderText: '写几句笔记（可选）',
+      success: (modalRes) => {
+        if (!modalRes.confirm) return
+        const feedback = (modalRes.content || '').trim()
+        updateImprovementTask(taskId, sid, {
+          status,
+          feedback: feedback || undefined,
+        })
+          .then((res) => {
+            this.setData({
+              planTasks: res.tasks,
+              planProgress: res.progress,
+              planTodayTasks: res.today_tasks ?? this.data.planTodayTasks,
+              planDayIndex: res.day_index ?? this.data.planDayIndex,
+              planDailyBrief: res.daily_brief ?? this.data.planDailyBrief,
+            })
+            showSuccess('进展已记录')
+          })
+          .catch((err) => showError(err instanceof Error ? err.message : '反馈失败'))
+      },
+    })
   },
 
   onIdealGfDescInput(e: WechatMiniprogram.Input) {
@@ -673,22 +909,65 @@ Page({
     const idx = selected.indexOf(tag)
     if (idx >= 0) selected.splice(idx, 1)
     else if (selected.length < 12) selected.push(tag)
-    this.setData({
-      idealGfSelectedTags: selected,
-      idealGfSummaryMeta: idealGfSummaryMeta(selected, !!this.data.idealGfPhotoUrl),
-    })
+    this.setData(
+      idealGfTagPatch(selected, this.data.idealGfTags || [], !!this.data.idealGfPhotoUrl),
+    )
   },
 
   onIdealGfEdit() {
     this.setData({ idealGfEditing: true })
   },
 
+  onIdealGfApplyPortrait() {
+    if (this.data.idealGfSaving) return
+    this.setData({ idealGfSaving: true })
+    putIdealGirlfriendProfile({
+      description: (this.data.idealGfDescription || '').trim(),
+      personality_tags: this.data.idealGfSelectedTags || [],
+      personality_text: (this.data.idealGfPersonalityText || '').trim(),
+      photo_url: this.data.idealGfPhotoUrl || null,
+      apply_portrait: true,
+    })
+      .then((profile: IdealGirlfriendProfile) => {
+        const tags =
+          (profile.personality_tags?.length
+            ? profile.personality_tags
+            : profile.suggested_personality_tags) || []
+        const photo = profile.photo_url || this.data.idealGfPhotoUrl || ''
+        this.setData({
+          idealGfSaving: false,
+          idealGfDescription: profile.description || profile.suggested_description || '',
+          idealGfPersonalityText:
+            profile.personality_text || profile.suggested_personality_text || '',
+          idealGfReady: profile.ready,
+          idealGfPortraitLine: idealGfPortraitLine(profile),
+          idealGfHasPortrait: true,
+          ...idealGfTagPatch(tags, mergeIdealGfTags(profile), !!photo, true),
+        })
+        showSuccess('已应用理想对象画像性格')
+      })
+      .catch((err) => {
+        this.setData({ idealGfSaving: false })
+        showError(err instanceof Error ? err.message : '应用画像失败')
+      })
+  },
+
   onIdealGfSave() {
     const description = (this.data.idealGfDescription || '').trim()
     const personality_text = (this.data.idealGfPersonalityText || '').trim()
     const personality_tags = this.data.idealGfSelectedTags || []
-    if (!isIdealGirlfriendProfileReady({ description, personality_tags, personality_text })) {
-      showError('请填写描述，并选择性格标签或补充性格文字')
+    const applyPortrait =
+      !personality_tags.length && !personality_text && !!this.data.idealGfHasPortrait
+    if (
+      !applyPortrait &&
+      !isIdealGirlfriendProfileReady({ description, personality_tags, personality_text }) &&
+      !(description.length >= 4 && this.data.idealGfHasPortrait)
+    ) {
+      showError(
+        this.data.idealGfHasPortrait
+          ? '请填写描述，或点「应用画像性格」'
+          : '画像不足：请先完善档案中的理想对象偏好/优先级',
+      )
       return
     }
     this.setData({ idealGfSaving: true })
@@ -697,17 +976,54 @@ Page({
       personality_tags,
       personality_text,
       photo_url: this.data.idealGfPhotoUrl || null,
+      apply_portrait: applyPortrait,
     })
       .then(async (profile: IdealGirlfriendProfile) => {
-        showSuccess('理想对象档案已保存')
-        const tags = profile.personality_tags || []
+        const tags =
+          profile.effective_personality_tags ||
+          profile.personality_tags ||
+          []
         const photo = profile.photo_url || this.data.idealGfPhotoUrl || ''
+        if (!profile.ready) {
+          this.setData({
+            idealGfSaving: false,
+            idealGfReady: false,
+            idealGfEditing: true,
+            idealGfPortraitLine: idealGfPortraitLine(profile),
+            ...idealGfTagPatch(
+              profile.personality_tags || this.data.idealGfSelectedTags || [],
+              mergeIdealGfTags(profile),
+              !!photo,
+            ),
+          })
+          showError('档案未就绪：需要画像性格来源与有效描述')
+          return
+        }
+        showSuccess('理想对象档案已保存')
         this.setData({
           idealGfReady: profile.ready,
           idealGfEditing: false,
           idealGfSaving: false,
-          idealGfSummaryMeta: idealGfSummaryMeta(tags, !!photo),
+          idealGfDescription: profile.description || profile.effective_description || description,
+          idealGfPersonalityText: profile.personality_text || '',
+          idealGfPortraitLine: idealGfPortraitLine(profile),
+          ...idealGfTagPatch(
+            profile.personality_tags || tags,
+            mergeIdealGfTags(profile),
+            !!photo,
+            !!profile.personality_from_portrait,
+          ),
         })
+        // Prefer effective tags in summary when present.
+        if (profile.effective_personality_tags?.length) {
+          this.setData({
+            idealGfSummaryMeta: idealGfSummaryMeta(
+              profile.effective_personality_tags,
+              !!photo,
+              !!profile.personality_from_portrait,
+            ),
+          })
+        }
         const session = await getIdealGirlfriendSession()
         this.setData({
           idealGfSessionId: session.session_id,
@@ -738,9 +1054,9 @@ Page({
               idealGfPhotoUrl: r.photo_url,
               idealGfReady: r.profile.ready,
               idealGfUploading: false,
-              idealGfSummaryMeta: idealGfSummaryMeta(tags, !!r.photo_url),
+              ...idealGfTagPatch(tags, this.data.idealGfTags || [], !!r.photo_url),
             })
-            showSuccess('照片已上传')
+            showSuccess('照片已上传，将作为虚拟伴侣形象')
           })
           .catch((err) => {
             this.setData({ idealGfUploading: false })
@@ -749,6 +1065,26 @@ Page({
       },
       fail: () => showError('未选择照片'),
     })
+  },
+
+  onIdealGfRemovePhoto() {
+    if (this.data.idealGfUploading || !this.data.idealGfPhotoUrl) return
+    this.setData({ idealGfUploading: true })
+    deleteIdealGirlfriendPhoto()
+      .then((profile) => {
+        const tags = profile.personality_tags || this.data.idealGfSelectedTags || []
+        this.setData({
+          idealGfPhotoUrl: '',
+          idealGfReady: profile.ready,
+          idealGfUploading: false,
+          ...idealGfTagPatch(tags, this.data.idealGfTags || [], false),
+        })
+        showSuccess('已移除形象照片')
+      })
+      .catch((err) => {
+        this.setData({ idealGfUploading: false })
+        showError(err instanceof Error ? err.message : '移除失败')
+      })
   },
 
   onGoExtract() {
@@ -787,7 +1123,8 @@ Page({
       chatSessionId: sid,
       chatMessages: [],
       chatStreaming: false,
-      headerTitle: '合拍 AI',
+      headerTitle: '合拍助手',
+      greeting: timeGreeting(),
     })
     getCompanionSession(sid)
       .then((data: SessionHistory) => {
@@ -859,345 +1196,206 @@ Page({
             : '我在听。你可以慢慢说，说完点「我说完了」。')
       this.setData({
         voiceMessages: [{ id: Date.now(), from: 'ai', text: seed, streaming: false }],
-        voiceHint: continuous ? '正在倾听…说完后点「我说完了」' : '点麦克风开始说',
+        voiceHint: continuous
+          ? '点麦克风开始倾听，说完后点「我说完了」'
+          : '点麦克风开始说话',
       })
-      if (continuous) this._startRecording()
+      // 不默认开麦：仅用户点麦克风才开始聆听。
     } catch (err) {
       showError(err instanceof Error ? err.message : '语音会话启动失败')
       this.setData({ voiceHint: '启动失败', voiceOpen: false })
     }
   },
 
-  _ensureRecorder() {
-    if (this._recorderManager) return this._recorderManager
-    const rm = wx.getRecorderManager()
-    this._recorderManager = rm
-    rm.onStop((res) => {
-      this._voiceTempFilePath = res.tempFilePath
-      const wasExpecting = this._expectingRecorderStop
-      this._expectingRecorderStop = false
-      if (
-        this.data.voiceOpen &&
-        this.data.voiceContinuous &&
-        !wasExpecting &&
-        !this.data.voiceBusy &&
-        !this._usingLiveSpeech &&
-        res.tempFilePath
-      ) {
-        void this._finishSpeaking({ alreadyStopped: true })
-      }
-    })
-    rm.onError((err) => {
-      logger.warn('discover', `recorder error: ${String(err)}`)
-      this._expectingRecorderStop = false
-      this.setData({ voiceListening: false, voiceHint: '录音失败，请重试', voiceHasInterim: false })
-    })
-    return rm
-  },
-
-  _bindLiveSpeechHandlers() {
-    return startLiveSpeech(
-      {
-        onStart: () => {
-          this.setData({
-            voiceListening: true,
-            voiceLiveCaption: this.data.voiceLiveCaption || '正在聆听…',
-            voiceHint: this.data.voiceContinuous ? '正在倾听…说完后点「我说完了」' : '正在录音…',
-          })
-        },
-        onInterim: (text) => {
-          if (!this.data.voiceOpen || this.data.voiceBusy) return
-          this.setData({
-            voiceLiveCaption: text,
-            voiceHasInterim: true,
-            voiceListening: true,
-          })
-        },
-        onFinal: (res) => {
-          const waiter = this._liveSpeechFinalWaiter
-          this._liveSpeechFinalWaiter = null
-          if (waiter) {
-            waiter.resolve(res)
-            return
-          }
-          if (this.data.voiceOpen && this.data.voiceContinuous && !this.data.voiceBusy) {
-            void this._finishSpeaking({ alreadyStopped: true, liveFinal: res })
-          }
-        },
-        onError: (msg) => {
-          const waiter = this._liveSpeechFinalWaiter
-          this._liveSpeechFinalWaiter = null
-          if (waiter) {
-            waiter.reject(new Error(msg))
-            return
-          }
-          logger.warn('discover', `liveSpeech error: ${msg}`)
-          this._usingLiveSpeech = false
-          this.setData({ voiceListening: false, voiceHint: msg || '语音识别失败' })
-          if (this.data.voiceOpen && this.data.voiceContinuous && !this.data.voiceBusy) {
-            this._startRecordingWithRecorder()
-          }
-        },
+  _ensureVoiceRecorder() {
+    if (this._voiceRecorder) return this._voiceRecorder
+    this._voiceRecorder = createVoiceRecorder({
+      onStart: () => {
+        this._upsertVoiceBubble('正在聆听…', { streaming: true })
+        this.setData({
+          voiceListening: true,
+          voiceLiveCaption: '正在聆听…',
+          voiceHasInterim: false,
+          voiceHint: this.data.voiceContinuous ? '正在倾听…说完后点「我说完了」' : '正在录音…',
+        })
       },
-      { duration: 60000 },
-    )
+      onInterim: (text) => {
+        if (!this.data.voiceOpen || this.data.voiceBusy) return
+        const show = (text || '').trim() || '正在聆听…'
+        this._upsertVoiceBubble(show, { streaming: true })
+        this.setData({
+          voiceLiveCaption: show,
+          voiceHasInterim: show !== '正在聆听…',
+          voiceListening: true,
+        })
+      },
+      onTranscript: (text) => {
+        void this._finishSpeakingWithText(text)
+      },
+      onError: (msg) => {
+        logger.warn('discover', `voice error: ${msg}`)
+        this._dropEmptyVoiceBubble()
+        this.setData({
+          voiceListening: false,
+          voiceBusy: false,
+          voiceLiveCaption: '',
+          voiceHasInterim: false,
+          voiceHint: msg || '语音识别失败',
+        })
+      },
+    })
+    return this._voiceRecorder
   },
 
-  _startRecordingWithRecorder() {
-    const rm = this._ensureRecorder()
-    this._voiceTempFilePath = null
-    this._expectingRecorderStop = false
-    this._usingLiveSpeech = false
-    rm.start({
-      duration: 60000,
-      sampleRate: 16000,
-      numberOfChannels: 1,
-      encodeBitRate: 48000,
-      format: 'mp3',
-    })
+  _upsertVoiceBubble(text: string, opts?: { streaming?: boolean }) {
+    const show = (text || '').trim() || '正在聆听…'
+    const streaming = opts?.streaming !== false
+    const list = [...this.data.voiceMessages]
+    const id = this._voiceBubbleId
+    if (id != null) {
+      const idx = list.findIndex((m) => m.id === id)
+      if (idx >= 0) {
+        list[idx] = { ...list[idx], text: show, streaming }
+        this.setData({ voiceMessages: list })
+        return
+      }
+    }
+    const newId = Date.now()
+    this._voiceBubbleId = newId
+    list.push({ id: newId, from: 'user', text: show, streaming })
+    this.setData({ voiceMessages: list })
+  },
+
+  _dropEmptyVoiceBubble() {
+    const id = this._voiceBubbleId
+    if (id == null) return
+    const list = [...this.data.voiceMessages]
+    const idx = list.findIndex((m) => m.id === id)
+    if (idx < 0) return
+    const cur = list[idx]
+    if (
+      cur.from === 'user' &&
+      cur.streaming &&
+      (!cur.text.trim() || cur.text === '正在聆听…')
+    ) {
+      list.splice(idx, 1)
+      this._voiceBubbleId = null
+      this.setData({ voiceMessages: list })
+    }
+  },
+
+  _startRecording() {
     this.setData({
       voiceListening: true,
       voiceLiveCaption: '正在聆听…',
       voiceHasInterim: false,
       voiceHint: this.data.voiceContinuous ? '正在倾听…说完后点「我说完了」' : '正在录音…',
     })
-  },
-
-  _startRecording() {
-    const start = () => {
-      this.setData({
-        voiceListening: true,
-        voiceLiveCaption: '正在聆听…',
-        voiceHasInterim: false,
-        voiceHint: this.data.voiceContinuous ? '正在倾听…说完后点「我说完了」' : '正在录音…',
-      })
-      if (isLiveSpeechAvailable() && this._bindLiveSpeechHandlers()) {
-        this._usingLiveSpeech = true
-        return
-      }
-      this._startRecordingWithRecorder()
-    }
-
-    wx.getSetting({
-      success: (setting) => {
-        if (setting.authSetting['scope.record']) {
-          start()
-          return
-        }
-        wx.authorize({
-          scope: 'scope.record',
-          success: () => start(),
-          fail: () => {
-            showError('请在设置中开启麦克风权限后使用语音')
-            this.setData({ voiceHint: '需要麦克风权限' })
-            wx.showModal({
-              title: '需要麦克风权限',
-              content: '用于 AI 倾听与陪聊。请在小程序设置中开启录音权限。',
-              confirmText: '去设置',
-              success: (r) => {
-                if (r.confirm) wx.openSetting({})
-              },
-            })
-          },
-        })
-      },
-      fail: () => start(),
-    })
+    this._upsertVoiceBubble('正在聆听…', { streaming: true })
+    this._ensureVoiceRecorder().start()
   },
 
   onVoiceMicTap() {
-    if (this.data.voiceContinuous) return
     if (this.data.voiceBusy) return
+    if (this.data.voiceContinuous) {
+      if (this.data.voiceListening) return
+      this._startRecording()
+      return
+    }
     if (this.data.voiceListening) {
-      void this._finishSpeaking()
+      this._ensureVoiceRecorder().stop()
     } else {
       this._startRecording()
     }
   },
 
   onFinishedSpeaking() {
-    void this._finishSpeaking()
+    if (!this.data.voiceListening || this.data.voiceBusy) return
+    this._ensureVoiceRecorder().stop()
   },
 
-  _waitForLiveSpeechFinal(timeoutMs = 12000): Promise<LiveSpeechFinal> {
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        if (this._liveSpeechFinalWaiter) {
-          this._liveSpeechFinalWaiter = null
-          reject(new Error('识别超时，请再说一次'))
-        }
-      }, timeoutMs)
-      this._liveSpeechFinalWaiter = {
-        resolve: (res) => {
-          clearTimeout(timer)
-          resolve(res)
-        },
-        reject: (err) => {
-          clearTimeout(timer)
-          reject(err)
-        },
-      }
-      stopLiveSpeech()
-    })
-  },
-
-  async _finishSpeaking(opts?: { alreadyStopped?: boolean; liveFinal?: LiveSpeechFinal }) {
+  async _finishSpeakingWithText(raw: string) {
     if (this.data.voiceBusy || !this._voiceSessionId) return
-    const captionSnapshot = this.data.voiceLiveCaption
+    const text = normalizeAsrTranscript(raw || '')
     this.setData({
       voiceBusy: true,
       voiceHint: '正在识别…',
       voiceListening: false,
-      voiceLiveCaption:
-        captionSnapshot && captionSnapshot !== '正在聆听…' ? captionSnapshot : '正在识别…',
+      voiceLiveCaption: text || '正在识别…',
     })
-    try {
-      let text = ''
-      let filePath: string | null = null
-
-      if (this._usingLiveSpeech) {
-        const finalRes =
-          opts?.liveFinal ||
-          (opts?.alreadyStopped
-            ? { text: normalizeAsrTranscript(captionSnapshot === '正在聆听…' ? '' : captionSnapshot) }
-            : await this._waitForLiveSpeechFinal())
-        text = normalizeAsrTranscript(finalRes.text || '')
-        filePath = finalRes.tempFilePath || null
-        if (!text && filePath) {
-          text = await this._transcribeFile(filePath)
-        }
-        this._usingLiveSpeech = false
-      } else {
-        if (!opts?.alreadyStopped) {
-          this._expectingRecorderStop = true
-          this._ensureRecorder().stop()
-          await new Promise((r) => setTimeout(r, 450))
-        }
-        filePath = this._voiceTempFilePath
-        this._voiceTempFilePath = null
-        if (!filePath) {
-          showError('没有听清，请再说一次')
-          this.setData({ voiceBusy: false, voiceLiveCaption: '', voiceHasInterim: false })
-          if (this.data.voiceContinuous) this._startRecording()
-          return
-        }
-        text = await this._transcribeFile(filePath)
-      }
-
-      if (!text) {
-        showError('没有听清，请再说一次')
-        this.setData({ voiceBusy: false, voiceLiveCaption: '', voiceHasInterim: false })
-        if (this.data.voiceContinuous) this._startRecording()
-        return
-      }
-      const userId = Date.now()
-      const aiId = userId + 1
+    if (!text) {
+      showError('没有听清，请再说一次')
+      this._dropEmptyVoiceBubble()
       this.setData({
-        voiceMessages: [
-          ...this.data.voiceMessages,
-          { id: userId, from: 'user', text, streaming: false },
-          { id: aiId, from: 'ai', text: '', streaming: true },
-        ],
-        voiceHint: 'AI 正在回应…',
+        voiceBusy: false,
         voiceLiveCaption: '',
         voiceHasInterim: false,
+        voiceHint: this.data.voiceContinuous
+          ? '点麦克风继续说，说完后点「我说完了」'
+          : '点麦克风再说一次',
       })
-      this._voiceCancel?.()
-      this._voiceCancel = streamVoiceTextTurn(
-        this._voiceSessionId,
-        text,
-        (chunk) => {
-          const msgs = this.data.voiceMessages.map((m) =>
-            m.id === aiId ? { ...m, text: m.text + chunk } : m,
-          )
-          this.setData({ voiceMessages: msgs })
-        },
-        () => {
-          const msgs = this.data.voiceMessages.map((m) =>
-            m.id === aiId ? { ...m, streaming: false } : m,
-          )
-          this.setData({ voiceMessages: msgs, voiceBusy: false })
-          if (this.data.voiceContinuous) {
-            this.setData({ voiceHint: '正在倾听…说完后点「我说完了」' })
-            this._startRecording()
-          } else {
-            this.setData({ voiceHint: '点麦克风继续说' })
-          }
-        },
-        (errMsg) => {
-          const msgs = this.data.voiceMessages.map((m) =>
-            m.id === aiId ? { ...m, text: errMsg, streaming: false } : m,
-          )
-          this.setData({ voiceMessages: msgs, voiceBusy: false, voiceHint: errMsg })
-          if (this.data.voiceContinuous) this._startRecording()
-        },
-        (meta) => {
-          if (meta.covered_topics) this._applyCoveredTopics(meta.covered_topics)
-        },
-      )
-    } catch (err) {
-      showError(err instanceof Error ? err.message : '语音处理失败')
-      this.setData({ voiceBusy: false, voiceLiveCaption: '', voiceHasInterim: false })
-      this._usingLiveSpeech = false
-      if (this.data.voiceContinuous) this._startRecording()
+      return
     }
-  },
-
-  _transcribeFile(filePath: string): Promise<string> {
-    const token = store.get('token') as string | undefined
-    return new Promise((resolve, reject) => {
-      wx.uploadFile({
-        url: `${API_BASE_URL}/ai/speech-to-text`,
-        filePath,
-        name: 'file',
-        formData: { format: 'mp3' },
-        header: token ? { Authorization: `Bearer ${token}` } : {},
-        success(res) {
-          if (res.statusCode === 401) {
-            reject(new Error('登录状态失效，请重新进入小程序'))
-            return
-          }
-          if (res.statusCode === 503) {
-            reject(new Error('语音识别暂时不可用，请改用文字或稍后重试'))
-            return
-          }
-          if (res.statusCode < 200 || res.statusCode >= 300) {
-            reject(new Error(`语音识别失败 (${res.statusCode})`))
-            return
-          }
-          try {
-            const data = JSON.parse(res.data) as {
-              text?: string
-              result?: { text?: string }
-              detail?: { message?: string }
-            }
-            const text = normalizeAsrTranscript(data.result?.text || data.text || '')
-            if (!text && data.detail?.message) {
-              reject(new Error(data.detail.message))
-              return
-            }
-            resolve(text)
-          } catch {
-            reject(new Error('识别结果解析失败'))
-          }
-        },
-        fail(err) {
-          reject(new Error(err.errMsg || '上传失败'))
-        },
-      })
+    const bubbleId = this._voiceBubbleId
+    this._voiceBubbleId = null
+    const userId = bubbleId ?? Date.now()
+    const aiId = userId + 1
+    const prior = this.data.voiceMessages.filter((m) => m.id !== userId)
+    this.setData({
+      voiceMessages: [
+        ...prior,
+        { id: userId, from: 'user', text, streaming: false },
+        { id: aiId, from: 'ai', text: '', streaming: true },
+      ],
+      voiceHint: '助手正在回应…',
+      voiceLiveCaption: '',
+      voiceHasInterim: false,
     })
+    this._voiceCancel?.()
+    this._voiceCancel = streamVoiceTextTurn(
+      this._voiceSessionId,
+      text,
+      (chunk) => {
+        const msgs = this.data.voiceMessages.map((m) =>
+          m.id === aiId ? { ...m, text: m.text + chunk } : m,
+        )
+        this.setData({ voiceMessages: msgs })
+      },
+      () => {
+        const msgs = this.data.voiceMessages.map((m) =>
+          m.id === aiId ? { ...m, streaming: false } : m,
+        )
+        this.setData({
+          voiceMessages: msgs,
+          voiceBusy: false,
+          voiceHint: this.data.voiceContinuous
+            ? '点麦克风继续说，说完后点「我说完了」'
+            : '点麦克风继续说话',
+        })
+      },
+      (errMsg) => {
+        const msgs = this.data.voiceMessages.map((m) =>
+          m.id === aiId ? { ...m, text: errMsg, streaming: false } : m,
+        )
+        this.setData({
+          voiceMessages: msgs,
+          voiceBusy: false,
+          voiceHint: errMsg || '点麦克风再说一次',
+        })
+      },
+      (meta) => {
+        if (meta.covered_topics) this._applyCoveredTopics(meta.covered_topics)
+      },
+    )
   },
 
   onVoiceClose() {
     this._voiceCancel?.()
     this._voiceCancel = null
-    this._expectingRecorderStop = true
-    this._liveSpeechFinalWaiter = null
-    this._usingLiveSpeech = false
-    try { stopLiveSpeech() } catch { /* ignore */ }
-    try { this._recorderManager?.stop() } catch { /* ignore */ }
+    try { this._voiceRecorder?.cancel() } catch { /* ignore */ }
     const sid = this._voiceSessionId
     this._voiceSessionId = null
+    this._voiceBubbleId = null
     this.setData({
       voiceOpen: false,
       voiceListening: false,

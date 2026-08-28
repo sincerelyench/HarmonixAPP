@@ -8,7 +8,7 @@ Canonical list of open / partial / deferred work. Grouped by priority. Update wh
 
 Agent read order: `agent-error-prevention.md` → `system-context-l1.md` → `system-context-l2.md` → this file.
 
-_Last reconciled with repo: 2026-08-08._
+_Last reconciled with repo: 2026-08-16._
 
 ---
 
@@ -22,6 +22,9 @@ _Last reconciled with repo: 2026-08-08._
 | nginx sample + gunicorn | `nginx/nginx.conf`; Dockerfile `gunicorn` + UvicornWorker |
 | Rate limits / Intro / verify request | Redis limits; `intro_seen` + consent; `POST /match/{id}/request-verification` (web wired) |
 | wx_phone + miniprogram 401 | `POST /auth/wx_phone`; silent `wx.login` retry; Alembic scaffold (schema.sql still canonical) |
+| WeChat privacy / 用户协议 | Mini + ha2 legal pages; consent checkbox before email/wx.login; optional `/ha/legal/*.html` |
+| Ideal partner photo → virtual chat | `POST/DELETE /ideal-girlfriend/photo` + avatar in iOS/mini/web chat; v1 = URL avatar + prompt（非换脸） |
+| 提升计划今日任务 + 进展反馈 | Session resume；确定性 `today_tasks`；每日主动简报；`partial/blocked`；iOS + mini + ha — **需部署 prod backend** |
 
 ---
 
@@ -66,6 +69,7 @@ All tracked P1 items are **Done** (see Resolved). Remaining client polish is und
 
 ## Optional / polish
 
+- **Temporary dual-tab IA** — 合拍 + 心动 are separate tabs on all clients (iOS / miniprogram / web / ha2); revert to mutually exclusive rename-flip later if product wants
 - **iOS ConsentSheet** — copy-only; no photo/avatar toggles (backend `consent_share_*` exists; web has toggles)
 - **Miniprogram `getPhoneNumber`** — `wxBindPhone` API helper exists; no `open-type=getPhoneNumber` button wired yet (needs `WECHAT_*` for prod)
 - **Request-verification UI** — backend + web Done; miniprogram / iOS entry still missing
@@ -95,6 +99,8 @@ All tracked P1 items are **Done** (see Resolved). Remaining client polish is und
 | P2-06 Token auto-refresh on 401 | ✅ iOS + miniprogram |
 | Prod compose / CORS / HTTPS clients | ✅ |
 | Improvement coach API | ✅ |
+| Improvement 今日任务 + 进展反馈 | ✅ 2026-08-16 — needs prod backend deploy |
 | P2 Discover layout → P3 AI Tab | Superseded |
 | Welcome page | Deleted; `/welcome` → `/intro` |
 | Mini program Intro / Discover / Companion SSE | Ported (active dual-track) |
+| WeChat privacy docs + consent gate | ✅ 2026-08-13 — legal pages + checkbox before PII/email; `harmonix_privacy_accepted` |

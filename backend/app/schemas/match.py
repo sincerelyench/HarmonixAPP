@@ -40,6 +40,8 @@ class MatchItem(BaseModel):
     declined_by_me: bool = False
     # B1: extended candidate profile for richer match cards.
     profile: CandidateProfile = Field(default_factory=CandidateProfile)
+    # Monetization: photo visible when A/C membership active or B per-candidate unlock.
+    photo_unlocked: bool = False
 
 
 class MatchListResponse(BaseModel):

@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDoubaoRealtimeTtsConfig } from "@/lib/ha2-ai-config";
+import { toHttpTtsSpeaker } from "@/lib/tts-speaker";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -124,10 +125,11 @@ export async function POST(request: NextRequest) {
       },
       body: JSON.stringify({
         user: { uid: `ha2-${requestId.slice(0, 8)}` },
-        namespace: "BidirectionalTTS",
+        // Unidirectional HTTP TTS; namespace is optional. Speaker must be
+        // seed-tts-2.0 `*_uranus_bigtts` (iOS jupiter ids are mapped below).
         req_params: {
           text,
-          speaker: body.voice || ttsConfig.defaultSpeaker,
+          speaker: toHttpTtsSpeaker(body.voice || ttsConfig.defaultSpeaker),
           audio_params: {
             format,
             sample_rate: sampleRate,

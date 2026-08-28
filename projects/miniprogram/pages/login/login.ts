@@ -3,6 +3,7 @@ import { store } from '../../store/store'
 import { hasCompletedOnboarding } from '../../utils/aiTab'
 import { HA2_DEMO_LOGIN, HA2_DEMO_PASSWORD } from '../../config'
 import { toast } from '../../utils/toast'
+import { isPrivacyAccepted, setPrivacyAccepted } from '../../utils/legalContent'
 
 Page({
   data: {
@@ -11,12 +12,13 @@ Page({
     showPwd: false,
     loading: false,
     error: '',
+    agreed: false,
   },
 
   onShow() {
     const user = store.get('user')
     const token = store.get('token')
-    if (token && user) {
+    if (token && user && isPrivacyAccepted()) {
       this._goAfterLogin(user)
     }
   },
@@ -29,13 +31,33 @@ Page({
     this.setData({ password: e.detail.value })
   },
 
+  onToggleAgree() {
+    this.setData({ agreed: !this.data.agreed })
+  },
+
+  openTerms() {
+    wx.navigateTo({ url: '/pages/legal/legal?doc=terms' })
+  },
+
+  openPrivacy() {
+    wx.navigateTo({ url: '/pages/legal/legal?doc=privacy' })
+  },
+
   onDemo() {
+    if (!this.data.agreed) {
+      this.setData({ error: '请先阅读并同意《用户服务协议》和《隐私政策》' })
+      return
+    }
     this.setData({ login: HA2_DEMO_LOGIN, password: HA2_DEMO_PASSWORD })
     this.onSubmit()
   },
 
   async onSubmit() {
     if (this.data.loading) return
+    if (!this.data.agreed) {
+      this.setData({ error: '请先阅读并同意《用户服务协议》和《隐私政策》' })
+      return
+    }
     const loginName = this.data.login.trim()
     const password = this.data.password
     if (!loginName || !password) {
@@ -49,6 +71,7 @@ Page({
         this.setData({ error: '登录失败：服务未返回会话令牌，请确认后端已部署最新 auth' })
         return
       }
+      setPrivacyAccepted()
       store.setSession(res.token, res.session.user)
       toast('登录成功', 'success')
       this._goAfterLogin(res.session.user)

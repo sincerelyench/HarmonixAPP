@@ -1,54 +1,31 @@
-<!-- match-card.wxml - Tinder style -->
-<view class="card-wrap" bindtap="onSelectTap">
-  <!-- Hero Image Area -->
-  <view class="hero-area">
-    <view class="hero-image">
-      <avatar-placeholder name="{{name}} {{item.candidate_user_id}}" size="200" />
+<view class="card" bindtap="onSelectTap">
+  <view class="row">
+    <view class="avatar-wrap">
+      <image wx:if="{{photoUrl}}" class="avatar-img" src="{{photoUrl}}" mode="aspectFill" />
+      <avatar-placeholder wx:else name="{{name}} {{item.candidate_user_id}}" size="52" />
+      <view wx:if="{{!photoUnlocked}}" class="avatar-lock">锁</view>
     </view>
-    
-    <!-- Gradient Overlay -->
-    <view class="hero-overlay"></view>
-    
-    <!-- Info Overlay -->
-    <view class="hero-info">
-      <view>
-        <text class="hero-name">{{name}}, <text class="age">{{age}}</text></text>
-        <view class="hero-location">
-          <text class="location-text">{{location}}</text>
-        </view>
+    <view class="meta">
+      <view class="name-row">
+        <text class="name">{{name}}</text>
+        <text class="status">待确认</text>
       </view>
-      
-      <view class="score-badge">
-        <text class="score-text">{{scorePct}}%</text>
-      </view>
+      <text wx:if="{{meta}}" class="sub">{{meta}}</text>
+      <text class="score">匹配 {{scorePct}} · 意向顺位 {{rankText}}</text>
     </view>
   </view>
 
-  <!-- AI Insight - Minimal inline -->
-  <view wx:if="{{aiReason}}" class="insight-row">
-    <view class="insight-icon">
-      <text style="color: white; font-size: 24rpx;">✨</text>
-    </view>
-    <text class="insight-text">{{aiReason}}</text>
+  <text wx:if="{{aiReason}}" class="reason">{{aiReason}}</text>
+
+  <view wx:if="{{prefs.length}}" class="chips">
+    <text wx:for="{{prefs}}" wx:key="*this" class="chip">{{item}}</text>
   </view>
 
-  <!-- Action Buttons -->
-  <view class="action-row">
-    <view class="btn-pass" catchtap="onPassTap" bindtap="onPassTap">
-      <text style="font-size: 40rpx; color: #8e8e93;">✕</text>
+  <view class="actions">
+    <view wx:if="{{!photoUnlocked}}" class="btn-unlock" catchtap="onUnlockTap">{{applyLabel}}</view>
+    <view class="btn-confirm {{confirmPending ? 'disabled' : ''}}" catchtap="onConfirmTap">
+      {{confirmPending ? '处理中...' : '确认感兴趣'}}
     </view>
-    
-    <view class="btn-like" catchtap="onLikeTap" bindtap="onLikeTap">
-      <text style="font-size: 44rpx; color: white;">♥</text>
-    </view>
-    
-    <view wx:if="{{isMutual || isHeartbeat}}" class="btn-super" catchtap="onHeartbeatTap" bindtap="onHeartbeatTap">
-      <text style="font-size: 32rpx; color: #8e8e93;">💬</text>
-    </view>
-  </view>
-
-  <!-- Feedback button -->
-  <view class="btn-feedback" catchtap="onFeedbackTap" bindtap="onFeedbackTap">
-    <text>不太合适？</text>
+    <view class="btn-feedback" catchtap="onFeedbackTap">不合适 / 告诉助手</view>
   </view>
 </view>

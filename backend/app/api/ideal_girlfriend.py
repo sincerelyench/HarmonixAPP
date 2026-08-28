@@ -78,10 +78,17 @@ async def put_profile(
             personality_text=payload.personality_text,
             photo_url=payload.photo_url,
             clear_photo=payload.photo_url == "",
+            apply_portrait=payload.apply_portrait,
         )
     except ValueError as exc:
         if str(exc) == "USER_NOT_FOUND":
             raise_http_error(status_code=404, code="USER_NOT_FOUND", message="用户不存在")
+        if str(exc) == "IDEAL_GF_PORTRAIT_INSUFFICIENT":
+            raise_http_error(
+                status_code=400,
+                code="IDEAL_GF_PORTRAIT_INSUFFICIENT",
+                message="沟通画像或理想对象偏好/优先级不足，无法应用画像性格。请先完善档案。",
+            )
         raise
 
 
@@ -129,6 +136,28 @@ async def upload_photo(
     return IdealGirlfriendPhotoResponse(photo_url=photo_url, profile=profile)
 
 
+@router.delete("/photo", response_model=IdealGirlfriendProfileResponse)
+async def delete_photo(
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> IdealGirlfriendProfileResponse:
+    """Clear the virtual persona reference photo (profile row only; object may remain)."""
+    try:
+        profile = await ideal_girlfriend_service.get_profile(db, current_user_id)
+        return await ideal_girlfriend_service.upsert_profile(
+            db,
+            current_user_id,
+            description=profile.description,
+            personality_tags=profile.personality_tags,
+            personality_text=profile.personality_text,
+            clear_photo=True,
+        )
+    except ValueError as exc:
+        if str(exc) == "USER_NOT_FOUND":
+            raise_http_error(status_code=404, code="USER_NOT_FOUND", message="用户不存在")
+        raise
+
+
 @router.get("/session", response_model=IdealGirlfriendSessionResponse)
 async def get_or_create_session(
     current_user_id: Annotated[int, Depends(get_current_user)],
@@ -156,6 +185,7 @@ async def get_or_create_session(
         history=session.history,
         opening_message=opening_message_from_history(session.history),
         profile_ready=profile.ready,
+        photo_url=profile.photo_url,
     )
 
 

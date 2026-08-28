@@ -1,24 +1,160 @@
 import { apiRequest } from './client'
 
-export interface MatchCandidate {
-  id: string
-  nickname: string
-  age: number
-  gender: string
-  bio: string
-  profile?: {
-    appearance?: string
-    income?: string
-    personality?: string
-    values?: string
-    interests?: string[]
-  }
-  matchScore?: number
-  scoreText?: string
+/** iOS-parity MatchItem shape from ha2 `/match/candidates`. */
+export interface MatchProfile {
+  nickname?: string | null
+  age?: number | null
+  occupation?: string | null
+  location?: string | null
+  photo_url?: string | null
+  matched_preferences?: string[]
+  risk_flags?: string[]
+  verification_status?: string
 }
 
-export function fetchCandidates() {
-  return apiRequest<{ candidates: MatchCandidate[] }>('/match/candidates')
+export interface MatchItem {
+  id: number
+  candidate_user_id: string
+  candidate_id?: string
+  score: number
+  status: string
+  score_breakdown?: Record<string, number>
+  ai_reason_text?: string | null
+  confirmed_by_me?: boolean
+  declined_by_me?: boolean
+  photo_unlocked?: boolean
+  photo_preview?: string | null
+  profile?: MatchProfile
+  bio?: string
+}
+
+export interface ExpressedItem {
+  match_id: string
+  target_user_id: string
+  score: number | null
+  ai_reason_text: string | null
+  status: string
+  other_confirmed: boolean
+  other_declined: boolean
+  seen_by_other: boolean
+  profile: { nickname: string; age: number | null; photo_url: string | null }
+}
+
+export interface BillingStatus {
+  hasActiveCoverage: boolean
+  activePlanTitle?: string | null
+  refundPromise?: boolean
+  perActionPriceYuan: number
+  paymentLabel?: string
+  notice?: string
+  extraMatchSlots?: number
+  unlockedCandidateIds?: string[]
+}
+
+export interface BillingPlan {
+  code: string
+  priceYuan: number
+  title: string
+  subtitle: string
+  refundPromise: boolean
+}
+
+export interface ReceivedItem {
+  match_id: string
+  requester_user_id: string
+  score: number
+  status: string
+  ai_reason_text: string
+  wait_deadline?: string | null
+  profile: {
+    nickname: string
+    age?: number | null
+    occupation?: string | null
+    location?: string | null
+    matched_preferences?: string[]
+    risk_flags?: string[]
+  }
+}
+
+export function fetchMatchBundle() {
+  return apiRequest<{
+    matches: MatchItem[]
+    expressed?: ExpressedItem[]
+    received?: ReceivedItem[]
+    feedback_tags?: string[]
+    billing?: BillingStatus
+    photoUnlock?: { priceYuan: number; label?: string }
+    source?: string
+  }>('/match/candidates')
+}
+
+export function fetchReceived() {
+  return apiRequest<{ received: ReceivedItem[] }>('/match/received')
+}
+
+export function declineReceived(matchId: string) {
+  return apiRequest<{ match_id: string; status: string; received?: ReceivedItem[]; notice?: string }>(
+    '/match/received',
+    {
+      method: 'POST',
+      data: { matchId, action: 'decline' },
+    },
+  )
+}
+
+export function submitMatchFeedback(payload: {
+  matchId: number | string
+  candidateId?: string
+  text?: string | null
+  tags?: string[] | null
+}) {
+  return apiRequest<{ match_id: number | string; feedback_saved: boolean; notice?: string }>(
+    '/match/feedback',
+    {
+      method: 'POST',
+      data: payload,
+    },
+  )
+}
+
+export function fetchBilling() {
+  return apiRequest<{
+    status: BillingStatus
+    plans: BillingPlan[]
+    perActionPriceYuan?: number
+  }>('/match/billing')
+}
+
+export function purchasePlan(planCode: 'guarantee_3y' | 'lifetime', userId: string) {
+  return apiRequest<{ ok: boolean; notice?: string; status: BillingStatus }>('/match/billing', {
+    method: 'POST',
+    data: { kind: 'plan', planCode, confirm: true, userId },
+  })
+}
+
+export function purchaseAction(
+  action: 'unlock_photo' | 'add_match_slot',
+  userId: string,
+  candidateId?: string,
+) {
+  return apiRequest<{ ok: boolean; notice?: string; status: BillingStatus; photoUnlocked?: boolean }>(
+    '/match/billing',
+    {
+      method: 'POST',
+      data: {
+        kind: 'action',
+        action,
+        confirm: true,
+        userId,
+        candidateId: candidateId || undefined,
+      },
+    },
+  )
+}
+
+/** @deprecated Prefer purchaseAction('unlock_photo'). */
+export function unlockCandidatePhoto(userId: string, candidateId: string) {
+  return purchaseAction('unlock_photo', userId, candidateId)
 }
 
 export interface CrushItem {
@@ -64,7 +200,6 @@ export function fetchProfile(userId?: string) {
 }
 
 export function updateProfile(payload: Record<string, unknown>) {
-  // Prefer POST: WeChat mini program JSON body is more reliable than PUT on some bases.
   return apiRequest<{ user: Record<string, unknown> }>('/profile', {
     method: 'POST',
     data: payload,

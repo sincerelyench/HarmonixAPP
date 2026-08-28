@@ -85,4 +85,24 @@ declare const wx: {
   authorize: (opts: { scope: string; success?: () => void; fail?: () => void }) => void
   getSetting: (opts: { success?: (res: { authSetting: Record<string, boolean> }) => void }) => void
   openSetting: (opts?: object) => void
+  getSystemInfoSync: () => {
+    windowHeight?: number
+    statusBarHeight?: number
+    safeArea?: { top?: number; bottom?: number; left?: number; right?: number }
+  }
+  getWindowInfo: () => {
+    windowHeight?: number
+    statusBarHeight?: number
+    safeArea?: { top?: number; bottom?: number; left?: number; right?: number }
+  }
+  getMenuButtonBoundingClientRect: () => {
+    top?: number
+    height?: number
+    bottom?: number
+    left?: number
+    right?: number
+    width?: number
+  }
+  onKeyboardHeightChange: (cb: (res: { height: number; duration?: number }) => void) => void
+  offKeyboardHeightChange: (cb?: (res: { height: number; duration?: number }) => void) => void
 }

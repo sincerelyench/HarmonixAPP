@@ -1,70 +1,64 @@
-// components/match-card/match-card.ts
-import { getDisplayName, formatScore, daysRemaining } from '../../utils/format'
+// components/match-card/match-card.ts — iOS-parity info card + photo paywall
+import { getDisplayName, formatScore } from '../../utils/format'
 import type { MatchItem } from '../../api/match'
-
-const candidateNames = ['晓雨', '俊杰', '思琪', '浩然', '雨涵', '子轩', '梦婷', '嘉辉', '诗涵', '宇航']
-const locations = ['上海', '北京', '广州', '深圳', '杭州']
-
-function getLocation(id: number): string {
-  return locations[id % locations.length]
-}
-
-function getAge(id: number): number {
-  return 25 + (id % 12)
-}
 
 Component({
   properties: {
     item: { type: Object, value: null as unknown as MatchItem },
     confirmPending: { type: Boolean, value: false },
+    index: { type: Number, value: 0 },
+    perActionPrice: { type: Number, value: 10 },
+    hasCoverage: { type: Boolean, value: false },
   },
   data: {
     name: '',
-    age: 0,
-    location: '',
+    meta: '',
     scorePct: '--',
-    isMutual: false,
-    isHeartbeat: false,
+    rankText: '#1',
     aiReason: '',
+    prefs: [] as string[],
+    photoUnlocked: false,
+    photoUrl: '',
+    applyLabel: '申请看照片 · ¥10',
   },
   observers: {
-    item(item: MatchItem) {
+    'item, perActionPrice, hasCoverage'(item: MatchItem, price: number, covered: boolean) {
       if (!item) return
-      const name = getDisplayName(item.candidate_user_id)
-      const age = getAge(item.candidate_user_id)
-      const location = getLocation(item.candidate_user_id)
-      const scorePct = formatScore(item.score)
-      const isMutual = item.status === 'mutual'
-      const isHeartbeat = item.status === 'heartbeat'
-      const aiReason = item.ai_reason_text || ''
-
+      const profile = item.profile
+      const name = profile?.nickname || getDisplayName(item.candidate_user_id)
+      const bits: string[] = []
+      if (profile?.age) bits.push(`${profile.age}岁`)
+      if (profile?.occupation) bits.push(profile.occupation)
+      if (profile?.location) bits.push(profile.location)
+      const unlocked = Boolean(item.photo_unlocked || covered)
       this.setData({
         name,
-        age,
-        location,
-        scorePct,
-        isMutual,
-        isHeartbeat,
-        aiReason,
+        meta: bits.join(' · '),
+        scorePct: formatScore(item.score),
+        rankText: `#${(this.properties.index || 0) + 1}`,
+        aiReason: item.ai_reason_text || '',
+        prefs: (profile?.matched_preferences || []).slice(0, 4),
+        photoUnlocked: unlocked,
+        photoUrl: unlocked ? (profile?.photo_url || '') : '',
+        applyLabel: `申请看照片 · ¥${Number(price || 10)}（演示支付）`,
       })
     },
   },
   methods: {
-    onLikeTap() {
+    onConfirmTap() {
       this.triggerEvent('like', { matchId: this.data.item?.id })
-    },
-    onPassTap() {
-      this.triggerEvent('pass', { matchId: this.data.item?.id })
-    },
-    onSelectTap() {
-      this.triggerEvent('select')
     },
     onFeedbackTap() {
       this.triggerEvent('feedback', { matchId: this.data.item?.id })
     },
-    onHeartbeatTap() {
-      if (!this.data.isMutual && !this.data.isHeartbeat) return
-      this.triggerEvent('heartbeat', { matchId: this.data.item?.id })
+    onSelectTap() {
+      this.triggerEvent('select')
+    },
+    onUnlockTap() {
+      this.triggerEvent('unlock', {
+        matchId: this.data.item?.id,
+        candidateUserId: this.data.item?.candidate_user_id,
+      })
     },
   },
 })

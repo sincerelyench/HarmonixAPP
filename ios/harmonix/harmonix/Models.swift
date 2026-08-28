@@ -1101,6 +1101,7 @@ struct MatchItem: Decodable, Identifiable {
     let profile: CandidateProfile?
     let confirmedByMe: Bool
     let declinedByMe: Bool
+    let photoUnlocked: Bool
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -1114,6 +1115,7 @@ struct MatchItem: Decodable, Identifiable {
         case profile
         case confirmedByMe = "confirmed_by_me"
         case declinedByMe = "declined_by_me"
+        case photoUnlocked = "photo_unlocked"
     }
 
     init(from decoder: Decoder) throws {
@@ -1129,6 +1131,7 @@ struct MatchItem: Decodable, Identifiable {
         profile = try c.decodeIfPresent(CandidateProfile.self, forKey: .profile)
         confirmedByMe = try c.decodeIfPresent(Bool.self, forKey: .confirmedByMe) ?? false
         declinedByMe = try c.decodeIfPresent(Bool.self, forKey: .declinedByMe) ?? false
+        photoUnlocked = try c.decodeIfPresent(Bool.self, forKey: .photoUnlocked) ?? false
     }
 }
 
@@ -1267,6 +1270,123 @@ struct MatchFeedbackResponse: Decodable {
     enum CodingKeys: String, CodingKey {
         case matchId = "match_id"
         case feedbackSaved = "feedback_saved"
+    }
+}
+
+struct MatchBillingPlanInfo: Decodable, Identifiable {
+    var id: String { code }
+    let code: String
+    let priceYuan: Double
+    let title: String
+    let subtitle: String
+    let refundPromise: Bool
+    let coversMatchUse: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case code
+        case priceYuan = "price_yuan"
+        case title
+        case subtitle
+        case refundPromise = "refund_promise"
+        case coversMatchUse = "covers_match_use"
+    }
+}
+
+struct MatchBillingCatalogResponse: Decodable {
+    let currency: String
+    let paymentMode: String
+    let paymentLabel: String
+    let plans: [MatchBillingPlanInfo]
+    let perActionPriceYuan: Double
+
+    enum CodingKeys: String, CodingKey {
+        case currency
+        case paymentMode = "payment_mode"
+        case paymentLabel = "payment_label"
+        case plans
+        case perActionPriceYuan = "per_action_price_yuan"
+    }
+}
+
+struct MatchBillingStatusResponse: Decodable {
+    let hasActiveCoverage: Bool
+    let activePlan: String?
+    let activePlanTitle: String?
+    let refundPromise: Bool
+    let refundStatus: String
+    let perActionPriceYuan: Double
+    let paymentLabel: String?
+    let notice: String?
+    let unlockedCandidateIds: [Int]
+    let extraMatchSlots: Int
+
+    enum CodingKeys: String, CodingKey {
+        case hasActiveCoverage = "has_active_coverage"
+        case activePlan = "active_plan"
+        case activePlanTitle = "active_plan_title"
+        case refundPromise = "refund_promise"
+        case refundStatus = "refund_status"
+        case perActionPriceYuan = "per_action_price_yuan"
+        case paymentLabel = "payment_label"
+        case notice
+        case unlockedCandidateIds = "unlocked_candidate_ids"
+        case extraMatchSlots = "extra_match_slots"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        hasActiveCoverage = try c.decodeIfPresent(Bool.self, forKey: .hasActiveCoverage) ?? false
+        activePlan = try c.decodeIfPresent(String.self, forKey: .activePlan)
+        activePlanTitle = try c.decodeIfPresent(String.self, forKey: .activePlanTitle)
+        refundPromise = try c.decodeIfPresent(Bool.self, forKey: .refundPromise) ?? false
+        refundStatus = try c.decodeIfPresent(String.self, forKey: .refundStatus) ?? "none"
+        perActionPriceYuan = try c.decodeIfPresent(Double.self, forKey: .perActionPriceYuan) ?? 10
+        paymentLabel = try c.decodeIfPresent(String.self, forKey: .paymentLabel)
+        notice = try c.decodeIfPresent(String.self, forKey: .notice)
+        unlockedCandidateIds = try c.decodeIfPresent([Int].self, forKey: .unlockedCandidateIds) ?? []
+        extraMatchSlots = try c.decodeIfPresent(Int.self, forKey: .extraMatchSlots) ?? 0
+    }
+}
+
+struct MatchBillingPurchasePlanRequest: Encodable {
+    let planCode: String
+    let confirm: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case planCode = "plan_code"
+        case confirm
+    }
+}
+
+struct MatchBillingPurchaseActionRequest: Encodable {
+    let action: String
+    let confirm: Bool
+    let candidateUserId: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case action
+        case confirm
+        case candidateUserId = "candidate_user_id"
+    }
+}
+
+struct MatchBillingPurchasePlanResponse: Decodable {
+    let ok: Bool
+    let notice: String
+    let status: MatchBillingStatusResponse
+}
+
+struct MatchBillingPurchaseActionResponse: Decodable {
+    let ok: Bool
+    let notice: String
+    let photoUnlocked: Bool?
+    let status: MatchBillingStatusResponse
+
+    enum CodingKeys: String, CodingKey {
+        case ok
+        case notice
+        case photoUnlocked = "photo_unlocked"
+        case status
     }
 }
 
@@ -1473,6 +1593,64 @@ struct VerifyUploadResponse: Decodable {
 
 // MARK: - Ideal girlfriend + improvement tasks
 
+struct IdealGirlfriendPortraitGrounding: Decodable {
+    let selfProfile: [String]
+    let idealPartnerProfile: [String]
+    let relationshipPriorities: [String]
+    let traitHighlights: [String]
+    let source: String?
+
+    enum CodingKeys: String, CodingKey {
+        case selfProfile = "self_profile"
+        case idealPartnerProfile = "ideal_partner_profile"
+        case relationshipPriorities = "relationship_priorities"
+        case traitHighlights = "trait_highlights"
+        case source
+    }
+
+    init(
+        selfProfile: [String] = [],
+        idealPartnerProfile: [String] = [],
+        relationshipPriorities: [String] = [],
+        traitHighlights: [String] = [],
+        source: String? = nil
+    ) {
+        self.selfProfile = selfProfile
+        self.idealPartnerProfile = idealPartnerProfile
+        self.relationshipPriorities = relationshipPriorities
+        self.traitHighlights = traitHighlights
+        self.source = source
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        selfProfile = try c.decodeIfPresent([String].self, forKey: .selfProfile) ?? []
+        idealPartnerProfile = try c.decodeIfPresent([String].self, forKey: .idealPartnerProfile) ?? []
+        relationshipPriorities = try c.decodeIfPresent([String].self, forKey: .relationshipPriorities) ?? []
+        traitHighlights = try c.decodeIfPresent([String].self, forKey: .traitHighlights) ?? []
+        source = try c.decodeIfPresent(String.self, forKey: .source)
+    }
+
+    var hasPersonalitySource: Bool {
+        if !idealPartnerProfile.isEmpty || !relationshipPriorities.isEmpty { return true }
+        return !selfProfile.isEmpty && !traitHighlights.isEmpty
+    }
+
+    var sourceLine: String {
+        var bits: [String] = []
+        if !idealPartnerProfile.isEmpty {
+            bits.append("理想对象：\(idealPartnerProfile.prefix(4).joined(separator: "、"))")
+        }
+        if !relationshipPriorities.isEmpty {
+            bits.append("优先级：\(relationshipPriorities.prefix(3).joined(separator: "、"))")
+        }
+        if !selfProfile.isEmpty {
+            bits.append("沟通画像：\(selfProfile.prefix(3).joined(separator: "、"))")
+        }
+        return bits.joined(separator: " · ")
+    }
+}
+
 struct IdealGirlfriendProfileResponse: Decodable {
     let userId: Int
     let description: String
@@ -1480,6 +1658,14 @@ struct IdealGirlfriendProfileResponse: Decodable {
     let personalityText: String
     let photoUrl: String?
     let ready: Bool
+    let portrait: IdealGirlfriendPortraitGrounding
+    let suggestedPersonalityTags: [String]
+    let suggestedPersonalityText: String
+    let suggestedDescription: String
+    let effectivePersonalityTags: [String]
+    let effectivePersonalityText: String
+    let effectiveDescription: String
+    let personalityFromPortrait: Bool
 
     enum CodingKeys: String, CodingKey {
         case userId = "user_id"
@@ -1488,6 +1674,33 @@ struct IdealGirlfriendProfileResponse: Decodable {
         case personalityText = "personality_text"
         case photoUrl = "photo_url"
         case ready
+        case portrait
+        case suggestedPersonalityTags = "suggested_personality_tags"
+        case suggestedPersonalityText = "suggested_personality_text"
+        case suggestedDescription = "suggested_description"
+        case effectivePersonalityTags = "effective_personality_tags"
+        case effectivePersonalityText = "effective_personality_text"
+        case effectiveDescription = "effective_description"
+        case personalityFromPortrait = "personality_from_portrait"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userId = try c.decode(Int.self, forKey: .userId)
+        description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+        personalityTags = try c.decodeIfPresent([String].self, forKey: .personalityTags) ?? []
+        personalityText = try c.decodeIfPresent(String.self, forKey: .personalityText) ?? ""
+        photoUrl = try c.decodeIfPresent(String.self, forKey: .photoUrl)
+        ready = try c.decodeIfPresent(Bool.self, forKey: .ready) ?? false
+        portrait = try c.decodeIfPresent(IdealGirlfriendPortraitGrounding.self, forKey: .portrait)
+            ?? IdealGirlfriendPortraitGrounding()
+        suggestedPersonalityTags = try c.decodeIfPresent([String].self, forKey: .suggestedPersonalityTags) ?? []
+        suggestedPersonalityText = try c.decodeIfPresent(String.self, forKey: .suggestedPersonalityText) ?? ""
+        suggestedDescription = try c.decodeIfPresent(String.self, forKey: .suggestedDescription) ?? ""
+        effectivePersonalityTags = try c.decodeIfPresent([String].self, forKey: .effectivePersonalityTags) ?? []
+        effectivePersonalityText = try c.decodeIfPresent(String.self, forKey: .effectivePersonalityText) ?? ""
+        effectiveDescription = try c.decodeIfPresent(String.self, forKey: .effectiveDescription) ?? ""
+        personalityFromPortrait = try c.decodeIfPresent(Bool.self, forKey: .personalityFromPortrait) ?? false
     }
 }
 
@@ -1496,12 +1709,14 @@ struct IdealGirlfriendProfilePut: Encodable {
     let personalityTags: [String]
     let personalityText: String
     let photoUrl: String?
+    let applyPortrait: Bool
 
     enum CodingKeys: String, CodingKey {
         case description
         case personalityTags = "personality_tags"
         case personalityText = "personality_text"
         case photoUrl = "photo_url"
+        case applyPortrait = "apply_portrait"
     }
 }
 
@@ -1521,6 +1736,7 @@ struct IdealGirlfriendSessionResponse: Decodable {
     let history: [IdealGirlfriendHistoryItem]
     let openingMessage: String?
     let profileReady: Bool
+    let photoUrl: String?
 
     enum CodingKeys: String, CodingKey {
         case sessionId = "session_id"
@@ -1528,6 +1744,17 @@ struct IdealGirlfriendSessionResponse: Decodable {
         case history
         case openingMessage = "opening_message"
         case profileReady = "profile_ready"
+        case photoUrl = "photo_url"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sessionId = try c.decode(String.self, forKey: .sessionId)
+        messageCount = try c.decodeIfPresent(Int.self, forKey: .messageCount) ?? 0
+        history = try c.decodeIfPresent([IdealGirlfriendHistoryItem].self, forKey: .history) ?? []
+        openingMessage = try c.decodeIfPresent(String.self, forKey: .openingMessage)
+        profileReady = try c.decodeIfPresent(Bool.self, forKey: .profileReady) ?? false
+        photoUrl = try c.decodeIfPresent(String.self, forKey: .photoUrl)
     }
 }
 
@@ -1564,6 +1791,8 @@ struct ImprovementProgressInfo: Decodable, Hashable {
     let total: Int
     let done: Int
     let pending: Int
+    let partial: Int?
+    let blocked: Int?
 }
 
 struct ImprovementSessionResponse: Decodable {
@@ -1574,9 +1803,15 @@ struct ImprovementSessionResponse: Decodable {
     let planItems: [String]
     let modules: [JSONValue]?
     let tasks: [ImprovementTaskItem]?
+    let rationale: String?
+    let howToExecute: String?
+    let expectedOutcomes: [String]?
     let progress: ImprovementProgressInfo?
     let history: [IdealGirlfriendHistoryItem]
     let openingMessage: String?
+    let todayTasks: [ImprovementTaskItem]?
+    let dayIndex: Int?
+    let dailyBrief: String?
 
     enum CodingKeys: String, CodingKey {
         case sessionId = "session_id"
@@ -1586,9 +1821,15 @@ struct ImprovementSessionResponse: Decodable {
         case planItems = "plan_items"
         case modules
         case tasks
+        case rationale
+        case howToExecute = "how_to_execute"
+        case expectedOutcomes = "expected_outcomes"
         case progress
         case history
         case openingMessage = "opening_message"
+        case todayTasks = "today_tasks"
+        case dayIndex = "day_index"
+        case dailyBrief = "daily_brief"
     }
 }
 
@@ -1605,6 +1846,18 @@ struct ImprovementConfirmRequest: Encodable {
     enum CodingKeys: String, CodingKey {
         case sessionId = "session_id"
         case selectedKeys = "selected_keys"
+    }
+}
+
+struct ImprovementDraftRequest: Encodable {
+    let sessionId: String
+    let selectedKeys: [String]?
+    let force: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId = "session_id"
+        case selectedKeys = "selected_keys"
+        case force
     }
 }
 
@@ -1626,6 +1879,9 @@ struct ImprovementTaskUpdateResponse: Decodable {
     let tasks: [ImprovementTaskItem]
     let progress: ImprovementProgressInfo
     let task: ImprovementTaskItem
+    let todayTasks: [ImprovementTaskItem]?
+    let dayIndex: Int?
+    let dailyBrief: String?
 
     enum CodingKeys: String, CodingKey {
         case sessionId = "session_id"
@@ -1633,6 +1889,9 @@ struct ImprovementTaskUpdateResponse: Decodable {
         case tasks
         case progress
         case task
+        case todayTasks = "today_tasks"
+        case dayIndex = "day_index"
+        case dailyBrief = "daily_brief"
     }
 }
 
@@ -1641,15 +1900,27 @@ struct ImprovementConfirmResponse: Decodable {
     let phase: String
     let planItems: [String]?
     let tasks: [ImprovementTaskItem]?
+    let rationale: String?
+    let howToExecute: String?
+    let expectedOutcomes: [String]?
     let progress: ImprovementProgressInfo?
     let openingMessage: String?
+    let todayTasks: [ImprovementTaskItem]?
+    let dayIndex: Int?
+    let dailyBrief: String?
 
     enum CodingKeys: String, CodingKey {
         case sessionId = "session_id"
         case phase
         case planItems = "plan_items"
         case tasks
+        case rationale
+        case howToExecute = "how_to_execute"
+        case expectedOutcomes = "expected_outcomes"
         case progress
         case openingMessage = "opening_message"
+        case todayTasks = "today_tasks"
+        case dayIndex = "day_index"
+        case dailyBrief = "daily_brief"
     }
 }

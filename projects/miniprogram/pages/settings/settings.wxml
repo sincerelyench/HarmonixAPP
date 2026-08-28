@@ -8,4 +8,8 @@
 
   <text class="h1 mt">演示账号</text>
   <text class="muted">登录名 111@111 / 密码 111111</text>
+
+  <text class="h1 mt">法律条款</text>
+  <view class="btn-ghost" bindtap="openTerms">用户服务协议</view>
+  <view class="btn-ghost" bindtap="openPrivacy">隐私政策</view>
 </view>

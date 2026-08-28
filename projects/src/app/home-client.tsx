@@ -4,10 +4,15 @@ import Link from "next/link";
 import { AuthProvider, useAuth, type AppUser } from "@/lib/auth-context";
 import { OnboardingFlow } from "@/components/onboarding-flow";
 import { withBasePath } from "@/lib/base-path";
+import {
+  useVisualViewportLock,
+  visualViewportShellStyle,
+} from "@/hooks/use-visual-viewport-lock";
 import { Loader2, LogIn } from "lucide-react";
 
 function HomeInner() {
   const { user, isLoading, signOut, refreshSession } = useAuth();
+  const viewport = useVisualViewportLock();
 
   if (isLoading && !user) {
     return (
@@ -65,7 +70,15 @@ function HomeInner() {
   }
 
   return (
-    <main className="mx-auto flex h-[100dvh] w-full max-w-md flex-col overflow-hidden bg-[#0E0B1A]">
+    <main
+      className="mx-auto flex w-full max-w-md flex-col overflow-hidden overscroll-none bg-[#0E0B1A]"
+      style={{
+        ...visualViewportShellStyle(viewport),
+        ["--ha2-safe-top" as string]: `${viewport.safeTop}px`,
+        ["--ha2-safe-bottom" as string]: `${viewport.safeBottom}px`,
+        ["--ha2-keyboard-inset" as string]: `${viewport.keyboardInset}px`,
+      }}
+    >
       <OnboardingFlow />
     </main>
   );

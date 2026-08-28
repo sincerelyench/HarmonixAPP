@@ -1,12 +1,24 @@
 <view class="page">
   <nav-bar title="注册" show-back="{{true}}" />
   <text class="title">创建账号</text>
-  <text class="sub muted">注册后进入 Onboarding</text>
+  <text class="sub muted">注册需使用邮箱作为登录账号；提交前请阅读并同意协议</text>
   <text class="label">邮箱</text>
   <input class="input" placeholder="email@example.com" value="{{email}}" bindinput="onEmail" />
   <text class="label">密码（至少 6 位）</text>
   <input class="input" password value="{{password}}" bindinput="onPwd" />
+
+  <view class="consent-row" bindtap="onToggleAgree">
+    <view class="check {{agreed ? 'check--on' : ''}}">{{agreed ? '✓' : ''}}</view>
+    <view class="consent-copy">
+      <text class="muted">我已阅读并同意</text>
+      <text class="link-inline" catchtap="openTerms">《用户服务协议》</text>
+      <text class="muted">与</text>
+      <text class="link-inline" catchtap="openPrivacy">《隐私政策》</text>
+      <text class="muted">。邮箱仅用于账号注册、登录校验与安全通知，不会用于广告推送。</text>
+    </view>
+  </view>
+
   <view class="error" wx:if="{{error}}">{{error}}</view>
-  <view class="btn-primary" bindtap="onSubmit">{{loading ? '注册中…' : '注册'}}</view>
+  <view class="btn-primary {{!agreed ? 'disabled' : ''}}" bindtap="onSubmit">{{loading ? '注册中…' : '注册'}}</view>
   <view class="link" bindtap="goLogin">已有账号？去登录</view>
 </view>

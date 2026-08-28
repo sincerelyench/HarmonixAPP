@@ -58,7 +58,7 @@ struct MemoryInsightsView: View {
                     HXEmptyState(
                         systemImage: "brain.head.profile",
                         title: "还没有记忆记录",
-                        message: "当你和 AI 聊得更多，这里会沉淀出系统对你的理解。"
+                        message: "当你和助手 聊得更多，这里会沉淀出系统对你的理解。"
                     )
                     .padding(.top, HXSpacing.xl)
                 } else {
@@ -83,7 +83,7 @@ struct MemoryInsightsView: View {
         VStack(alignment: .leading, spacing: HXSpacing.sm) {
             Text("系统对你的理解")
                 .hxHeadline()
-            Text("这些是 AI 在对话里沉淀下来的记忆。你可以随时查看，或删除任意一条来行使你的数据权利。")
+            Text("这些是助手 在对话里沉淀下来的记忆。你可以随时查看，或删除任意一条来行使你的数据权利。")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
                 .lineSpacing(3)
@@ -190,7 +190,7 @@ struct MemoryInsightsView: View {
         case "user": return "关于我"
         case "relationship": return "关系记忆"
         case "private": return "私密"
-        default: return layer
+        default: return "其他记忆"
         }
     }
 }

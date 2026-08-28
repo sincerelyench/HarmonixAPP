@@ -174,7 +174,7 @@ export function OnboardingReviewPage() {
       {/* Header */}
       <div className="px-4 pt-5 pb-4">
         <h2 className="text-xl font-bold text-slate-900">你的特质档案 ✨</h2>
-        <p className="text-sm text-slate-500 mt-1">AI 已提炼出以下洞察，你可以直接点击编辑或删除</p>
+        <p className="text-sm text-slate-500 mt-1">已提炼出以下洞察，你可以直接点击编辑或删除</p>
       </div>
 
       {/* Section cards */}

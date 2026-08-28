@@ -63,7 +63,11 @@ If a task conflicts with these docs, update docs first or document exception in 
   - use `DOUBAO_SPEECH_*` for `/ai/speech-to-text`
   - use `DOUBAO_REALTIME_*` for `/voice/*` `companion` / `onboarding`
   - use `DOUBAO_SAUC_ASR_*` for `/voice/*` `listening_record`
-  - keep TTS speaker = iOS default `zh_female_vv_jupiter_bigtts` via `DOUBAO_REALTIME_TTS_SPEAKER` / `DOUBAO_TTS_SPEAKER` (backend bootstrap + ha2 `/api/tts`); do not invent a different Doubao speaker per client
+  - keep realtime bootstrap TTS default = iOS `zh_female_vv_jupiter_bigtts` via `DOUBAO_REALTIME_TTS_SPEAKER` / `DOUBAO_TTS_SPEAKER` (backend `/voice/session/bootstrap`)
+  - realtime TTS `audio_config.format` must be `pcm_s16le` @ 24000 (not bare `pcm` / OGG Opus) — see mistake 5a4
+  - ha2 web `/api/tts` must pass `voice` from `speakerForUserGender(user.gender)` (gender-opposite iOS VoiceToneOption ids: male→维维 `zh_female_vv_jupiter_bigtts`, female→云舟 `zh_male_yunzhou_jupiter_bigtts`); route maps jupiter→HTTP `*_uranus_bigtts` via `toHttpTtsSpeaker` for `seed-tts-2.0` (云舟→`zh_male_m191_uranus_bigtts`, 小天→`zh_male_taocheng_uranus_bigtts`). Never pass jupiter ids raw to unidirectional TTS — causes `55000000 resource ID is mismatched` then wrong browser timbre
+  - `playHa2Tts` must **not** default to browser `speechSynthesis` (opt-in `allowBrowserFallback` only); system voices ≠ Doubao
+  - do not invent non-iOS Doubao speaker ids for client selection; keep the four `VoiceToneOption` ids as the only allowed client set (HTTP mapping is server-side)
 
 ### 5a) Mistake: web onboarding mic "does nothing" after record
 
@@ -81,6 +85,27 @@ If a task conflicts with these docs, update docs first or document exception in 
   - prefer `result.text` / top-level `text`; only join utterances when full text is absent
   - also collapse exact 2× concatenations; mini program `normalizeAsrTranscript` as client safety net
   - do not fire the same final transcript twice from overlapping `onStop` handlers
+
+### 5a3) Mistake: web TTS timbre ≠ iOS (browser voice / wrong speaker resource)
+
+- Symptom: ha2 web AI/onboarding TTS sounds like system Chinese (Tingting etc.) or otherwise not 维维/云舟.
+- Root cause: clients passed iOS realtime `*_jupiter_bigtts` into HTTP `/api/v3/tts/unidirectional` + `seed-tts-2.0` → Doubao `55000000 resource ID is mismatched`; `playHa2Tts` then silently fell back to `speechSynthesis`.
+- Prevention:
+  - keep client `voice` as VoiceToneOption jupiter ids; map with `toHttpTtsSpeaker` in `/api/tts` (维维/小荷 keep `*_uranus_bigtts` name; 云舟→`zh_male_m191_uranus_bigtts`; 小天→`zh_male_taocheng_uranus_bigtts`)
+  - default `allowBrowserFallback: false` in `playHa2Tts`
+  - accept residual delta: realtime dialog jupiter vs HTTP uranus; web gender-opposite vs iOS picker default 维维
+
+### 5a4) Mistake: iOS realtime TTS plays as noise/static
+
+- Symptom: Doubao realtime assistant speech is white noise / static instead of clear Chinese speech; ASR / listening_record may still work.
+- Root cause (stacked):
+  1. StartSession used `tts.audio_config.format = "pcm"`. On Doubao realtime dialog, `"pcm"` is float32 PCM (and unset defaults to OGG Opus). iOS `RealtimeAudioPlayer` treats payload as Int16 LE → static.
+  2. After voice processing, `playerNode.outputFormat` becomes Float32@hw rate; scheduling Int16 into that format via `int16ChannelData` is a no-op / garbage.
+- Prevention:
+  - bootstrap + iOS StartSession must force `format: "pcm_s16le"`, `sample_rate: 24000`, `channel: 1` (overwrite, do not keep bootstrap `"pcm"`)
+  - player converts Int16@24k → Float32@mixer rate with `AVAudioConverter` before `scheduleBuffer`
+  - decompress gzip realtime payloads (same as SAUC) before treating as PCM
+  - speaker resource mismatch (`55000000`) is a separate web HTTP-TTS issue; realtime still uses `*_jupiter_bigtts` with `volc.speech.dialog`
 
 ### 5b) Mistake: onboarding trait extraction times out behind 60s proxy
 
@@ -100,7 +125,10 @@ If a task conflicts with these docs, update docs first or document exception in 
   - 「我说完了」 must keep the session open for AI-led turns (onboarding realtime: Doubao `EndASR`; listening_record: accumulate → `/voice/text-turn` reflection)
   - In full-screen `VoiceChatView` continuous modes (`onboarding` / realtime `listening_record`), hide the secondary composer mic; exit only via close control
   - iOS AI Tab / ha2 mini: keep composer mic (输入+麦+发送) + global 陪聊|倾听; no header「通话」overlay; recognition text goes into the chat user bubble
-  - Web / mini program / iOS AI Tab inline voice do not use Doubao realtime WS; use ASR + chat or `/voice/session/open` + `/voice/text-turn`, and still keep the session open after 「我说完了」
+  - **Mini / all-client mic**: **禁止**进 AI Tab / 切 陪聊|倾听 / 回合后 / overlay 打开自动开麦；仅点麦克风才听（iOS、ha web、ha2 web、root+ha2 mini 一致）
+  - Web：通话 / 倾听 overlay 打开后保持 idle，点麦才收音；ha2 web inline VoiceInput 必须 `autoStart={false}`；do not use Doubao realtime WS on ha2 web composer
+  - Web / mini program inline voice do not use Doubao realtime WS; use ASR + chat or `/voice/session/open` + `/voice/text-turn`, and still keep the session open after 「我说完了」
+  - iOS AI Tab inline mic: prefer SAUC streaming ASR (live partials in chat bubble; bootstrap via `listening_record`); do not attach Doubao realtime duplex WS to the composer. On SAUC failure, fall back to file ASR with honest「正在聆听…」
   - `listening_record` text-turn must stream summarize + deepened-understanding + feedback (not empty / no-reply)
 
 ### 5d) Mistake: mini program SSE Chinese mojibake (`æå½¢…`)
@@ -111,6 +139,16 @@ If a task conflicts with these docs, update docs first or document exception in 
   - always UTF-8 decode streamed chunks (`TextDecoder` with `stream:true`, or manual UTF-8 with pending bytes)
   - never raw `fromCharCode` on UTF-8 bytes; use `responseType: 'arraybuffer'` with chunked SSE
   - ha2 chat route already sends `Content-Type: text/event-stream; charset=utf-8` — client decode is the usual fix
+
+### 5d2) Mistake: ha2 local `pnpm dev` looks dead on macOS
+
+- Symptom: `pnpm dev` fails/hangs, or opening `http://localhost:5000` returns 403 / wrong app; second start hits `.next/dev/lock`; pages 200 but `/api/*` 404/500 with Turbopack panics (`static_sorted_file` range / incompatible version).
+- Root cause: macOS Control Center (AirPlay Receiver) binds `:5000` and cannot be killed; `scripts/dev.sh` used Linux-only `ss` so it never cleared ports; stale Next lock blocks restart. Turbopack FS cache under iCloud-synced `projects/.next` corrupts easily. Separately, root `.env` pointing `DATABASE_URL`/`REDIS_URL` at unreachable remote hosts (`yachen.blog` / closed Redis) makes `/api/profile` 500 even when pages compile.
+- Prevention:
+  - use `pnpm dev` which falls back to `:5001` when `:5000` is a system listener; clear `.next/dev/lock` on start
+  - custom server defaults to webpack in dev (`HA2_USE_TURBOPACK=1` to opt into turbopack); wipe `projects/.next` if cache already corrupt
+  - local ha2 DB/Redis must be `127.0.0.1` published docker ports (`projects/.env` overrides)
+  - local AI URL is `http://localhost:5001/ai` (or `:5000/ai` when free); `/ha2` basePath is production-only
 
 ### 5e) Mistake: ha2 demo save →「更新用户信息失败」
 
@@ -148,36 +186,52 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Root cause: old pattern was 5 hard-coded steps; P0 replaced it with open-ended flow.
 - Prevention:
   - `Onboarding` must never enforce a fixed question sequence
-  - extract button must only appear after ≥ 2 user messages, not after a fixed step count
+  - extract /「生成画像」must only enable when `can_extract` (Harmonix: covered_topics ≥ 4 OR message_count ≥ 8; ha2 local: same, **user** messages only, **and at least 4 user turns** unless 6/6). Do not look fully enabled after 1–2 turns. Incomplete: **do not render a tappable CTA** — muted hint「再聊几轮后可生成画像（已覆盖 x/6）」. Ready: button「我说完了 · 生成画像」. Opening assistant text must never count as coverage (would show ~5/6 / ~69% on first enter).
   - nudge chips are suggestions only (max 2 per turn); user is never forced to use them
 
 ### 7b) Mistake: virtual ideal girlfriend as fixed persona / fake match data
 
-- Symptom: AI Tab「理想女友」像固定人设陪聊，或把上传/建档失败当成成功；女用户仍看到「理想女友」文案/人设。
-- Root cause: skipped user-authored profile (描述+性格+可选照片) and reused matching `ideal_partner_profile` tags or companion history; UI/prompt ignored `users.gender`.
+- Symptom: AI Tab「理想对象」像固定模板人设陪聊，或把上传/建档失败当成成功；女用户仍看到「理想女友」文案/人设；性格与档案理想对象画像脱节。
+- Root cause: invented template personality chips; ignored onboarding `ideal_partner_profile` (and related archive pillars); UI/prompt ignored `users.gender`.
 - Prevention:
   - mode key is `ideal_girlfriend`; store in `user_ideal_girlfriend_profiles` + chat `ai_sessions.mode=ideal_girlfriend`
-  - require description + (tags or personality_text) before chat; photo optional via `/ideal-girlfriend/photo`
+  - **ha2** (web `projects/src/app/ai` + `projects/miniprogram`): localStorage `ha2_ideal_gf_profile` + `/llm/chat` with `buildIdealGirlfriendSystemPrompt` — still must ground on archive ideal portrait via `deriveSuggestionsFromLocalProfile`; no Harmonix match scoring
+  - **初始人设必须来自**档案 `ideal_partner_profile`（外貌/性格/学历/地域等）；优先级/自我画像仅辅助；`GET/PUT /ideal-girlfriend/profile` 返回 `portrait` / `suggested_*` / `effective_*`；`apply_portrait=true` 或空性格时填入 suggested
+  - ready = 有非空 `ideal_partner_profile` + 有效描述；画像不足返回明确错误 `IDEAL_GF_PORTRAIT_INSUFFICIENT`（勿静默模板人设）；ha2 本地同门槛（无画像不可保存进入互动）
+  - 用户仍可补充描述/照片；system prompt 须写明性格来自理想对象画像并禁止编造模板人设
+  - 上传照片：`POST /ideal-girlfriend/photo` → 公开对象存储 URL；客户端把头像用于虚拟人展示；prompt 写明「外貌参考来自用户上传照片」且**不是真人**；v1 **不做** face-swap / 视频管线
+  - `DELETE /ideal-girlfriend/photo` 清除档案 `photo_url`；聊天气泡用照片作 AI 头像
   - chip/page/system prompt follow gender: male→理想女友, female→理想男友, unknown/other→理想对象 (accept male/female/男/女)
   - never score/rank/transition matches; surface upload/AI errors explicitly
 
-### 7c) Mistake: improvement confirm stops at copy without tasks
+### 7c) Mistake: improvement confirm stops at copy without tasks / wrong lineage
 
-- Symptom: user confirms 提升计划 but only sees a confirmation sentence; no checklist or progress.
-- Root cause: confirm generated growth_plan only; clients did not render or update tasks.
+- Symptom: user confirms 提升计划 but only sees a confirmation sentence; no checklist or progress; or tasks look like generic templates unrelated to archive.
+- Root cause: confirm generated growth_plan only; clients did not render or update tasks; seeds ignored self weaknesses / ideal attraction traits.
 - Prevention:
   - `confirm_plan` must return `tasks[]` + `progress`; clients show checklist
+  - initial goals/tasks MUST derive from `self_profile` weaknesses + traits needed to attract `ideal_partner_profile` (`derive_seed_focus_from_archive`); LLM may refine wording only
   - complete/feedback via deterministic `PATCH /improvement/tasks/{id}` (LLM must not set done)
-  - AI failures on confirm → explicit 503, no fake progress
+  - AI failures on confirm → prefer archive-seeded tasks if available; else explicit 503, no fake progress
 
 ### 8) Mistake: P1 sub-tab "收到的心动" backed by wrong endpoint
 
 - Symptom: received-interests list is empty or returns the wrong user's data.
 - Root cause: reusing the main match list endpoint instead of the dedicated received-interests endpoint.
 - Prevention:
-  - "收到的心动" must call `GET /api/v1/match/{user_id}/received-interests` exclusively
-  - main match list (`GET /api/v1/match/{user_id}`) is for "合拍候选" only
-  - never merge these two data sources into a single query
+  - "收到的心动" must call `GET /api/v1/match/received-interests` exclusively
+  - "已表达" must call `GET /api/v1/match/expressed-interests` (fallback: local `confirmed_by_me`)
+  - main match list (`GET /api/v1/match/`) is for "合拍候选" only (filter out confirmed/declined)
+  - never merge received into the candidate list query; ha2 uses local `/api/match/candidates` + crush `interested` for expressed
+
+### 8b) Mistake: confusing match billing refund promises
+
+- Symptom: users think ¥500 lifetime includes the same unmarried full-refund as ¥2000.
+- Prevention:
+  - Plan A `guarantee_3y` (¥2000): covers match photo/view/add for 3 years; refund is **UI/product promise + 待人工**, never fake auto bank refund.
+  - Plan C `lifetime` (¥500): covers match use long-term; **explicitly no refund promise**.
+  - Plan B ¥10/action: per-candidate photo unlock or add-match slot; waived while A/C active.
+  - Always label demo payments as 演示支付 / demo, not WeChat Pay, unless real pay is integrated.
 
 ### 8a) Mistake: match upsert wiped seeded/LLM reasons and stalled 合拍列表
 
@@ -185,8 +239,29 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Root cause: `_upsert_match` rewrote `ai_reason_text` to the English `"Overall compatibility…"` stub on every list refresh, so `_generate_ai_reason` re-ran for each candidate.
 - Prevention:
   - upsert may refresh score/breakdown, but must not replace non-deterministic (seed/LLM) reasons
-  - seed reasons must not start with `"Overall compatibility"` (use Chinese demo copy)
+  - deterministic stubs use Chinese prefix `"规则估算："` (legacy English `"Overall compatibility"` still recognized); seed reasons must not start with either
   - demo login openids are `"101"`…`"115"` (not `demo_101`) so quick-switch hits seeded personas
+  - after prod `WECHAT_*` is set, demo codes must still bypass jscode2session via allowlist + (`APP_ENV!=production` or `ALLOW_DEMO_LOGIN=true`); otherwise `/ha` header 101–105 and iOS Debug switch fail with `WX_LOGIN_FAILED`
+  - demo `location` / match-card city labels stay Chinese (上海 / 北京…), not `Shanghai, CN`
+
+### 8b) Mistake: WECHAT_* credentials break /ha web demo login
+
+- Symptom: https://yqchen.blog/ha/ header buttons 101–105 no longer authenticate; API calls 401; console `wx_login failed`.
+- Root cause: with `WECHAT_APP_ID`/`SECRET` set, `POST /auth/wx_login` sent `code:"101"` to real WeChat jscode2session → fail. Frontend fell back to unauthenticated mode.
+- Prevention:
+  - allowlisted demo codes `101`–`115` / `demo_*` skip WeChat when non-production **or** `ALLOW_DEMO_LOGIN=true` (prod compose sets the flag)
+  - do not require unsetting WECHAT_* to demo; random codes still use real WeChat
+  - `/ha` has no email/password — that is `/ha2`; Harmonix onboarding ≠ ha2 register
+
+### 9a) Mistake: allowing multiple concurrent 心动 partners
+
+- Symptom: 心动 tab lists several heartbeat chats; user can confirm heartbeat on a second mutual while one is active.
+- Root cause: `GET /heartbeat/matches` returned all heartbeat rows; confirm path did not check an existing active heartbeat.
+- Prevention:
+  - product rule: **只能有一个心动对象**
+  - `decision_engine.confirm_heartbeat` / analyze: reject if either party already has another `status=heartbeat` match (`HEARTBEAT_ALREADY_ACTIVE`)
+  - `GET /heartbeat/matches` returns at most one; clients also `prefix(1)` / `slice(0,1)` defensively
+  - ha2 local crush: at most one `mutual` row per user
 
 ### 9) Mistake: Decision page mutual banner missing after both sides confirm
 
@@ -213,6 +288,8 @@ If a task conflicts with these docs, update docs first or document exception in 
   - put developer/team AppID in `project.private.config.json` (overrides public)
   - open the `miniprogram/` directory, not the repo root; for ha2 open `projects/` (`miniprogramRoot: miniprogram/`)
   - keep TypeScript plugin green: no missing required fields / wrong `logger` arity that fail compile
+  - do not call `wx.onKeyboardHeightChange` / `wx.getWindowInfo` unless they exist on project `wx` typings (missing methods = 启动失败); wrap with a helper
+  - do not put arithmetic / nested `a + b` in WXML `style` — preformat in TS; avoid `<page-meta>` on custom-nav chat pages unless required
   - live caption may use WechatSI when authorized; without auth, code must fall back to RecorderManager + file ASR with honest「正在聆听…」, never fake interim text
 
 ### 10b) Mistake: declaring WechatSI in `app.json` without MP plugin authorization
@@ -222,7 +299,8 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Prevention:
   - **未授权前不要**声明 `plugins.WechatSI`；授权后必须写入才能 `requirePlugin` 做 interim 流式字幕
   - ha2（`projects/miniprogram/app.json`）在 AppID 已添加「微信同声传译」后应保留 `plugins.WechatSI`（`0.3.5` / `wx069ba97219f66d99`）；用 `project.private.config.json` 的真实 AppID 打开，不要用裸 `touristappid` 测插件
-  - 语音路径：`requirePlugin('WechatSI')` + `getRecordRecognitionManager`（provider `wx069ba97219f66d99`）。**勿只靠 `onRecognize`**：0.3.5+ 社区反馈已失效；用短 chunk（~3s）`onStop` 累加并自动 restart 做渐进上屏，并写入对话气泡
+  - 语音路径：`requirePlugin('WechatSI')` + `getRecordRecognitionManager`（provider `wx069ba97219f66d99`）。**勿只靠 `onRecognize`**：0.3.5+ 社区反馈已失效；用短 chunk（~3s）`onStop` 累加并自动 restart 做渐进上屏，并写入对话气泡；`onStop` 无字时对该 chunk 文件 ASR
+  - **根包** `miniprogram/app.json` 与 ha2 一样声明 `plugins.WechatSI`（同一调试 AppID 已授权）；未声明时 `requirePlugin` 永失败，重启也只会「正在聆听…」无边说边出字
   - 插件不可用时 `voice.ts` 回退 RecorderManager +「正在聆听…」（不造假字）；看控制台 `[liveSpeech] probe` / `[voice] fallback`
   - **不要**在创建 VoiceRecorder 时立刻 `getRecorderManager()`：与 WechatSI 共用录音单例会抢 `onStop`，导致实时识别无字幕；仅 fallback 时再懒创建
   - 通话 overlay 字幕区须放在底部 `overlay-ft` 内（`flex-shrink:0`），勿夹在 `flex:1` 消息区与 footer 之间否则会被挤出屏
@@ -236,7 +314,17 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Root cause: dynamic custom tab bar included a page (e.g., `pages/chat/chat`) missing from `app.json` `tabBar.list`.
 - Prevention:
   - all pages used by `wx.switchTab` must be declared in `app.json` `tabBar.list`, even if hidden by custom rendering logic.
-  - Product UI shows only 3 tabs (`专属AI | 合拍↔心动 | 我的`); keep both match+chat/crush pages in `tabBar.list` but render one middle entry via custom tab bar.
+  - Product UI temporarily shows **4** tabs (`专属AI | 合拍 | 心动 | 我的`); both match+chat/crush pages stay in `app.json` `tabBar.list`.
+
+### 11b) Mistake: iOS stayed on Decision after 确认心动 / single-tab rename failed
+
+- Symptom: both sides confirmed 心动 but user remains on Decision/Matches; or TabBar rename 合拍→心动 does not refresh.
+- Root cause (historical): mutually exclusive single middle tab + SwiftUI `tabItem` cache; `selection = .relationship` no-op when already on that tab under a pushed Decision stack.
+- Current temporary product rule (all clients):
+  - Always show **合拍** and **心动** as two separate tabs.
+  - After `confirmHeartbeat` returns `status == heartbeat` (or ha2 mutual), **navigate/select 心动 tab** and dismiss Decision.
+  - One-sided confirm that stays `mutual` may remain on waiting UI.
+  - Do not rely on rename-flip for now.
 
 ### 11a) Mistake: edited root `miniprogram/` while user was on ha2 `projects/miniprogram/`
 
@@ -245,7 +333,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Prevention:
   - Match screenshot copy/theme to package before editing: dark peach → `projects/miniprogram`; light coral → root `miniprogram/`.
   - Dual-track: if task says「小程序」and screenshot is ambiguous, confirm which package or fix both.
-  - ha2 AI Tab: global 陪聊|倾听 under composer; mic beside input; no header「通话」overlay. Live caption via WechatSI or honest「正在聆听…」— never fake interim.
+  - ha2 AI Tab / onboarding chat: interim ASR streams into the **chat user bubble** (not a separate caption strip). Web Speech / WechatSI when available; else「正在聆听…」until file ASR final — never fake interim.
 
 ### 12) Mistake: editing Intro flow without treating it as an atomic unit
 
@@ -253,6 +341,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Root cause: P3 replaced `Welcome` with a 4-step `Intro`. The unit now has four tightly coupled pieces.
 - Prevention:
   - Treat `Intro.tsx` (4 steps + profile form) → `ConsentModal` (Step 4 CTA) → `localStorage["harmonix_intro_seen"]` write → `IntroGate` check as one atomic unit. Any change to one must be reflected in all.
+  - Also keep `harmonix_privacy_accepted` in sync: mini `app.ts` defers `wx.login` until accepted; discover gate redirects to intro if missing; Intro consent checkboxes write the flag. ha2 login/register must gate email submit the same way.
   - `INTRO_STORAGE_KEY` is exported from `Intro.tsx` and imported by `App.tsx`. Never hardcode the string in two places.
   - If the storage key changes, update `Intro.tsx`, `App.tsx`, and the mini program port together.
   - When `onboarding_stage` backend sync is implemented (open TODO), add it here as a fifth piece of the unit.
@@ -326,11 +415,12 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Symptom: companion / listening / onboarding voice always shows「我对你的了解正在增加」plus「对你的了解 +0」「理想对象画像 +0」etc.
 - Root cause: permanent facet checklist rendered by default; `+\(captured)` displays zero when no topics are covered; discovery poll also set `skipNextCoverageTip` on every refresh and could swallow real increases.
 - Prevention:
-  - do **not** render a permanent insight/facet strip during voice or AI chat
+  - do **not** render a permanent insight/facet strip with `+0` rows during voice or AI chat
   - show a transient tip only when `covered_topics` gains a new archive facet (never tip on empty / no-op / bootstrap seed)
   - auto-dismiss tip in ~2.6s; never show `+0` rows
   - bootstrap/open may suppress tip once; discovery polls must not suppress real deltas
-  - apply to companion + listening + archive/onboarding voice and text surfaces (iOS / ha / ha2 / miniprogram)
+  - **Archive-mode exception (all clients):** AI「完善档案」may show compact six-facet progress chips (covered ✓ / pending) labeled with backend `TOPIC_LABELS_ZH` (`工作与日常` / `理想关系` / `处理矛盾` / `生活方式与价值观` / `家庭与婚姻期待` / `自我认识`) — not a `+0` insight strip; still keep the transient coverage tip
+  - apply coverage-tip rules to companion + listening + archive/onboarding voice and text surfaces (iOS / ha / ha2 / miniprogram)
 
 ### 18) Mistake: iOS stale token never recovers after backend token invalidation
 
@@ -353,6 +443,23 @@ If a task conflicts with these docs, update docs first or document exception in 
   - keep an explicit send button as the primary path
   - do not reintroduce bare `.onSubmit` on chat `TextField`s
 - Simulator Chinese input also needs: Settings → General → Keyboard → add Chinese; I/O → Keyboard → uncheck **Connect Hardware Keyboard** for soft-keyboard Pinyin
+
+### 20) Mistake: ha2 mobile web chat composer disappears after a few turns
+
+- Symptom: phone browser (`/ha2` AI Tab / crush chat / onboarding chat) — after ~2 turns, input/composer is gone; user sees messages + white browser chrome gap. Onboarding voice mode may still show top「正在听取中」pill while bottom mic/controls are missing.
+- Root cause (compound):
+  1. Chat shell used `h-screen` / nested bare `100dvh` + `flex-1 overflow-y-auto` **without** `min-h-0`. Flex default `min-height: auto` lets the message list grow past the viewport and pushes the composer below (often under fixed `BottomNav` or clipped by `overflow-hidden`).
+  2. `MessageList` / crush chat called `scrollIntoView` on a sentinel — that walks **ancestors** and can scroll the document, sliding the `shrink-0` composer off-screen even when the flex shell looks correct.
+  3. Onboarding used the tall default `VoiceInput` (≈144px wave + label) plus listening pill + progress; non-shrinking chrome exceeded short mobile viewports and `overflow-hidden` clipped the footer.
+- Prevention (UX contract):
+  - Outer shell once: height from `visualViewport.height` (fallback `100dvh`) + `overflow-hidden flex flex-col` (home / AI / crush); nested onboarding chat fills with `h-full min-h-0`, not a second `100dvh`
+  - Message list: `min-h-0 flex-1 overflow-y-auto overscroll-contain` — scroll via `container.scrollTop = scrollHeight`, **never** `scrollIntoView` for chat autoscroll
+  - Composer: `shrink-0` + `padding-bottom: calc(gap + env(safe-area-inset-bottom))` (add, do not `max()` with a tiny gap that loses the home indicator); onboarding voice uses compact mic (listening status stays in the top pill)
+  - Header/progress: `padding-top: calc(gap + env(safe-area-inset-top))` (add inset, not `max` with a tiny gap); progress is flex `shrink-0` chrome (吸顶), not inside the message scrollport. Mini custom `nav-bar` full-bleed uses `width:100vw; left:50%; transform:translateX(-50%)` — never `margin-left:-50vw` with `left+right:50%` (breaks when parent padding is 0 and shifts the bar off the status area)
+  - Keyboard: `interactiveWidget: "resizes-content"` + bind shell to `visualViewport` with **`position:fixed; top:offsetTop; height:vv.height`** so the message list shrinks and the composer stays above the keyboard; text sheets must pin to visualViewport, not layout-viewport `fixed inset-0; items-end`. Mini chat: `disableScroll` + `adjust-position=false` + `wx.onKeyboardHeightChange` padding (do not rely on WeChat auto-adjust with a 100vh flex shell)
+  - ha2 archive progress: infer coverage from **user** text only. The opening lists all six facet names — counting assistant text marks ~5/6 and ~69% on first enter. Extract CTA stays hidden until `archiveCanExtract` (min 4 user turns + ≥4 topics, or 8 user turns, or 6/6)
+  - Root layout: `viewportFit: "cover"` so safe-area insets apply
+  - Same pattern for AI Tab, crush `[id]` chat, onboarding `chat` step
 
 - For onboarding/matching/decision changes:
   - check deterministic boundary is preserved

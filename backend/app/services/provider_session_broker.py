@@ -210,9 +210,11 @@ class ProviderSessionBroker:
             },
             "tts": {
                 # Canonical speaker = iOS VoiceToneOption.default (vv).
+                # pcm_s16le required: Doubao "pcm" is float32; unset defaults to OGG Opus.
+                # Either mismatch plays as static/noise on iOS Int16 players.
                 "speaker": settings.doubao_realtime_tts_speaker,
                 "audio_config": {
-                    "format": "pcm",
+                    "format": "pcm_s16le",
                     "sample_rate": 24000,
                     "channel": 1,
                     "speech_rate": speech_rate,

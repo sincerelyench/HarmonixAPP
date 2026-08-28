@@ -1,6 +1,14 @@
 import { useAppStore } from "../store/app";
 import { API_BASE_URL, ApiError, apiRequest } from "./client";
 
+export type IdealGirlfriendPortrait = {
+  self_profile: string[];
+  ideal_partner_profile: string[];
+  relationship_priorities: string[];
+  trait_highlights: string[];
+  source?: string;
+};
+
 export type IdealGirlfriendProfile = {
   user_id: number;
   description: string;
@@ -9,6 +17,14 @@ export type IdealGirlfriendProfile = {
   photo_url: string | null;
   ready: boolean;
   updated_at?: string | null;
+  portrait?: IdealGirlfriendPortrait;
+  suggested_personality_tags?: string[];
+  suggested_personality_text?: string;
+  suggested_description?: string;
+  effective_personality_tags?: string[];
+  effective_personality_text?: string;
+  effective_description?: string;
+  personality_from_portrait?: boolean;
 };
 
 export type IdealGirlfriendSession = {
@@ -17,6 +33,7 @@ export type IdealGirlfriendSession = {
   history: Array<{ role: string; content: string }>;
   opening_message?: string | null;
   profile_ready: boolean;
+  photo_url?: string | null;
 };
 
 export type IdealGirlfriendChatMeta = {
@@ -33,6 +50,7 @@ export function putIdealGirlfriendProfile(payload: {
   personality_tags: string[];
   personality_text: string;
   photo_url?: string | null;
+  apply_portrait?: boolean;
 }): Promise<IdealGirlfriendProfile> {
   return apiRequest<IdealGirlfriendProfile>("/ideal-girlfriend/profile", {
     method: "PUT",
@@ -79,6 +97,12 @@ export async function uploadIdealGirlfriendPhoto(file: File): Promise<{
     throw new ApiError(res.status, { message: message || "照片上传失败" }, raw);
   }
   return (await res.json()) as { photo_url: string; profile: IdealGirlfriendProfile };
+}
+
+export function deleteIdealGirlfriendPhoto(): Promise<IdealGirlfriendProfile> {
+  return apiRequest<IdealGirlfriendProfile>("/ideal-girlfriend/photo", {
+    method: "DELETE",
+  });
 }
 
 export function streamIdealGirlfriendChat(
@@ -137,7 +161,7 @@ export function streamIdealGirlfriendChat(
                 message_count: event.message_count ?? 0,
               });
             } else if (event.type === "done") onDone();
-            else if (event.type === "error") onError(event.message ?? "AI 暂时不可用");
+            else if (event.type === "error") onError(event.message ?? "助手暂时不可用");
           } catch {
             /* ignore malformed SSE */
           }

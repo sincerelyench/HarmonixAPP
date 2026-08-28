@@ -5,6 +5,22 @@
       <view class="bubble">{{item.content}}</view>
     </view>
   </scroll-view>
+
+  <view class="tools">
+    <text class="tools-label">助手工具箱 · 只写入草稿</text>
+    <scroll-view scroll-x enhanced show-scrollbar="{{false}}" class="tools-scroll">
+      <view class="tools-row">
+        <view
+          wx:for="{{tools}}"
+          wx:key="id"
+          class="tool-chip {{suggesting ? 'disabled' : ''}}"
+          data-id="{{item.id}}"
+          bindtap="onToolTap"
+        >{{item.name}}</view>
+      </view>
+    </scroll-view>
+  </view>
+
   <view class="composer">
     <input class="input flex" value="{{draft}}" bindinput="onDraft" placeholder="说点什么…" confirm-type="send" bindconfirm="send" />
     <view class="btn-primary small" bindtap="send">发送</view>

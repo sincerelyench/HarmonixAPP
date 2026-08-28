@@ -4,12 +4,12 @@
 Migrate existing WeChat Mini Program core product capabilities to the native iOS app with iOS-native interaction patterns, while preserving backend contracts and core product semantics.
 
 This phase delivers the shell and first relationship slice for the iOS information architecture:
-- Dynamic 3-tab IA: `专属AI | 合拍(无heartbeat) / 心动(有heartbeat) | 我的`
+- **Temporary 4-tab IA** (all clients): `专属AI | 合拍 | 心动 | 我的` — both middle tabs always visible (not rename-flip); 心动 empty-state OK when no heartbeat
 - Service/model contracts for matches/decision/verify
 - Post-onboarding route flow that lands into the main iOS app shell
 - Initial native Matches + Decision views wired to existing backend contracts
 - Initial Profile + Verify views wired for status read and file upload
-- Heartbeat-mode middle tab now defaults to chat-first relationship surface
+- 心动 tab is chat-first relationship surface (`RelationshipChatView`)
 - Heartbeat chat includes quick prompt chips, direct entry to relationship board, companion session continuity, and multi-session switcher
 
 ## Tech Stack
@@ -28,7 +28,7 @@ This phase delivers the shell and first relationship slice for the iOS informati
 - `ios/harmonix/harmonix/AppStore.swift`: global app state and services
 - `ios/harmonix/harmonix/Models.swift`: API DTOs
 - `ios/harmonix/harmonix/Services.swift`: API service wrappers
-- `ios/harmonix/harmonix/MainTabShellView.swift`: dynamic 3-tab shell
+- `ios/harmonix/harmonix/MainTabShellView.swift`: temporary 4-tab shell（专属AI | 合拍 | 心动 | 我的）
 - `ios/harmonix/harmonix/OnboardingReviewView.swift`: onboarding review completion handoff
 - `ios/harmonix/harmonix/MatchesView.swift`: candidate/received-interest relationship surface
 - `ios/harmonix/harmonix/DecisionView.swift`: match decision and heartbeat action
@@ -46,8 +46,9 @@ This phase delivers the shell and first relationship slice for the iOS informati
 - Compile verification for iOS target
 - Manual route verification:
   - Intro -> Onboarding -> OnboardingReview -> MainTabShell
-  - `hasHeartbeat=false`: middle tab shows `合拍`
-  - `hasHeartbeat=true`: middle tab shows `心动`
+  - Always 4 tabs: `专属AI | 合拍 | 心动 | 我的`
+  - `hasHeartbeat=false`: 心动 tab still visible with empty state
+  - `hasHeartbeat=true` (or after both-side confirm): land on 心动 tab chat surface
 
 ## Boundaries
 - Always:
@@ -56,19 +57,19 @@ This phase delivers the shell and first relationship slice for the iOS informati
   - Keep error messaging explicit in UI-facing state
 - Ask first:
   - Any backend contract changes
-  - Any tab count change (3-tab to 4-tab)
+  - Reverting temporary dual middle tabs back to rename-flip / 3-tab
 - Never:
   - Add fake scoring or LLM-driven matching logic
   - Introduce hidden fallback that changes critical state transitions
 
 ## Success Criteria
-- iOS has dynamic 3-tab shell wired to heartbeat state
+- iOS TabBar always shows 4 items (`专属AI | 合拍 | 心动 | 我的`); `hasHeartbeat` drives empty-state / navigation, not tab visibility
 - iOS app no longer gets stuck on OnboardingReview after restart
 - iOS has typed service/model contracts for match/decision/verify endpoints
 - Existing onboarding flow still works and can enter main app shell
 - Relationship tab shows candidates + received-interests as separate data sources
 - Profile tab can read verify status and upload verification documents
-- Heartbeat mode middle tab uses chat-first experience
+- 心动 tab uses chat-first experience (empty state when no active heartbeat)
 
 ## Recent Decisions
 - Heartbeat chat hides non-latest sessions by default and provides on-demand history session switching.

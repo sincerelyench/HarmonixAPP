@@ -4,6 +4,7 @@ import SwiftUI
 ///
 /// Embedded in AI Tab or opened from Profile. Loads `/improvement/session` for
 /// task progress when available; falls back to `relationship-profile.growth_plan`.
+/// In coaching, backend proactively injects 今日任务 based on progress.
 struct ImprovementPlanView: View {
     @Bindable var store: AppStore
     var embedded: Bool = false
@@ -12,10 +13,38 @@ struct ImprovementPlanView: View {
     @State private var profile: RelationshipProfileResponse?
     @State private var session: ImprovementSessionResponse?
     @State private var tasks: [ImprovementTaskItem] = []
+    @State private var todayTasks: [ImprovementTaskItem] = []
+    @State private var dayIndex: Int = 0
+    @State private var dailyBrief: String?
     @State private var progress: ImprovementProgressInfo?
     @State private var loadError: String?
     @State private var busyTaskID: String?
     @State private var confirming = false
+    @State private var drafting = false
+    @State private var feedbackNotes: [String: String] = [:]
+    @State private var planIntroCollapsed = false
+
+    private var showPlanPreview: Bool {
+        guard let session else { return false }
+        return session.phase == "awaiting_confirm"
+            || (!session.proposedFocus.isEmpty && session.phase != "coaching")
+    }
+
+    private var planWhy: String {
+        (session?.rationale ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var planHow: String {
+        (session?.howToExecute ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var planBenefits: [String] {
+        session?.expectedOutcomes?.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? []
+    }
+
+    private var hasPlanIntro: Bool {
+        !planWhy.isEmpty || !planHow.isEmpty || !planBenefits.isEmpty
+    }
 
     var body: some View {
         ScrollView {
@@ -27,16 +56,25 @@ struct ImprovementPlanView: View {
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 40)
                 } else {
+                    if hasPlanIntro {
+                        planIntroCard
+                    }
+                    if showPlanPreview, let session {
+                        previewCard(session)
+                    }
                     if let profile {
                         planCard(profile)
                         if !profile.relationshipPriorities.isEmpty {
                             prioritiesCard(profile)
                         }
                     }
-                    if let session, session.phase == "awaiting_confirm" || !(session.proposedFocus.isEmpty) && session.phase != "coaching" {
-                        confirmCard(session)
+                    if let dailyBrief, !dailyBrief.isEmpty, session?.phase == "coaching" {
+                        dailyBriefCard(dailyBrief)
                     }
-                    if !tasks.isEmpty {
+                    if !todayTasks.isEmpty {
+                        todayTasksCard
+                    }
+                    if !tasks.isEmpty, session?.phase == "coaching" {
                         tasksCard
                     } else if session?.phase == "coaching" {
                         Text("计划已确认。若任务尚未生成，请稍后下拉刷新；或继续在对话里让教练安排练习。")
@@ -70,18 +108,134 @@ struct ImprovementPlanView: View {
             Text("吸引力和关系提升计划")
                 .hxHeadline()
 
-            Text("确认计划后会安排可打卡任务并跟进进展。不会对合拍候选人打分或改匹配状态。")
+            Text(
+                session?.phase == "coaching"
+                    ? "先了解为何给你这份计划、怎么执行、完成后有什么好处，再按今日任务推进。不会对合拍候选人打分或改匹配状态。"
+                    : "确认前请先看清计划导读（为何选 / 怎么执行 / 完成后好处）与计划内容；确认后才会进入今日任务。不会对合拍候选人打分或改匹配状态。"
+            )
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
                 .lineSpacing(3)
 
-            if let progress, progress.total > 0 {
+            if let progress, progress.total > 0, session?.phase == "coaching" {
                 Text("任务进度 \(progress.done)/\(progress.total)")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(HXColor.accent)
             }
+            if dayIndex > 0 {
+                Text("提升计划第 \(dayIndex) 天")
+                    .font(.caption)
+                    .foregroundStyle(HXColor.textTertiary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .hxCard()
+    }
+
+    private var planIntroCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("计划导读")
+                    .font(.headline)
+                Spacer()
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        planIntroCollapsed.toggle()
+                        persistIntroCollapsed()
+                    }
+                } label: {
+                    Text(planIntroCollapsed ? "展开" : "收起")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(HXColor.accent)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if planIntroCollapsed {
+                Text("为何选这份计划 · 怎么执行 · 完成后有什么好处")
+                    .font(.caption)
+                    .foregroundStyle(HXColor.textSecondary)
+            } else {
+                if !planWhy.isEmpty {
+                    introSection(title: "为何给你这份计划", body: planWhy)
+                }
+                if !planHow.isEmpty {
+                    introSection(title: "怎么执行", body: planHow)
+                }
+                if !planBenefits.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("完成后有什么好处")
+                            .font(.subheadline.weight(.semibold))
+                        ForEach(planBenefits, id: \.self) { item in
+                            HStack(alignment: .top, spacing: 8) {
+                                Text("·")
+                                    .foregroundStyle(HXColor.accent)
+                                Text(item)
+                                    .font(.subheadline)
+                                    .foregroundStyle(HXColor.textPrimary)
+                            }
+                        }
+                    }
+                }
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        planIntroCollapsed = true
+                        persistIntroCollapsed()
+                    }
+                } label: {
+                    Text("知道了")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(HXColor.accent)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12)
+                                .stroke(HXColor.accent.opacity(0.35), lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .hxCard()
+    }
+
+    private func introSection(title: String, body: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+            Text(body)
+                .font(.subheadline)
+                .foregroundStyle(HXColor.textSecondary)
+                .lineSpacing(3)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func introStorageKey(for sessionID: String) -> String {
+        "improvement_plan_intro_collapsed_\(sessionID)"
+    }
+
+    private func restoreIntroCollapsed(for sessionID: String) {
+        planIntroCollapsed = UserDefaults.standard.bool(forKey: introStorageKey(for: sessionID))
+    }
+
+    private func persistIntroCollapsed() {
+        guard let sessionID = session?.sessionId else { return }
+        UserDefaults.standard.set(planIntroCollapsed, forKey: introStorageKey(for: sessionID))
+    }
+
+    private func dailyBriefCard(_ brief: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("今日教练提醒")
+                .font(.headline)
+            Text(brief)
+                .font(.subheadline)
+                .foregroundStyle(HXColor.textSecondary)
+                .lineSpacing(3)
+        }
         .hxCard()
     }
 
@@ -98,7 +252,7 @@ struct ImprovementPlanView: View {
             }
 
             if profile.growthPlan.isEmpty {
-                Text("继续在 AI 陪伴里多聊一些，我会逐步沉淀出更稳定、可执行的提升建议。")
+                Text("继续在 助手陪伴里多聊一些，我会逐步沉淀出更稳定、可执行的提升建议。")
                     .font(.subheadline)
                     .foregroundStyle(HXColor.textSecondary)
                     .lineSpacing(2)
@@ -113,30 +267,108 @@ struct ImprovementPlanView: View {
         .hxCard()
     }
 
-    private func confirmCard(_ session: ImprovementSessionResponse) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("待确认提升方向")
+    private func previewCard(_ session: ImprovementSessionResponse) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("计划预览")
                 .font(.headline)
-            ForEach(session.proposedFocus, id: \.key) { focus in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(focus.title)
-                        .font(.subheadline.weight(.semibold))
-                    Text(focus.reason)
-                        .font(.caption)
-                        .foregroundStyle(HXColor.textSecondary)
+
+            if drafting {
+                Text("正在生成计划预览…")
+                    .font(.caption)
+                    .foregroundStyle(HXColor.accent)
+            }
+
+            if !session.proposedFocus.isEmpty {
+                Text("提升方向")
+                    .font(.subheadline.weight(.semibold))
+                ForEach(session.proposedFocus, id: \.key) { focus in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(focus.title)
+                            .font(.subheadline.weight(.semibold))
+                        Text(focus.reason)
+                            .font(.caption)
+                            .foregroundStyle(HXColor.textSecondary)
+                    }
                 }
             }
+
+            let previewItems = !session.planItems.isEmpty
+                ? session.planItems
+                : (profile?.growthPlan ?? [])
+            if !previewItems.isEmpty {
+                Text("计划内容")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.top, 4)
+                ForEach(Array(previewItems.enumerated()), id: \.offset) { index, item in
+                    HStack(alignment: .top, spacing: 8) {
+                        Text("\(index + 1)")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(HXColor.accent)
+                        Text(item)
+                            .font(.subheadline)
+                            .foregroundStyle(HXColor.textPrimary)
+                    }
+                }
+            }
+
+            if let previewTasks = session.tasks, !previewTasks.isEmpty {
+                Text("练习步骤预览")
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.top, 4)
+                ForEach(previewTasks.prefix(6)) { task in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(task.title)
+                            .font(.subheadline.weight(.semibold))
+                        if let detail = task.detail, !detail.isEmpty {
+                            Text(detail)
+                                .font(.caption)
+                                .foregroundStyle(HXColor.textSecondary)
+                        }
+                    }
+                }
+            }
+
+            // why/how/benefits live in planIntroCard above; keep confirm CTA here.
             Button {
                 Task { await confirmPlan(session) }
             } label: {
-                Text(confirming ? "确认中…" : "确认提升计划并安排任务")
+                Text(confirming ? "确认中…" : "确认计划")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .background(HXColor.accent, in: RoundedRectangle(cornerRadius: 14))
             }
-            .disabled(confirming)
+            .disabled(confirming || drafting || (session.planItems.isEmpty && (session.rationale ?? "").isEmpty))
+
+            Button {
+                Task { await regeneratePreview(session) }
+            } label: {
+                Text(drafting ? "生成中…" : "重新生成预览")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(HXColor.accent)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14)
+                            .stroke(HXColor.accent.opacity(0.35), lineWidth: 1)
+                    )
+            }
+            .disabled(confirming || drafting)
+        }
+        .hxCard()
+    }
+
+    private var todayTasksCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("今日任务")
+                .font(.headline)
+            Text("按你的进度选出，完成后请反馈进展。")
+                .font(.caption)
+                .foregroundStyle(HXColor.textSecondary)
+            ForEach(todayTasks) { task in
+                todayTaskRow(task)
+            }
         }
         .hxCard()
     }
@@ -144,7 +376,7 @@ struct ImprovementPlanView: View {
     private var tasksCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("练习任务")
+                Text("全部练习任务")
                     .font(.headline)
                 Spacer()
                 if let progress {
@@ -160,11 +392,59 @@ struct ImprovementPlanView: View {
         .hxCard()
     }
 
+    private func todayTaskRow(_ task: ImprovementTaskItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(task.title)
+                .font(.subheadline.weight(.semibold))
+            if let detail = task.detail, !detail.isEmpty {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(HXColor.textSecondary)
+            }
+            Text(statusLabel(task.status))
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(HXColor.accent)
+
+            TextField("进展笔记（可选）", text: Binding(
+                get: { feedbackNotes[task.id] ?? task.feedback ?? "" },
+                set: { feedbackNotes[task.id] = $0 }
+            ))
+            .textFieldStyle(.roundedBorder)
+            .font(.caption)
+
+            HStack(spacing: 8) {
+                feedbackChip("已完成", task: task, status: "done")
+                feedbackChip("部分完成", task: task, status: "partial")
+                feedbackChip("卡住了", task: task, status: "blocked")
+            }
+        }
+        .padding(10)
+        .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func feedbackChip(_ title: String, task: ImprovementTaskItem, status: String) -> some View {
+        Button {
+            Task { await submitFeedback(task, status: status) }
+        } label: {
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(task.status == status ? Color.white : HXColor.accent)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(
+                    task.status == status ? HXColor.accent : HXColor.cardBackground,
+                    in: Capsule()
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(busyTaskID == task.id)
+    }
+
     private func taskRow(_ task: ImprovementTaskItem) -> some View {
         let done = task.status == "done"
         return HStack(alignment: .top, spacing: 10) {
             Button {
-                Task { await toggleTask(task) }
+                Task { await submitFeedback(task, status: done ? "pending" : "done") }
             } label: {
                 Image(systemName: done ? "checkmark.square.fill" : "square")
                     .font(.system(size: 20, weight: .semibold))
@@ -183,6 +463,9 @@ struct ImprovementPlanView: View {
                         .font(.caption)
                         .foregroundStyle(HXColor.textSecondary)
                 }
+                Text(statusLabel(task.status))
+                    .font(.caption2)
+                    .foregroundStyle(HXColor.textTertiary)
                 if let feedback = task.feedback, !feedback.isEmpty {
                     Text("反馈：\(feedback)")
                         .font(.caption2)
@@ -193,6 +476,15 @@ struct ImprovementPlanView: View {
         }
         .padding(10)
         .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func statusLabel(_ status: String) -> String {
+        switch status {
+        case "done": return "状态：已完成"
+        case "partial": return "状态：部分完成"
+        case "blocked": return "状态：卡住了"
+        default: return "状态：待完成"
+        }
     }
 
     private func planRow(priority: Int, detail: String) -> some View {
@@ -259,6 +551,34 @@ struct ImprovementPlanView: View {
         }
     }
 
+    private func applySession(_ s: ImprovementSessionResponse) {
+        let previousID = session?.sessionId
+        session = s
+        if previousID != s.sessionId {
+            restoreIntroCollapsed(for: s.sessionId)
+        }
+        // Preview may already include drafted tasks; only show interactive list in coaching.
+        if s.phase == "coaching" {
+            tasks = s.tasks ?? []
+            todayTasks = s.todayTasks ?? []
+            dayIndex = s.dayIndex ?? 0
+            dailyBrief = s.dailyBrief
+            progress = s.progress
+        } else {
+            tasks = []
+            todayTasks = []
+            dayIndex = 0
+            dailyBrief = nil
+            progress = s.progress
+        }
+    }
+
+    private func needsDraft(_ s: ImprovementSessionResponse) -> Bool {
+        s.phase != "coaching"
+            && !s.proposedFocus.isEmpty
+            && (s.planItems.isEmpty || (s.rationale ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
     private func load() async {
         isLoading = true
         defer { isLoading = false }
@@ -266,16 +586,42 @@ struct ImprovementPlanView: View {
             async let profileTask = store.userService.relationshipProfile()
             async let sessionTask = store.improvementService.getSession()
             profile = try await profileTask
-            let s = try await sessionTask
-            session = s
-            tasks = s.tasks ?? []
-            progress = s.progress
+            var loaded = try await sessionTask
+            applySession(loaded)
+            if needsDraft(loaded) {
+                drafting = true
+                defer { drafting = false }
+                let keys = loaded.proposedFocus.map(\.key)
+                loaded = try await store.improvementService.draft(
+                    sessionID: loaded.sessionId,
+                    selectedKeys: keys.isEmpty ? nil : keys,
+                    force: false
+                )
+                applySession(loaded)
+            }
             loadError = nil
         } catch {
             loadError = error.localizedDescription
             if profile != nil {
                 store.errorMessage = error.localizedDescription
             }
+        }
+    }
+
+    private func regeneratePreview(_ session: ImprovementSessionResponse) async {
+        drafting = true
+        defer { drafting = false }
+        do {
+            let keys = session.proposedFocus.map(\.key)
+            let drafted = try await store.improvementService.draft(
+                sessionID: session.sessionId,
+                selectedKeys: keys.isEmpty ? nil : keys,
+                force: true
+            )
+            applySession(drafted)
+            store.showToast("已重新生成计划预览")
+        } catch {
+            store.errorMessage = error.localizedDescription
         }
     }
 
@@ -289,28 +635,35 @@ struct ImprovementPlanView: View {
                 selectedKeys: keys.isEmpty ? nil : keys
             )
             tasks = res.tasks ?? []
+            todayTasks = res.todayTasks ?? []
+            dayIndex = res.dayIndex ?? 0
+            dailyBrief = res.dailyBrief ?? res.openingMessage
             progress = res.progress
-            store.showToast("提升计划已确认，任务已安排")
+            store.showToast("提升计划已确认，今日任务已安排")
             await load()
         } catch {
             store.errorMessage = error.localizedDescription
         }
     }
 
-    private func toggleTask(_ task: ImprovementTaskItem) async {
+    private func submitFeedback(_ task: ImprovementTaskItem, status: String) async {
         guard let sessionID = session?.sessionId else { return }
         busyTaskID = task.id
         defer { busyTaskID = nil }
-        let next = task.status == "done" ? "pending" : "done"
+        let note = (feedbackNotes[task.id] ?? task.feedback ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             let res = try await store.improvementService.updateTask(
                 taskID: task.id,
                 sessionID: sessionID,
-                status: next,
-                feedback: nil
+                status: status,
+                feedback: note.isEmpty ? nil : note
             )
             tasks = res.tasks
+            todayTasks = res.todayTasks ?? todayTasks
+            dayIndex = res.dayIndex ?? dayIndex
+            dailyBrief = res.dailyBrief ?? dailyBrief
             progress = res.progress
+            store.showToast("进展已记录")
         } catch {
             store.errorMessage = error.localizedDescription
         }

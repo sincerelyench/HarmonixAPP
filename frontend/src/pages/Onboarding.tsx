@@ -200,7 +200,7 @@ async function transcribeBlob(blob: Blob): Promise<string> {
   return ((data as { text?: string }).text || "").trim();
 }
 
-// ── Counsellor-paced Onboarding (Live LLM) ────────────────────────────────────
+// ── Counsellor-paced 引导 (Live LLM) ────────────────────────────────────
 // Architecture:
 //   • On mount: GET /user/onboard-session → personalised opening message (LLM)
 //   • Each user message: POST /user/onboard-chat → SSE stream (LLM)
@@ -534,7 +534,7 @@ export function OnboardingPage() {
         setMessages((prev) =>
           prev.map((m) =>
             m.id === aiMsgId
-              ? { ...m, text: errMsg || "AI 暂时不可用，请稍后再试", streaming: false }
+              ? { ...m, text: errMsg || "助手暂时不可用，请稍后再试", streaming: false }
               : m
           )
         );
@@ -613,15 +613,23 @@ export function OnboardingPage() {
       recognition.continuous = true;
       recognition.interimResults = true;
       recognition.onresult = (event) => {
-        const parts: string[] = [];
+        const finalParts: string[] = [];
+        let interim = "";
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const result = event.results[i];
-          if (result?.isFinal && typeof result[0]?.transcript === "string") {
-            parts.push(result[0].transcript);
+          if (typeof result?.[0]?.transcript !== "string") continue;
+          if (result.isFinal) {
+            finalParts.push(result[0].transcript);
+          } else {
+            interim += result[0].transcript;
           }
         }
-        if (parts.length > 0) {
-          browserTranscriptRef.current = `${browserTranscriptRef.current} ${parts.join(" ")}`.trim();
+        if (finalParts.length > 0) {
+          browserTranscriptRef.current = `${browserTranscriptRef.current} ${finalParts.join(" ")}`.trim();
+        }
+        const display = `${browserTranscriptRef.current} ${interim}`.trim();
+        if (display) {
+          setDraft(display);
         }
       };
       recognition.onerror = () => {
@@ -643,7 +651,8 @@ export function OnboardingPage() {
     (text: string, emptyHint?: string) => {
       const trimmed = text.trim();
       if (trimmed) {
-        setDraft((prev) => (prev ? `${prev} ${trimmed}`.trim() : trimmed));
+        // Replace draft with final transcript (interim already streamed into draft).
+        setDraft(trimmed);
       } else if (emptyHint) {
         pushToast("info", emptyHint);
       }
@@ -780,7 +789,7 @@ export function OnboardingPage() {
     }
 
     if (!useAppStore.getState().token) {
-      // Onboarding route is not behind RouteGate — voice can be clicked before/without login.
+      // 引导 route is not behind RouteGate — voice can be clicked before/without login.
       // Always show toast + button shake; never a silent no-op.
       flashVoiceError("登录未完成，请刷新页面后再试语音，或先用文字输入");
       return;
@@ -1077,7 +1086,7 @@ export function OnboardingPage() {
         <input
           ref={inputRef}
           className="flex-1 bg-transparent text-sm outline-none text-slate-800 placeholder-slate-400"
-          placeholder={isStreaming ? "AI 正在回复，你也可以继续说…" : "说点关于你的事…"}
+          placeholder={isStreaming ? "助手正在回复，你也可以继续说…" : "说点关于你的事…"}
           value={draft}
           disabled={isInputDisabled}
           onChange={(e) => setDraft(e.target.value)}
@@ -1254,7 +1263,7 @@ function historyToMessages(history: OnboardSessionHistoryItem[]): Message[] {
 function friendlyExtractionError(error: Error): string {
   if (error instanceof ApiError) {
     if (error.code === "USER_ONBOARD_AI_UNAVAILABLE") {
-      return "AI 现在有点忙，特质提炼还没完成。你可以稍等几秒再试。";
+      return "助手现在有点忙，特质提炼还没完成。你可以稍等几秒再试。";
     }
     if (error.code === "USER_ONBOARD_VALIDATION_FAILED") {
       return "现在的信息还不够完整，再多聊一点，我们才能更准确地提炼你的特质。";

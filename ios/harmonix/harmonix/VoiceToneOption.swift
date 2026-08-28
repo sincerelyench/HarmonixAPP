@@ -8,7 +8,7 @@ struct VoiceToneOption: Identifiable, Hashable, Codable {
     static let available: [VoiceToneOption] = [
         VoiceToneOption(
             id: "zh_female_vv_jupiter_bigtts",
-            displayName: "vv",
+            displayName: "维维",
             description: "活泼灵动的女声"
         ),
         VoiceToneOption(

@@ -1,3 +1,4 @@
+from app.models.billing import MatchBillingMembership, MatchPhotoUnlock, MatchSlotPurchase
 from app.models.conversation import AISession, AITurn
 from app.models.chat import Conversation
 from app.models.event import Event
@@ -32,4 +33,7 @@ __all__ = [
     "UserRelationshipProfile",
     "UserIdealGirlfriendProfile",
     "MatchPreferences",
+    "MatchBillingMembership",
+    "MatchPhotoUnlock",
+    "MatchSlotPurchase",
 ]

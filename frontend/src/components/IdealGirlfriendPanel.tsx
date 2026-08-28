@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useToastStore } from "../store/toast";
 import {
   getIdealGirlfriendProfile,
@@ -6,12 +6,12 @@ import {
   putIdealGirlfriendProfile,
   streamIdealGirlfriendChat,
   uploadIdealGirlfriendPhoto,
+  deleteIdealGirlfriendPhoto,
   type IdealGirlfriendProfile,
 } from "../api/idealGirlfriend";
 import {
   IDEAL_GF_PERSONALITY_TAGS,
   idealPartnerCopy,
-  isIdealGirlfriendProfileReady,
 } from "../utils/aiTab";
 
 type Message = {
@@ -25,6 +25,22 @@ type Props = {
   active: boolean;
   gender?: string | null;
 };
+
+function portraitSourceLine(profile: IdealGirlfriendProfile | null): string {
+  const p = profile?.portrait;
+  if (!p) return "";
+  const bits: string[] = [];
+  if (p.ideal_partner_profile?.length) {
+    bits.push(`理想对象：${p.ideal_partner_profile.slice(0, 4).join("、")}`);
+  }
+  if (p.relationship_priorities?.length) {
+    bits.push(`优先级：${p.relationship_priorities.slice(0, 3).join("、")}`);
+  }
+  if (p.self_profile?.length) {
+    bits.push(`沟通画像：${p.self_profile.slice(0, 3).join("、")}`);
+  }
+  return bits.join(" · ");
+}
 
 export function IdealGirlfriendPanel({ active, gender }: Props) {
   const pushToast = useToastStore((s) => s.push);
@@ -45,24 +61,74 @@ export function IdealGirlfriendPanel({ active, gender }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const ready = isIdealGirlfriendProfileReady({
-    description,
-    personality_tags: tags,
-    personality_text: personalityText,
-  });
+  const chipTags = useMemo(() => {
+    const suggested = profile?.suggested_personality_tags?.filter(Boolean) ?? [];
+    if (suggested.length) {
+      return Array.from(new Set([...suggested, ...IDEAL_GF_PERSONALITY_TAGS])).slice(0, 16);
+    }
+    return [...IDEAL_GF_PERSONALITY_TAGS];
+  }, [profile?.suggested_personality_tags]);
+
+  const portraitLine = portraitSourceLine(profile);
+  const hasPortrait = Boolean(
+    profile?.portrait &&
+      ((profile.portrait.ideal_partner_profile?.length ?? 0) > 0 ||
+        (profile.portrait.relationship_priorities?.length ?? 0) > 0 ||
+        ((profile.portrait.self_profile?.length ?? 0) > 0 &&
+          (profile.portrait.trait_highlights?.length ?? 0) > 0)),
+  );
+
+  const canSave =
+    description.trim().length >= 4 &&
+    (tags.length > 0 || personalityText.trim().length >= 2 || hasPortrait);
+
+  const applyProfileState = (p: IdealGirlfriendProfile, preferSuggested: boolean) => {
+    setProfile(p);
+    const nextDesc =
+      p.description ||
+      (preferSuggested || !p.description ? p.suggested_description || "" : "") ||
+      "";
+    const nextText =
+      p.personality_text ||
+      (preferSuggested || !p.personality_text ? p.suggested_personality_text || "" : "") ||
+      "";
+    const nextTags =
+      (p.personality_tags?.length
+        ? p.personality_tags
+        : preferSuggested
+          ? p.suggested_personality_tags || []
+          : []) || [];
+    setDescription(p.description || (preferSuggested ? nextDesc : "") || "");
+    setPersonalityText(p.personality_text || (preferSuggested ? nextText : "") || "");
+    setTags(
+      p.personality_tags?.length
+        ? p.personality_tags
+        : preferSuggested
+          ? nextTags
+          : p.personality_tags || [],
+    );
+    // Prefer showing suggested when stored personality empty.
+    if (!p.personality_tags?.length && (p.suggested_personality_tags?.length ?? 0) > 0) {
+      setTags(p.suggested_personality_tags || []);
+    }
+    if (!p.personality_text?.trim() && p.suggested_personality_text) {
+      setPersonalityText(p.suggested_personality_text);
+    }
+    if (!p.description?.trim() && p.suggested_description) {
+      setDescription(p.suggested_description);
+    }
+    setPhotoUrl(p.photo_url);
+  };
 
   const load = useCallback(async () => {
     try {
       const p = await getIdealGirlfriendProfile();
-      setProfile(p);
-      setDescription(p.description || "");
-      setPersonalityText(p.personality_text || "");
-      setTags(p.personality_tags || []);
-      setPhotoUrl(p.photo_url);
+      applyProfileState(p, true);
       setEditing(!p.ready);
       if (p.ready) {
         const session = await getIdealGirlfriendSession();
         setSessionId(session.session_id);
+        if (session.photo_url) setPhotoUrl(session.photo_url);
         if (session.history?.length) {
           setMessages(
             session.history.map((h, i) => ({
@@ -95,9 +161,33 @@ export function IdealGirlfriendPanel({ active, gender }: Props) {
     setTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag].slice(0, 12)));
   };
 
+  const applyPortrait = async () => {
+    setSaving(true);
+    try {
+      const p = await putIdealGirlfriendProfile({
+        description: description.trim(),
+        personality_tags: tags,
+        personality_text: personalityText.trim(),
+        photo_url: photoUrl,
+        apply_portrait: true,
+      });
+      applyProfileState(p, true);
+      pushToast("success", "已应用理想对象画像性格");
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "应用画像失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const saveProfile = async () => {
-    if (!ready) {
-      pushToast("error", "请填写理想对象描述，并选择性格标签或补充性格文字");
+    if (!canSave) {
+      pushToast(
+        "error",
+        hasPortrait
+          ? "请填写理想对象描述（可点「应用画像性格」自动填入性格）"
+          : "画像不足：请先完善档案中的理想对象偏好/优先级，或填写描述与性格",
+      );
       return;
     }
     setSaving(true);
@@ -107,8 +197,17 @@ export function IdealGirlfriendPanel({ active, gender }: Props) {
         personality_tags: tags,
         personality_text: personalityText.trim(),
         photo_url: photoUrl,
+        apply_portrait: !tags.length && !personalityText.trim(),
       });
       setProfile(p);
+      if (!p.ready) {
+        pushToast(
+          "error",
+          "档案未就绪：需要沟通画像/理想对象偏好/优先级作为性格来源，并填写有效描述",
+        );
+        setEditing(true);
+        return;
+      }
       setEditing(false);
       pushToast("success", "理想对象档案已保存");
       const session = await getIdealGirlfriendSession();
@@ -130,9 +229,22 @@ export function IdealGirlfriendPanel({ active, gender }: Props) {
       const res = await uploadIdealGirlfriendPhoto(file);
       setPhotoUrl(res.photo_url);
       setProfile(res.profile);
-      pushToast("success", "照片已上传");
+      pushToast("success", "照片已上传，将作为虚拟伴侣形象");
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "照片上传失败");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const onClearPhoto = async () => {
+    setUploading(true);
+    try {
+      const p = await deleteIdealGirlfriendPhoto();
+      applyProfileState(p, false);
+      pushToast("success", "已移除形象照片");
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "移除失败");
     } finally {
       setUploading(false);
     }
@@ -184,8 +296,15 @@ export function IdealGirlfriendPanel({ active, gender }: Props) {
           <div>
             <p className="text-sm font-bold text-slate-800">{copy.pageTitle}</p>
             <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
-              先创建你的理想对象档案（描述 + 性格 + 可选照片），再开始互动演练。不做匹配打分。
+              初始人设来自档案理想对象画像；可上传照片作为虚拟伴侣形象并对话。不做匹配打分。
             </p>
+            {portraitLine ? (
+              <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">{portraitLine}</p>
+            ) : (
+              <p className="text-[11px] text-amber-700/80 mt-1.5 leading-relaxed">
+                暂无足够画像来源，请先在「完善档案」中补充理想对象偏好与优先级。
+              </p>
+            )}
           </div>
           {profile?.ready && !editing && (
             <button
@@ -211,23 +330,37 @@ export function IdealGirlfriendPanel({ active, gender }: Props) {
               />
             </label>
             <div>
-              <span className="text-[11px] font-semibold text-slate-500">性格标签</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold text-slate-500">性格标签（画像建议优先）</span>
+                <button
+                  type="button"
+                  disabled={saving || !hasPortrait}
+                  onClick={() => void applyPortrait()}
+                  className="text-[11px] font-semibold text-[#8B3A3A] disabled:opacity-40"
+                >
+                  应用画像性格
+                </button>
+              </div>
+              <p className="mt-1 text-[10px] text-slate-400">点选添加，再点或点 × 删除</p>
               <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {IDEAL_GF_PERSONALITY_TAGS.map((tag) => {
+                {chipTags.map((tag) => {
                   const on = tags.includes(tag);
                   return (
                     <button
                       key={tag}
                       type="button"
                       onClick={() => toggleTag(tag)}
-                      className="px-2.5 py-1 rounded-full text-[11px] font-semibold"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold"
                       style={
                         on
                           ? { background: "#8B3A3A", color: "white" }
                           : { background: "#F1F5F9", color: "#64748b" }
                       }
+                      aria-pressed={on}
+                      title={on ? `移除「${tag}」` : `添加「${tag}」`}
                     >
-                      {tag}
+                      <span>{tag}</span>
+                      {on ? <span className="text-[13px] leading-none opacity-90" aria-hidden>×</span> : null}
                     </button>
                   );
                 })}
@@ -238,7 +371,7 @@ export function IdealGirlfriendPanel({ active, gender }: Props) {
               <input
                 value={personalityText}
                 onChange={(e) => setPersonalityText(e.target.value)}
-                placeholder="自由描述性格…"
+                placeholder="画像建议会自动填入，可微调…"
                 className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
               />
             </label>
@@ -257,8 +390,19 @@ export function IdealGirlfriendPanel({ active, gender }: Props) {
                   onClick={() => fileRef.current?.click()}
                   className="text-xs font-semibold text-[#8B3A3A]"
                 >
-                  {uploading ? "上传中…" : "上传形象参考照片"}
+                  {uploading ? "上传中…" : photoUrl ? "更换形象参考照片" : "上传形象参考照片"}
                 </button>
+                {photoUrl ? (
+                  <button
+                    type="button"
+                    disabled={uploading}
+                    onClick={() => void onClearPhoto()}
+                    className="text-[11px] text-slate-400 text-left"
+                  >
+                    移除照片
+                  </button>
+                ) : null}
+                <p className="text-[10px] text-slate-400">照片仅作虚拟伴侣形象参考，不做匹配打分</p>
                 <input
                   ref={fileRef}
                   type="file"
@@ -270,7 +414,7 @@ export function IdealGirlfriendPanel({ active, gender }: Props) {
             </div>
             <button
               type="button"
-              disabled={saving || !ready}
+              disabled={saving || !canSave}
               onClick={() => void saveProfile()}
               className="w-full py-2.5 rounded-xl text-xs font-semibold text-white disabled:opacity-40"
               style={{ background: "linear-gradient(135deg, #C4786B, #8B3A3A)" }}
@@ -281,12 +425,30 @@ export function IdealGirlfriendPanel({ active, gender }: Props) {
         )}
 
         {!editing && profile?.ready && (
-          <div className="mt-2 text-xs text-slate-600 space-y-1">
-            <p className="line-clamp-2">{profile.description}</p>
-            <p className="text-slate-400">
-              {(profile.personality_tags || []).join(" · ") || "无标签"}
-              {profile.photo_url ? " · 已上传照片" : ""}
-            </p>
+          <div className="mt-2 flex items-start gap-3">
+            {photoUrl ? (
+              <img
+                src={photoUrl}
+                alt="虚拟伴侣"
+                className="w-14 h-14 rounded-2xl object-cover shrink-0"
+              />
+            ) : (
+              <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center text-lg shrink-0">
+                ✨
+              </div>
+            )}
+            <div className="text-xs text-slate-600 space-y-1 min-w-0">
+              <p className="font-semibold text-slate-800">{copy.pageTitle}</p>
+              <p className="line-clamp-2">
+                {profile.effective_description || profile.description}
+              </p>
+              <p className="text-slate-400">
+                {(profile.effective_personality_tags || profile.personality_tags || []).join(" · ") ||
+                  "无标签"}
+                {profile.personality_from_portrait ? " · 性格来自画像" : ""}
+                {profile.photo_url ? " · 形象参考已设" : ""}
+              </p>
+            </div>
           </div>
         )}
       </div>
@@ -297,8 +459,21 @@ export function IdealGirlfriendPanel({ active, gender }: Props) {
             {messages.map((msg) => (
               <div
                 key={msg.id}
-                className={`flex mb-3 ${msg.from === "user" ? "justify-end" : "justify-start"}`}
+                className={`flex mb-3 gap-2 ${msg.from === "user" ? "justify-end" : "justify-start"}`}
               >
+                {msg.from === "ai" ? (
+                  photoUrl ? (
+                    <img
+                      src={photoUrl}
+                      alt=""
+                      className="w-8 h-8 rounded-full object-cover shrink-0 mt-0.5"
+                    />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-xs shrink-0 mt-0.5">
+                      ✨
+                    </div>
+                  )
+                ) : null}
                 <div
                   className="max-w-[80%] px-4 py-2.5 rounded-2xl text-sm leading-relaxed"
                   style={

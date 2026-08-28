@@ -6,8 +6,19 @@ const dev = process.env.COZE_PROJECT_ENV !== 'PROD';
 const hostname = process.env.HOSTNAME || 'localhost';
 const port = parseInt(process.env.PORT || '5000', 10);
 
+// Prefer webpack in local/custom-server dev. Turbopack's filesystem cache under
+// iCloud-synced paths frequently corrupts (SST/meta panics → API 404/500).
+const useWebpack =
+  process.env.HA2_USE_WEBPACK === '1' ||
+  (dev && process.env.HA2_USE_TURBOPACK !== '1');
+
 // Create Next.js app
-const app = next({ dev, hostname, port });
+const app = next({
+  dev,
+  hostname,
+  port,
+  ...(useWebpack ? { webpack: true } : {}),
+});
 const handle = app.getRequestHandler();
 
 app.prepare().then(() => {

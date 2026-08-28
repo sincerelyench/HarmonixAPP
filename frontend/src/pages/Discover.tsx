@@ -21,6 +21,7 @@ import {
 import {
   getImprovementSession,
   streamImprovementChat,
+  draftImprovementPlan,
   confirmImprovementPlan,
   type ImprovementChatMeta,
   type ImprovementFocus,
@@ -148,7 +149,15 @@ export function DiscoverPage() {
   const [planItems, setPlanItems] = useState<string[]>([]);
   const [growthPlan, setGrowthPlan] = useState<string[]>([]);
   const [planTasks, setPlanTasks] = useState<ImprovementTask[]>([]);
+  const [planTodayTasks, setPlanTodayTasks] = useState<ImprovementTask[]>([]);
+  const [planDayIndex, setPlanDayIndex] = useState(0);
+  const [planDailyBrief, setPlanDailyBrief] = useState<string | null>(null);
   const [planProgress, setPlanProgress] = useState<ImprovementProgress | null>(null);
+  const [planRationale, setPlanRationale] = useState("");
+  const [planHowToExecute, setPlanHowToExecute] = useState("");
+  const [planExpectedOutcomes, setPlanExpectedOutcomes] = useState<string[]>([]);
+  const [planIntroCollapsed, setPlanIntroCollapsed] = useState(false);
+  const [planDrafting, setPlanDrafting] = useState(false);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [voice, setVoice] = useState<PresentedVoice | null>(null);
@@ -257,9 +266,51 @@ export function DiscoverPage() {
       setProposedFocus(session.proposed_focus ?? []);
       setPlanItems(session.plan_items ?? []);
       setPlanTasks(session.tasks ?? []);
+      setPlanTodayTasks(session.today_tasks ?? []);
+      setPlanDayIndex(session.day_index ?? 0);
+      setPlanDailyBrief(session.daily_brief ?? null);
       setPlanProgress(session.progress ?? null);
+      setPlanRationale(session.rationale ?? "");
+      setPlanHowToExecute(session.how_to_execute ?? "");
+      setPlanExpectedOutcomes(session.expected_outcomes ?? []);
+      if (session.session_id) {
+        setPlanIntroCollapsed(
+          localStorage.getItem(`plan_intro_collapsed_${session.session_id}`) === "1",
+        );
+      }
       if (profile?.growth_plan?.length) setGrowthPlan(profile.growth_plan);
       else if (session.plan_items?.length) setGrowthPlan(session.plan_items);
+
+      const needsDraft =
+        session.phase !== "coaching" &&
+        (session.proposed_focus?.length ?? 0) > 0 &&
+        (!(session.plan_items?.length) || !(session.rationale || "").trim());
+      if (needsDraft) {
+        setPlanDrafting(true);
+        try {
+          const keys = (session.proposed_focus ?? []).map((f) => f.key);
+          const drafted = await draftImprovementPlan(
+            session.session_id,
+            keys.length ? keys : null,
+          );
+          setPlanPhase(drafted.phase);
+          setProposedFocus(drafted.proposed_focus ?? []);
+          setPlanItems(drafted.plan_items ?? []);
+          setPlanTasks(drafted.tasks ?? []);
+          setPlanRationale(drafted.rationale ?? "");
+          setPlanHowToExecute(drafted.how_to_execute ?? "");
+          setPlanExpectedOutcomes(drafted.expected_outcomes ?? []);
+          if (drafted.plan_items?.length) setGrowthPlan(drafted.plan_items);
+          if (drafted.progress) setPlanProgress(drafted.progress);
+        } catch (draftErr) {
+          pushToast(
+            "error",
+            draftErr instanceof Error ? draftErr.message : "计划预览生成失败",
+          );
+        } finally {
+          setPlanDrafting(false);
+        }
+      }
 
       if (session.history?.length) {
         setMessages(
@@ -357,7 +408,44 @@ export function DiscoverPage() {
             setGrowthPlan(meta.plan_items);
           }
           if (meta.tasks) setPlanTasks(meta.tasks);
+          if (meta.rationale) setPlanRationale(meta.rationale);
+          if (meta.how_to_execute) setPlanHowToExecute(meta.how_to_execute);
+          if (meta.expected_outcomes) setPlanExpectedOutcomes(meta.expected_outcomes);
+          if (meta.today_tasks) setPlanTodayTasks(meta.today_tasks);
+          if (typeof meta.day_index === "number") setPlanDayIndex(meta.day_index);
+          if (meta.daily_brief !== undefined) setPlanDailyBrief(meta.daily_brief ?? null);
           if (meta.progress) setPlanProgress(meta.progress);
+          if (
+            meta.phase === "awaiting_confirm" &&
+            (meta.proposed_focus?.length ?? 0) > 0 &&
+            !(meta.plan_items?.length) &&
+            meta.session_id
+          ) {
+            void (async () => {
+              setPlanDrafting(true);
+              try {
+                const keys = (meta.proposed_focus ?? []).map((f) => f.key);
+                const drafted = await draftImprovementPlan(
+                  meta.session_id,
+                  keys.length ? keys : null,
+                );
+                setPlanPhase(drafted.phase);
+                setPlanItems(drafted.plan_items ?? []);
+                setPlanTasks(drafted.tasks ?? []);
+                setPlanRationale(drafted.rationale ?? "");
+                setPlanHowToExecute(drafted.how_to_execute ?? "");
+                setPlanExpectedOutcomes(drafted.expected_outcomes ?? []);
+                if (drafted.plan_items?.length) setGrowthPlan(drafted.plan_items);
+              } catch (draftErr) {
+                pushToast(
+                  "error",
+                  draftErr instanceof Error ? draftErr.message : "计划预览生成失败",
+                );
+              } finally {
+                setPlanDrafting(false);
+              }
+            })();
+          }
         },
         finish,
         onError,
@@ -365,8 +453,33 @@ export function DiscoverPage() {
     }
   };
 
+  const handleRegeneratePlan = async () => {
+    if (!planSessionId || planDrafting || confirming) return;
+    setPlanDrafting(true);
+    try {
+      const keys = proposedFocus.map((f) => f.key);
+      const drafted = await draftImprovementPlan(
+        planSessionId,
+        keys.length ? keys : null,
+        true,
+      );
+      setPlanPhase(drafted.phase);
+      setPlanItems(drafted.plan_items ?? []);
+      setPlanTasks(drafted.tasks ?? []);
+      setPlanRationale(drafted.rationale ?? "");
+      setPlanHowToExecute(drafted.how_to_execute ?? "");
+      setPlanExpectedOutcomes(drafted.expected_outcomes ?? []);
+      if (drafted.plan_items?.length) setGrowthPlan(drafted.plan_items);
+      pushToast("success", "已重新生成计划预览");
+    } catch (err) {
+      pushToast("error", err instanceof Error ? err.message : "重新生成失败");
+    } finally {
+      setPlanDrafting(false);
+    }
+  };
+
   const handleConfirmPlan = async () => {
-    if (!planSessionId || confirming) return;
+    if (!planSessionId || confirming || planDrafting) return;
     setConfirming(true);
     try {
       const keys = proposedFocus.map((f) => f.key);
@@ -377,10 +490,18 @@ export function DiscoverPage() {
         setGrowthPlan(result.plan_items as string[]);
       }
       if (Array.isArray(result.tasks)) setPlanTasks(result.tasks as ImprovementTask[]);
+      if (Array.isArray(result.today_tasks)) setPlanTodayTasks(result.today_tasks as ImprovementTask[]);
+      if (typeof result.day_index === "number") setPlanDayIndex(result.day_index);
+      if (typeof result.daily_brief === "string") setPlanDailyBrief(result.daily_brief);
+      if (typeof result.rationale === "string") setPlanRationale(result.rationale);
+      if (typeof result.how_to_execute === "string") setPlanHowToExecute(result.how_to_execute);
+      if (Array.isArray(result.expected_outcomes)) {
+        setPlanExpectedOutcomes(result.expected_outcomes as string[]);
+      }
       if (result.progress && typeof result.progress === "object") {
         setPlanProgress(result.progress as ImprovementProgress);
       }
-      pushToast("success", "提升计划已确认，任务已安排");
+      pushToast("success", "提升计划已确认，今日任务已安排");
       await loadPlan();
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "确认失败");
@@ -405,7 +526,7 @@ export function DiscoverPage() {
         ? "提升计划"
         : aiMode === "ideal_girlfriend"
           ? idealCopy.pageTitle
-          : "合拍 AI";
+          : "合拍助手";
 
   const placeholder =
     aiMode === "archive"
@@ -467,55 +588,216 @@ export function DiscoverPage() {
         <IdealGirlfriendPanel active gender={viewerGender} />
       )}
 
-      {/* Extract affordance only — no permanent six-dimension checklist */}
-      {aiMode === "archive" && archiveCanExtract && (
-        <div className="px-4 pb-2 flex items-center justify-between shrink-0">
-          <span className="text-xs font-semibold text-[#8B3A3A]">档案已够提炼</span>
-          <button
-            type="button"
-            onClick={() => navigate("/onboarding")}
-            className="text-[11px] font-semibold text-[#8B3A3A] whitespace-nowrap"
-          >
-            去提炼 →
-          </button>
+      {/* Archive: six facets with covered state (TOPIC_LABELS_ZH) + extract CTA */}
+      {aiMode === "archive" && (
+        <div className="mx-4 mb-2 px-4 py-3 rounded-2xl bg-white shadow-sm shrink-0">
+          <div className="flex items-center justify-between text-[10px] text-slate-400">
+            <span>对话进度</span>
+            <span>
+              {Math.round((ARCHIVE_ALL_TOPICS.filter((t) => archiveCovered.includes(t)).length / ARCHIVE_ALL_TOPICS.length) * 100)}
+              % · {ARCHIVE_ALL_TOPICS.filter((t) => archiveCovered.includes(t)).length}/{ARCHIVE_ALL_TOPICS.length}
+            </span>
+          </div>
+          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-slate-100">
+            <div
+              className="h-full rounded-full bg-[#C4786B] transition-all duration-500"
+              style={{
+                width: `${Math.round((ARCHIVE_ALL_TOPICS.filter((t) => archiveCovered.includes(t)).length / ARCHIVE_ALL_TOPICS.length) * 100)}%`,
+              }}
+            />
+          </div>
+          <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1">
+            {ARCHIVE_ALL_TOPICS.map((key) => {
+              const covered = archiveCovered.includes(key);
+              return (
+                <span
+                  key={key}
+                  className={`text-[10px] ${covered ? "text-emerald-600 font-semibold" : "text-slate-400/80"}`}
+                >
+                  {covered ? `✓ ${ARCHIVE_TOPIC_LABELS[key]}` : ARCHIVE_TOPIC_LABELS[key]}
+                </span>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[10px] text-slate-400">
+            三支柱：自我画像 · 理想对象画像 · 婚恋优先级（六切面映射）
+          </p>
+          {archiveCanExtract && (
+            <div className="mt-2 flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#8B3A3A]">档案已够提炼</span>
+              <button
+                type="button"
+                onClick={() => navigate("/onboarding")}
+                className="text-[11px] font-semibold text-[#8B3A3A] whitespace-nowrap"
+              >
+                去提炼 →
+              </button>
+            </div>
+          )}
         </div>
       )}
 
       {aiMode === "plan" && (
-        <div className="mx-4 mb-2 px-4 py-3 rounded-2xl bg-white shadow-sm shrink-0">
+        <div className="mx-4 mb-2 px-4 py-3 rounded-2xl bg-white shadow-sm shrink-0 max-h-[46vh] overflow-y-auto">
           <p className="text-sm font-bold text-slate-800">{PLAN_PAGE_TITLE}</p>
           <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
-            发现方向 → 确认计划 → 安排任务并跟进进展。不会对合拍候选人打分或改匹配状态。
+            {planPhase === "coaching"
+              ? "先了解为何给你这份计划、怎么执行、完成后有什么好处，再按今日任务推进。不会对合拍候选人打分或改匹配状态。"
+              : "确认前请先看清计划导读（为何选 / 怎么执行 / 完成后好处）与计划内容；确认后才会进入今日任务。不会对合拍候选人打分或改匹配状态。"}
           </p>
-          {(growthPlan.length > 0 || planItems.length > 0) && (
-            <ul className="mt-2 space-y-1">
-              {(planItems.length ? planItems : growthPlan).slice(0, 5).map((item, i) => (
-                <li key={i} className="text-xs text-slate-600 flex gap-2">
-                  <span className="text-[#C4786B] font-bold">{i + 1}</span>
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
+          {planDrafting ? (
+            <p className="text-[11px] text-[#8B3A3A] mt-2">正在生成计划预览…</p>
+          ) : null}
+          {(planRationale || planHowToExecute || planExpectedOutcomes.length > 0) && (
+            <div className="mt-3 rounded-xl border border-[#f1e4e0] bg-[#fffaf8] px-3 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-bold text-slate-700">计划导读</p>
+                <button
+                  type="button"
+                  className="text-[11px] font-semibold text-[#8B3A3A]"
+                  onClick={() => {
+                    const next = !planIntroCollapsed;
+                    setPlanIntroCollapsed(next);
+                    if (planSessionId) {
+                      localStorage.setItem(
+                        `plan_intro_collapsed_${planSessionId}`,
+                        next ? "1" : "0",
+                      );
+                    }
+                  }}
+                >
+                  {planIntroCollapsed ? "展开" : "收起"}
+                </button>
+              </div>
+              {planIntroCollapsed ? (
+                <p className="text-[11px] text-slate-400 mt-1">
+                  为何选这份计划 · 怎么执行 · 完成后有什么好处
+                </p>
+              ) : (
+                <div className="mt-2 space-y-2">
+                  {planRationale ? (
+                    <div className="rounded-lg bg-white/80 px-2.5 py-2">
+                      <p className="text-[11px] font-bold text-slate-700 mb-1">为何给你这份计划</p>
+                      <p className="text-[11px] text-slate-500 leading-relaxed whitespace-pre-wrap">
+                        {planRationale}
+                      </p>
+                    </div>
+                  ) : null}
+                  {planHowToExecute ? (
+                    <div className="rounded-lg bg-white/80 px-2.5 py-2">
+                      <p className="text-[11px] font-bold text-slate-700 mb-1">怎么执行</p>
+                      <p className="text-[11px] text-slate-500 leading-relaxed whitespace-pre-wrap">
+                        {planHowToExecute}
+                      </p>
+                    </div>
+                  ) : null}
+                  {planExpectedOutcomes.length > 0 ? (
+                    <div>
+                      <p className="text-[11px] font-bold text-slate-700 mb-1">完成后有什么好处</p>
+                      <ul className="space-y-1">
+                        {planExpectedOutcomes.map((item, i) => (
+                          <li key={i} className="text-[11px] text-slate-600 flex gap-2">
+                            <span className="text-[#C4786B]">·</span>
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="w-full py-1.5 rounded-lg text-[11px] font-semibold text-[#8B3A3A] border border-[#e7c9c2]"
+                    onClick={() => {
+                      setPlanIntroCollapsed(true);
+                      if (planSessionId) {
+                        localStorage.setItem(`plan_intro_collapsed_${planSessionId}`, "1");
+                      }
+                    }}
+                  >
+                    知道了
+                  </button>
+                </div>
+              )}
+            </div>
           )}
+          {proposedFocus.length > 0 && planPhase !== "coaching" ? (
+            <div className="mt-3">
+              <p className="text-[11px] font-bold text-slate-700 mb-1">提升方向</p>
+              <ul className="space-y-1.5">
+                {proposedFocus.map((f) => (
+                  <li key={f.key} className="text-[11px] text-slate-600">
+                    <span className="font-semibold text-slate-700">{f.title}</span>
+                    {f.reason ? (
+                      <span className="block text-slate-400 mt-0.5">{f.reason}</span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {(growthPlan.length > 0 || planItems.length > 0) && (
+            <div className="mt-3">
+              <p className="text-[11px] font-bold text-slate-700 mb-1">计划内容</p>
+              <ul className="space-y-1">
+                {(planItems.length ? planItems : growthPlan).slice(0, 8).map((item, i) => (
+                  <li key={i} className="text-xs text-slate-600 flex gap-2">
+                    <span className="text-[#C4786B] font-bold">{i + 1}</span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {planPhase !== "coaching" && planTasks.length > 0 ? (
+            <div className="mt-3">
+              <p className="text-[11px] font-bold text-slate-700 mb-1">练习步骤预览</p>
+              <ul className="space-y-1">
+                {planTasks.slice(0, 6).map((task) => (
+                  <li key={task.id} className="text-[11px] text-slate-600">
+                    <span className="font-semibold">{task.title}</span>
+                    {task.detail ? (
+                      <span className="block text-slate-400 mt-0.5">{task.detail}</span>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {(planPhase === "awaiting_confirm" || proposedFocus.length > 0) && planPhase !== "coaching" && (
-            <button
-              type="button"
-              disabled={confirming || !planSessionId}
-              onClick={() => void handleConfirmPlan()}
-              className="mt-3 w-full py-2 rounded-xl text-xs font-semibold text-white disabled:opacity-40"
-              style={{ background: "linear-gradient(135deg, #C4786B, #8B3A3A)" }}
-            >
-              {confirming ? "确认中…" : "确认提升计划"}
-            </button>
+            <div className="mt-3 space-y-2">
+              <button
+                type="button"
+                disabled={confirming || planDrafting || !planSessionId || (!planItems.length && !planRationale)}
+                onClick={() => void handleConfirmPlan()}
+                className="w-full py-2 rounded-xl text-xs font-semibold text-white disabled:opacity-40"
+                style={{ background: "linear-gradient(135deg, #C4786B, #8B3A3A)" }}
+              >
+                {confirming ? "确认中…" : "确认计划"}
+              </button>
+              <button
+                type="button"
+                disabled={confirming || planDrafting || !planSessionId}
+                onClick={() => void handleRegeneratePlan()}
+                className="w-full py-2 rounded-xl text-xs font-semibold text-[#8B3A3A] border border-[#e7c9c2] disabled:opacity-40"
+              >
+                {planDrafting ? "生成中…" : "重新生成预览"}
+              </button>
+            </div>
           )}
           <ImprovementTasksPanel
             sessionId={planSessionId}
             phase={planPhase}
             tasks={planTasks}
+            todayTasks={planTodayTasks}
+            dayIndex={planDayIndex}
+            dailyBrief={planDailyBrief}
             progress={planProgress}
-            onUpdated={(tasks, progress) => {
+            onUpdated={(tasks, progress, extras) => {
               setPlanTasks(tasks);
               setPlanProgress(progress);
+              if (extras?.today_tasks) setPlanTodayTasks(extras.today_tasks);
+              if (typeof extras?.day_index === "number") setPlanDayIndex(extras.day_index);
+              if (extras?.daily_brief !== undefined) setPlanDailyBrief(extras.daily_brief ?? null);
             }}
           />
         </div>

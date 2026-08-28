@@ -94,7 +94,7 @@ export function streamVoiceTextTurn(
                 can_extract: event.onboarding_meta?.can_extract,
               });
             } else if (event.type === "done") onDone();
-            else if (event.type === "error") onError(event.message ?? "AI 暂时不可用");
+            else if (event.type === "error") onError(event.message ?? "助手暂时不可用");
           } catch {
             /* ignore */
           }

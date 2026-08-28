@@ -85,7 +85,7 @@ export async function ensureHa2Schema(): Promise<void> {
           user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
           candidate_id TEXT NOT NULL,
           candidate_snapshot JSONB NOT NULL DEFAULT '{}'::jsonb,
-          status TEXT NOT NULL DEFAULT 'mutual',
+          status TEXT NOT NULL DEFAULT 'interested',
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           UNIQUE (user_id, candidate_id)
@@ -103,6 +103,46 @@ export async function ensureHa2Schema(): Promise<void> {
 
         CREATE INDEX IF NOT EXISTS ha2_crush_conversations_crush_id_idx
           ON ha2_crush_conversations(crush_id, created_at ASC);
+
+        CREATE TABLE IF NOT EXISTS ha2_photo_unlocks (
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          candidate_id TEXT NOT NULL,
+          price_yuan NUMERIC(10, 2) NOT NULL,
+          payment_mode TEXT NOT NULL DEFAULT 'demo',
+          unlocked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (user_id, candidate_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS ha2_photo_unlocks_user_id_idx
+          ON ha2_photo_unlocks(user_id, unlocked_at DESC);
+
+        CREATE TABLE IF NOT EXISTS ha2_match_memberships (
+          id BIGSERIAL PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          plan_code TEXT NOT NULL,
+          price_yuan NUMERIC(10, 2) NOT NULL,
+          payment_mode TEXT NOT NULL DEFAULT 'demo',
+          started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          expires_at TIMESTAMPTZ,
+          refund_promise BOOLEAN NOT NULL DEFAULT FALSE,
+          refund_status TEXT NOT NULL DEFAULT 'none',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE INDEX IF NOT EXISTS ha2_match_memberships_user_idx
+          ON ha2_match_memberships(user_id, started_at DESC);
+
+        CREATE TABLE IF NOT EXISTS ha2_match_slot_purchases (
+          id BIGSERIAL PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          slots_added INT NOT NULL DEFAULT 1,
+          price_yuan NUMERIC(10, 2) NOT NULL DEFAULT 10,
+          payment_mode TEXT NOT NULL DEFAULT 'demo',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE INDEX IF NOT EXISTS ha2_match_slot_purchases_user_idx
+          ON ha2_match_slot_purchases(user_id, created_at DESC);
       `);
     })();
   }

@@ -1,5 +1,5 @@
 <view class="page">
-  <nav-bar title="AI" />
+  <nav-bar title="专属AI" />
   <view class="header">
     <view>
       <text class="h1">{{headerTitle}}</text>
@@ -19,13 +19,47 @@
     </view>
   </view>
 
+  <view wx:if="{{aiMode === 'archive'}}" class="archive-progress card">
+    <view class="progress-hd">
+      <text class="progress-label">对话进度</text>
+      <text class="progress-pct">{{progress}}% · {{coveredCount}}/{{totalDims}}</text>
+    </view>
+    <view class="progress-track">
+      <view class="progress-fill" style="width: {{progress}}%;"></view>
+    </view>
+    <view class="dim-row">
+      <text
+        wx:for="{{dimensions}}"
+        wx:key="key"
+        class="dim-chip {{item.covered ? 'covered' : ''}}"
+      >{{item.covered ? '✓ ' : ''}}{{item.label}}</text>
+    </view>
+    <text class="muted archive-pillars">三支柱：自我画像 · 理想对象画像 · 婚恋优先级（六切面映射，不打匹配分）</text>
+  </view>
+
   <view wx:if="{{coverageTip}}" class="coverage-tip">
     <text>✧ {{coverageTip}}</text>
   </view>
 
   <view class="plan-box card" wx:if="{{aiMode === 'plan'}}">
     <text class="plan-title">{{planTitle}}</text>
-    <text class="muted">发现方向 → 确认计划 → 安排任务并跟进。不会改匹配状态。</text>
+    <text class="muted">先了解为何给你这份计划、怎么执行、完成后有什么好处，再确认并打卡。初始任务来自自我短板与理想对象画像。不会改匹配状态。</text>
+    <view class="plan-intro" wx:if="{{planWhy || planHow || planBenefits.length}}">
+      <view class="row-between">
+        <text class="plan-intro-title">计划导读</text>
+        <text class="link" bindtap="onTogglePlanIntro">{{planIntroCollapsed ? '展开' : '收起'}}</text>
+      </view>
+      <text wx:if="{{planIntroCollapsed}}" class="muted">为何选这份计划 · 怎么执行 · 完成后有什么好处</text>
+      <block wx:else>
+        <text wx:if="{{planWhy}}" class="plan-intro-label">为何给你这份计划</text>
+        <text wx:if="{{planWhy}}" class="muted plan-intro-body">{{planWhy}}</text>
+        <text wx:if="{{planHow}}" class="plan-intro-label">怎么执行</text>
+        <text wx:if="{{planHow}}" class="muted plan-intro-body">{{planHow}}</text>
+        <text wx:if="{{planBenefits.length}}" class="plan-intro-label">完成后有什么好处</text>
+        <view wx:for="{{planBenefits}}" wx:key="*this" class="muted">· {{item}}</view>
+        <view class="btn-ghost plan-intro-dismiss" bindtap="onDismissPlanIntro">知道了</view>
+      </block>
+    </view>
     <view class="btn-primary plan-btn" wx:if="{{!planConfirmed}}" bindtap="confirmPlan">确认提升计划</view>
     <view wx:if="{{planConfirmed && planTasks.length}}" class="task-list">
       <text class="muted">进度 {{planDone}}/{{planTasks.length}}</text>
@@ -46,7 +80,9 @@
       <text class="plan-title">{{idealGfTitle}}</text>
       <text wx:if="{{idealGfReady && !idealGfEditing}}" class="link" bindtap="onIdealGfEdit">编辑</text>
     </view>
-    <text class="muted ig-lead">先创建理想对象档案，再互动。照片仅本机参考（ha2 本地）。</text>
+    <text class="muted ig-lead">初始人设来自档案理想对象画像；照片仅本机参考。</text>
+    <text wx:if="{{idealGfPortraitLine}}" class="muted ig-portrait-line">{{idealGfPortraitLine}}</text>
+    <text wx:elif="{{idealGfEditing}}" class="muted ig-portrait-warn">暂无足够画像来源，请先完成引导 总结。</text>
 
     <scroll-view wx:if="{{idealGfEditing}}" scroll-y class="ig-editor" enhanced show-scrollbar="{{false}}">
       <text class="ig-label">理想对象描述</text>
@@ -58,22 +94,29 @@
         maxlength="800"
         auto-height
       />
-      <text class="ig-label">性格标签</text>
+      <view class="ig-label-row">
+        <text class="ig-label">性格标签（画像建议优先）</text>
+        <text class="link" bindtap="onIdealGfApplyPortrait">应用画像性格</text>
+      </view>
+      <text class="muted ig-tag-hint">点选添加，再点或点 × 删除</text>
       <view class="ig-tags">
         <view
-          wx:for="{{idealGfTags}}"
-          wx:key="*this"
-          class="ig-tag {{idealGfSelectedTags.indexOf(item) >= 0 ? 'on' : ''}}"
-          data-tag="{{item}}"
+          wx:for="{{idealGfTagItems}}"
+          wx:key="name"
+          class="ig-tag {{item.on ? 'on' : ''}}"
+          data-tag="{{item.name}}"
           bindtap="onIdealGfTag"
-        >{{item}}</view>
+        >
+          <text>{{item.name}}</text>
+          <text wx:if="{{item.on}}" class="ig-tag-x">×</text>
+        </view>
       </view>
       <text class="ig-label">性格补充</text>
       <input
         class="ig-input"
         value="{{idealGfPersonalityText}}"
         bindinput="onIdealGfPersonality"
-        placeholder="自由描述性格…"
+        placeholder="画像建议会自动填入，可微调…"
       />
       <view class="ig-photo-row" bindtap="onIdealGfPickPhoto">
         <image
@@ -87,15 +130,26 @@
         </view>
         <view class="ig-photo-meta">
           <text class="link">{{idealGfPhotoPath ? '已选照片 · 点此更换' : '选择形象参考照片'}}</text>
-          <text class="muted ig-photo-hint">可选 · 仅本机</text>
+          <text class="muted ig-photo-hint">照片仅作虚拟伴侣形象参考 · 仅本机</text>
         </view>
       </view>
       <view class="btn-primary plan-btn" bindtap="onIdealGfSave">保存并开始互动</view>
     </scroll-view>
 
     <view wx:elif="{{idealGfReady}}" class="ig-summary">
-      <text class="ig-summary-desc">{{idealGfDescription}}</text>
-      <text class="muted ig-summary-meta">{{idealGfSummaryMeta}}</text>
+      <view class="ig-persona-row">
+        <image
+          wx:if="{{idealGfPhotoPath}}"
+          class="ig-persona-avatar"
+          src="{{idealGfPhotoPath}}"
+          mode="aspectFill"
+        />
+        <view wx:else class="ig-persona-avatar ig-persona-avatar--ph"><text>✨</text></view>
+        <view class="ig-persona-meta">
+          <text class="ig-summary-desc">{{idealGfDescription}}</text>
+          <text class="muted ig-summary-meta">{{idealGfSummaryMeta}}</text>
+        </view>
+      </view>
     </view>
   </view>
 
@@ -108,12 +162,18 @@
         id="m{{index}}"
         class="row {{item.role}} {{item.streaming ? 'streaming' : ''}}"
       >
-        <view class="bubble">{{item.content || '…'}}</view>
+        <image
+          wx:if="{{item.role === 'assistant' && aiMode === 'ideal_girlfriend' && idealGfPhotoPath}}"
+          class="msg-avatar"
+          src="{{idealGfPhotoPath}}"
+          mode="aspectFill"
+        />
+        <view class="bubble">{{item.content || (item.role === 'user' ? '正在聆听…' : '…')}}</view>
       </view>
     </scroll-view>
 
-    <view class="composer-wrap safe-pad">
-      <view wx:if="{{recording || liveCaption || pendingListenText}}" class="live-caption">
+    <view class="composer-wrap" style="{{composerPadStyle}}">
+      <view wx:if="{{false && (recording || liveCaption || pendingListenText)}}" class="live-caption">
         <text class="live-label">{{recording ? '实时识别' : '你刚刚说'}}</text>
         <text class="live-text">{{liveCaption || pendingListenText || '正在聆听…'}}</text>
       </view>
@@ -126,6 +186,9 @@
           placeholder="{{placeholder}}"
           confirm-type="send"
           bindconfirm="sendText"
+          adjust-position="{{false}}"
+          hold-keyboard="{{true}}"
+          cursor-spacing="24"
         />
         <view
           class="icon-btn {{recording ? 'rec' : ''}}"

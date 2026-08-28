@@ -42,9 +42,24 @@
       </view>
     </view>
 
-    <!-- Archive: extract CTA only — no permanent dimension checklist -->
-    <view wx:if="{{aiMode === 'archive' && archiveCanExtract}}" class="archive-strip">
+    <!-- Archive: six facets + covered state (backend TOPIC_LABELS_ZH); extract CTA when ready -->
+    <view wx:if="{{aiMode === 'archive'}}" class="archive-strip">
       <view class="archive-strip-row">
+        <text class="archive-label">对话进度</text>
+        <view class="archive-bar">
+          <view class="archive-bar-fill" style="width: {{coveredPercent}}%;"></view>
+        </view>
+        <text class="archive-label">{{coveredPercent}}% · {{coveredCount}}/{{archiveTotal}}</text>
+      </view>
+      <view class="dim-row">
+        <text
+          wx:for="{{archiveDimensions}}"
+          wx:key="key"
+          class="dim-chip {{item.covered ? 'covered' : ''}}"
+        >{{item.covered ? '✓ ' : ''}}{{item.label}}</text>
+      </view>
+      <text class="archive-pillars">三支柱：自我画像 · 理想对象画像 · 婚恋优先级（六切面映射）</text>
+      <view wx:if="{{archiveCanExtract}}" class="archive-strip-row">
         <text class="archive-label">档案已够提炼</text>
         <view class="extract-link" bindtap="onGoExtract">
           <text>去提炼 →</text>
@@ -59,29 +74,100 @@
     <!-- Plan header -->
     <view wx:if="{{aiMode === 'plan'}}" class="plan-card">
       <text class="plan-title">{{planPageTitle}}</text>
-      <text class="plan-sub">发现方向 → 确认计划 → 安排任务并跟进进展。不会对合拍候选人打分或改匹配状态。</text>
+      <text class="plan-sub">{{planPhase === 'coaching' ? '先了解为何给你这份计划、怎么执行、完成后有什么好处，再按今日任务推进。不会对合拍候选人打分或改匹配状态。' : '确认前请先看清计划导读（为何选 / 怎么执行 / 完成后好处）与计划内容；确认后才会进入今日任务。不会对合拍候选人打分或改匹配状态。'}}</text>
+      <text wx:if="{{planDayIndex > 0}}" class="plan-day">提升计划第 {{planDayIndex}} 天</text>
+      <text wx:if="{{planDrafting}}" class="plan-drafting">正在生成计划预览…</text>
+
+      <view wx:if="{{planRationale || planHowToExecute || planExpectedOutcomes.length}}" class="plan-intro">
+        <view class="plan-intro-head">
+          <text class="preview-section-title plan-intro-title">计划导读</text>
+          <text class="plan-intro-toggle" bindtap="onTogglePlanIntro">{{planIntroCollapsed ? '展开' : '收起'}}</text>
+        </view>
+        <view wx:if="{{planIntroCollapsed}}">
+          <text class="plan-intro-summary">为何选这份计划 · 怎么执行 · 完成后有什么好处</text>
+        </view>
+        <block wx:else>
+          <view wx:if="{{planRationale}}" class="preview-block preview-block--nested">
+            <text class="preview-section-title">为何给你这份计划</text>
+            <text class="preview-body">{{planRationale}}</text>
+          </view>
+          <view wx:if="{{planHowToExecute}}" class="preview-block preview-block--nested">
+            <text class="preview-section-title">怎么执行</text>
+            <text class="preview-body">{{planHowToExecute}}</text>
+          </view>
+          <view wx:if="{{planExpectedOutcomes.length}}" class="plan-list">
+            <text class="preview-section-title">完成后有什么好处</text>
+            <view wx:for="{{planExpectedOutcomes}}" wx:key="*this" class="plan-item">
+              <text class="plan-idx">·</text>
+              <text class="plan-text">{{item}}</text>
+            </view>
+          </view>
+          <view class="plan-intro-dismiss" bindtap="onDismissPlanIntro">
+            <text>知道了</text>
+          </view>
+        </block>
+      </view>
+
       <view wx:if="{{proposedFocus.length && planPhase !== 'coaching'}}" class="focus-list">
+        <text class="preview-section-title">提升方向</text>
         <view wx:for="{{proposedFocus}}" wx:key="key" class="focus-item">
           <text class="focus-title">{{item.title}}</text>
           <text class="focus-reason">{{item.reason}}</text>
         </view>
       </view>
       <view wx:if="{{planItems.length}}" class="plan-list">
-        <view wx:for="{{planItems}}" wx:key="*this" wx:if="{{index < 5}}" class="plan-item">
+        <text class="preview-section-title">计划内容</text>
+        <view wx:for="{{planItems}}" wx:key="*this" wx:if="{{index < 8}}" class="plan-item">
           <text class="plan-idx">{{index + 1}}</text>
           <text class="plan-text">{{item}}</text>
         </view>
       </view>
+      <view wx:if="{{planPhase !== 'coaching' && planTasks.length}}" class="plan-list">
+        <text class="preview-section-title">练习步骤预览</text>
+        <view wx:for="{{planTasks}}" wx:key="id" wx:if="{{index < 6}}" class="focus-item">
+          <text class="focus-title">{{item.title}}</text>
+          <text wx:if="{{item.detail}}" class="focus-reason">{{item.detail}}</text>
+        </view>
+      </view>
       <view
         wx:if="{{showConfirmPlan && planPhase !== 'coaching'}}"
-        class="confirm-plan-btn {{planConfirming ? 'confirm-plan-btn--disabled' : ''}}"
+        class="confirm-plan-btn {{planConfirming || planDrafting || (!planItems.length && !planRationale) ? 'confirm-plan-btn--disabled' : ''}}"
         bindtap="onConfirmPlan"
       >
-        <text>{{planConfirming ? '确认中…' : '确认提升计划'}}</text>
+        <text>{{planConfirming ? '确认中…' : '确认计划'}}</text>
+      </view>
+      <view
+        wx:if="{{showConfirmPlan && planPhase !== 'coaching'}}"
+        class="regen-plan-btn {{planConfirming || planDrafting ? 'confirm-plan-btn--disabled' : ''}}"
+        bindtap="onRegeneratePlan"
+      >
+        <text>{{planDrafting ? '生成中…' : '重新生成预览'}}</text>
+      </view>
+      <view wx:if="{{planPhase === 'coaching' && planDailyBrief}}" class="daily-brief">
+        <text class="daily-brief-title">今日教练提醒</text>
+        <text class="daily-brief-text">{{planDailyBrief}}</text>
+      </view>
+      <view wx:if="{{planPhase === 'coaching' && planTodayTasks.length}}" class="task-block task-block--today">
+        <view class="task-head">
+          <text class="task-title">今日任务</text>
+          <text class="task-progress">进度 {{planProgress.done || 0}}/{{planProgress.total || planTasks.length}}</text>
+        </view>
+        <view wx:for="{{planTodayTasks}}" wx:key="id" class="task-card">
+          <text class="task-name">{{item.title}}</text>
+          <text wx:if="{{item.detail}}" class="task-detail">{{item.detail}}</text>
+          <text class="task-status">
+            {{item.status === 'done' ? '已完成' : (item.status === 'partial' ? '部分完成' : (item.status === 'blocked' ? '卡住了' : '待完成'))}}
+          </text>
+          <view class="task-feedback-row">
+            <view class="task-fb-btn {{item.status === 'done' ? 'task-fb-btn--on' : ''}}" data-id="{{item.id}}" data-status="done" bindtap="onPlanTaskFeedback">已完成</view>
+            <view class="task-fb-btn {{item.status === 'partial' ? 'task-fb-btn--on' : ''}}" data-id="{{item.id}}" data-status="partial" bindtap="onPlanTaskFeedback">部分完成</view>
+            <view class="task-fb-btn {{item.status === 'blocked' ? 'task-fb-btn--on' : ''}}" data-id="{{item.id}}" data-status="blocked" bindtap="onPlanTaskFeedback">卡住了</view>
+          </view>
+        </view>
       </view>
       <view wx:if="{{planPhase === 'coaching' && planTasks.length}}" class="task-block">
         <view class="task-head">
-          <text class="task-title">练习任务</text>
+          <text class="task-title">全部练习任务</text>
           <text class="task-progress">进度 {{planProgress.done || 0}}/{{planProgress.total || planTasks.length}}</text>
         </view>
         <view
@@ -91,10 +177,11 @@
           data-id="{{item.id}}"
           bindtap="onTogglePlanTask"
         >
-          <text class="task-check">{{item.status === 'done' ? '✓' : '○'}}</text>
+          <text class="task-check">{{item.status === 'done' ? '✓' : (item.status === 'partial' ? '◐' : (item.status === 'blocked' ? '△' : '○'))}}</text>
           <view class="task-body">
             <text class="task-name {{item.status === 'done' ? 'task-name--done' : ''}}">{{item.title}}</text>
             <text wx:if="{{item.detail}}" class="task-detail">{{item.detail}}</text>
+            <text wx:if="{{item.feedback}}" class="task-detail">反馈：{{item.feedback}}</text>
           </view>
         </view>
       </view>
@@ -106,7 +193,9 @@
         <text class="plan-title">{{idealGfPageTitle}}</text>
         <text wx:if="{{idealGfReady && !idealGfEditing}}" class="extract-link" bindtap="onIdealGfEdit">编辑档案</text>
       </view>
-      <text class="plan-sub">先创建理想对象档案（描述 + 性格 + 可选照片），再开始互动。不做匹配打分。</text>
+      <text class="plan-sub">初始人设来自档案理想对象画像；可上传照片作为虚拟伴侣形象并对话。不做匹配打分。</text>
+      <text wx:if="{{idealGfPortraitLine}}" class="plan-sub ig-portrait-line">{{idealGfPortraitLine}}</text>
+      <text wx:elif="{{idealGfEditing}}" class="plan-sub ig-portrait-warn">暂无足够画像来源，请先完善档案中的理想对象偏好/优先级。</text>
       <scroll-view wx:if="{{idealGfEditing}}" scroll-y class="ig-editor" enhanced show-scrollbar="{{false}}">
         <text class="ig-label">理想对象描述</text>
         <textarea
@@ -117,45 +206,76 @@
           maxlength="800"
           auto-height
         />
-        <text class="ig-label">性格标签</text>
+        <view class="ig-label-row">
+          <text class="ig-label">性格标签（画像建议优先）</text>
+          <text
+            class="extract-link {{idealGfHasPortrait && !idealGfSaving ? '' : 'extract-link--disabled'}}"
+            bindtap="onIdealGfApplyPortrait"
+          >应用画像性格</text>
+        </view>
+        <text class="ig-tag-hint">点选添加，再点或点 × 删除</text>
         <view class="ig-tags">
           <view
-            wx:for="{{idealGfTags}}"
-            wx:key="*this"
-            class="ig-tag {{idealGfSelectedTags.indexOf(item) >= 0 ? 'ig-tag--on' : ''}}"
-            data-tag="{{item}}"
+            wx:for="{{idealGfTagItems}}"
+            wx:key="name"
+            class="ig-tag {{item.on ? 'ig-tag--on' : ''}}"
+            data-tag="{{item.name}}"
             bindtap="onIdealGfTagTap"
-          >{{item}}</view>
+          >
+            <text>{{item.name}}</text>
+            <text wx:if="{{item.on}}" class="ig-tag-x">×</text>
+          </view>
         </view>
         <text class="ig-label">性格补充</text>
         <input
           class="ig-input"
-          placeholder="自由描述性格…"
+          placeholder="画像建议会自动填入，可微调…"
           value="{{idealGfPersonalityText}}"
           bindinput="onIdealGfPersonalityInput"
         />
-        <view class="ig-photo-row" bindtap="onIdealGfPickPhoto">
-          <image
-            wx:if="{{idealGfPhotoUrl}}"
-            class="ig-photo-thumb"
-            src="{{idealGfPhotoUrl}}"
-            mode="aspectFill"
-          />
-          <view wx:else class="ig-photo-placeholder">
-            <text class="ig-photo-placeholder-text">无照片</text>
+        <view class="ig-photo-row">
+          <view class="ig-photo-hit" bindtap="onIdealGfPickPhoto">
+            <image
+              wx:if="{{idealGfPhotoUrl}}"
+              class="ig-photo-thumb"
+              src="{{idealGfPhotoUrl}}"
+              mode="aspectFill"
+            />
+            <view wx:else class="ig-photo-placeholder">
+              <text class="ig-photo-placeholder-text">无照片</text>
+            </view>
+            <view class="ig-photo-meta">
+              <text class="ig-photo-link">{{idealGfUploading ? '上传中…' : (idealGfPhotoUrl ? '已上传 · 点此更换' : '上传形象参考照片')}}</text>
+              <text class="ig-photo-hint">照片仅作虚拟伴侣形象参考 · 不做匹配打分</text>
+            </view>
           </view>
-          <view class="ig-photo-meta">
-            <text class="ig-photo-link">{{idealGfUploading ? '上传中…' : (idealGfPhotoUrl ? '已上传照片 · 点此更换' : '上传形象参考照片')}}</text>
-            <text class="ig-photo-hint">可选 · 不做匹配打分</text>
-          </view>
+          <text
+            wx:if="{{idealGfPhotoUrl && !idealGfUploading}}"
+            class="ig-photo-remove"
+            catchtap="onIdealGfRemovePhoto"
+          >移除</text>
         </view>
         <view class="confirm-plan-btn {{idealGfSaving ? 'confirm-plan-btn--disabled' : ''}}" bindtap="onIdealGfSave">
           <text>{{idealGfSaving ? '保存中…' : '保存并开始互动'}}</text>
         </view>
       </scroll-view>
       <view wx:elif="{{idealGfReady}}" class="ig-summary">
-        <text class="ig-summary-desc">{{idealGfDescription}}</text>
-        <text class="ig-summary-meta">{{idealGfSummaryMeta}}</text>
+        <view class="ig-persona-row">
+          <image
+            wx:if="{{idealGfPhotoUrl}}"
+            class="ig-persona-avatar"
+            src="{{idealGfPhotoUrl}}"
+            mode="aspectFill"
+          />
+          <view wx:else class="ig-persona-avatar ig-persona-avatar--placeholder">
+            <text>✨</text>
+          </view>
+          <view class="ig-persona-meta">
+            <text class="ig-persona-name">{{idealGfPageTitle}}</text>
+            <text class="ig-summary-desc">{{idealGfDescription}}</text>
+            <text class="ig-summary-meta">{{idealGfSummaryMeta}}</text>
+          </view>
+        </view>
       </view>
     </view>
 
@@ -199,7 +319,15 @@
           wx:key="id"
           class="msg-row {{item.from === 'user' ? 'msg-row--user' : 'msg-row--ai'}}"
         >
-          <view wx:if="{{item.from === 'ai'}}" class="msg-ai-avatar"><text>✨</text></view>
+          <view wx:if="{{item.from === 'ai'}}" class="msg-ai-avatar">
+            <image
+              wx:if="{{aiMode === 'ideal_girlfriend' && idealGfPhotoUrl}}"
+              class="msg-ai-avatar-img"
+              src="{{idealGfPhotoUrl}}"
+              mode="aspectFill"
+            />
+            <text wx:else>✨</text>
+          </view>
           <view class="msg-bubble {{item.from === 'user' ? 'msg-bubble--user' : 'msg-bubble--ai'}}">
             <text>{{item.text}}</text>
             <view wx:if="{{item.streaming && !item.text}}" class="typing-dots">
@@ -288,17 +416,13 @@
       <view
         wx:for="{{voiceMessages}}"
         wx:key="id"
-        class="msg-row {{item.from === 'user' ? 'msg-row--user' : 'msg-row--ai'}}"
+        class="msg-row {{item.from === 'user' ? 'msg-row--user' : 'msg-row--ai'}} {{item.streaming ? 'msg-row--streaming' : ''}}"
       >
-        <view class="msg-bubble {{item.from === 'user' ? 'msg-bubble--user' : 'msg-bubble--voice-ai'}}">
-          <text>{{item.text || '…'}}</text>
+        <view class="msg-bubble {{item.from === 'user' ? 'msg-bubble--user' : 'msg-bubble--voice-ai'}} {{item.streaming ? 'msg-bubble--streaming' : ''}}">
+          <text>{{item.text || (item.from === 'user' ? '正在聆听…' : '…')}}</text>
         </view>
       </view>
     </scroll-view>
-    <view wx:if="{{voiceListening || voiceLiveCaption}}" class="voice-live-caption">
-      <text class="voice-live-label">{{voiceBusy ? '正在识别' : (voiceHasInterim ? '你正在说' : '正在聆听')}}</text>
-      <text class="voice-live-text">{{voiceLiveCaption || '正在聆听…'}}</text>
-    </view>
     <view wx:if="{{coverageTip}}" class="coverage-tip coverage-tip--voice">
       <text>✧ {{coverageTip}}</text>
     </view>
@@ -306,8 +430,9 @@
       <view
         wx:if="{{voiceContinuous}}"
         class="voice-orb {{voiceListening ? 'voice-orb--live' : ''}}"
-        aria-role="img"
-        aria-label="语音输入"
+        bindtap="onVoiceMicTap"
+        aria-role="button"
+        aria-label="{{voiceListening ? '正在聆听' : '开始语音输入'}}"
       >
         <view class="icon-mic voice-orb-mic">
           <view class="icon-mic-capsule"></view>
@@ -318,7 +443,7 @@
       </view>
       <view
         wx:if="{{voiceContinuous}}"
-        class="finished-btn {{voiceBusy ? 'finished-btn--disabled' : ''}}"
+        class="finished-btn {{voiceBusy || !voiceListening ? 'finished-btn--disabled' : ''}}"
         bindtap="onFinishedSpeaking"
       >
         <text>我说完了</text>
@@ -337,7 +462,7 @@
           <view class="icon-mic-base"></view>
         </view>
       </view>
-      <text wx:if="{{voiceContinuous}}" class="voice-note">「我说完了」后 AI 会总结并反馈，不会退出</text>
+      <text wx:if="{{voiceContinuous}}" class="voice-note">点麦克风开始；「我说完了」后助手会总结反馈，不会退出</text>
     </view>
   </view>
 

@@ -10,6 +10,7 @@ from starlette.requests import Request
 from app.api import (
     ai_router,
     auth_router,
+    billing_router,
     chat_router,
     companion_router,
     conversation_router,
@@ -62,6 +63,7 @@ app.include_router(system_router, prefix=settings.api_prefix)
 app.include_router(trait_refresh_router, prefix=settings.api_prefix)
 app.include_router(user_router, prefix=settings.api_prefix)
 app.include_router(match_router, prefix=settings.api_prefix)
+app.include_router(billing_router, prefix=settings.api_prefix)
 app.include_router(decision_router, prefix=settings.api_prefix)
 app.include_router(heartbeat_router, prefix=settings.api_prefix)
 app.include_router(chat_router, prefix=settings.api_prefix)

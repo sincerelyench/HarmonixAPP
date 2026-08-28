@@ -2,24 +2,198 @@
   <nav-bar title="合拍" />
   <view class="header">
     <text class="h1">合拍</text>
-    <text class="muted">基于你的认知画像，为你精选</text>
+    <text class="muted">结构化画像 + 确定性匹配，不是随机刷卡。</text>
   </view>
 
-  <view wx:if="{{loading}}" class="empty muted">加载中…</view>
-  <view wx:elif="{{candidates.length === 0}}" class="empty muted">暂无候选人</view>
+  <view class="subtabs">
+    <view
+      class="subtab {{subTab === 'candidates' ? 'on' : ''}}"
+      data-tab="candidates"
+      bindtap="onSubTab"
+    >合拍候选</view>
+    <view
+      class="subtab {{subTab === 'expressed' ? 'on' : ''}}"
+      data-tab="expressed"
+      bindtap="onSubTab"
+    >已表达</view>
+    <view
+      class="subtab {{subTab === 'received' ? 'on' : ''}}"
+      data-tab="received"
+      bindtap="onSubTab"
+    >收到的心动</view>
+  </view>
 
-  <view wx:for="{{candidates}}" wx:key="id" class="card item" data-id="{{item.id}}" bindtap="openDetail">
-    <view class="row-top">
-      <view class="avatar">{{item.initial}}</view>
-      <view class="meta">
-        <text class="name">{{item.nickname}} · {{item.age}}岁</text>
-        <text class="muted bio">{{item.bio}}</text>
-      </view>
-      <text class="score">{{item.scoreText}}</text>
+  <view class="metrics">
+    <view class="metric"><text class="metric-v">{{freshCount}}</text><text class="metric-l">候选</text></view>
+    <view class="metric"><text class="metric-v">{{expressedCount}}</text><text class="metric-l">已表达</text></view>
+    <view class="metric"><text class="metric-v">{{receivedCount}}</text><text class="metric-l">收到的心动</text></view>
+    <view class="btn-plans" bindtap="openPlans">套餐</view>
+  </view>
+  <text class="billing-hint">{{billingHint}}</text>
+
+  <view wx:if="{{loading}}" class="empty muted">加载中…</view>
+
+  <block wx:elif="{{subTab === 'candidates'}}">
+    <view wx:if="{{fresh.length === 0}}" class="empty-card">
+      <text class="empty-title">暂时没有新候选</text>
+      <text class="muted">已表达兴趣的人会移到「已表达」。</text>
     </view>
-    <view class="actions">
-      <view class="btn-ghost small" data-id="{{item.id}}" catchtap="openDetail">查看</view>
-      <view class="btn-primary small" data-id="{{item.id}}" catchtap="onInterest">心动</view>
+    <view wx:for="{{fresh}}" wx:key="id" class="card item">
+      <view class="row-top">
+        <view class="photo-wrap">
+          <image
+            wx:if="{{item.photoUrl}}"
+            class="photo {{item.unlocked ? '' : 'blurred'}}"
+            src="{{item.photoUrl}}"
+            mode="aspectFill"
+          />
+          <view wx:else class="avatar">{{item.name[0]}}</view>
+          <view wx:if="{{!item.unlocked}}" class="photo-lock">锁</view>
+        </view>
+        <view class="meta">
+          <view class="name-row">
+            <text class="name">{{item.name}}</text>
+            <text class="status">待确认</text>
+          </view>
+          <text wx:if="{{item.metaText}}" class="muted age">{{item.metaText}}</text>
+          <text class="score">{{item.scoreText}} · {{item.rankText}}</text>
+          <text wx:if="{{item.reason}}" class="muted reason">{{item.reason}}</text>
+        </view>
+      </view>
+      <view wx:if="{{item.prefs.length}}" class="prefs">
+        <text wx:for="{{item.prefs}}" wx:for-item="tag" wx:key="*this" class="pref">{{tag}}</text>
+      </view>
+      <view class="actions-col">
+        <view
+          wx:if="{{!item.unlocked}}"
+          class="btn-warm"
+          data-id="{{item.candidateId}}"
+          data-nickname="{{item.name}}"
+          bindtap="openPay"
+        >{{item.applyLabel}}</view>
+        <view class="btn-primary" data-id="{{item.candidateId}}" bindtap="onInterest">确认感兴趣</view>
+        <view
+          class="btn-ghost"
+          data-id="{{item.candidateId}}"
+          data-match-id="{{item.id}}"
+          bindtap="openFeedback"
+        >不合适 / 告诉助手</view>
+      </view>
+    </view>
+    <view wx:if="{{!hasCoverage}}" class="btn-add-slot" bindtap="onAddSlot">
+      增加合拍对象 · ¥{{priceYuan}}（演示支付）
+    </view>
+  </block>
+
+  <block wx:elif="{{subTab === 'expressed'}}">
+    <view wx:if="{{expressed.length === 0}}" class="empty-card">
+      <text class="empty-title">还没有表达过兴趣</text>
+      <text class="muted">点击候选里的确认感兴趣后，会在这里追踪。</text>
+    </view>
+    <view
+      wx:for="{{expressed}}"
+      wx:key="matchId"
+      class="card item"
+      data-id="{{item.candidateId}}"
+      bindtap="openDetail"
+    >
+      <view class="name-row">
+        <text class="name">{{item.name}}</text>
+        <text class="status warm">{{item.stateLabel}}</text>
+      </view>
+      <text class="score">{{item.scoreText}}{{item.scoreText ? ' · ' : ''}}{{item.seenText}}</text>
+      <text wx:if="{{item.reason}}" class="muted reason">{{item.reason}}</text>
+      <view class="btn-primary" style="margin-top: 20rpx;">查看决策</view>
+    </view>
+  </block>
+
+  <block wx:else>
+    <view wx:if="{{received.length === 0}}" class="empty-card">
+      <text class="empty-title">还没有收到心动</text>
+      <text class="muted">当对方先确认感兴趣后，会显示在这里。</text>
+    </view>
+    <view wx:for="{{received}}" wx:key="matchId" class="card item">
+      <view class="name-row">
+        <text class="name">{{item.name}}</text>
+        <text class="status">待确认</text>
+      </view>
+      <text wx:if="{{item.metaText}}" class="muted age">{{item.metaText}}</text>
+      <text class="score">{{item.scoreText}}</text>
+      <text wx:if="{{item.reason}}" class="muted reason">{{item.reason}}</text>
+      <view class="actions-col" style="margin-top: 20rpx;">
+        <view class="btn-primary" data-id="{{item.requesterId}}" bindtap="openDetail">查看决策</view>
+        <view
+          class="btn-ghost"
+          data-match-id="{{item.matchId}}"
+          bindtap="onDeclineReceived"
+        >{{item.declining ? '处理中...' : '婉拒'}}</view>
+      </view>
+    </view>
+  </block>
+
+  <view wx:if="{{payOpen}}" class="sheet-mask" catchtap="closePay">
+    <view class="sheet" catchtap="">
+      <text class="sheet-eyebrow">演示支付</text>
+      <text class="sheet-title">申请看照片</text>
+      <text class="muted sheet-desc">解锁「{{payNickname}}」的照片仅对本账号生效。非真实微信支付。</text>
+      <view class="price-row">
+        <text class="muted">费用</text>
+        <text class="price">¥{{priceYuan}}</text>
+      </view>
+      <view class="sheet-actions">
+        <view class="btn-ghost" bindtap="closePay">取消</view>
+        <view class="btn-primary" bindtap="confirmPay">{{paying ? '支付中…' : '确认演示支付'}}</view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{plansVisible}}" class="sheet-mask" catchtap="closePlans">
+    <view class="sheet" catchtap="">
+      <text class="sheet-title">合拍套餐</text>
+      <text class="muted sheet-desc">A 三年保障包有退款承诺；C 永久会员无退款；B 按次 ¥{{priceYuan}}。全部为演示支付。</text>
+      <view
+        wx:for="{{plans}}"
+        wx:key="code"
+        class="plan-card"
+        data-code="{{item.code}}"
+        bindtap="onBuyPlan"
+      >
+        <view class="plan-row">
+          <text>{{item.title}}</text>
+          <text class="price-sm">¥{{item.priceYuan}}</text>
+        </view>
+        <text class="muted plan-sub">{{item.subtitle}}</text>
+      </view>
+      <view class="btn-ghost full" bindtap="onAddSlot">增加合拍对象 · ¥{{priceYuan}}（演示支付）</view>
+      <view class="btn-ghost full" bindtap="closePlans">关闭</view>
+    </view>
+  </view>
+
+  <view wx:if="{{feedbackVisible}}" class="sheet-mask" catchtap="closeFeedback">
+    <view class="sheet" catchtap="">
+      <text class="sheet-title">告诉助手 你的感受</text>
+      <text class="muted sheet-desc">你的反馈将帮助系统更好理解你的偏好（不改变匹配评分）</text>
+      <view class="prefs" style="margin: 16rpx 0 24rpx;">
+        <text
+          wx:for="{{feedbackTags}}"
+          wx:key="*this"
+          class="pref {{feedbackSelectedTags.indexOf(item) >= 0 ? 'pref-on' : ''}}"
+          data-tag="{{item}}"
+          bindtap="onFeedbackTagTap"
+        >{{item}}</text>
+      </view>
+      <textarea
+        class="feedback-input"
+        placeholder="也可以补充一句你的真实想法"
+        value="{{feedbackText}}"
+        bindinput="onFeedbackInput"
+      />
+      <view class="sheet-actions" style="margin-top: 24rpx;">
+        <view class="btn-ghost" bindtap="closeFeedback">关闭</view>
+        <view class="btn-primary" bindtap="onFeedbackSubmit">
+          {{feedbackSubmitting ? '提交中…' : '提交反馈'}}
+        </view>
+      </view>
     </view>
   </view>
 </view>

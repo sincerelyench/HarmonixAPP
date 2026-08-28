@@ -7,7 +7,7 @@ type Props = {
 
 export function ChatBubble({ role, text, timestamp, avatarName }: Props) {
   const mine = role === "user";
-  const initial = (avatarName ?? (mine ? "我" : "AI"))[0]?.toUpperCase();
+  const initial = (avatarName ?? (mine ? "我" : "助"))[0]?.toUpperCase();
 
   return (
     <div className={`flex items-end gap-2.5 ${mine ? "flex-row-reverse" : "flex-row"}`}>

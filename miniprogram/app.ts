@@ -5,6 +5,7 @@ import { wxLogin } from './api/auth'
 import { flushLoginQueue } from './api/client'
 import { logger } from './utils/logger'
 import { IS_DEV } from './config'
+import { isPrivacyAccepted } from './utils/legalContent'
 
 App<IAppOption>({
   globalData: store.data,
@@ -12,7 +13,20 @@ App<IAppOption>({
   onLaunch() {
     logger.info('app', 'onLaunch')
     store.reset()
-    // Auto-login: wx.login → backend JWT
+    // Only exchange code / create session after privacy consent (WeChat review).
+    if (isPrivacyAccepted()) {
+      this._doLogin()
+    } else {
+      logger.info('app', 'privacy not accepted yet — defer wx_login')
+      flushLoginQueue()
+      this._emitLoginDone()
+    }
+  },
+
+  /** Call after user accepts 《用户服务协议》+《隐私政策》. */
+  startLoginAfterConsent() {
+    if (this._loginDone && store.get('token')) return
+    this._loginDone = false
     this._doLogin()
   },
 

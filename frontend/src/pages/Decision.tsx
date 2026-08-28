@@ -182,8 +182,8 @@ function HeartbeatCelebration({
           <ul className="space-y-1.5">
             {[
               "你们将进入专属频道，其他匹配暂时暂停",
-              "AI 将为你们提供专属的关系成长建议",
-              "你们的对话将得到优先级最高的 AI 辅助",
+              "将为你们提供专属的关系成长建议",
+              "你们的对话将得到优先级最高的 助手辅助",
             ].map((item) => (
               <li key={item} className="flex items-start gap-2 text-white/70 text-xs">
                 <span className="mt-0.5">✦</span>
@@ -248,6 +248,7 @@ export function DecisionPage() {
   const pushToast = useToastStore((s) => s.push);
   const userId = useAppStore((s) => s.currentUserId);
   const matchId = useAppStore((s) => s.selectedMatchId) ?? 1;
+  const setHasHeartbeat = useAppStore((s) => s.setHasHeartbeat);
   const name = matchName(matchId);
 
   // Show the celebration overlay once heartbeat is confirmed
@@ -262,7 +263,7 @@ export function DecisionPage() {
     mutationFn: () => confirmHeartbeat(matchId),
     onSuccess: async (data) => {
       if (data.status === "heartbeat") {
-        // Both sides confirmed — trigger the wow moment
+        setHasHeartbeat(true);
         setShowCelebration(true);
       } else {
         pushToast("success", "心动已发送，等待对方确认 💌");
@@ -321,7 +322,10 @@ export function DecisionPage() {
           score={data.score}
           matchId={matchId}
           userId={userId}
-          onDismiss={() => setShowCelebration(false)}
+          onDismiss={() => {
+            setShowCelebration(false);
+            navigate("/chat");
+          }}
         />
       )}
 
@@ -333,7 +337,7 @@ export function DecisionPage() {
         >
           <span className="text-xl leading-none">💑</span>
           <p className="text-xs leading-relaxed" style={{ color: "#7c3aed" }}>
-            AI 会陪着你们走 · 每对合适的人都需要时间了解，不要轻易放弃
+            会陪着你们走 · 每对合适的人都需要时间了解，不要轻易放弃
           </p>
         </div>
 
@@ -350,6 +354,18 @@ export function DecisionPage() {
               <p className="text-white text-sm font-semibold">专属心动模式</p>
               <p className="text-white/70 text-xs">你们已进入彼此专属的关系旅程</p>
             </div>
+          </div>
+        )}
+        {isHeartbeat && (
+          <div className="px-4 mt-3">
+            <button
+              type="button"
+              onClick={() => navigate("/chat")}
+              className="w-full py-3 rounded-2xl text-sm font-semibold text-white transition active:scale-[0.98]"
+              style={{ background: "linear-gradient(135deg, #7a2535, #C4786B)" }}
+            >
+              进入心动工作台 →
+            </button>
           </div>
         )}
 
@@ -384,7 +400,7 @@ export function DecisionPage() {
               </div>
               <div>
                 <h2 className="text-base font-bold text-slate-900 leading-tight">
-                  关于 {name} 的 AI 画像
+                  关于 {name} 的 性格画像
                 </h2>
                 <SectionLabel className="mt-0.5">心理性格分析</SectionLabel>
               </div>
@@ -522,7 +538,7 @@ export function DecisionPage() {
             }}
           >
             <span>🤝</span>
-            <span>相处遇到困惑？和 AI 聊聊 →</span>
+            <span>相处遇到困惑？和助手 聊聊 →</span>
           </button>
         </div>
       </div>

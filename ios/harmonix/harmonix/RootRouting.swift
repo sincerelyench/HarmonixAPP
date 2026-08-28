@@ -103,7 +103,7 @@ enum AITabRouting {
 /// Pure, dependency-free routing logic.
 ///
 /// E1: the server's `users.onboarding_stage` (plus whether a nickname exists) is the
-/// single source of truth for the Intro and Onboarding routing gates; local
+/// single source of truth for the Intro and 引导 routing gates; local
 /// UserDefaults is only a fast-paint cache. Keeping this logic free of `AppStore`
 /// (and its networking dependencies) makes it directly unit-testable and ensures the
 /// deterministic routing decision lives in exactly one place.

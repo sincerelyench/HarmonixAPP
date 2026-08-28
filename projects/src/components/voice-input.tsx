@@ -23,6 +23,8 @@ interface VoiceInputProps {
   className?: string;
   /** Increment to force-stop recording (e.g.「我说完了」button). */
   finishSignal?: number;
+  /** When true, start recording on mount (进入陪聊/倾听/通话默认输入态). */
+  autoStart?: boolean;
 }
 
 type Status =
@@ -79,6 +81,7 @@ export function VoiceInput({
   variant = "default",
   className,
   finishSignal = 0,
+  autoStart = false,
 }: VoiceInputProps) {
   const [status, setStatus] = useState<Status>("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -195,6 +198,7 @@ export function VoiceInput({
       };
       browserRecognitionRef.current = recognition;
       recognition.start();
+      onInterimTranscript?.("正在聆听…");
     } catch {
       resolveBrowserTranscript();
     }
@@ -311,6 +315,17 @@ export function VoiceInput({
       stopRef.current();
     }
   }, [finishSignal]);
+
+  const startRef = useRef<() => Promise<void>>(async () => {});
+  startRef.current = start;
+
+  useEffect(() => {
+    if (!autoStart || disabled) return;
+    if (statusRef.current !== "idle" && statusRef.current !== "error") return;
+    void startRef.current();
+    // Prefer callers pass autoStart={false}; mic should start only on explicit tap.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart]);
 
   const transcribe = async (blob: Blob) => {
     try {

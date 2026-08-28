@@ -9,15 +9,15 @@
 | archive | 完善档案 | `POST /user/onboard-chat` SSE | 「通话」→ 陪聊 (`companion`)；档案未完成由 companion 软引导建档 |
 | companion | 陪伴 | `POST /companion/chat` SSE | 「通话」→ 陪聊；输入栏旁 → 倾听记录 |
 | plan | 提升计划 | `GET/POST /improvement/*` + `PATCH /improvement/tasks/{id}` | 无实时语音（文字教练 + 任务打卡） |
-| ideal_girlfriend | 理想对象* | `GET/PUT /ideal-girlfriend/profile`、`POST /photo`、SSE `/chat` | 文字为主；先建档再互动；\*chip/标题随 `users.gender`（男→女友/女→男友/其他→对象） |
+| ideal_girlfriend | 理想对象* | `GET/PUT /ideal-girlfriend/profile`、`POST/DELETE /photo`、SSE `/chat` | 文字为主；先建档（可选上传形象照）再互动；\*chip/标题随 `users.gender`（男→女友/女→男友/其他→对象） |
 
 默认模式：`onboarding_stage` 未完成 → 完善档案；已完成 → 陪伴。
 
-档案 UI：onboarding / AI「完善档案」展示六个维度进度（工作身份、关系愿景、冲突处理、生活价值观、家庭时间线、自我觉察）；后端 `covered_topics` 驱动覆盖与 nudge；AI 每次只问一个未覆盖问题。
+档案 UI：onboarding / AI「完善档案」展示六个维度进度（工作与日常、理想关系、处理矛盾、生活方式与价值观、家庭与婚姻期待、自我认识；对齐后端 `TOPIC_LABELS_ZH`）；后端 `covered_topics` 驱动覆盖与 nudge；AI 每次只问一个未覆盖问题。
 
-提升计划：确认后展示练习任务列表与进度；用户可点选完成（确定性 PATCH，不伪造进度）。
+提升计划：进入时先展示计划导读（为何选 / 怎么执行 / 完成后好处，来自 `rationale` / `how_to_execute` / `expected_outcomes`，可收起）；确认后展示练习任务列表与进度；用户可点选完成（确定性 PATCH，不伪造进度）。
 
-虚拟理想对象（mode key `ideal_girlfriend`）：先填写描述 + 性格（标签/文本），可选 `chooseMedia` 上传形象参考照片，保存后再 SSE 对话；不是固定人设。文案/人设随当前用户性别切换。建档编辑时隐藏对话区与输入栏；四段 mode chip 字号约 `28rpx`（大于底部 Tab `26rpx`）并均分防溢出；ha2 导航标题约 `36rpx`（自定义 nav-bar）。
+虚拟理想对象（mode key `ideal_girlfriend`）：先填写描述 + 性格（标签/文本），可选 `chooseMedia` 上传形象参考照片（COS/MinIO HTTPS URL），保存后以照片为虚拟人头像进入 SSE 对话。v1「根据照片」= 头像展示 + prompt 外貌参考（非真人、非换脸）。文案/人设随当前用户性别切换。建档编辑时隐藏对话区与输入栏；四段 mode chip 字号约 `28rpx`（大于底部 Tab `26rpx`）并均分防溢出；ha2 导航标题约 `36rpx`（自定义 nav-bar）。
 
 语音路径（微信无 Doubao realtime WS）：`POST /voice/session/open` → `RecorderManager` mp3 → `POST /ai/speech-to-text` → `POST /voice/text-turn` SSE。「我说完了」结束本轮并保持会话，不关闭 overlay。倾听记录模式下 text-turn 会返回总结+理解加深+共情反馈；档案维度新增时短暂 tip「对你的「某方面」了解增加了」。ASR 解析优先完整 `result.text`，避免与 `utterances` 拼接造成重复；客户端再做一次 normalize。
 
@@ -30,28 +30,36 @@
   `wx.setStorageSync('harmonix_api_base', 'http://127.0.0.1:8000/ha/api/v1')`  
   并勾选「不校验合法域名」
 
+## 隐私合规（微信审核）
+
+- 协议页：`pages/legal/legal?doc=terms` / `?doc=privacy`（包内正文，覆盖邮箱/微信账号、昵称、对话、认证等）
+- Intro Step4 同意弹窗须勾选两份协议；`harmonix_privacy_accepted=1` 后才 `wx.login` / 提交昵称等资料
+- 「我的」可再次打开协议；可选托管：`https://yqchen.blog/ha/legal/privacy.html`（需部署 `frontend/public/legal/`）
+
 ## 微信开发者工具本地验证
 
 1. 打开「微信开发者工具」→ 导入项目，目录选仓库内 `miniprogram/`（不要选仓库根目录）
 2. AppID：公共配置为 `touristappid`（可直接编译预览）。真机/上传在 `project.private.config.json` 覆盖为真实 AppID（当前团队调试可用 `wx6c4ac2c15f287956`）。**禁止**使用无效占位符 `__LOCAL_WECHAT_APPID__`，否则项目无法启动
-2b. WechatSI：根包未授权时不要写 `plugins`（会启动失败）。**ha2**（`projects/miniprogram`）在公众平台已添加「微信同声传译」`wx069ba97219f66d99` 后，`app.json` 已声明 `0.3.5`；请用 private 真实 AppID 打开以启用陪聊/倾听流式字幕
+2b. WechatSI：根包与 ha2 均在 `app.json` 声明 `plugins.WechatSI`（`0.3.5` / `wx069ba97219f66d99`）。请用 private 真实 AppID 打开；未授权时 DevTools 会启动失败（可临时去掉 plugins 调试，此时只有「正在聆听…」无边说边出字）
 3. 详情 → 本地设置：勾选「不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书」
 4. 编译后应落在 AI Tab：可见四 chip「完善档案 / 陪伴 / 提升计划 / 理想女友|理想男友|理想对象」（随性别）
 5. 冒烟：
    - 文字发送出现流式回复
    - 档案未完成时默认「完善档案」；完成后默认「陪伴」
-   - 提升计划：多聊 →「确认提升计划」→ 出现任务列表并可打卡
+   - 提升计划：计划导读（why/how/benefits）→「确认计划」→ 今日任务 / 全部任务并可打卡
    - 理想对象模式：保存档案（描述+性格）→ 再对话；上传失败需显式 toast；男用户 chip 为理想女友、女用户为理想男友
    - ha2：无右上角通话；输入旁麦图标 + 下方「陪聊|倾听」；录音中实时字幕；倾听「我说完了」后总结反馈
-   - 底部仅 3 个 Tab：`专属AI | 合拍|心动 | 我的`（无 heartbeat 显示「合拍」，有 heartbeat 显示「心动」）
+   - 底部 4 个 Tab：`专属AI | 合拍 | 心动 | 我的`（临时双中栏；双方确认后跳转心动）
    - 顶部模式 chip 字号大于底部 Tab 标签；理想对象建档表单字段间距正常、照片有缩略图，编辑中不与输入栏叠压
 6. 上传：需真实 AppID + 上传权限；本仓库不代传
 
 ## 实时字幕与了解提示
 
-- 倾听 / 陪聊：优先 WechatSI **interim 实时上屏**（ha2 字幕在输入框上方）；松手 /「我说完了」后确认最终结果（空则文件 ASR）。
-- 插件不可用（touristappid、未在后台授权、配额等）时诚实回退：录音中仅显示「正在聆听…」，结束后再走文件 ASR；**不会**伪造识别文字。
-- 完善档案 / 陪伴 / 倾听：不再常驻六维 checklist；仅当 `covered_topics` 新增时短暂提示「对你的「某方面」了解增加了」。
+- **根包**（`miniprogram/`）与 **ha2**（`projects/miniprogram`）均声明 `plugins.WechatSI`（`wx069ba97219f66d99` @ `0.3.5`）。须用已在公众平台授权该插件的真实 AppID（`project.private.config.json`，当前调试 `wx45ce1339ec73aa2b`）打开。
+- **勿只靠 `onRecognize`**：0.3.5+ 社区反馈 interim 常失效。实现为 ~3s 短 chunk：`onStop` 累加识别字（空则对该 chunk 文件做 `/ai/speech-to-text`）并自动 restart，写入**对话区用户气泡**（根包：Onboarding 主列表 / Discover 语音 overlay 的 `voiceMessages`；ha2：AI Tab / onboarding `messages`）。
+- 点麦后立刻出现「正在聆听…」流式用户气泡（虚线描边 / 略透明）；有字后同气泡更新；松手或「我说完了」后定稿再走 AI 回复。
+- 插件不可用时诚实回退：录音中仅「正在聆听…」，结束后文件 ASR；**不会**伪造识别文字。控制台看 `[liveSpeech] probe` / `[voice] WechatSI chunked live` / `[voice] fallback`。
+- 完善档案：副标题下常驻六维进度芯片（covered ✓ / pending，文案对齐 `TOPIC_LABELS_ZH`）；`covered_topics` 新增时另有短暂 tip「对你的「某方面」了解增加了」。陪伴 / 倾听：不常驻 checklist，仅 tip。
 
 ## 图标按钮
 

@@ -1,6 +1,9 @@
 import { existsSync } from "fs";
 import path from "path";
 import { config as loadDotenv } from "dotenv";
+import { IOS_DEFAULT_TTS_SPEAKER } from "@/lib/tts-speaker";
+
+export { IOS_DEFAULT_TTS_SPEAKER } from "@/lib/tts-speaker";
 
 let envLoaded = false;
 
@@ -83,12 +86,12 @@ export function getDoubaoRealtimeTtsConfig() {
   const synthesizeUrl =
     process.env.DOUBAO_TTS_SYNTHESIZE_URL ||
     "https://openspeech.bytedance.com/api/v3/tts/unidirectional";
-  // Canonical speaker = iOS VoiceToneOption.default (vv). Keep in sync with
-  // backend Settings.doubao_realtime_tts_speaker / provider_session_broker.
+  // Logical default = iOS VoiceToneOption.default (vv / jupiter). `/api/tts`
+  // maps jupiter → uranus via `toHttpTtsSpeaker` for seed-tts-2.0 HTTP.
   const defaultSpeaker =
     process.env.DOUBAO_TTS_SPEAKER ||
     process.env.DOUBAO_REALTIME_TTS_SPEAKER ||
-    "zh_female_vv_jupiter_bigtts";
+    IOS_DEFAULT_TTS_SPEAKER;
   const timeoutSeconds = Number(process.env.DOUBAO_TTS_TIMEOUT_SECONDS || "30");
 
   if (!appId || !accessToken) {

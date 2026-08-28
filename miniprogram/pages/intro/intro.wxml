@@ -50,7 +50,7 @@
         <text class="card-tag">04 · 开始你的故事</text>
       </view>
       <text class="card-title">简单认识一下你</text>
-      <text class="card-subtitle">AI 会用这些信息为你生成专属开场白，你可以之后随时修改</text>
+      <text class="card-subtitle">会用这些信息为你生成专属开场白，你可以之后随时修改</text>
 
       <!-- Nickname -->
       <view class="field-group">
@@ -118,15 +118,29 @@
   <!-- ── Consent modal ─────────────────────────────────────────────────────── -->
   <view wx:if="{{showConsent}}" class="modal-overlay" catchtap="onConsentCancel">
     <view class="consent-modal" catchtap="">
-      <text class="consent-title">在开始之前 🔒</text>
-      <text class="consent-desc">合拍实验室将使用你的对话内容来提取性格特质，用于匹配计算。原始对话不会被存储或展示给他人。</text>
+      <text class="consent-title">在开始之前</text>
+      <text class="consent-desc">合拍将使用你填写的昵称等基础资料，以及后续对话内容提取性格特质，用于匹配计算。我们也可能通过微信登录获取账号标识；若使用邮箱注册/绑定，将收集邮箱用于账号与安全通知。原始对话不对其他用户公开展示。</text>
       <view class="consent-items">
-        <text class="consent-item">✅ 数据仅用于匹配，不做广告推送</text>
-        <text class="consent-item">✅ 你可以随时删除全部数据</text>
+        <text class="consent-item">✅ 数据仅用于匹配与婚恋陪伴，不做广告推送</text>
+        <text class="consent-item">✅ 你可以随时查阅协议并申请删除全部数据</text>
         <text class="consent-item">✅ 照片和虚拟画像在你主动开启前不对外展示</text>
-        <text class="consent-item">✅ AI 不会评判你，只提取特质</text>
+        <text class="consent-item">✅ 助手不会评判你，只提取特质</text>
       </view>
-      <button class="consent-confirm-btn" bindtap="onConsentConfirm">我了解，继续</button>
+      <view class="consent-check" bindtap="onToggleTerms">
+        <view class="check-box {{agreedTerms ? 'check-box--on' : ''}}">{{agreedTerms ? '✓' : ''}}</view>
+        <text class="check-text">我已阅读并同意</text>
+        <text class="check-link" catchtap="openTerms">《用户服务协议》</text>
+      </view>
+      <view class="consent-check" bindtap="onTogglePrivacy">
+        <view class="check-box {{agreedPrivacy ? 'check-box--on' : ''}}">{{agreedPrivacy ? '✓' : ''}}</view>
+        <text class="check-text">我已阅读并同意</text>
+        <text class="check-link" catchtap="openPrivacy">《隐私政策》</text>
+      </view>
+      <button
+        class="consent-confirm-btn {{!(agreedTerms && agreedPrivacy) ? 'btn-disabled' : ''}}"
+        disabled="{{!(agreedTerms && agreedPrivacy)}}"
+        bindtap="onConsentConfirm"
+      >同意并继续</button>
       <button class="consent-cancel-btn" bindtap="onConsentCancel">稍后再说</button>
     </view>
   </view>

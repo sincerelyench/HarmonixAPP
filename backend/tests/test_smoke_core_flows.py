@@ -309,6 +309,15 @@ async def test_smoke_heartbeat_mutual_to_heartbeat(monkeypatch) -> None:
     )
     monkeypatch.setattr("app.services.decision_engine.cache_delete", _cache_delete)
 
+    async def _no_other_heartbeat(*_a, **_k):
+        return None
+
+    monkeypatch.setattr(
+        decision_engine_service,
+        "_active_heartbeat_match_id",
+        _no_other_heartbeat,
+    )
+
     db = _DB()
     first = await decision_engine_service.confirm_heartbeat(
         db=db, match_id=301, user_id=101
@@ -323,6 +332,66 @@ async def test_smoke_heartbeat_mutual_to_heartbeat(monkeypatch) -> None:
     assert second.status == "heartbeat"
     assert match.status == "heartbeat"
     assert sorted(second.confirmed_user_ids) == [101, 102]
+
+
+@pytest.mark.smoke
+@pytest.mark.asyncio
+async def test_smoke_heartbeat_rejects_second_partner(monkeypatch) -> None:
+    """A user already in heartbeat cannot confirm another match."""
+    match = SimpleNamespace(
+        id=302,
+        user_low=101,
+        user_high=103,
+        status="mutual",
+        score=0.9,
+        score_breakdown={},
+        updated_at=None,
+    )
+    u_low = SimpleNamespace(
+        id=101,
+        onboarding_stage="active",
+        heartbeat_match_id=301,
+        updated_at=None,
+    )
+    u_high = SimpleNamespace(
+        id=103,
+        onboarding_stage="active",
+        heartbeat_match_id=None,
+        updated_at=None,
+    )
+
+    class _DB:
+        async def scalar(self, *_a, **_k):
+            # FOR UPDATE match, then both users for eligibility.
+            if not hasattr(self, "_n"):
+                self._n = 0
+            seq = [match, u_low, u_high]
+            i = self._n
+            self._n += 1
+            return seq[i] if i < len(seq) else None
+
+        async def scalars(self, *_a, **_k):
+            return iter([])
+
+        async def commit(self) -> None:
+            return None
+
+    async def _other_hb(_db, user_id: int):
+        return 301 if user_id == 101 else None
+
+    monkeypatch.setattr(
+        "app.services.decision_engine.event_service.log",
+        lambda *_a, **_k: None,
+    )
+    monkeypatch.setattr("app.services.decision_engine.cache_delete", lambda *_a, **_k: None)
+    monkeypatch.setattr(
+        decision_engine_service,
+        "_active_heartbeat_match_id",
+        _other_hb,
+    )
+
+    with pytest.raises(ValueError, match="只能有一个心动对象"):
+        await decision_engine_service.confirm_heartbeat(db=_DB(), match_id=302, user_id=101)
 
 
 # ── Deterministic scoring boundary ───────────────────────────────────────────

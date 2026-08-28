@@ -2,227 +2,189 @@ import { useState } from "react";
 import type { MatchItem } from "../api/match";
 import { AvatarPlaceholder } from "./AvatarPlaceholder";
 import { FeedbackModal } from "./FeedbackModal";
+import { matchStatusLabel, scoreKeyLabel } from "../utils/displayLabels";
 
-function IconHeart({ filled = false }: { filled?: boolean }) {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill={filled ? "#FF3B5C" : "none"} stroke={filled ? "#FF3B5C" : "white"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-    </svg>
-  );
+function displayName(item: MatchItem) {
+  return item.profile?.nickname || `用户 ${item.candidate_user_id}`;
 }
 
-function IconX() {
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="18" y1="6" x2="6" y2="18" />
-      <line x1="6" y1="6" x2="18" y2="18" />
-    </svg>
-  );
-}
-
-function IconPin() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-      <circle cx="12" cy="10" r="3" />
-    </svg>
-  );
-}
-
-function candidateName(id: number) {
-  const names = ["晓雨", "俊杰", "思琪", "浩然", "雨涵", "子轩", "梦婷", "嘉辉", "诗涵", "宇航"];
-  return names[id % names.length];
-}
-
-function candidateAge(id: number) {
-  return 25 + (id % 12);
-}
-
-function candidateLocation(id: number) {
-  const locs = ["上海", "北京", "广州", "深圳", "杭州"];
-  return locs[id % locs.length];
+function metaLine(item: MatchItem) {
+  const bits: string[] = [];
+  if (item.profile?.age) bits.push(`${item.profile.age}岁`);
+  if (item.profile?.occupation) bits.push(item.profile.occupation);
+  if (item.profile?.location) bits.push(item.profile.location);
+  if (item.profile?.distance_label) bits.push(item.profile.distance_label);
+  return bits.join(" · ");
 }
 
 type Props = {
   item: MatchItem;
+  index?: number;
+  perActionPrice?: number;
+  hasCoverage?: boolean;
   onSelect?: () => void;
   onLike?: () => void;
   onPass?: () => void;
   onConfirm?: () => void;
+  onUnlockPhoto?: () => void;
   confirmPending?: boolean;
 };
 
-export function MatchCard({ item, onSelect, onLike, onPass, onConfirm, confirmPending = false }: Props) {
-  const name = candidateName(item.candidate_user_id);
-  const age = candidateAge(item.candidate_user_id);
-  const location = candidateLocation(item.candidate_user_id);
+export function MatchCard({
+  item,
+  index = 0,
+  perActionPrice = 10,
+  hasCoverage = false,
+  onSelect,
+  onPass,
+  onConfirm,
+  onUnlockPhoto,
+  confirmPending = false,
+}: Props) {
+  const name = displayName(item);
+  const meta = metaLine(item);
   const pct = Math.round(item.score * 100);
-
+  const unlocked = Boolean(item.photo_unlocked || hasCoverage);
+  const photoUrl = unlocked ? item.profile?.photo_url : null;
   const [showFeedback, setShowFeedback] = useState(false);
-  const [imageError, setImageError] = useState(false);
 
   return (
-    <div className="w-full">
-      {/* Main Card - Tinder Style */}
+    <div className="w-full px-4 mb-4">
       <div
-        className="relative overflow-hidden cursor-pointer"
+        className="overflow-hidden"
         style={{
           borderRadius: "var(--radius-xl)",
           boxShadow: "var(--shadow-md)",
           background: "var(--color-bg-card)",
         }}
-        onClick={onSelect}
       >
-        {/* Image Area - 70% of card */}
-        <div
-          className="relative w-full"
-          style={{ height: "400px" }}
-        >
-          {/* Avatar as placeholder image */}
-          {!imageError ? (
-            <div
-              className="w-full h-full flex items-center justify-center"
-              style={{
-                background: "linear-gradient(180deg, #a8a8a8 0%, #e8e8e8 50%, #d4d4d4 100%)",
-              }}
-            >
-              <AvatarPlaceholder name={`${name} ${item.candidate_user_id}`} size={160} />
-            </div>
-          ) : (
-            <div
-              className="w-full h-full flex items-center justify-center"
-              style={{ background: "linear-gradient(180deg, #f0f0f0, #e0e0e0)" }}
-            >
-              <AvatarPlaceholder name={`${name} ${item.candidate_user_id}`} size={140} />
-            </div>
-          )}
-
-          {/* Gradient Overlay */}
-          <div
-            className="absolute inset-x-0 bottom-0"
-            style={{
-              height: "50%",
-              background: "linear-gradient(to top, rgba(0,0,0,0.7) 0%, rgba(0,0,0,0.2) 40%, transparent 100%)",
-            }}
-          />
-
-          {/* Info Overlay */}
-          <div className="absolute bottom-0 left-0 right-0 px-5 pb-5">
-            <div className="flex items-end justify-between">
-              <div className="flex-1 min-w-0">
-                <h2 className="text-[28px] font-bold text-white leading-tight">
-                  {name}, <span className="font-medium">{age}</span>
-                </h2>
-                <div className="flex items-center gap-1 mt-1">
-                  <IconPin />
-                  <span className="text-sm text-white/80">{location}</span>
+        <div className="p-4" onClick={onSelect}>
+          <div className="flex items-start gap-3">
+            <div className="relative shrink-0" style={{ width: 52, height: 52 }}>
+              {photoUrl ? (
+                <img
+                  src={photoUrl}
+                  alt=""
+                  className="w-full h-full object-cover"
+                  style={{ borderRadius: "50%" }}
+                />
+              ) : (
+                <div
+                  className="w-full h-full flex items-center justify-center relative overflow-hidden"
+                  style={{
+                    borderRadius: "50%",
+                    background: "linear-gradient(180deg, #d0d0d0, #ececec)",
+                    filter: unlocked ? undefined : "none",
+                  }}
+                >
+                  <AvatarPlaceholder name={`${name} ${item.candidate_user_id}`} size={52} />
+                  {!unlocked && (
+                    <div
+                      className="absolute inset-0 flex items-center justify-center text-[10px] font-semibold text-white"
+                      style={{ background: "rgba(0,0,0,0.45)", borderRadius: "50%" }}
+                    >
+                      锁
+                    </div>
+                  )}
                 </div>
-              </div>
-              
-              {/* Match Score Badge */}
-              <div
-                className="shrink-0 px-3 py-1.5 rounded-full"
-                style={{ background: "rgba(255,255,255,0.25)", backdropFilter: "blur(8px)" }}
-              >
-                <span className="text-sm font-bold text-white">{pct}%</span>
-              </div>
+              )}
             </div>
-          </div>
-        </div>
 
-        {/* AI Insight - Minimal inline badge */}
-        {item.ai_reason_text && (
-          <div 
-            className="px-4 py-3 border-t"
-            style={{ borderColor: "var(--color-border-light)", background: "var(--color-bg-page)" }}
-          >
-            <div className="flex items-center gap-2">
-              <div
-                className="w-6 h-6 rounded-full flex items-center justify-center"
-                style={{ background: "linear-gradient(135deg, var(--color-primary), var(--color-primary-dark))" }}
-              >
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="white">
-                  <path d="M12 2l2.09 6.26L20 10l-5.91 1.74L12 18l-2.09-6.26L4 10l5.91-1.74z" />
-                </svg>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-baseline gap-2">
+                <h3 className="text-base font-semibold truncate" style={{ color: "var(--color-text-primary)" }}>
+                  {name}
+                </h3>
+                {item.profile?.verification_status === "verified" && (
+                  <span className="text-[10px]" style={{ color: "var(--color-primary)" }}>已认证</span>
+                )}
+                <span className="ml-auto text-[10px]" style={{ color: "var(--color-text-tertiary)" }}>
+                  {matchStatusLabel(item.status)}
+                </span>
               </div>
-              <p className="text-sm text-gray-600 truncate flex-1">
-                {item.ai_reason_text.length > 60 
-                  ? item.ai_reason_text.slice(0, 60) + "..." 
-                  : item.ai_reason_text}
+              {meta ? (
+                <p className="text-xs mt-0.5" style={{ color: "var(--color-text-tertiary)" }}>{meta}</p>
+              ) : null}
+              <p className="text-sm font-semibold mt-1" style={{ color: "var(--color-primary)" }}>
+                匹配 {pct}% · 意向顺位第 {index + 1} 位
               </p>
             </div>
           </div>
-        )}
-      </div>
 
-      {/* Action Buttons - Tinder style */}
-      <div className="flex items-center justify-center gap-6 mt-4">
-        {/* Pass Button */}
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); onPass?.(); }}
-          className="flex items-center justify-center transition active:scale-95"
-          style={{
-            width: "64px",
-            height: "64px",
-            borderRadius: "50%",
-            background: "white",
-            boxShadow: "var(--shadow-md)",
-            border: "2px solid var(--color-border)",
-          }}
-        >
-          <IconX />
-        </button>
+          {item.ai_reason_text ? (
+            <p className="text-sm mt-3 line-clamp-3" style={{ color: "var(--color-text-secondary)" }}>
+              {item.ai_reason_text}
+            </p>
+          ) : null}
 
-        {/* Super Like Button */}
-        <button
-          type="button"
-          onClick={(e) => { e.stopPropagation(); onLike?.(); }}
-          className="flex items-center justify-center transition active:scale-95"
-          style={{
-            width: "56px",
-            height: "56px",
-            borderRadius: "50%",
-            background: "linear-gradient(135deg, var(--color-primary), var(--color-primary-dark))",
-            boxShadow: "var(--shadow-lg)",
-          }}
-        >
-          <IconHeart filled />
-        </button>
+          {item.profile?.matched_preferences && item.profile.matched_preferences.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mt-3">
+              {item.profile.matched_preferences.slice(0, 4).map((tag) => (
+                <span
+                  key={tag}
+                  className="text-[11px] px-2 py-0.5 rounded-full"
+                  style={{ background: "var(--color-bg-muted)", color: "var(--color-text-secondary)" }}
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          )}
 
-        {/* Confirm Button (optional) */}
-        {onConfirm && (
+          {item.score_breakdown && Object.keys(item.score_breakdown).length > 0 && (
+            <div className="flex flex-wrap gap-2 mt-3 text-[10px]" style={{ color: "var(--color-text-tertiary)" }}>
+              {Object.entries(item.score_breakdown).slice(0, 4).map(([k, v]) => (
+                <span key={k}>{scoreKeyLabel(k)} {Math.round(v * 100)}%</span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="px-4 pb-4 space-y-2">
+          {!unlocked && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onUnlockPhoto?.();
+              }}
+              className="w-full py-2.5 text-sm font-medium rounded-xl"
+              style={{
+                border: "1px solid var(--color-primary)",
+                color: "var(--color-primary)",
+                background: "transparent",
+              }}
+            >
+              申请看照片 · ¥{perActionPrice}（演示支付）
+            </button>
+          )}
           <button
             type="button"
-            onClick={(e) => { e.stopPropagation(); onConfirm(); }}
             disabled={confirmPending}
-            className="flex items-center justify-center transition active:scale-95 disabled:opacity-50"
-            style={{
-              width: "48px",
-              height: "48px",
-              borderRadius: "50%",
-              background: "var(--color-bg-page)",
-              boxShadow: "var(--shadow-sm)",
-              border: "1px solid var(--color-border)",
+            onClick={(e) => {
+              e.stopPropagation();
+              onConfirm?.();
             }}
+            className="w-full py-2.5 text-sm font-semibold rounded-xl text-white disabled:opacity-50"
+            style={{ background: "linear-gradient(135deg, var(--color-primary), var(--color-primary-dark))" }}
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--color-text-secondary)" strokeWidth="2">
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
+            {confirmPending ? "处理中..." : "确认感兴趣"}
           </button>
-        )}
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setShowFeedback(true);
+              onPass?.();
+            }}
+            className="w-full py-2 text-xs font-medium"
+            style={{ color: "var(--color-text-secondary)" }}
+          >
+            不合适 / 告诉助手
+          </button>
+        </div>
       </div>
 
-      {/* Feedback button */}
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); setShowFeedback(true); }}
-        className="w-full mt-3 py-2 text-xs font-medium text-gray-400 transition hover:text-gray-500"
-      >
-        不太合适？
-      </button>
-
-      {/* Feedback modal */}
       {showFeedback && (
         <FeedbackModal
           matchId={item.id}

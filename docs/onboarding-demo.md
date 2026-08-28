@@ -92,6 +92,7 @@ App launch
   - [跳过] always available → back to Discover
   - iOS: 在“会话历史”点击“清空全部历史”后，会同步清掉聊天历史、人格画像、embedding 和记忆，并重新进入 `/onboarding`，但不会重新走 `/intro`
   - Extract button appears: covered_topics >= 4 OR message_count >= 8
+  - ha2 (`projects/` web + mini): progress starts at **0% / 0/6** (user text only). 「我说完了 · 生成画像」stays disabled until local `can_extract` (6/6, or ≥4 topics, or ≥8 user messages) with copy「再聊几轮后可生成画像（已覆盖 x/6）」
   - On successful extraction → /onboarding-review
 
 /onboarding-review (提炼-确认-可编辑):
@@ -107,13 +108,15 @@ DiscoverPage (AI tab, after intro seen):
   - Quick-jump buttons: 建立AI档案 → /onboarding | 查看合拍对象 → /matches
 ```
 
-导航结构（3-tab互斥）:
-- 无 heartbeat：专属AI | 合拍 | 我的
-- 有 heartbeat：专属AI | 心动 | 我的
+导航结构（临时 4-tab）:
+- 专属AI | 合拍 | 心动 | 我的（合拍与心动同时展示）
+- 双方确认至 heartbeat 后跳转心动 tab；无 heartbeat 时心动为空态
 
-合拍页子tab（P1）:
-- "合拍候选"：匹配列表，含优先级排序（▲▼）和等待时限 pill
-- "收到的心动"：对方已确认感兴趣、等待当前用户回应的列表；由 `GET /api/v1/match/{user_id}/received-interests` 驱动
+合拍页子tab（对齐 iOS）:
+- "合拍候选"：匹配列表（信息卡 + 照片锁 + 确认感兴趣 / 反馈）；确定性评分
+- "已表达"：我已确认、等待对方回应（`GET /api/v1/match/expressed-interests`）
+- "收到的心动"：对方先确认感兴趣（`GET /api/v1/match/received-interests`）
+- 套餐演示支付：A 三年保障包 ¥2000 / B 按次 ¥10 / C 永久会员 ¥500
 
 我的页新增（P1）:
 - 真实性资料管理分组（已提交 / 待补充），文字档案已验证，照片/虚拟形象可上传
@@ -123,10 +126,17 @@ Decision 页改进（P1）:
 - 心动按钮在 mutual 状态显示"确认心动，开始专属旅程"
 - 未满足条件时 hint 以 · 分隔多条原因
 
-当前 iOS 心动页说明:
-- 产品目标是双边真实聊天 + AI 辅助
-- iOS 当前通过 heartbeat API 展示真实双方消息流
-- AI 只生成开场或回复草稿，用户确认前不会自动发送，也不能冒充匹配对象
+当前 iOS / 小程序 / ha 心动页说明:
+- PDF 目标：双方确认进入心动后进入「心动」私人空间（现临时为独立 Tab），核心是 **对话 + 状态更新 + 任务建议**，AI 全程辅助表达与撮合（工具箱）
+- 产品实现：双边真实聊天 + AI sidecar 草稿（不自动发送、不冒充对方）；「下一步」芯片按本地消息状态确定性派生，只触发 AI 草稿 intent，**不改** `pending→mutual→heartbeat→closed`
+- iOS `RelationshipChatView`、根小程序 `pages/chat`、ha `ChatPage` 均走 heartbeat API：
+  - `GET /heartbeat/matches`
+  - `GET|POST /heartbeat/{match_id}/messages`
+  - `POST /heartbeat/{match_id}/ai-suggestions`（开场白/回复/冷场急救/约会建议/关系推进）
+- 临时 4-tab：合拍与心动同时展示；无 `heartbeat` 时心动为空态；有 `heartbeat` 可进工作台
+- Demo：登录 **103** 或 **104** 可直接看到已 seed 的一位心动对象与示例私聊
+- PDF 工具箱映射：恋爱全案管家→约会建议；挽回/急救→冷场急救；情感资产保险箱仍为缺口（无独立记忆库 API）
+- ha2（`projects/`）心动 Tab 仍走本地 `/api/crush*`，不接 Harmonix heartbeat（见 `docs/ha2-miniprogram.md`）
 
 ## 2.1) P2 UI additions (Week 3) — superseded in Discover tab by P3
 
@@ -169,7 +179,7 @@ Open `http://localhost:5173`.
 | **101** 苏菲亚 | 多位异性候选人（pending） | 109 等待回应 | 102 / 104 / 113 | **111** 已是 `mutual`（Decision 绿横幅，可继续点 heartbeat） |
 | **103** 或 **104** | — | — | — | 两人已是 `heartbeat`（导航切到「心动」tab，有示例私聊） |
 
-Login contract (dev, when `WECHAT_APP_ID` unset): `POST /auth/wx_login` with `code: "101"` … `"115"` maps to seeded `openid` = that string. Frontend header quick buttons and iOS Debug「设置 → Demo 快速切换」use this.
+Login contract (demo allowlist): `POST /auth/wx_login` with `code: "101"` … `"115"` (or `demo_101`) issues a JWT for that seeded user. Works even when `WECHAT_*` is set if `APP_ENV!=production` **or** `ALLOW_DEMO_LOGIN=true` (prod compose sets the flag). Random/non-allowlisted codes still go through real WeChat jscode2session. Frontend header quick buttons and iOS Debug「设置 → Demo 快速切换」use this. `/ha` web has **no** email/password — that is ha2 (`/ha2`).
 
 **Production re-seed** (only wipes users 101–115; other accounts kept; colliding openids renamed to `legacy_*`):
 
@@ -226,12 +236,12 @@ To demo the Discover companion chat:
 
 ### 3.4 P1 feature walkthrough (after basic flow)
 
-**合拍 dual sub-tabs:**
+**合拍三子 tab:**
 
-13. Go to 合拍 tab for user `101` — verify two sub-tabs: "合拍候选" and "收到的心动".
-14. Switch to user `102`. Confirm interest in user `101` from Matches.
+13. Go to 合拍 tab for user `101` — verify sub-tabs: "合拍候选" / "已表达" / "收到的心动".
+14. Switch to user `102`. Confirm interest in user `101` from Matches（候选移入「已表达」）.
 15. Switch back to `101` — "收到的心动" sub-tab now shows `102`'s pending interest.
-16. Use ▲▼ priority buttons on a candidate card in "合拍候选" to reorder by `interest_priority`.
+16. Optional: open「套餐」试 A/B/C 演示支付；无会员时「申请看照片」走 B ¥10.
 
 **Profile authenticity section:**
 
@@ -367,23 +377,23 @@ These three scripts provide detailed narratives covering different relationship 
 
 ## 6) Demo user registry
 
-| ID  | 昵称   | 性别 | 年龄 | 城市         |
-|-----|--------|------|------|--------------|
-| 101 | 苏菲亚 | 女   | 28   | Shanghai, CN |
-| 102 | 詹姆斯 | 男   | 30   | Beijing, CN  |
-| 103 | 艾米丽 | 女   | 26   | Guangzhou, CN|
-| 104 | 凯文   | 男   | 32   | Shenzhen, CN |
-| 105 | 莉莉   | 女   | 29   | Chengdu, CN  |
-| 106 | Eric   | 男   | 27   | Hangzhou, CN (非主要demo) |
-| 107 | 迈克尔 | 男   | 31   | Nanjing, CN  |
-| 108 | 莎拉   | 女   | 25   | Wuhan, CN    |
-| 109 | 大卫   | 男   | 34   | Xi'an, CN    |
-| 110 | 克洛伊 | 女   | 27   | Chongqing, CN|
-| 111 | 丹尼尔 | 男   | 29   | Suzhou, CN   |
-| 112 | 杰西卡 | 女   | 30   | Tianjin, CN  |
-| 113 | 马修   | 男   | 28   | Changsha, CN |
-| 114 | 瑞秋   | 女   | 26   | Dongguan, CN |
-| 115 | 威廉   | 男   | 33   | Shenyang, CN |
+| ID  | 昵称   | 性别 | 年龄 | 城市 |
+|-----|--------|------|------|------|
+| 101 | 苏菲亚 | 女   | 28   | 上海 |
+| 102 | 詹姆斯 | 男   | 30   | 北京 |
+| 103 | 艾米丽 | 女   | 26   | 广州 |
+| 104 | 凯文   | 男   | 32   | 深圳 |
+| 105 | 莉莉   | 女   | 29   | 成都 |
+| 106 | 艾瑞克 | 男   | 27   | 杭州（非主要 demo） |
+| 107 | 大卫   | 男   | 34   | 南京 |
+| 108 | 艾莉丝 | 女   | 25   | 武汉 |
+| 109 | 汤姆   | 男   | 29   | 西安 |
+| 110 | 柔伊   | 女   | 31   | 重庆 |
+| 111 | 迈克尔 | 男   | 28   | 苏州 |
+| 112 | 菲奥娜 | 女   | 27   | 厦门 |
+| 113 | 理查德 | 男   | 33   | 长沙 |
+| 114 | 格蕾丝 | 女   | 30   | 青岛 |
+| 115 | 卢卡斯 | 男   | 26   | 大连 |
 
 ## 7) Related docs
 

@@ -61,8 +61,9 @@
         </view>
         <!-- User message -->
         <view wx:else class="msg-row msg-row--user">
-          <view class="bubble bubble--user">
-            <text class="bubble-text bubble-text--user">{{item.text}}</text>
+          <view class="bubble bubble--user {{item.streaming ? 'bubble--streaming' : ''}}">
+            <text class="bubble-text bubble-text--user">{{item.text || '正在聆听…'}}</text>
+            <text wx:if="{{item.streaming}}" class="stream-cursor {{cursorVisible ? 'cursor-visible' : 'cursor-hidden'}}">|</text>
           </view>
         </view>
       </block>
@@ -130,7 +131,7 @@
   <view class="input-bar">
     <input
       class="chat-input"
-      placeholder="{{isStreaming ? 'AI 正在回复...' : '说点关于你的事…'}}"
+      placeholder="{{isStreaming ? '助手正在回复...' : '说点关于你的事…'}}"
       placeholder-class="chat-input-placeholder"
       value="{{draft}}"
       disabled="{{isStreaming || extracting || sessionLoading}}"

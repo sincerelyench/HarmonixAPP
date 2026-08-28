@@ -103,7 +103,7 @@ export function streamCompanionChat(
             } else if (event.type === "done") {
               onDone();
             } else if (event.type === "error") {
-              onError(event.message ?? "AI 暂时不可用");
+              onError(event.message ?? "助手暂时不可用");
             }
           } catch {
             // ignore malformed SSE lines

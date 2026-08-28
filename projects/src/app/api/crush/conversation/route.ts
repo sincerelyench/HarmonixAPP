@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { crushId, role, content, aiTool, aiMessage } = body as {
       crushId: string;
-      role: "user" | "assistant" | "ai_tool";
+      role: "user" | "assistant" | "ai_tool" | "partner";
       content: string;
       aiTool?: string;
       aiMessage?: string;

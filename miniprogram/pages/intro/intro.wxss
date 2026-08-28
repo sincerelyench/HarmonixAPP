@@ -244,3 +244,38 @@
   border: none;
   box-shadow: none;
 }
+.consent-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8rpx;
+  padding: 4rpx 0;
+}
+.check-box {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 8rpx;
+  border: 2rpx solid #cbd5e1;
+  background: #fff;
+  color: #fff;
+  font-size: 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 4rpx;
+  flex-shrink: 0;
+}
+.check-box--on {
+  background: var(--color-primary-dark, #8B3A3A);
+  border-color: var(--color-primary-dark, #8B3A3A);
+}
+.check-text {
+  font-size: 24rpx;
+  color: #64748b;
+}
+.check-link {
+  font-size: 24rpx;
+  color: var(--color-primary-dark, #8B3A3A);
+  font-weight: 600;
+}

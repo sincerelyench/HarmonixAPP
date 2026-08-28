@@ -1,7 +1,7 @@
 import PhotosUI
 import SwiftUI
 
-/// AI Tab mode: user-authored virtual ideal partner (describe → chat).
+/// AI Tab mode: virtual ideal partner grounded in communication portrait.
 /// UI title follows viewer gender (女友 / 男友 / 对象); API mode key stays ideal_girlfriend.
 struct IdealGirlfriendView: View {
     @Bindable var store: AppStore
@@ -10,12 +10,16 @@ struct IdealGirlfriendView: View {
     @State private var descriptionText = ""
     @State private var personalityText = ""
     @State private var tags: [String] = []
+    @State private var chipTags: [String] = IdealGirlfriendView.suggestedTags
     @State private var photoURL: String?
     @State private var ready = false
     @State private var editing = true
     @State private var saving = false
     @State private var uploading = false
     @State private var loadError: String?
+    @State private var portraitLine = ""
+    @State private var hasPortrait = false
+    @State private var fromPortrait = false
     @State private var messages: [ChatMessage] = []
     @State private var draft = ""
     @State private var sessionID: String?
@@ -79,10 +83,21 @@ struct IdealGirlfriendView: View {
                         .foregroundStyle(HXColor.accent)
                 }
             }
-            Text("先描述理想对象（外貌/气质/价值观）与性格，可上传形象参考照片，再开始互动。不做匹配打分。")
+            Text("初始人设来自档案理想对象画像；可上传照片作为虚拟伴侣形象并对话。不做匹配打分。")
                 .font(.caption)
                 .foregroundStyle(HXColor.textSecondary)
                 .lineSpacing(2)
+            if !portraitLine.isEmpty {
+                Text(portraitLine)
+                    .font(.caption2)
+                    .foregroundStyle(HXColor.textTertiary)
+                    .lineSpacing(2)
+            } else if editing {
+                Text("暂无足够画像来源，请先在「完善档案」中补充理想对象画像。")
+                    .font(.caption2)
+                    .foregroundStyle(HXColor.statusRed)
+                    .lineSpacing(2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .hxCard()
@@ -98,11 +113,23 @@ struct IdealGirlfriendView: View {
                 .padding(10)
                 .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 12))
 
-            Text("性格标签")
+            HStack {
+                Text("性格标签（画像建议优先）")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(HXColor.textSecondary)
+                Spacer()
+                Button("应用画像性格") {
+                    Task { await applyPortrait() }
+                }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(HXColor.textSecondary)
+                .foregroundStyle(HXColor.accent)
+                .disabled(!hasPortrait || saving)
+            }
+            Text("点选添加，再点或点 × 删除")
+                .font(.caption2)
+                .foregroundStyle(HXColor.textTertiary)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 8)], spacing: 8) {
-                ForEach(Self.suggestedTags, id: \.self) { tag in
+                ForEach(chipTags, id: \.self) { tag in
                     let on = tags.contains(tag)
                     Button {
                         if on {
@@ -111,21 +138,30 @@ struct IdealGirlfriendView: View {
                             tags.append(tag)
                         }
                     } label: {
-                        Text(tag)
-                            .font(.caption.weight(.semibold))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 7)
-                            .background(on ? HXColor.accent : HXColor.cardBackgroundMuted, in: Capsule())
-                            .foregroundStyle(on ? Color.white : HXColor.textSecondary)
+                        HStack(spacing: 4) {
+                            Text(tag)
+                                .font(.caption.weight(.semibold))
+                            if on {
+                                Text("×")
+                                    .font(.caption.weight(.bold))
+                                    .opacity(0.9)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .padding(.horizontal, on ? 10 : 8)
+                        .background(on ? HXColor.accent : HXColor.cardBackgroundMuted, in: Capsule())
+                        .foregroundStyle(on ? Color.white : HXColor.textSecondary)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(on ? "移除\(tag)" : "添加\(tag)")
                 }
             }
 
             Text("性格补充")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(HXColor.textSecondary)
-            TextField("自由描述性格…", text: $personalityText)
+            TextField("画像建议会自动填入，可微调…", text: $personalityText)
                 .padding(10)
                 .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 12))
 
@@ -144,12 +180,25 @@ struct IdealGirlfriendView: View {
                         .frame(width: 56, height: 56)
                         .overlay(Text("无照片").font(.caption2).foregroundStyle(HXColor.textTertiary))
                 }
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    Text(uploading ? "上传中…" : "上传形象参考照片")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(HXColor.accent)
+                VStack(alignment: .leading, spacing: 4) {
+                    PhotosPicker(selection: $photoItem, matching: .images) {
+                        Text(uploading ? "上传中…" : (photoURL == nil ? "上传形象参考照片" : "更换形象参考照片"))
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(HXColor.accent)
+                    }
+                    .disabled(uploading)
+                    if photoURL != nil {
+                        Button("移除照片") {
+                            Task { await clearPhoto() }
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(HXColor.textTertiary)
+                        .disabled(uploading || saving)
+                    }
+                    Text("照片仅作虚拟伴侣形象参考，不做匹配打分")
+                        .font(.caption2)
+                        .foregroundStyle(HXColor.textTertiary)
                 }
-                .disabled(uploading)
             }
 
             Button {
@@ -168,14 +217,42 @@ struct IdealGirlfriendView: View {
     }
 
     private var profileSummaryCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(descriptionText)
-                .font(.subheadline)
-                .foregroundStyle(HXColor.textPrimary)
-                .lineLimit(3)
-            Text(tags.joined(separator: " · ") + (photoURL != nil ? " · 已上传照片" : ""))
+        HStack(alignment: .top, spacing: 12) {
+            Group {
+                if let photoURL, let url = URL(string: photoURL) {
+                    AsyncImage(url: url) { img in
+                        img.resizable().scaledToFill()
+                    } placeholder: {
+                        Color.gray.opacity(0.15)
+                    }
+                } else {
+                    Color.gray.opacity(0.12)
+                        .overlay(
+                            Text(String(partnerRole.pageTitle.prefix(1)))
+                                .font(.title3.weight(.semibold))
+                                .foregroundStyle(HXColor.textTertiary)
+                        )
+                }
+            }
+            .frame(width: 64, height: 64)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text(partnerRole.pageTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(HXColor.textPrimary)
+                Text(descriptionText)
+                    .font(.subheadline)
+                    .foregroundStyle(HXColor.textPrimary)
+                    .lineLimit(3)
+                Text(
+                    tags.joined(separator: " · ")
+                        + (fromPortrait ? " · 性格来自画像" : "")
+                        + (photoURL != nil ? " · 形象参考已设" : "")
+                )
                 .font(.caption)
                 .foregroundStyle(HXColor.textTertiary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .hxCard()
@@ -184,8 +261,12 @@ struct IdealGirlfriendView: View {
     private var conversationCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(messages) { msg in
-                HStack {
-                    if msg.role == "user" { Spacer(minLength: 40) }
+                HStack(alignment: .top, spacing: 8) {
+                    if msg.role == "user" {
+                        Spacer(minLength: 40)
+                    } else {
+                        personaAvatar(size: 28)
+                    }
                     Text(msg.content.isEmpty && msg.streaming ? "…" : msg.content)
                         .font(.system(size: 15))
                         .foregroundStyle(msg.role == "user" ? HXColor.userBubbleText : HXColor.textPrimary)
@@ -195,6 +276,28 @@ struct IdealGirlfriendView: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    @ViewBuilder
+    private func personaAvatar(size: CGFloat) -> some View {
+        Group {
+            if let photoURL, let url = URL(string: photoURL) {
+                AsyncImage(url: url) { img in
+                    img.resizable().scaledToFill()
+                } placeholder: {
+                    Color.gray.opacity(0.15)
+                }
+            } else {
+                Circle()
+                    .fill(HXColor.cardBackgroundMuted)
+                    .overlay(
+                        Text("✨")
+                            .font(.system(size: size * 0.45))
+                    )
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
     }
 
     private var composerBar: some View {
@@ -222,22 +325,45 @@ struct IdealGirlfriendView: View {
     private var canSave: Bool {
         let desc = descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
         let ptext = personalityText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return desc.count >= 4 && (!tags.isEmpty || ptext.count >= 2)
+        return desc.count >= 4 && (!tags.isEmpty || ptext.count >= 2 || hasPortrait)
+    }
+
+    private func applyLoadedProfile(_ profile: IdealGirlfriendProfileResponse) {
+        let nextTags = profile.personalityTags.isEmpty
+            ? profile.suggestedPersonalityTags
+            : profile.personalityTags
+        descriptionText = profile.description.isEmpty
+            ? profile.suggestedDescription
+            : profile.description
+        personalityText = profile.personalityText.isEmpty
+            ? profile.suggestedPersonalityText
+            : profile.personalityText
+        tags = nextTags
+        var chips = nextTags
+        for t in Self.suggestedTags where !chips.contains(t) {
+            chips.append(t)
+            if chips.count >= 16 { break }
+        }
+        chipTags = chips.isEmpty ? Self.suggestedTags : chips
+        photoURL = profile.photoUrl
+        ready = profile.ready
+        hasPortrait = profile.portrait.hasPersonalitySource
+        portraitLine = profile.portrait.sourceLine
+        fromPortrait = profile.personalityFromPortrait
     }
 
     private func load() async {
         do {
             let profile = try await store.idealGirlfriendService.getProfile()
-            descriptionText = profile.description
-            personalityText = profile.personalityText
-            tags = profile.personalityTags
-            photoURL = profile.photoUrl
-            ready = profile.ready
+            applyLoadedProfile(profile)
             editing = !profile.ready
             loadError = nil
             if profile.ready {
                 let session = try await store.idealGirlfriendService.getSession()
                 sessionID = session.sessionId
+                if let sessionPhoto = session.photoUrl, !sessionPhoto.isEmpty {
+                    photoURL = sessionPhoto
+                }
                 if !session.history.isEmpty {
                     messages = session.history.enumerated().map { idx, h in
                         ChatMessage(
@@ -255,7 +381,7 @@ struct IdealGirlfriendView: View {
         }
     }
 
-    private func save() async {
+    private func applyPortrait() async {
         saving = true
         defer { saving = false }
         do {
@@ -263,9 +389,35 @@ struct IdealGirlfriendView: View {
                 description: descriptionText.trimmingCharacters(in: .whitespacesAndNewlines),
                 personalityTags: tags,
                 personalityText: personalityText.trimmingCharacters(in: .whitespacesAndNewlines),
-                photoURL: photoURL
+                photoURL: photoURL,
+                applyPortrait: true
             )
-            ready = profile.ready
+            applyLoadedProfile(profile)
+            store.showToast("已应用理想对象画像性格")
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func save() async {
+        saving = true
+        defer { saving = false }
+        do {
+            let emptyPersonality = tags.isEmpty
+                && personalityText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let profile = try await store.idealGirlfriendService.putProfile(
+                description: descriptionText.trimmingCharacters(in: .whitespacesAndNewlines),
+                personalityTags: tags,
+                personalityText: personalityText.trimmingCharacters(in: .whitespacesAndNewlines),
+                photoURL: photoURL,
+                applyPortrait: emptyPersonality && hasPortrait
+            )
+            applyLoadedProfile(profile)
+            guard profile.ready else {
+                editing = true
+                store.errorMessage = "档案未就绪：需要画像性格来源与有效描述"
+                return
+            }
             editing = false
             let session = try await store.idealGirlfriendService.getSession()
             sessionID = session.sessionId
@@ -296,7 +448,19 @@ struct IdealGirlfriendView: View {
             )
             photoURL = res.photoUrl
             ready = res.profile.ready
-            store.showToast("照片已上传")
+            store.showToast("照片已上传，将作为虚拟伴侣形象")
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func clearPhoto() async {
+        uploading = true
+        defer { uploading = false }
+        do {
+            let profile = try await store.idealGirlfriendService.deletePhoto()
+            applyLoadedProfile(profile)
+            store.showToast("已移除形象照片")
         } catch {
             store.errorMessage = error.localizedDescription
         }

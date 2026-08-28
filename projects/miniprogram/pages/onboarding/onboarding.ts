@@ -3,11 +3,15 @@ import { streamLlmChat, saveOnboarding, llmSummary } from '../../api/ai'
 import { updateProfile } from '../../api/match'
 import { createVoiceRecorder } from '../../utils/voice'
 import { toast } from '../../utils/toast'
+import { bindKeyboardHeightChange, composerBottomInset, readWindowMetrics } from '../../utils/windowMetrics'
 import {
   ARCHIVE_DIMENSIONS,
+  archiveCanExtract,
+  archiveExtractButtonLabel,
   archiveOpeningMessage,
   archiveProgressPercent,
   buildArchiveSystemPrompt,
+  countUserArchiveMessages,
   dimensionsFromCovered,
   inferCoveredFromMessages,
   type DimensionView,
@@ -16,6 +20,7 @@ import {
 interface Msg {
   role: 'user' | 'assistant'
   content: string
+  streaming?: boolean
 }
 
 interface IdealAspect {
@@ -235,10 +240,42 @@ Page({
     progress: 0,
     coveredCount: 0,
     totalDims: ARCHIVE_DIMENSIONS.length,
+    canExtract: false,
+    extractLabel: archiveExtractButtonLabel(false, 0),
+    pageHeight: 0,
+    keyboardHeight: 0,
+    composerInset: 0,
+    chatShellStyle: '',
   },
 
   _voice: null as ReturnType<typeof createVoiceRecorder> | null,
   _summaryRaw: null as Record<string, unknown> | null,
+  _voiceBubbleIndex: -1,
+  _offKeyboard: null as (() => void) | null,
+
+  _syncWindow(keyboardHeight?: number) {
+    const kb = keyboardHeight ?? this.data.keyboardHeight
+    const metrics = readWindowMetrics()
+    const inset = composerBottomInset(kb, metrics.safeBottom)
+    this.setData({
+      pageHeight: metrics.windowHeight,
+      keyboardHeight: kb,
+      composerInset: inset,
+      chatShellStyle: `height:${metrics.windowHeight}px;padding-bottom:${inset}px`,
+    })
+  },
+
+  onLoad() {
+    this._syncWindow(0)
+    this._offKeyboard = bindKeyboardHeightChange((height) => {
+      this._syncWindow(height)
+    })
+  },
+
+  onUnload() {
+    this._offKeyboard?.()
+    this._offKeyboard = null
+  },
 
   onShow() {
     const token = store.get('token')
@@ -250,15 +287,19 @@ Page({
       this._voice = createVoiceRecorder({
         onStart: () => {
           this.setData({ recording: true, liveCaption: '正在聆听…' })
+          this._upsertVoiceBubble('正在聆听…', { streaming: true })
         },
         onInterim: (text) => {
-          this.setData({ liveCaption: text || '正在聆听…', recording: true })
+          const show = text || '正在聆听…'
+          this.setData({ liveCaption: show, recording: true })
+          this._upsertVoiceBubble(show, { streaming: true })
         },
         onTranscript: (text) => {
           this.setData({ recording: false, liveCaption: '' })
-          void this._send(text)
+          void this._send(text, { reuseVoiceBubble: true })
         },
         onError: () => {
+          this._dropEmptyVoiceBubble()
           this.setData({ recording: false, liveCaption: '' })
         },
       })
@@ -287,12 +328,16 @@ Page({
   _refreshProgress(messages: Msg[]) {
     const coveredKeys = inferCoveredFromMessages(messages)
     const dimensions = dimensionsFromCovered(coveredKeys)
-    const progress = archiveProgressPercent(coveredKeys, messages.length)
+    const userCount = countUserArchiveMessages(messages)
+    const progress = archiveProgressPercent(coveredKeys, userCount)
+    const canExtract = archiveCanExtract(coveredKeys, userCount)
     this.setData({
       coveredKeys,
       dimensions,
       progress,
       coveredCount: coveredKeys.length,
+      canExtract,
+      extractLabel: archiveExtractButtonLabel(canExtract, coveredKeys.length),
     })
   },
 
@@ -331,26 +376,91 @@ Page({
 
   toggleMic() {
     if (!this._voice) return
-    if (this.data.recording) {
+    if (this.data.recording || this._voice.isRecording()) {
       this._voice.stop()
-      this.setData({ recording: false })
+      return
+    }
+    this.setData({ recording: true, liveCaption: '正在聆听…' })
+    this._upsertVoiceBubble('正在聆听…', { streaming: true })
+    this._voice.start()
+  },
+
+  _upsertVoiceBubble(text: string, opts?: { streaming?: boolean }) {
+    const show = (text || '').trim() || '正在聆听…'
+    const streaming = opts?.streaming !== false
+    const list = [...this.data.messages]
+    const idx = this._voiceBubbleIndex
+    if (idx >= 0 && idx < list.length && list[idx].role === 'user') {
+      list[idx] = { role: 'user', content: show, streaming }
     } else {
-      this._voice.start()
+      list.push({ role: 'user', content: show, streaming })
+      this._voiceBubbleIndex = list.length - 1
+    }
+    this.setData({
+      messages: list,
+      scrollInto: `m${list.length - 1}`,
+    })
+  },
+
+  _dropEmptyVoiceBubble() {
+    const idx = this._voiceBubbleIndex
+    if (idx < 0) return
+    const list = [...this.data.messages]
+    const cur = list[idx]
+    if (
+      cur?.role === 'user' &&
+      cur.streaming &&
+      (!cur.content.trim() || cur.content === '正在聆听…')
+    ) {
+      list.splice(idx, 1)
+      this._voiceBubbleIndex = -1
+      this.setData({ messages: list, liveCaption: '' })
     }
   },
 
-  async _send(text: string) {
+  async _send(text: string, opts?: { reuseVoiceBubble?: boolean }) {
     if (this.data.loading) return
-    const userMsg: Msg = { role: 'user', content: text }
-    const next = [...this.data.messages, userMsg, { role: 'assistant' as const, content: '' }]
+    const trimmed = text.trim()
+    if (!trimmed) return
+
+    let next: Msg[]
+    if (opts?.reuseVoiceBubble && this._voiceBubbleIndex >= 0) {
+      const idx = this._voiceBubbleIndex
+      this._voiceBubbleIndex = -1
+      next = this.data.messages.map((m, i) =>
+        i === idx ? { role: 'user', content: trimmed, streaming: false } : m,
+      )
+      next = [...next, { role: 'assistant', content: '', streaming: true }]
+    } else {
+      this._dropEmptyVoiceBubble()
+      this._voiceBubbleIndex = -1
+      next = [
+        ...this.data.messages.filter(
+          (m) =>
+            !(
+              m.role === 'user' &&
+              m.streaming &&
+              (!m.content.trim() || m.content === '正在聆听…')
+            ),
+        ),
+        { role: 'user', content: trimmed },
+        { role: 'assistant', content: '', streaming: true },
+      ]
+    }
+
     this.setData({
       messages: next,
       loading: true,
       scrollInto: `m${next.length - 1}`,
+      liveCaption: '',
     })
-    this._refreshProgress([...this.data.messages, userMsg])
+    const userOnly = next.filter((m) => m.role === 'user' || !m.streaming)
+    this._refreshProgress(userOnly)
 
-    const historyForPrompt = next.slice(0, -1)
+    const historyForPrompt = next
+      .slice(0, -1)
+      .filter((m) => !m.streaming)
+      .map((m) => ({ role: m.role, content: m.content }))
     const coveredKeys = inferCoveredFromMessages(historyForPrompt)
     const system = buildArchiveSystemPrompt(this.data.nickname, coveredKeys)
 
@@ -358,21 +468,23 @@ Page({
     try {
       const { promise } = streamLlmChat(
         'archive',
-        historyForPrompt.map((m) => ({ role: m.role, content: m.content })),
+        historyForPrompt,
         (chunk) => {
           assistant += chunk
           const copy = [...this.data.messages]
-          copy[copy.length - 1] = { role: 'assistant', content: assistant }
+          copy[copy.length - 1] = { role: 'assistant', content: assistant, streaming: true }
           this.setData({ messages: copy, scrollInto: `m${copy.length - 1}` })
         },
         system,
       )
       await promise
-      if (!assistant) {
-        const copy = [...this.data.messages]
-        copy[copy.length - 1] = { role: 'assistant', content: '我在听，你可以多说一点。' }
-        this.setData({ messages: copy })
+      const copy = [...this.data.messages]
+      copy[copy.length - 1] = {
+        role: 'assistant',
+        content: assistant || '我在听，你可以多说一点。',
+        streaming: false,
       }
+      this.setData({ messages: copy })
       this._refreshProgress(this.data.messages)
     } catch (err) {
       const detail =
@@ -385,6 +497,7 @@ Page({
         content: detail
           ? `暂时无法回复：${detail}`
           : '暂时无法回复，请稍后再试。',
+        streaming: false,
       }
       this.setData({ messages: copy })
     } finally {
@@ -393,6 +506,10 @@ Page({
   },
 
   async finishChat() {
+    if (!this.data.canExtract) {
+      toast(this.data.extractLabel)
+      return
+    }
     this.setData({ step: 'summary', summary: emptySummaryView() })
     this._summaryRaw = null
     try {
@@ -409,7 +526,7 @@ Page({
       if (!view.ready || (!view.hasSelf && !view.hasIdeal && !view.hasPlan && !view.fallbackText)) {
         view.ready = true
         view.fallbackText =
-          '根据对话，你正在认真探索自己的关系需求。后续可在 AI「完善档案」继续补充。'
+          '根据对话，你正在认真探索自己的关系需求。后续可在「完善档案」继续补充。'
       }
       this.setData({ summary: view })
     } catch {
@@ -418,7 +535,7 @@ Page({
           ...emptySummaryView(),
           ready: true,
           fallbackText:
-            '根据对话，你正在认真探索自己的关系需求。后续可在 AI「完善档案」继续补充。',
+            '根据对话，你正在认真探索自己的关系需求。后续可在「完善档案」继续补充。',
         },
       })
     }

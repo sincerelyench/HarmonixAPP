@@ -62,7 +62,7 @@ function firstNewlyCovered(prev: string[], next: string[]): string | null {
 
 /**
  * Web voice surface approximating iOS VoiceChatView for:
- * - onboarding (AI 倾听模式): continuous listen; 「我说完了」 ends utterance, keeps session
+ * - onboarding (倾听模式): continuous listen; 「我说完了」 ends utterance, keeps session
  * - listening_record: same continuous pattern
  * - companion: push-to-talk mic + send
  *
@@ -89,11 +89,49 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
   const speechRef = useRef<BrowserSpeechRecognitionLike | null>(null);
   const speechFinalsRef = useRef("");
   const captionActiveRef = useRef(false);
+  const voiceBubbleIdRef = useRef<number | null>(null);
   const continuous = mode === "onboarding" || mode === "listening_record";
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, status, liveCaption]);
+
+  const upsertVoiceBubble = useCallback((text: string, streaming = true) => {
+    const show = (text || "").trim() || "正在聆听…";
+    setMessages((prev) => {
+      const id = voiceBubbleIdRef.current;
+      if (id != null) {
+        const idx = prev.findIndex((m) => m.id === id);
+        if (idx >= 0) {
+          const next = [...prev];
+          next[idx] = { ...next[idx], text: show, streaming };
+          return next;
+        }
+      }
+      const newId = Date.now();
+      voiceBubbleIdRef.current = newId;
+      return [...prev, { id: newId, from: "user", text: show, streaming }];
+    });
+  }, []);
+
+  const dropEmptyVoiceBubble = useCallback(() => {
+    const id = voiceBubbleIdRef.current;
+    if (id == null) return;
+    setMessages((prev) => {
+      const idx = prev.findIndex((m) => m.id === id);
+      if (idx < 0) return prev;
+      const cur = prev[idx];
+      if (
+        cur.from === "user" &&
+        cur.streaming &&
+        (!cur.text.trim() || cur.text === "正在聆听…")
+      ) {
+        voiceBubbleIdRef.current = null;
+        return prev.filter((_, i) => i !== idx);
+      }
+      return prev;
+    });
+  }, []);
 
   const stopLiveCaption = useCallback(() => {
     captionActiveRef.current = false;
@@ -119,6 +157,7 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
     speechFinalsRef.current = "";
     captionActiveRef.current = true;
     setLiveCaption("正在聆听…");
+    upsertVoiceBubble("正在聆听…", true);
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       setHasInterimEngine(false);
@@ -144,7 +183,9 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
           }
         }
         const display = `${speechFinalsRef.current} ${interim}`.trim();
-        setLiveCaption(display || "正在聆听…");
+        const show = display || "正在聆听…";
+        setLiveCaption(show);
+        upsertVoiceBubble(show, true);
       };
       recognition.onerror = () => {
         /* keep finals; file ASR remains primary */
@@ -165,7 +206,7 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
       speechRef.current = null;
       setHasInterimEngine(false);
     }
-  }, [stopLiveCaption]);
+  }, [stopLiveCaption, upsertVoiceBubble]);
 
   const startListening = useCallback(async () => {
     try {
@@ -178,9 +219,10 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
       setStatus("error");
       setStatusHint("无法打开麦克风，请检查权限");
       setLiveCaption("");
+      dropEmptyVoiceBubble();
       pushToast("error", "无法打开麦克风");
     }
-  }, [continuous, pushToast, startLiveCaption]);
+  }, [continuous, pushToast, startLiveCaption, dropEmptyVoiceBubble]);
 
   useEffect(() => {
     let cancelled = false;
@@ -202,12 +244,9 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
         } else {
           setMessages([{ id: Date.now(), from: "ai", text: "我在听。你可以慢慢说，说完点「我说完了」。" }]);
         }
-        if (continuous) {
-          await startListening();
-        } else {
-          setStatus("idle");
-          setStatusHint("点麦克风开始说");
-        }
+        // 不默认开麦：仅用户点麦克风才开始聆听。
+        setStatus("idle");
+        setStatusHint(continuous ? "点麦克风开始倾听，说完后点「我说完了」" : "点麦克风开始说话");
       } catch (err) {
         if (cancelled) return;
         setStatus("error");
@@ -222,7 +261,7 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
       void wavRef.current?.stop().catch(() => undefined);
       wavRef.current = null;
     };
-  }, [mode, continuous, startListening, pushToast, stopLiveCaption]);
+  }, [mode, continuous, pushToast, stopLiveCaption]);
 
   async function transcribe(blob: Blob): Promise<string> {
     const token = useAppStore.getState().token;
@@ -254,8 +293,10 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
     setStatusHint("正在识别…");
     if (captionSnapshot && captionSnapshot !== "正在聆听…") {
       setLiveCaption(captionSnapshot);
+      upsertVoiceBubble(captionSnapshot, true);
     } else {
       setLiveCaption("正在识别…");
+      upsertVoiceBubble("正在识别…", true);
     }
 
     try {
@@ -266,27 +307,44 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
         text = await transcribe(blob);
       }
       if (!text && speechFallback) text = speechFallback;
-      if (!text) {
+    if (!text) {
         pushToast("error", "没有听清，请再说一次");
         setLiveCaption("");
-        if (continuous) await startListening();
-        else {
-          setStatus("idle");
-          setStatusHint("点麦克风开始说");
-        }
+        dropEmptyVoiceBubble();
+        setStatus("idle");
+        setStatusHint(continuous ? "点麦克风继续说，说完后点「我说完了」" : "点麦克风再说一次");
         return;
       }
 
-      const userId = Date.now();
+      const bubbleId = voiceBubbleIdRef.current;
+      voiceBubbleIdRef.current = null;
+      const userId = bubbleId ?? Date.now();
       const aiId = userId + 1;
-      setMessages((prev) => [
-        ...prev,
-        { id: userId, from: "user", text },
-        { id: aiId, from: "ai", text: "", streaming: true },
-      ]);
+      setMessages((prev) => {
+        const withoutEmpty = prev.filter(
+          (m) =>
+            !(
+              m.from === "user" &&
+              m.streaming &&
+              (!m.text.trim() || m.text === "正在聆听…") &&
+              m.id !== userId
+            ),
+        );
+        const idx = withoutEmpty.findIndex((m) => m.id === userId);
+        if (idx >= 0) {
+          const next = [...withoutEmpty];
+          next[idx] = { id: userId, from: "user", text, streaming: false };
+          return [...next, { id: aiId, from: "ai", text: "", streaming: true }];
+        }
+        return [
+          ...withoutEmpty,
+          { id: userId, from: "user", text },
+          { id: aiId, from: "ai", text: "", streaming: true },
+        ];
+      });
       setLiveCaption("");
       setStatus("thinking");
-      setStatusHint("AI 正在回应…");
+      setStatusHint("助手正在回应…");
 
       abortRef.current?.abort();
       abortRef.current = streamVoiceTextTurn(
@@ -309,11 +367,8 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
               };
             }),
           );
-          if (continuous) await startListening();
-          else {
-            setStatus("idle");
-            setStatusHint("点麦克风继续说");
-          }
+          setStatus("idle");
+          setStatusHint(continuous ? "点麦克风继续说，说完后点「我说完了」" : "点麦克风继续说话");
         },
         async (errMsg) => {
           setMessages((prev) =>
@@ -322,11 +377,8 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
             ),
           );
           pushToast("error", errMsg);
-          if (continuous) await startListening();
-          else {
-            setStatus("idle");
-            setStatusHint("点麦克风继续说");
-          }
+          setStatus("idle");
+          setStatusHint(continuous ? "点麦克风继续说，说完后点「我说完了」" : "点麦克风再说一次");
         },
         (meta) => {
           const next = meta.covered_topics ?? [];
@@ -352,11 +404,8 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "语音处理失败");
       setLiveCaption("");
-      if (continuous) await startListening();
-      else {
-        setStatus("idle");
-        setStatusHint("点麦克风继续说");
-      }
+      setStatus("idle");
+      setStatusHint(continuous ? "点麦克风继续说，说完后点「我说完了」" : "点麦克风再说一次");
     }
   }
 
@@ -389,9 +438,6 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
     onClose();
   }
 
-  const showLiveCaption =
-    status === "listening" || status === "transcribing" || (liveCaption.length > 0 && status !== "thinking");
-
   return (
     <div className="absolute inset-0 z-40 flex flex-col" style={{ background: "#0F172A" }}>
       <div className="flex items-center justify-between px-4 py-3">
@@ -423,33 +469,17 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
                   : { background: "rgba(255,255,255,0.08)", color: "#E2E8F0" }
               }
             >
-              {m.text || (m.streaming ? "…" : "")}
+              {m.text || (m.streaming ? (m.from === "user" ? "正在聆听…" : "…") : "")}
             </div>
           </div>
         ))}
       </div>
 
-      {showLiveCaption && (
+      {!hasInterimEngine && status === "listening" && (
         <div className="px-4 pb-2">
-          <div
-            className="rounded-2xl px-4 py-3 border"
-            style={{
-              background: "rgba(196,120,107,0.12)",
-              borderColor: "rgba(196,120,107,0.35)",
-            }}
-          >
-            <p className="text-[11px] font-semibold tracking-wide mb-1" style={{ color: "#E8A598" }}>
-              {status === "transcribing" ? "正在识别" : "你正在说"}
-            </p>
-            <p className="text-sm text-white leading-relaxed min-h-[1.25rem]">
-              {liveCaption || "正在聆听…"}
-            </p>
-            {!hasInterimEngine && status === "listening" && (
-              <p className="text-[10px] text-slate-500 mt-1.5">
-                当前浏览器不支持实时字幕，说完后会显示识别结果
-              </p>
-            )}
-          </div>
+          <p className="text-[10px] text-slate-500 text-center">
+            当前浏览器不支持实时字幕，说完后会显示识别结果
+          </p>
         </div>
       )}
 
@@ -469,21 +499,25 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
       <div className="px-5 pb-8 pt-4 flex flex-col items-center gap-4">
         {continuous ? (
           <>
-            <div
-              className="w-20 h-20 rounded-full flex items-center justify-center"
+            <button
+              type="button"
+              disabled={status === "boot" || status === "transcribing" || status === "thinking" || status === "listening"}
+              onClick={() => void startListening()}
+              className="w-20 h-20 rounded-full flex items-center justify-center text-white text-2xl disabled:opacity-40"
               style={{
                 background:
                   status === "listening"
                     ? "radial-gradient(circle, #C4786B 0%, #8B3A3A 100%)"
-                    : "rgba(255,255,255,0.1)",
+                    : "rgba(255,255,255,0.15)",
                 animation: status === "listening" ? "pulseOrb 1.4s ease-in-out infinite" : undefined,
               }}
+              aria-label="麦克风"
             >
-              <span className="text-2xl text-white">🎙</span>
-            </div>
+              🎙
+            </button>
             <button
               type="button"
-              disabled={status === "boot" || status === "transcribing" || status === "thinking"}
+              disabled={status !== "listening"}
               onClick={() => void finishUtteranceAndReply()}
               className="w-full max-w-xs py-3 rounded-2xl text-sm font-semibold text-white disabled:opacity-40"
               style={{ background: "linear-gradient(135deg, #C4786B, #8B3A3A)" }}
@@ -491,7 +525,7 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
               我说完了
             </button>
             <p className="text-[11px] text-slate-500 text-center">
-              「我说完了」后 AI 会总结并反馈，不会退出倾听
+              点麦克风开始；「我说完了」后助手会总结反馈，不会退出倾听
             </p>
           </>
         ) : (

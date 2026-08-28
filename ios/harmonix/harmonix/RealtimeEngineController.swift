@@ -495,16 +495,12 @@ actor RealtimeEngineController {
 
         var tts = payload["tts"] as? [String: Any] ?? [:]
         tts["speaker"] = speaker
+        // Always force pcm_s16le @ 24kHz. Doubao `"pcm"` is float32 (and unset
+        // defaults to OGG Opus) — both sound like static when the player expects Int16.
         var audioConfig = tts["audio_config"] as? [String: Any] ?? [:]
-        if audioConfig["format"] == nil {
-            audioConfig["format"] = "pcm"
-        }
-        if audioConfig["sample_rate"] == nil {
-            audioConfig["sample_rate"] = 24000
-        }
-        if audioConfig["channel"] == nil {
-            audioConfig["channel"] = 1
-        }
+        audioConfig["format"] = "pcm_s16le"
+        audioConfig["sample_rate"] = 24000
+        audioConfig["channel"] = 1
         tts["audio_config"] = audioConfig
         payload["tts"] = tts
 
@@ -572,7 +568,7 @@ actor RealtimeEngineController {
             "tts": [
                 "speaker": speaker,
                 "audio_config": [
-                    "format": "pcm",
+                    "format": "pcm_s16le",
                     "sample_rate": 24000,
                     "channel": 1,
                 ],

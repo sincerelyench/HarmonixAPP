@@ -1,0 +1,13 @@
+<scroll-view scroll-y class="page">
+  <view class="header">
+    <text class="title">{{title}}</text>
+    <text class="meta">合拍实验室 · 更新日期 {{updatedAt}}</text>
+  </view>
+
+  <view class="section" wx:for="{{sections}}" wx:key="heading">
+    <text class="heading">{{item.heading}}</text>
+    <text class="para" wx:for="{{item.paragraphs}}" wx:for-item="p" wx:key="*this">{{p}}</text>
+  </view>
+
+  <view class="footer-space"></view>
+</scroll-view>

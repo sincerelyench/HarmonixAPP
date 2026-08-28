@@ -85,7 +85,7 @@ function CognitiveItem({
               {DIMENSION_LABELS[card.dimension]}
             </p>
             <p className="mt-0.5 text-[10px] text-muted-foreground">
-              AI 对你的认知增加了
+              助手对你的了解增加了
             </p>
           </div>
         </div>

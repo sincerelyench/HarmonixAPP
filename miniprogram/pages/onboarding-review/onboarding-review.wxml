@@ -11,7 +11,7 @@
     <!-- Header -->
     <view class="page-header">
       <text class="page-title">你的特质档案 ✨</text>
-      <text class="page-subtitle">AI 已提炼出以下洞察，你可以长按编辑或删除</text>
+      <text class="page-subtitle">已提炼出以下洞察，你可以长按编辑或删除</text>
     </view>
 
     <!-- Section cards -->

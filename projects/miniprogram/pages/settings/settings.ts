@@ -42,4 +42,12 @@ Page({
   useLocal() {
     this.setData({ apiBase: LOCAL_API_BASE })
   },
+
+  openTerms() {
+    wx.navigateTo({ url: '/pages/legal/legal?doc=terms' })
+  },
+
+  openPrivacy() {
+    wx.navigateTo({ url: '/pages/legal/legal?doc=privacy' })
+  },
 })

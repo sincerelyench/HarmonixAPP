@@ -111,7 +111,7 @@ def test_voice_bootstrap(monkeypatch) -> None:
             start_engine_payload={
                 "dialog": {"bot_name": "合拍语音助手", "extra": {"model": "1.2.1.1", "input_mod": "text"}},
                 "asr": {"audio_info": {"format": "pcm", "sample_rate": 16000, "channel": 1}},
-                "tts": {"audio_config": {"format": "pcm", "sample_rate": 24000, "channel": 1}},
+                "tts": {"audio_config": {"format": "pcm_s16le", "sample_rate": 24000, "channel": 1}},
             },
         )
 
@@ -417,7 +417,7 @@ def test_voice_bootstrap_onboarding_includes_conversation_context(monkeypatch) -
             start_engine_payload={
                 "dialog": {"bot_name": "和姐", "extra": {"model": "1.2.1.1", "input_mod": "push_to_talk"}},
                 "asr": {"audio_info": {"format": "pcm", "sample_rate": 16000, "channel": 1}},
-                "tts": {"audio_config": {"format": "pcm", "sample_rate": 24000, "channel": 1}},
+                "tts": {"audio_config": {"format": "pcm_s16le", "sample_rate": 24000, "channel": 1}},
             },
         )
 
@@ -501,7 +501,7 @@ def test_voice_bootstrap_onboarding_preserves_empty_opening_message(monkeypatch)
             start_engine_payload={
                 "dialog": {"bot_name": "合拍语音助手", "extra": {"model": "1.2.1.1", "input_mod": "default"}},
                 "asr": {"audio_info": {"format": "pcm", "sample_rate": 16000, "channel": 1}},
-                "tts": {"audio_config": {"format": "pcm", "sample_rate": 24000, "channel": 1}},
+                "tts": {"audio_config": {"format": "pcm_s16le", "sample_rate": 24000, "channel": 1}},
             },
         )
 
@@ -1701,7 +1701,7 @@ def test_voice_bootstrap_listening_record_surfaces_existing_topics(monkeypatch) 
             start_engine_payload={
                 "dialog": {"bot_name": "合拍语音助手", "extra": {"model": "1.2.1.1", "input_mod": "default"}},
                 "asr": {"audio_info": {"format": "pcm", "sample_rate": 16000, "channel": 1}},
-                "tts": {"audio_config": {"format": "pcm", "sample_rate": 24000, "channel": 1}},
+                "tts": {"audio_config": {"format": "pcm_s16le", "sample_rate": 24000, "channel": 1}},
             },
         )
 
@@ -1779,7 +1779,7 @@ def test_voice_bootstrap_companion_surfaces_topics_when_archive_incomplete(monke
             start_engine_payload={
                 "dialog": {"bot_name": "合拍语音助手", "extra": {"model": "1.2.1.1", "input_mod": "default"}},
                 "asr": {"audio_info": {"format": "pcm", "sample_rate": 16000, "channel": 1}},
-                "tts": {"audio_config": {"format": "pcm", "sample_rate": 24000, "channel": 1}},
+                "tts": {"audio_config": {"format": "pcm_s16le", "sample_rate": 24000, "channel": 1}},
             },
         )
 
@@ -1859,7 +1859,7 @@ def test_voice_bootstrap_companion_keeps_context_null_when_archive_complete(monk
             start_engine_payload={
                 "dialog": {"bot_name": "合拍语音助手", "extra": {"model": "1.2.1.1", "input_mod": "default"}},
                 "asr": {"audio_info": {"format": "pcm", "sample_rate": 16000, "channel": 1}},
-                "tts": {"audio_config": {"format": "pcm", "sample_rate": 24000, "channel": 1}},
+                "tts": {"audio_config": {"format": "pcm_s16le", "sample_rate": 24000, "channel": 1}},
             },
         )
 

@@ -1,22 +1,59 @@
 <view class="page">
-  <nav-bar title="候选人" show-back="{{true}}" />
-  <block wx:if="{{candidate}}">
-    <view class="avatar">{{candidate.initial}}</view>
-    <text class="name">{{candidate.nickname}} · {{candidate.age}}岁</text>
-    <text class="muted bio">{{candidate.bio}}</text>
-    <view class="card block" wx:if="{{candidate.profile.personality}}">
-      <text class="label">性格</text>
-      <text>{{candidate.profile.personality}}</text>
+  <nav-bar title="匹配决策" show-back="{{true}}" />
+  <block wx:if="{{row}}">
+    <view class="photo-hero">
+      <image wx:if="{{row.photoUrl}}" class="hero-img {{row.unlocked?'':'blurred'}}" src="{{row.photoUrl}}" mode="aspectFill" />
+      <view wx:else class="avatar">{{row.name[0]}}</view>
+      <view wx:if="{{!row.unlocked}}" class="hero-lock">照片已隐藏</view>
     </view>
-    <view class="card block" wx:if="{{candidate.profile.values}}">
-      <text class="label">价值观</text>
-      <text>{{candidate.profile.values}}</text>
+    <text class="name">{{row.name}} · {{row.profile.age || ''}}岁</text>
+    <text class="muted bio">查看当前关系是否已经进入心动推进阶段。</text>
+
+    <view wx:if="{{!row.unlocked}}" class="btn-warm" bindtap="openPay">申请看照片 · ¥{{priceText}}（演示支付）</view>
+    <view wx:else class="unlocked-line">已解锁本候选人照片</view>
+
+    <view class="card block">
+      <text class="label">匹配分</text>
+      <text class="score-lg">{{scoreText}}</text>
+      <text class="muted">{{statusText}}</text>
+      <view wx:if="{{breakdown.length}}" class="breakdown">
+        <view wx:for="{{breakdown}}" wx:key="key" class="bd-item">
+          <text class="muted">{{item.label}}</text>
+          <text>{{item.pct}}</text>
+        </view>
+      </view>
+      <text class="muted tip">分项由确定性规则计算，系统不参与排序。</text>
     </view>
-    <view class="card block" wx:if="{{interestsText}}">
-      <text class="label">兴趣</text>
-      <text>{{interestsText}}</text>
+
+    <view class="card block">
+      <text class="label">匹配解读</text>
+      <text>{{row.ai_reason_text || row.bio || '暂无解释文案。'}}</text>
+      <text wx:if="{{interestsText}}" class="muted" style="margin-top: 12rpx; display: block;">共鸣点：{{interestsText}}</text>
     </view>
-    <view class="btn-primary" bindtap="onInterest">表达心动</view>
+
+    <view class="card block">
+      <text class="label">心动资格检查</text>
+      <view wx:for="{{checks}}" wx:key="label" class="check-row">
+        <text class="{{item.ok ? 'ok' : 'muted'}}">{{item.ok ? '✓' : '○'}} {{item.label}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{showConfirm}}" class="btn-primary" bindtap="onInterest">确认感兴趣</view>
+    <view wx:elif="{{showCrushEntry}}" class="btn-primary" bindtap="goCrush">进入心动工作台</view>
+    <view wx:else class="btn-ghost full" bindtap="goBackMatch">返回合拍列表</view>
   </block>
   <text wx:else class="muted">加载中…</text>
+
+  <view wx:if="{{payOpen}}" class="sheet-mask" catchtap="closePay">
+    <view class="sheet" catchtap="">
+      <text class="sheet-eyebrow">演示支付</text>
+      <text class="sheet-title">申请看照片</text>
+      <text class="muted sheet-desc">非真实微信支付。</text>
+      <view class="price-row"><text class="muted">费用</text><text class="price">¥{{priceText}}</text></view>
+      <view class="sheet-actions">
+        <view class="btn-ghost" bindtap="closePay">取消</view>
+        <view class="btn-primary" bindtap="confirmPay">{{paying ? '支付中…' : '确认演示支付'}}</view>
+      </view>
+    </view>
+  </view>
 </view>

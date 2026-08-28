@@ -20,10 +20,14 @@ interface MessageListProps {
 }
 
 export function MessageList({ messages, aiState, className }: MessageListProps) {
-  const bottomRef = useRef<HTMLDivElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    // Scroll only this list — never scrollIntoView (that walks ancestors and
+    // can push the sticky composer off-screen on mobile Safari / WeChat).
+    const el = containerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
   }, [messages, aiState]);
 
   if (messages.length === 0) {
@@ -40,21 +44,30 @@ export function MessageList({ messages, aiState, className }: MessageListProps) 
   }
 
   return (
-    <div className={cn("flex h-full flex-col gap-5 overflow-y-auto px-5 py-6 hp-no-scrollbar", className)}>
-      {messages.map((m) => (
-        <MessageBubble key={m.id} message={m} />
-      ))}
-      {aiState === "thinking" && (
-        <div className="flex items-start gap-3">
-          <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20">
-            <AIAura size={28} state="thinking" />
-          </div>
-          <div className="rounded-2xl rounded-tl-sm bg-card/60 px-4 py-3 text-sm text-muted-foreground">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          </div>
-        </div>
+    // Outer is the ONLY scrollport (mobile needs an explicit overflow region;
+    // avoid flex-col on the scrolling element — iOS Safari often won't scroll it).
+    <div
+      ref={containerRef}
+      className={cn(
+        "h-full min-h-0 overflow-y-auto overscroll-contain px-5 py-6 hp-scroll-touch hp-no-scrollbar",
+        className,
       )}
-      <div ref={bottomRef} />
+    >
+      <div className="flex flex-col gap-5">
+        {messages.map((m) => (
+          <MessageBubble key={m.id} message={m} />
+        ))}
+        {aiState === "thinking" && (
+          <div className="flex items-start gap-3">
+            <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20">
+              <AIAura size={28} state="thinking" />
+            </div>
+            <div className="rounded-2xl rounded-tl-sm bg-card/60 px-4 py-3 text-sm text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -80,7 +93,8 @@ function MessageBubble({ message }: { message: Message }) {
             : "rounded-tl-sm bg-card/60 text-foreground/90"
         )}
       >
-        {message.content}
+        {message.content ||
+          (message.streaming ? (isUser ? "正在聆听…" : "…") : "")}
         {message.streaming && (
           <span className="ml-0.5 inline-block h-3 w-0.5 translate-y-0.5 animate-pulse bg-current" />
         )}

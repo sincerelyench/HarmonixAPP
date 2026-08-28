@@ -8,4 +8,36 @@
 .label { display: block; font-size: 22rpx; color: #9C95A8; margin: 24rpx 0 12rpx; }
 .error { margin-top: 16rpx; color: #f87171; font-size: 24rpx; }
 .btn-primary { margin-top: 40rpx; }
+.btn-primary.disabled { opacity: 0.45; }
 .link { margin-top: 40rpx; text-align: center; color: #F5C9A8; font-size: 26rpx; }
+.consent-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 16rpx;
+  margin-top: 32rpx;
+}
+.check {
+  width: 36rpx;
+  height: 36rpx;
+  border-radius: 8rpx;
+  border: 2rpx solid #6b6478;
+  color: #0e0b1a;
+  font-size: 22rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 4rpx;
+}
+.check--on {
+  background: #f5c9a8;
+  border-color: #f5c9a8;
+}
+.consent-copy {
+  flex: 1;
+  font-size: 22rpx;
+  line-height: 1.6;
+  color: #9c95a8;
+}
+.link-inline { color: #f5c9a8; }

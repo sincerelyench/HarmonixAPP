@@ -23,6 +23,8 @@ final class AppStore {
     var hasCompletedOnboarding: Bool
     var needsOnboardingReview: Bool
     var hasHeartbeat: Bool
+    /// Selected bottom tab (temporary 4-tab: AI | 合拍 | 心动 | 我的).
+    var selectedMainTab: MainTab = .ai
     var extractedTraits: [UserTraitItem] = []
     var voiceSyncStatus: VoiceSyncStatus = .idle
     var pendingSessionID: String?
@@ -285,6 +287,13 @@ final class AppStore {
         hasHeartbeat = value
     }
 
+    /// Switch to the dedicated 心动 tab (after both sides confirm heartbeat).
+    func selectHeartbeatTab() {
+        selectedMainTab = .heartbeat
+    }
+
+    /// Active heartbeat matches (`GET /heartbeat/matches`, at most one).
+    /// Drives empty-state / badges; tab bar always shows both 合拍 and 心动.
     func refreshHeartbeatState() async {
         guard authService.getToken() != nil else {
             setHasHeartbeat(false)
@@ -292,9 +301,8 @@ final class AppStore {
         }
 
         do {
-            let response = try await matchService.getMatches()
-            let has = response.matches.contains { $0.status == "heartbeat" }
-            setHasHeartbeat(has)
+            let response = try await heartbeatService.listMatches()
+            setHasHeartbeat(!response.matches.isEmpty)
         } catch {
             // Keep last known state when refresh fails.
         }
@@ -334,7 +342,7 @@ final class AppStore {
     /// Reconcile the local routing cache against the authoritative server profile.
     ///
     /// E1: the server's `onboarding_stage` (plus whether a nickname exists) is the
-    /// single source of truth for the Intro and Onboarding routing gates. Local
+    /// single source of truth for the Intro and 引导 routing gates. Local
     /// UserDefaults is only a fast-paint cache, so here we overwrite it in BOTH
     /// directions — a stale or corrupted local flag can no longer strand the user
     /// on the wrong screen. This covers cold start, history clear, re-login, and

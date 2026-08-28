@@ -99,6 +99,7 @@ async def test_issue_session_returns_sdk_payload_fields(restore_provider_setting
     assert session.start_engine_payload["asr"]["audio_info"]["sample_rate"] == 16000
     assert session.start_engine_payload["tts"]["speaker"] == "zh_female_vv_jupiter_bigtts"
     assert session.start_engine_payload["tts"]["audio_config"]["sample_rate"] == 24000
+    assert session.start_engine_payload["tts"]["audio_config"]["format"] == "pcm_s16le"
     assert session.session_token is None
     assert session.expires_at is None
 

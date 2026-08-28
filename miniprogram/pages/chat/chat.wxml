@@ -1,73 +1,62 @@
 <view class="page-root">
 
-  <!-- ── No matches: empty-state coaching screen ── -->
+  <!-- Empty state when no heartbeat — 心动 tab stays visible -->
   <view wx:if="{{!loadingConvs && conversations.length === 0}}" class="empty-page">
-
-    <!-- Header -->
     <view class="empty-header">
-      <text class="empty-header-title">心动消息</text>
+      <text class="empty-header-title">心动</text>
     </view>
 
-    <!-- Illustration card -->
     <view class="empty-hero-card">
       <view class="empty-hero-icon-wrap">
         <text class="empty-hero-icon">💝</text>
       </view>
-      <text class="empty-hero-title">还没有心动的人</text>
-      <text class="empty-hero-desc">缘分需要一点耐心，AI 陪你找到真正合拍的对象</text>
+      <text class="empty-hero-title">还没有进入心动</text>
+      <text class="empty-hero-desc">双方都确认后，这里会成为你们的专属空间：对话、状态与 助手辅助</text>
     </view>
 
-    <!-- AI coaching tips card -->
     <view class="tips-card">
       <view class="tips-card-header">
         <text class="tips-sparkle">✨</text>
-        <text class="tips-card-label">AI 建议这样提升匹配率</text>
+        <text class="tips-card-label">怎样进入心动</text>
       </view>
       <view class="tips-list">
         <view class="tip-row">
           <view class="tip-dot"></view>
-          <text class="tip-text">完善 AI 档案，让系统更了解你</text>
+          <text class="tip-text">在合拍里找到合适的人并表达心动</text>
         </view>
         <view class="tip-row">
           <view class="tip-dot"></view>
-          <text class="tip-text">和 AI 聊聊你对亲密关系的期待</text>
+          <text class="tip-text">对方也回应后进入互相感兴趣</text>
         </view>
         <view class="tip-row">
           <view class="tip-dot"></view>
-          <text class="tip-text">关注候选人的合拍指数，主动确认心动</text>
+          <text class="tip-text">双方确认心动后，解锁专属对话</text>
         </view>
       </view>
     </view>
 
-    <!-- CTA buttons -->
     <view class="empty-cta-group">
-      <view class="empty-cta-btn empty-cta-btn--primary" bindtap="onGoImprove">
-        <text>去完善 AI 档案，提升匹配率</text>
+      <view class="empty-cta-btn empty-cta-btn--primary" bindtap="onGoMatches">
+        <text>查看合拍候选人</text>
         <text class="empty-cta-arrow">→</text>
       </view>
-      <view class="empty-cta-btn empty-cta-btn--secondary" bindtap="onGoMatches">
-        <text>查看合拍候选人</text>
+      <view class="empty-cta-btn empty-cta-btn--secondary" bindtap="onGoImprove">
+        <text>去完善档案 / 找助手 聊聊</text>
       </view>
     </view>
   </view>
 
-  <!-- ── Has matches: normal chat layout ── -->
+  <!-- Matched heartbeat workspace -->
   <view wx:if="{{loadingConvs || conversations.length > 0}}" class="chat-page">
-
-    <!-- Page header -->
     <view class="page-header">
-      <text class="page-title">心动消息</text>
-      <text class="page-subtitle">{{conversations.length > 0 ? conversations.length + '个对话' : ''}}</text>
+      <text class="page-title">心动</text>
+      <text class="page-subtitle">{{conversations.length > 0 ? conversations.length + ' 位心动对象' : ''}}</text>
     </view>
 
-    <!-- Conversation list (horizontal scroll) -->
     <scroll-view scroll-x class="conv-scroll" enhanced show-scrollbar="{{false}}">
-      <!-- Skeletons while loading -->
       <view wx:if="{{loadingConvs}}" class="conv-list">
         <view class="conv-skeleton" wx:for="{{[1,2,3]}}" wx:key="index"></view>
       </view>
-
-      <!-- Actual conversations -->
       <view wx:else class="conv-list">
         <view
           wx:for="{{conversations}}"
@@ -78,40 +67,44 @@
         >
           <view class="conv-avatar-row">
             <view class="conv-avatar-wrap">
-              <avatar-placeholder name="{{item.name}} {{item.candidateId}}" size="36" />
-              <view wx:if="{{item.status === 'heartbeat'}}" class="conv-heartbeat-dot"></view>
+              <avatar-placeholder name="{{item.name}} {{item.peerUserId}}" size="36" />
+              <view class="conv-heartbeat-dot"></view>
             </view>
             <view class="conv-name-col">
               <text class="conv-name">{{item.name}}</text>
-              <text class="conv-status {{item.status === 'heartbeat' ? 'conv-status--active' : ''}}">
-                {{item.status === 'heartbeat'
-                  ? '心动中 💓'
-                  : item.status === 'mutual'
-                  ? '互相感兴趣'
-                  : item.status === 'confirmed'
-                  ? '已确认'
-                  : '进行中'}}
-              </text>
+              <text class="conv-status conv-status--active">心动中</text>
             </view>
           </view>
-          <view class="conv-score-row">
-            <text class="conv-score-label">契合</text>
-            <text class="conv-score-pct">{{item.pct}}%</text>
-          </view>
-          <view class="conv-bar-bg">
-            <view class="conv-bar-fill" style="width: {{item.pct}}%;"></view>
-          </view>
+          <text class="conv-preview">{{item.lastMessage}}</text>
         </view>
       </view>
     </scroll-view>
 
-    <!-- AI matchmaker banner -->
     <view class="matchmaker-banner">
       <text class="matchmaker-icon">💑</text>
-      <text class="matchmaker-text">AI 陪你们走 · 每对合适的人都需要时间了解</text>
+      <text class="matchmaker-text">真实双边消息 · 助手只帮你写草稿，不会替你发，也不会假装成对方</text>
     </view>
 
-    <!-- Message area -->
+    <view wx:if="{{activePeerName}}" class="status-board">
+      <view class="status-board-top">
+        <text class="status-peer">{{activePeerName}}</text>
+        <text class="status-pill">心动中</text>
+      </view>
+      <text class="status-line">{{statusLine}}</text>
+      <view wx:if="{{nextSteps.length > 0}}" class="next-steps">
+        <text class="next-steps-label">下一步（建议，非匹配状态）</text>
+        <view class="next-steps-row">
+          <view
+            wx:for="{{nextSteps}}"
+            wx:key="id"
+            class="next-step-chip {{suggesting ? 'next-step-chip--disabled' : ''}}"
+            bindtap="onToolTap"
+            data-intent="{{item.id}}"
+          >{{item.label}}</view>
+        </view>
+      </view>
+    </view>
+
     <scroll-view
       scroll-y
       class="msg-scroll"
@@ -119,65 +112,54 @@
       scroll-with-animation
     >
       <view class="msg-list">
+        <view wx:if="{{loadingMsgs}}" class="msg-loading">
+          <text>加载消息中…</text>
+        </view>
+        <view wx:elif="{{messages.length === 0}}" class="msg-empty">
+          <text>还没有消息。用下方 助手工具箱写一句开场白吧。</text>
+        </view>
         <view
           wx:for="{{messages}}"
           wx:key="id"
           id="msg-{{item.id}}"
         >
-          <chat-bubble role="{{item.role}}" text="{{item.text}}" timestamp="{{item.timestamp}}" />
+          <chat-bubble
+            role="{{item.role}}"
+            text="{{item.text}}"
+            timestamp="{{item.timestamp}}"
+          />
         </view>
       </view>
     </scroll-view>
 
-    <!-- AI coach section -->
     <view class="coach-section">
       <view class="coach-label-row">
         <text class="coach-sparkle">✨</text>
-        <text class="coach-label">AI 助你聊</text>
+        <text class="coach-label">助手工具箱 · 只写入草稿</text>
+        <text wx:if="{{suggesting}}" class="coach-busy">生成中…</text>
       </view>
 
       <scroll-view scroll-x class="chips-scroll" enhanced show-scrollbar="{{false}}">
         <view class="chips-list">
-          <!-- AI opener chip -->
-          <view class="chip chip--ai" bindtap="onStreamToggle">
-            <text>AI 开场白</text>
-          </view>
-          <!-- Static suggestion chips -->
           <view
-            wx:for="{{coachSuggestions}}"
-            wx:key="index"
-            class="chip"
-            bindtap="onChipTap"
-            data-text="{{item}}"
+            wx:for="{{tools}}"
+            wx:key="id"
+            class="chip chip--ai {{suggesting ? 'chip--disabled' : ''}}"
+            bindtap="onToolTap"
+            data-intent="{{item.id}}"
           >
-            <text>{{item}}</text>
+            <text>{{item.label}}</text>
           </view>
         </view>
       </scroll-view>
-
-      <!-- Streaming output panel -->
-      <view wx:if="{{showStream}}" class="stream-area">
-        <streaming-text id="streamingText" visible="{{showStream}}" />
-        <view wx:if="{{streaming && !streamingText}}" class="stream-text-wrap">
-          <text class="stream-text">AI 思考中...</text>
-        </view>
-        <input
-          class="stream-input"
-          value="{{streamPrompt}}"
-          bindinput="onStreamPromptInput"
-          placeholder="自定义 AI 提示..."
-          placeholder-class="stream-input-placeholder"
-        />
-      </view>
     </view>
 
-    <!-- Input bar -->
     <view class="input-bar">
       <input
         class="chat-input"
         value="{{draft}}"
         bindinput="onDraftInput"
-        placeholder="输入你的消息..."
+        placeholder="输入要发给对方的消息…"
         placeholder-class="chat-input-placeholder"
         confirm-type="send"
         bindconfirm="onSend"

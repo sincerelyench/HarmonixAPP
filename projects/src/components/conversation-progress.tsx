@@ -31,7 +31,9 @@ export function ConversationProgress({
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-[10px] text-[--text-muted]">
           <span>对话进度</span>
-          <span>{Math.round(progress)}%</span>
+          <span>
+            {Math.round(progress)}% · {coveredCount}/{totalDimensions}
+          </span>
         </div>
         <div className="h-1 overflow-hidden rounded-full bg-white/5">
           <div
@@ -70,9 +72,6 @@ export function ConversationProgress({
             {dim.covered && " ✓"}
           </span>
         ))}
-        <span className="text-[10px] text-[--text-muted]/50">
-          {coveredCount}/{totalDimensions}
-        </span>
       </div>
     </div>
   );

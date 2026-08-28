@@ -22,7 +22,7 @@
     <!-- Matchmaker intro card -->
     <view class="matchmaker-card">
       <text class="matchmaker-icon">💑</text>
-      <text class="matchmaker-text">AI 会陪着你们走 · 每对合适的人都需要时间了解，不要轻易放弃</text>
+      <text class="matchmaker-text">会陪着你们走 · 每对合适的人都需要时间了解，不要轻易放弃</text>
     </view>
 
     <!-- Heartbeat banner (already in heartbeat mode) -->
@@ -32,6 +32,9 @@
         <text class="banner-title">专属心动模式</text>
         <text class="banner-subtitle">你们已进入彼此专属的关系旅程</text>
       </view>
+    </view>
+    <view wx:if="{{isHeartbeat}}" class="ai-chat-entry" bindtap="onEnterHeartbeatTap">
+      <text>进入心动工作台 →</text>
     </view>
 
     <!-- Mutual banner (both confirmed, ready for heartbeat) -->
@@ -50,7 +53,7 @@
           <text class="ai-icon-text">✨</text>
         </view>
         <view>
-          <text class="portrait-title">关于 {{name}} 的 AI 画像</text>
+          <text class="portrait-title">关于 {{name}} 的 性格画像</text>
           <text class="portrait-sub">心理性格分析</text>
         </view>
       </view>
@@ -126,7 +129,7 @@
     <!-- AI chat entry -->
     <view class="ai-chat-entry" bindtap="onAiChatTap">
       <text class="ai-chat-icon">🤝</text>
-      <text class="ai-chat-text">相处遇到困惑？和 AI 聊聊 →</text>
+      <text class="ai-chat-text">相处遇到困惑？和助手 聊聊 →</text>
     </view>
   </scroll-view>
 
@@ -178,8 +181,8 @@
       <view class="celeb-notice">
         <text class="celeb-notice-title">专属模式已开启</text>
         <text class="celeb-notice-item">✦ 你们将进入专属频道，其他匹配暂时暂停</text>
-        <text class="celeb-notice-item">✦ AI 将为你们提供专属的关系成长建议</text>
-        <text class="celeb-notice-item">✦ 你们的对话将得到优先级最高的 AI 辅助</text>
+        <text class="celeb-notice-item">✦ 将为你们提供专属的关系成长建议</text>
+        <text class="celeb-notice-item">✦ 你们的对话将得到优先级最高的 助手辅助</text>
       </view>
 
       <button class="celeb-cta" bindtap="onDismissCelebration">开始专属对话 →</button>

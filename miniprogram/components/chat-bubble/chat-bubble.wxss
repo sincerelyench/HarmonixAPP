@@ -8,8 +8,8 @@
   flex-direction: row-reverse;
 }
 
-/* AI avatar circle */
-.ai-avatar {
+/* Peer / AI avatar circle */
+.peer-avatar {
   width: 64rpx;
   height: 64rpx;
   border-radius: 32rpx;
@@ -19,7 +19,12 @@
   flex-shrink: 0;
 }
 
-.ai-icon { font-size: 28rpx; }
+.peer-avatar--human {
+  background: #f1f5f9;
+  border: 1rpx solid #e2e8f0;
+}
+
+.peer-icon { font-size: 28rpx; }
 
 /* Bubble column */
 .bubble-col {
@@ -36,10 +41,17 @@
   border-radius: 28rpx;
 }
 
+.bubble--peer,
 .bubble--assistant {
   background: #ffffff;
   border-bottom-left-radius: 8rpx;
   box-shadow: 0 4rpx 16rpx rgba(15,23,42,0.08);
+}
+
+.bubble-label {
+  font-size: 20rpx;
+  color: #94a3b8;
+  padding: 0 4rpx;
 }
 
 .bubble--user {

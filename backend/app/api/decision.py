@@ -68,11 +68,19 @@ async def confirm_heartbeat(
         )
 
     if not analysis.eligible_for_heartbeat:
+        checks = analysis.rule_checks or {}
+        if checks.get("single_heartbeat_slot") is False:
+            raise_http_error(
+                status_code=400,
+                code="HEARTBEAT_ALREADY_ACTIVE",
+                message="只能有一个心动对象。结束当前心动后，才能与其他人进入心动。",
+                details=checks,
+            )
         raise_http_error(
             status_code=400,
             code="HEARTBEAT_NOT_ELIGIBLE",
             message="Match is not eligible for heartbeat",
-            details=analysis.rule_checks,
+            details=checks,
         )
 
     try:
@@ -82,8 +90,14 @@ async def confirm_heartbeat(
             user_id=current_user_id,
         )
     except ValueError as exc:
+        msg = str(exc)
+        code = (
+            "HEARTBEAT_ALREADY_ACTIVE"
+            if "只能有一个心动对象" in msg
+            else "HEARTBEAT_CONFIRM_FAILED"
+        )
         raise_http_error(
             status_code=400,
-            code="HEARTBEAT_CONFIRM_FAILED",
-            message=str(exc),
+            code=code,
+            message=msg,
         )

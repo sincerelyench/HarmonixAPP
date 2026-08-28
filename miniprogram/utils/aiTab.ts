@@ -98,13 +98,14 @@ export const ARCHIVE_ALL_TOPICS = [
   'self_awareness',
 ]
 
+/** Labels must match backend `TOPIC_LABELS_ZH` in onboard_chat_service. */
 export const ARCHIVE_TOPIC_LABELS: Record<string, string> = {
-  work_identity: '工作身份',
-  relationship_vision: '关系愿景',
-  conflict_approach: '冲突处理',
-  lifestyle_values: '生活价值观',
-  family_timeline: '家庭时间线',
-  self_awareness: '自我觉察',
+  work_identity: '工作与日常',
+  relationship_vision: '理想关系',
+  conflict_approach: '处理矛盾',
+  lifestyle_values: '生活方式与价值观',
+  family_timeline: '家庭与婚姻期待',
+  self_awareness: '自我认识',
 }
 
 export function archiveDimensionsFromCovered(covered: string[]) {

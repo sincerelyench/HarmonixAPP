@@ -4,7 +4,7 @@ import { getUser } from '../../api/user'
 import type { UserProfile, UserTraitItem } from '../../api/user'
 import { apiRequest } from '../../api/client'
 import { logger } from '../../utils/logger'
-import { getDisplayName } from '../../utils/format'
+import { getDisplayName, formatTraitKey } from '../../utils/format'
 import { showError, showSuccess } from '../../utils/toast'
 
 interface VerifyDoc { doc_type: string; status: string; reviewer_note?: string | null }
@@ -53,7 +53,7 @@ function buildTraitBars(traits: UserTraitItem[]): TraitBar[] {
   return traits
     .filter((t) => typeof t.trait_value === 'number' && (t.trait_value as number) >= 0 && (t.trait_value as number) <= 1)
     .slice(0, 4)
-    .map((t) => ({ label: t.trait_key, value: t.trait_value as number }))
+    .map((t) => ({ label: formatTraitKey(t.trait_key), value: t.trait_value as number }))
 }
 
 function buildTextTags(traits: UserTraitItem[]): string[] {
@@ -112,7 +112,7 @@ Page({
 
   onShow() {
     const tabBar = this.getTabBar() as unknown as { init: (i: number) => void } | null
-    tabBar?.init?.(2)
+    tabBar?.init?.(3)
     this._loadAll()
   },
 
@@ -134,7 +134,7 @@ Page({
         const textTags = buildTextTags(traits)
         const aiPortraitText = textTags.length > 0
           ? `基于你的性格特质分析，你展现出${textTags.slice(0, 3).join('、')}等特点。`
-          : '完成档案建立后，AI 将为你生成个性化的性格画像。'
+          : '完成档案建立后，将为你生成个性化的性格画像。'
 
         const docs = verifyData.documents ?? []
         const docEntries = buildDocEntries(docs)
@@ -177,6 +177,11 @@ Page({
 
   onVerifyTap() {
     wx.navigateTo({ url: '/pages/verify/verify' })
+  },
+
+  onLegalTap(e: WechatMiniprogram.TouchEvent) {
+    const doc = (e.currentTarget.dataset.doc as string) || 'privacy'
+    wx.navigateTo({ url: `/pages/legal/legal?doc=${doc}` })
   },
 
   onUploadTap(e: WechatMiniprogram.TouchEvent) {

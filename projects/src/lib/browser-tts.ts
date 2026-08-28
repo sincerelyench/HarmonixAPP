@@ -1,5 +1,7 @@
 "use client";
 
+import { IOS_DEFAULT_TTS_SPEAKER } from "@/lib/tts-speaker";
+
 interface SpeakOptions {
   rate?: number;
   pitch?: number;
@@ -84,5 +86,77 @@ export function speakWithBrowser(text: string, options: SpeakOptions = {}) {
   } catch {
     options.onError?.();
     return false;
+  }
+}
+
+/**
+ * Prefer ha2 `/api/tts` (Doubao; pass iOS `VoiceToneOption` id / `speakerForUserGender`).
+ * Browser speechSynthesis is opt-in only — system voices sound nothing like Doubao
+ * and previously hid HTTP TTS failures (jupiter vs uranus resource mismatch).
+ */
+export async function playHa2Tts(
+  text: string,
+  opts: {
+    apiPath: (path: string) => string;
+    audioRef?: { current: HTMLAudioElement | null };
+    /** iOS VoiceToneOption / jupiter id; `/api/tts` maps to HTTP uranus — defaults to 维维 */
+    voice?: string;
+    /** Default false: fail closed for iOS timbre parity. Pass true only for demos. */
+    allowBrowserFallback?: boolean;
+    onEnd?: () => void;
+    onError?: () => void;
+  },
+): Promise<void> {
+  const content = text.trim();
+  const voice = (opts.voice ?? "").trim() || IOS_DEFAULT_TTS_SPEAKER;
+  const allowBrowser = opts.allowBrowserFallback === true;
+
+  const failOrBrowser = () => {
+    if (allowBrowser) {
+      const started = speakWithBrowser(content, {
+        onEnd: opts.onEnd,
+        onError: opts.onError,
+      });
+      if (!started) opts.onError?.();
+      return;
+    }
+    opts.onError?.();
+  };
+
+  if (!content) {
+    opts.onError?.();
+    return;
+  }
+
+  try {
+    stopAllPlayback(opts.audioRef);
+    const res = await fetch(opts.apiPath("/api/tts"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: content, voice }),
+    });
+    if (!res.ok) {
+      failOrBrowser();
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const el = opts.audioRef?.current ?? new Audio();
+    if (opts.audioRef) opts.audioRef.current = el;
+    el.onended = () => {
+      URL.revokeObjectURL(url);
+      opts.onEnd?.();
+    };
+    el.onerror = () => {
+      URL.revokeObjectURL(url);
+      failOrBrowser();
+    };
+    el.src = url;
+    await el.play().catch(() => {
+      URL.revokeObjectURL(url);
+      failOrBrowser();
+    });
+  } catch {
+    failOrBrowser();
   }
 }

@@ -49,6 +49,8 @@ services:
       REDIS_URL: redis://redis:6379/0
       MINIO_ENDPOINT: minio:9000
       CORS_ORIGINS: '["http://localhost:5173","https://yqchen.blog","http://yqchen.blog","http://124.156.175.113"]'
+      # Keep /ha web + iOS Debug quick-switch (101–115) working after WECHAT_* is set
+      ALLOW_DEMO_LOGIN: "true"
     depends_on:
       - postgres
       - redis

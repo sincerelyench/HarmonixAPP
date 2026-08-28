@@ -97,10 +97,19 @@ function IconHeartbeat({ active }: { active: boolean }) {
   );
 }
 
+function IconProfile({ active }: { active: boolean }) {
+  const c = active ? "var(--color-primary)" : "var(--color-text-secondary)";
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+      <circle cx="12" cy="7" r="4" />
+    </svg>
+  );
+}
+
 export function App() {
   const userId = useAppStore((s) => s.currentUserId);
   const token = useAppStore((s) => s.token);
-  const hasHeartbeat = useAppStore((s) => s.hasHeartbeat);
   const setHasHeartbeat = useAppStore((s) => s.setHasHeartbeat);
   const setCurrentUserId = useAppStore((s) => s.setCurrentUserId);
   const setToken = useAppStore((s) => s.setToken);
@@ -142,17 +151,13 @@ export function App() {
 
   const matchCount = matchQuery.data?.matches.length ?? 0;
 
-  const tabs = hasHeartbeat
-    ? [
-        { to: "/",        label: "专属AI", Icon: IconAI       },
-        { to: "/chat",    label: "消息",   Icon: IconHeartbeat },
-        { to: "/profile", label: "我的",   Icon: IconMatches   },
-      ]
-    : [
-        { to: "/",        label: "专属AI", Icon: IconAI      },
-        { to: "/matches", label: "合拍",   Icon: IconMatches  },
-        { to: "/profile", label: "我的",   Icon: IconMatches },
-      ];
+  // Temporary dual middle tabs: always show 合拍 + 心动 (not rename-flip).
+  const tabs = [
+    { to: "/",        label: "专属AI", Icon: IconAI },
+    { to: "/matches", label: "合拍",   Icon: IconMatches },
+    { to: "/chat",    label: "心动",   Icon: IconHeartbeat },
+    { to: "/profile", label: "我的",   Icon: IconProfile },
+  ];
 
   return (
     <div
@@ -182,7 +187,7 @@ export function App() {
             U
           </div>
           <p className="text-base font-bold" style={{ color: "var(--color-text-primary)" }}>
-            Harmony
+            合拍
           </p>
           <div className="flex items-center gap-1">
             {[101, 102, 103, 104, 105].map((id) => (

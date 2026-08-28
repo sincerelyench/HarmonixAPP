@@ -128,7 +128,7 @@ export function OnboardingFlow() {
     return () => document.removeEventListener("visibilitychange", handler);
   }, []);
 
-  // 初次加载时如果本地残留了 summary，但服务端用户并未真正完成 onboarding，清掉本地残留
+  // 初次加载时如果本地残留了 summary，但服务端用户并未真正完成引导，清掉本地残留
   useEffect(() => {
     if (!hydrated || authLoading) return;
     if (!serverCompleted && state.summaryProfile) {
@@ -136,7 +136,7 @@ export function OnboardingFlow() {
     }
   }, [hydrated, authLoading, serverCompleted, state.summaryProfile, reset]);
 
-  // 只有服务端确认已完成 onboarding，才允许自动跳转到 AI
+  // 只有服务端确认已完成引导，才允许自动跳转到 AI
   useEffect(() => {
     if (hydrated && serverCompleted && state.step !== "welcome" && state.summaryProfile) {
       // 确保 localStorage 已写入后再跳转
@@ -165,7 +165,7 @@ export function OnboardingFlow() {
     );
   }
 
-  // 如果已完成 onboarding，显示加载（等待跳转）
+  // 如果已完成引导，显示加载（等待跳转）
   if (hydrated && serverCompleted && state.step !== "welcome" && state.summaryProfile) {
     return (
       <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-[#0E0B1A]">
@@ -177,10 +177,18 @@ export function OnboardingFlow() {
 
   const step = hydrated ? state.step : "welcome";
 
+  // Chat step must fill the parent viewport shell (home-client already sets
+  // h-[100dvh]); nested 100dvh would ignore parent offset and clip the composer.
+  // Other steps may grow with content (min-h).
+  const shellHeight =
+    step === "chat"
+      ? "flex h-full min-h-0 max-h-full flex-col overflow-hidden"
+      : "min-h-[100dvh]";
+
   return (
-    <div className="relative min-h-[100dvh] bg-[#0E0B1A]">
+    <div className={`relative bg-[#0E0B1A] ${shellHeight}`}>
       <div
-        className={`min-h-[100dvh] transition-opacity duration-300 ${
+        className={`${shellHeight} transition-opacity duration-300 ${
           transitioning ? "opacity-0" : "opacity-100"
         }`}
       >

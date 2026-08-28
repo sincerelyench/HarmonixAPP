@@ -3,17 +3,29 @@
   <view class="brand">
     <view class="logo">合</view>
     <text class="title">合拍实验室</text>
-    <text class="sub">AI 婚恋咨询师，陪你找到合适的 Ta</text>
+    <text class="sub">婚恋咨询师，陪你找到合适的 Ta</text>
   </view>
 
   <view class="form">
-    <text class="label">登录名</text>
+    <text class="label">登录名 / 邮箱</text>
     <input class="input" placeholder="输入登录名或邮箱" value="{{login}}" bindinput="onLoginInput" />
     <text class="label">密码</text>
     <input class="input" password="{{!showPwd}}" placeholder="输入密码" value="{{password}}" bindinput="onPwdInput" />
+
+    <view class="consent-row" bindtap="onToggleAgree">
+      <view class="check {{agreed ? 'check--on' : ''}}">{{agreed ? '✓' : ''}}</view>
+      <view class="consent-copy">
+        <text class="muted">我已阅读并同意</text>
+        <text class="link-inline" catchtap="openTerms">《用户服务协议》</text>
+        <text class="muted">与</text>
+        <text class="link-inline" catchtap="openPrivacy">《隐私政策》</text>
+        <text class="muted">（含邮箱账号的收集与使用说明）</text>
+      </view>
+    </view>
+
     <view class="error" wx:if="{{error}}">{{error}}</view>
-    <view class="btn-primary" bindtap="onSubmit">{{loading ? '登录中…' : '登录'}}</view>
-    <view class="btn-ghost demo" bindtap="onDemo">使用演示账号 111@111</view>
+    <view class="btn-primary {{!agreed ? 'disabled' : ''}}" bindtap="onSubmit">{{loading ? '登录中…' : '登录'}}</view>
+    <view class="btn-ghost demo {{!agreed ? 'disabled' : ''}}" bindtap="onDemo">使用演示账号 111@111</view>
     <view class="link" bindtap="goRegister">还没有账号？去注册</view>
   </view>
 </view>

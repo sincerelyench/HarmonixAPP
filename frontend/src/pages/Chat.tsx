@@ -1,8 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { chatStreamUrl, suggestChat } from "../api/chat";
-import { getMatches } from "../api/match";
+import {
+  listHeartbeatMatches,
+  listHeartbeatMessages,
+  sendHeartbeatMessage,
+  suggestHeartbeatReply,
+  type HeartbeatAIIntent,
+} from "../api/heartbeat";
 import { AvatarPlaceholder } from "../components/AvatarPlaceholder";
 import { ChatBubble } from "../components/ChatBubble";
 import { SectionLabel } from "../components/SectionLabel";
@@ -11,62 +16,55 @@ import { useToastStore } from "../store/toast";
 
 type Message = {
   id: number;
-  role: "user" | "assistant";
+  role: "user" | "peer";
   text: string;
   time?: string;
 };
 
-function storageKey(userId: number, matchId: number) {
-  return `harmonix:chat:${userId}:${matchId}`;
-}
-
-function parseSavedMessages(raw: string | null): Message[] | null {
-  if (!raw) return null;
-  try {
-    const parsed = JSON.parse(raw) as Message[];
-    if (!Array.isArray(parsed)) return null;
-    return parsed.filter(
-      (item) =>
-        typeof item?.id === "number" &&
-        (item?.role === "user" || item?.role === "assistant") &&
-        typeof item?.text === "string"
-    );
-  } catch {
-    return null;
-  }
-}
-
-function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
-
-// B4: Derive a short display name from a numeric candidate_user_id.
-function candidateName(candidateUserId: number): string {
-  const names = ["晓雨", "俊杰", "思琪", "浩然", "雨涵", "梦婷", "嘉辉"];
-  return names[candidateUserId % names.length];
-}
-
-// Suggestion chips shown by Coach
-const COACH_SUGGESTIONS = [
-  "询问对方喜欢的书",
-  "分享一段旅行故事",
-  "聊聊彼此的周末计划",
+const TOOLS: { id: HeartbeatAIIntent; label: string }[] = [
+  { id: "opening", label: "开场白" },
+  { id: "reply", label: "回复" },
+  { id: "repair", label: "冷场急救" },
+  { id: "date_idea", label: "约会建议" },
+  { id: "relationship_advice", label: "关系推进" },
 ];
+
+function buildNextSteps(messages: Message[]): { id: HeartbeatAIIntent; label: string }[] {
+  if (messages.length === 0) {
+    return [
+      { id: "opening", label: "写开场白" },
+      { id: "date_idea", label: "约会建议" },
+    ];
+  }
+  if (!messages.some((m) => m.role === "peer")) {
+    return [
+      { id: "reply", label: "跟进一句" },
+      { id: "repair", label: "冷场急救" },
+    ];
+  }
+  return [
+    { id: "reply", label: "帮我回复" },
+    { id: "date_idea", label: "约会建议" },
+    { id: "relationship_advice", label: "关系推进" },
+  ];
+}
+
+function formatTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function peerLabel(nickname: string | null, peerUserId: number): string {
+  const nick = (nickname || "").trim();
+  return nick || `对象 ${peerUserId}`;
+}
 
 function IconSend() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="white" stroke="none">
       <path d="M22 2L11 13" stroke="white" strokeWidth="2" strokeLinecap="round" fill="none" />
       <path d="M22 2L15 22l-4-9-9-4 20-7z" />
-    </svg>
-  );
-}
-
-function IconShield() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8B3A3A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 2l9 4v6c0 5-3.8 9.7-9 11C6.8 21.7 3 17 3 12V6l9-4z" />
-      <polyline points="9 12 11 14 15 10" />
     </svg>
   );
 }
@@ -81,124 +79,144 @@ function IconSparkle() {
 
 export function ChatPage() {
   const userId = useAppStore((s) => s.currentUserId);
-  const matchId = useAppStore((s) => s.selectedMatchId) ?? 1;
+  const selectedMatchId = useAppStore((s) => s.selectedMatchId);
   const setSelectedMatch = useAppStore((s) => s.setSelectedMatchId);
+  const setHasHeartbeat = useAppStore((s) => s.setHasHeartbeat);
   const pushToast = useToastStore((s) => s.push);
+  const queryClient = useQueryClient();
   const [draft, setDraft] = useState("");
-  const [streamPrompt, setStreamPrompt] = useState("给我一个自然开场白");
-  const [source, setSource] = useState<EventSource | null>(null);
-  const [streamingText, setStreamingText] = useState("");
-  const [showStream, setShowStream] = useState(false);
+  const [activeIntent, setActiveIntent] = useState<HeartbeatAIIntent | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const activeStorageKey = storageKey(userId, matchId);
-  const [hydratedStorageKey, setHydratedStorageKey] = useState(activeStorageKey);
 
-  // B4: Load live match list instead of hard-coded mock conversations.
   const matchesQuery = useQuery({
-    queryKey: ["matches", userId],
-    queryFn: () => getMatches(),
-  });
-  const conversations = matchesQuery.data?.matches ?? [];
-
-  const [messages, setMessages] = useState<Message[]>(() => {
-    const fallback: Message[] = [
-      { id: 1, role: "assistant", text: "你好，我可以帮你润色想发给对方的消息。", time: formatTime(Date.now()) },
-    ];
-    const saved = parseSavedMessages(window.localStorage.getItem(storageKey(userId, matchId)));
-    return saved && saved.length > 0 ? saved : fallback;
+    queryKey: ["heartbeat-matches", userId],
+    queryFn: listHeartbeatMatches,
   });
 
-  const suggestMutation = useMutation({
-    mutationFn: () => suggestChat(matchId, draft),
-    onSuccess: (data) => {
-      const now = Date.now();
-      setMessages((prev) => [
-        ...prev,
-        { id: now,     role: "user",      text: draft,            time: formatTime(now) },
-        { id: now + 1, role: "assistant", text: data.suggestion,  time: formatTime(now + 1) },
-      ]);
+  const conversations = (matchesQuery.data?.matches ?? []).slice(0, 1);
+
+  useEffect(() => {
+    setHasHeartbeat(conversations.length > 0);
+  }, [conversations.length, setHasHeartbeat]);
+
+  useEffect(() => {
+    if (conversations.length === 0) return;
+    const exists = conversations.some((m) => m.match_id === selectedMatchId);
+    if (!exists) {
+      setSelectedMatch(conversations[0].match_id);
+    }
+  }, [conversations, selectedMatchId, setSelectedMatch]);
+
+  const matchId = conversations.some((m) => m.match_id === selectedMatchId)
+    ? (selectedMatchId as number)
+    : conversations[0]?.match_id ?? null;
+
+  const messagesQuery = useQuery({
+    queryKey: ["heartbeat-messages", matchId],
+    queryFn: () => listHeartbeatMessages(matchId as number),
+    enabled: typeof matchId === "number",
+  });
+
+  const messages: Message[] =
+    messagesQuery.data?.messages.map((m) => ({
+      id: m.id,
+      role: m.sender_user_id === userId ? "user" : "peer",
+      text: m.content,
+      time: formatTime(m.created_at),
+    })) ?? [];
+
+  const nextSteps = buildNextSteps(messages);
+  const activeConv = conversations.find((c) => c.match_id === matchId) ?? null;
+
+  const sendMutation = useMutation({
+    mutationFn: (content: string) => sendHeartbeatMessage(matchId as number, content),
+    onSuccess: async () => {
       setDraft("");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["heartbeat-messages", matchId] }),
+        queryClient.invalidateQueries({ queryKey: ["heartbeat-matches", userId] }),
+      ]);
     },
     onError: (error) => pushToast("error", (error as Error).message),
   });
 
-  const streamLink = useMemo(() => chatStreamUrl(matchId, streamPrompt), [matchId, streamPrompt]);
+  const suggestMutation = useMutation({
+    mutationFn: (intent: HeartbeatAIIntent) =>
+      suggestHeartbeatReply(matchId as number, intent, draft),
+    onSuccess: (data) => {
+      const suggestion = (data.suggestion || "").trim();
+      if (!suggestion) {
+        pushToast("error", "暂时没有建议，请稍后再试");
+        return;
+      }
+      setDraft(suggestion);
+      pushToast("info", "已写入草稿，确认后再发送");
+    },
+    onError: (error) => pushToast("error", (error as Error).message),
+    onSettled: () => setActiveIntent(null),
+  });
 
-  // Persist messages only after the current conversation has been restored.
-  useEffect(() => {
-    if (hydratedStorageKey !== activeStorageKey) return;
-    window.localStorage.setItem(activeStorageKey, JSON.stringify(messages));
-  }, [messages, activeStorageKey, hydratedStorageKey]);
-
-  // Restore on match change
-  useEffect(() => {
-    const fallback: Message[] = [
-      { id: Date.now(), role: "assistant", text: "你好，我可以帮你润色想发给对方的消息。", time: formatTime(Date.now()) },
-    ];
-    const saved = parseSavedMessages(window.localStorage.getItem(activeStorageKey));
-    setMessages(saved && saved.length > 0 ? saved : fallback);
-    setHydratedStorageKey(activeStorageKey);
-  }, [activeStorageKey]);
-
-  // SSE handler
-  useEffect(() => {
-    if (!source) return;
-    const onMessage = (e: MessageEvent<string>) => {
-      if (e.data === "[DONE]") return;
-      setStreamingText((prev) => `${prev}${e.data}`);
-    };
-    const onError = () => { source.close(); setSource(null); };
-    source.addEventListener("message", onMessage as EventListener);
-    source.addEventListener("error", onError as EventListener);
-    return () => {
-      source.removeEventListener("message", onMessage as EventListener);
-      source.removeEventListener("error", onError as EventListener);
-      source.close();
-    };
-  }, [source]);
-
-  // Auto-scroll
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages]);
+  }, [messages.length]);
 
-  const handleSuggestionChip = (chip: string) => {
-    setDraft(chip);
-  };
+  if (!matchesQuery.isLoading && conversations.length === 0) {
+    return (
+      <div className="px-4 pt-8 pb-6 space-y-4">
+        <h1 className="text-2xl font-bold text-slate-900">心动</h1>
+        <div
+          className="rounded-2xl p-6 text-white"
+          style={{ background: "linear-gradient(135deg, #C4786B, #8B3A3A)" }}
+        >
+          <p className="text-lg font-semibold">还没有进入心动</p>
+          <p className="mt-2 text-sm text-white/80 leading-relaxed">
+            双方都确认后，这里会成为你们的专属空间：真实对话与 助手辅助草稿。
+          </p>
+        </div>
+        <a
+          href="/matches"
+          className="inline-flex items-center justify-center w-full rounded-xl py-3 text-sm font-semibold text-white"
+          style={{ background: "#8B3A3A" }}
+        >
+          去合拍看看
+        </a>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col" style={{ height: "calc(100vh - 130px)", minHeight: "500px" }}>
-      {/* ── Page header ──────────────────────────────────────────────────── */}
       <div className="px-4 pt-5 pb-3 shrink-0">
         <div className="flex items-baseline gap-3">
-          <h1 className="text-2xl font-bold text-slate-900">消息</h1>
-          <SectionLabel>活跃对话</SectionLabel>
+          <h1 className="text-2xl font-bold text-slate-900">心动</h1>
+          <SectionLabel>专属空间</SectionLabel>
         </div>
+        <p className="mt-2 text-xs text-slate-500 leading-relaxed">
+          真实双边消息。助手只帮你写草稿，不会替你发，也不会假装成对方。
+        </p>
       </div>
 
-      {/* ── Conversation list (horizontal scroll) ────────────────────────── */}
-      {/* B4: Rendered from live match data; shows skeleton chips while loading. */}
-      <div className="flex gap-3 px-4 pb-4 overflow-x-auto shrink-0 scrollbar-none" style={{ scrollbarWidth: "none" }}>
-        {matchesQuery.isLoading && (
-          // Skeleton placeholder while matches are loading
-          [1, 2, 3].map((i) => (
+      <div
+        className="flex gap-3 px-4 pb-4 overflow-x-auto shrink-0 scrollbar-none"
+        style={{ scrollbarWidth: "none" }}
+      >
+        {matchesQuery.isLoading &&
+          [1, 2].map((i) => (
             <div
               key={i}
               className="flex-shrink-0 bg-slate-100 rounded-2xl animate-pulse"
               style={{ width: "160px", height: "82px" }}
             />
-          ))
-        )}
+          ))}
         {conversations.map((conv) => {
-          const name = candidateName(conv.candidate_user_id);
-          const pct = Math.round((conv.score ?? 0) * 100);
-          const isActive = conv.id === matchId;
+          const name = peerLabel(conv.peer_nickname, conv.peer_user_id);
+          const isActive = conv.match_id === matchId;
           return (
             <button
-              key={conv.id}
+              key={conv.match_id}
               type="button"
-              onClick={() => setSelectedMatch(conv.id)}
-              className="flex-shrink-0 bg-white rounded-2xl p-3 w-[160px] text-left transition active:scale-[0.97]"
+              onClick={() => setSelectedMatch(conv.match_id)}
+              className="flex-shrink-0 bg-white rounded-2xl p-3 w-[168px] text-left transition active:scale-[0.97]"
               style={{
                 boxShadow: isActive
                   ? "0 0 0 2px #8B3A3A, 0 2px 12px rgba(139,58,58,0.15)"
@@ -207,149 +225,112 @@ export function ChatPage() {
             >
               <div className="flex items-center gap-2 mb-2">
                 <div className="relative shrink-0">
-                  <AvatarPlaceholder name={`${name} ${conv.candidate_user_id}`} size={36} />
-                  {conv.status === "heartbeat" && (
-                    <span
-                      className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white"
-                      style={{ background: "#8B3A3A" }}
-                    />
-                  )}
+                  <AvatarPlaceholder name={`${name} ${conv.peer_user_id}`} size={36} />
+                  <span
+                    className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white"
+                    style={{ background: "#8B3A3A" }}
+                  />
                 </div>
                 <div className="min-w-0">
                   <p className="text-sm font-semibold text-slate-800 truncate">{name}</p>
-                  <p className="text-[10px]" style={{ color: conv.status === "heartbeat" ? "#8B3A3A" : "#94a3b8" }}>
-                    {conv.status === "heartbeat"
-                      ? "心动中"
-                      : conv.status === "mutual"
-                      ? "互相感兴趣"
-                      : conv.status === "pending"
-                      ? "待确认"
-                      : conv.status === "confirmed"
-                      ? "已确认"
-                      : conv.status === "rejected"
-                      ? "已拒绝"
-                      : "进行中"}
+                  <p className="text-[10px]" style={{ color: "#8B3A3A" }}>
+                    心动中
                   </p>
                 </div>
               </div>
-              <div>
-                <div className="flex justify-between mb-1">
-                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">契合</p>
-                  <p className="text-[10px] font-semibold" style={{ color: "#8B3A3A" }}>{pct}%</p>
-                </div>
-                <div className="h-1 w-full rounded-full bg-slate-200 overflow-hidden">
-                  <div className="h-full rounded-full" style={{ width: `${pct}%`, background: "#8B3A3A" }} />
-                </div>
-              </div>
+              <p className="text-[11px] text-slate-500 line-clamp-2 leading-snug">
+                {conv.last_message?.trim() || "开始你们的专属对话"}
+              </p>
             </button>
           );
         })}
-        {!matchesQuery.isLoading && conversations.length === 0 && (
-          <p className="text-sm text-slate-400 py-2">暂无活跃对话</p>
-        )}
       </div>
 
-      {/* ── Encrypted notice ─────────────────────────────────────────────── */}
-      <div
-        className="mx-4 mb-3 flex items-center justify-between px-3 py-2 rounded-xl shrink-0"
-        style={{ background: "#F9F0EF" }}
-      >
-        <div className="flex items-center gap-2">
-          <IconShield />
-          <p className="text-xs text-slate-500">端对端加密连接</p>
+      {activeConv && (
+        <div className="mx-4 mb-3 rounded-2xl border border-rose-100 bg-white px-4 py-3 shrink-0 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-slate-800 truncate">
+              {peerLabel(activeConv.peer_nickname, activeConv.peer_user_id)}
+            </p>
+            <span className="text-[10px] font-bold rounded-full px-2 py-0.5" style={{ color: "#8B3A3A", background: "#FFF5F5" }}>
+              心动中
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-slate-500 leading-relaxed">
+            {activeConv.last_message?.trim()
+              ? `状态：心动中 · 最近：${activeConv.last_message.trim()}`
+              : "状态：心动中 · 还没有消息，可以从开场白开始"}
+          </p>
+          {nextSteps.length > 0 && (
+            <div className="mt-2">
+              <p className="text-[10px] font-semibold text-slate-400 mb-1.5">下一步（建议，非匹配状态）</p>
+              <div className="flex flex-wrap gap-2">
+                {nextSteps.map((step) => (
+                  <button
+                    key={step.id}
+                    type="button"
+                    disabled={!matchId || suggestMutation.isPending}
+                    onClick={() => {
+                      setActiveIntent(step.id);
+                      suggestMutation.mutate(step.id);
+                    }}
+                    className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold text-slate-700 disabled:opacity-50"
+                  >
+                    {step.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-        <button type="button" className="text-slate-400">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <circle cx="5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" />
-          </svg>
-        </button>
-      </div>
+      )}
 
-      {/* ── Message area ─────────────────────────────────────────────────── */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 space-y-3 pb-2">
+        {messagesQuery.isLoading && (
+          <p className="text-sm text-slate-400 py-6 text-center">加载消息中…</p>
+        )}
+        {!messagesQuery.isLoading && messages.length === 0 && (
+          <p className="text-sm text-slate-400 py-6 text-center">
+            还没有消息。用下方 助手工具箱写一句开场白吧。
+          </p>
+        )}
         {messages.map((msg) => (
           <ChatBubble
             key={msg.id}
-            role={msg.role}
+            role={msg.role === "user" ? "user" : "assistant"}
             text={msg.text}
             timestamp={msg.time}
+            avatarName={msg.role === "peer" ? "对方" : undefined}
           />
         ))}
-        {suggestMutation.isPending && (
-          <div className="flex justify-start">
-            <div className="px-4 py-3 rounded-2xl text-sm text-slate-400 bg-[#ECEEF2]">
-              生成中...
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* ── Coach suggestions ─────────────────────────────────────────────── */}
       <div className="px-4 pt-3 pb-2 shrink-0">
         <div className="flex items-center gap-1.5 mb-2">
           <IconSparkle />
           <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "#8B3A3A" }}>
-            AI 建议
+            助手工具箱 · 只写入草稿
           </p>
         </div>
         <div className="flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
-          {/* Streaming coach chip */}
-          <button
-            type="button"
-            onClick={() => {
-              setShowStream((v) => !v);
-              if (!showStream) {
-                setStreamingText("");
-                source?.close();
-                const es = new EventSource(streamLink);
-                setSource(es);
-              }
-            }}
-            className="flex-shrink-0 px-3 py-2 rounded-full text-xs font-medium transition text-white"
-            style={{ background: "#8B3A3A" }}
-          >
-            AI 开场白
-          </button>
-          {COACH_SUGGESTIONS.map((s) => (
+          {TOOLS.map((tool) => (
             <button
-              key={s}
+              key={tool.id}
               type="button"
-              onClick={() => handleSuggestionChip(s)}
-              className="flex-shrink-0 px-3 py-2 rounded-full text-xs font-medium bg-white transition active:scale-95"
-              style={{
-                border: "1px solid #E2E8F0",
-                color: "#475569",
-                boxShadow: "0 1px 4px rgba(15,23,42,0.06)",
+              disabled={!matchId || suggestMutation.isPending}
+              onClick={() => {
+                setActiveIntent(tool.id);
+                suggestMutation.mutate(tool.id);
               }}
+              className="flex-shrink-0 px-3 py-2 rounded-full text-xs font-medium transition text-white disabled:opacity-50"
+              style={{ background: "#8B3A3A" }}
             >
-              {s}
+              {activeIntent === tool.id && suggestMutation.isPending ? "生成中…" : tool.label}
             </button>
           ))}
         </div>
-
-        {/* Streaming output */}
-        {showStream && streamingText && (
-          <div
-            className="mt-2 p-3 rounded-xl text-sm leading-relaxed text-slate-600 italic"
-            style={{ background: "#F9F0EF" }}
-          >
-            {streamingText}
-          </div>
-        )}
-
-        {/* Stream prompt input (collapsed) */}
-        {showStream && (
-          <input
-            className="mt-2 w-full rounded-xl text-sm px-3 py-2"
-            style={{ border: "1px solid #E2E8F0", background: "white" }}
-            value={streamPrompt}
-            onChange={(e) => setStreamPrompt(e.target.value)}
-            placeholder="自定义 AI 提示..."
-          />
-        )}
       </div>
 
-      {/* ── Input bar ────────────────────────────────────────────────────── */}
       <div
         className="mx-4 mb-4 flex items-center gap-2 px-4 py-3 rounded-2xl shrink-0"
         style={{
@@ -360,20 +341,23 @@ export function ChatPage() {
       >
         <input
           className="flex-1 bg-transparent text-sm outline-none text-slate-800 placeholder-slate-400"
-          placeholder="输入你的消息..."
+          placeholder="输入要发给对方的消息..."
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && draft.trim()) {
+            if (e.key === "Enter" && !e.shiftKey && draft.trim() && matchId) {
               e.preventDefault();
-              suggestMutation.mutate();
+              sendMutation.mutate(draft.trim());
             }
           }}
         />
         <button
           type="button"
-          onClick={() => suggestMutation.mutate()}
-          disabled={!draft.trim() || suggestMutation.isPending}
+          onClick={() => {
+            if (!matchId || !draft.trim()) return;
+            sendMutation.mutate(draft.trim());
+          }}
+          disabled={!matchId || !draft.trim() || sendMutation.isPending}
           className="flex items-center justify-center rounded-full transition active:scale-95 disabled:opacity-50"
           style={{
             width: "36px",

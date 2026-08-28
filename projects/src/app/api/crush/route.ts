@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { getDbPool, ensureHa2Schema } from "@/lib/db";
+import { ensureDemoMutualCrush } from "@/lib/ha2-crush-seed";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,6 +38,11 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "缺少 userId" }, { status: 400 });
     }
 
+    // Demo 111: ensure mutual crush exists before listing (idempotent).
+    await ensureDemoMutualCrush(userId).catch((err) => {
+      console.warn("[crush] ensureDemoMutualCrush:", err);
+    });
+
     const result = await pool.query(
       `SELECT id, user_id, candidate_id, candidate_snapshot, status, created_at
        FROM ha2_crushes
@@ -44,6 +50,23 @@ export async function GET(request: NextRequest) {
        ORDER BY created_at DESC`,
       [userId],
     );
+
+    // Product: only one 心动对象 — keep a single mutual; demote older mutuals.
+    const mutualRows = result.rows.filter((r) => r.status === "mutual");
+    if (mutualRows.length > 1) {
+      const keepId = mutualRows[0].id;
+      await pool.query(
+        `UPDATE ha2_crushes
+         SET status = 'interested', updated_at = NOW()
+         WHERE user_id = $1 AND status = 'mutual' AND id <> $2`,
+        [userId, keepId],
+      );
+      for (const row of result.rows) {
+        if (row.status === "mutual" && row.id !== keepId) {
+          row.status = "interested";
+        }
+      }
+    }
 
     const crushes = result.rows.map((row) => ({
       id: row.id,
@@ -53,7 +76,13 @@ export async function GET(request: NextRequest) {
       candidate: row.candidate_snapshot,
       created_at: row.created_at,
     }));
-    return NextResponse.json({ crushes });
+    return NextResponse.json({
+      crushes,
+      /** ha2 local mutual path — not FastAPI /heartbeat */
+      source: "ha2_local_crush",
+      /** At most one mutual crush is the active 心动对象 */
+      single_heartbeat: true,
+    });
   } catch (error) {
     console.error("[crush] GET error:", error);
     return NextResponse.json({ error: "获取心动列表失败" }, { status: 500 });
@@ -100,14 +129,17 @@ export async function POST(request: NextRequest) {
             candidate: row.candidate_snapshot,
             created_at: row.created_at,
           },
-          isMutual: true,
+          isMutual: row.status === "mutual",
+          source: "ha2_local_crush",
         });
       }
 
+      // iOS parity: express interest → pending "interested" (已表达), not instant mutual.
+      // Demo mutual (林清) is seeded separately for 心动 tab.
       const crushId = randomUUID();
       const inserted = await pool.query(
         `INSERT INTO ha2_crushes (id, user_id, candidate_id, candidate_snapshot, status)
-         VALUES ($1, $2, $3, $4::jsonb, 'mutual')
+         VALUES ($1, $2, $3, $4::jsonb, 'interested')
          RETURNING id, user_id, candidate_snapshot, status, created_at`,
         [crushId, userId, candidateId, JSON.stringify(candidate)],
       );
@@ -121,10 +153,48 @@ export async function POST(request: NextRequest) {
           candidate: created.candidate_snapshot,
           created_at: created.created_at,
         },
-        isMutual: true,
+        isMutual: false,
+        source: "ha2_local_crush",
+      });
+    } else if (action === "pass") {
+      const existing = await pool.query(
+        `SELECT id, status FROM ha2_crushes
+         WHERE user_id = $1 AND candidate_id = $2
+         LIMIT 1`,
+        [userId, candidateId],
+      );
+      if (existing.rows[0]) {
+        await pool.query(
+          `UPDATE ha2_crushes SET status = 'pass', updated_at = NOW() WHERE id = $1`,
+          [existing.rows[0].id],
+        );
+        return NextResponse.json({
+          success: true,
+          status: "pass",
+          source: "ha2_local_crush",
+        });
+      }
+      const candidate = MOCK_CANDIDATES[candidateId] ?? {
+        id: candidateId,
+        nickname: "候选人",
+        age: 28,
+        bio: "",
+      };
+      const crushId = randomUUID();
+      await pool.query(
+        `INSERT INTO ha2_crushes (id, user_id, candidate_id, candidate_snapshot, status)
+         VALUES ($1, $2, $3, $4::jsonb, 'pass')
+         ON CONFLICT (user_id, candidate_id) DO UPDATE
+           SET status = 'pass', updated_at = NOW()`,
+        [crushId, userId, candidateId, JSON.stringify(candidate)],
+      );
+      return NextResponse.json({
+        success: true,
+        status: "pass",
+        source: "ha2_local_crush",
       });
     } else {
-      return NextResponse.json({ success: true });
+      return NextResponse.json({ error: "不支持的 action" }, { status: 400 });
     }
   } catch (error) {
     console.error("[crush] POST error:", error);

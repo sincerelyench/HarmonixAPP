@@ -2,6 +2,7 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHmac } from
 import type { NextRequest, NextResponse } from "next/server";
 import { getDbPool, ensureHa2Schema } from "@/lib/db";
 import { getRedisClient } from "@/lib/redis";
+import { ensureDemoMutualCrush } from "@/lib/ha2-crush-seed";
 
 export const HA2_SESSION_COOKIE = "ha2_session";
 const HA2_SESSION_PREFIX = "ha2:session:";
@@ -160,12 +161,17 @@ export async function ensureHa2UserPersisted(user: Ha2User): Promise<Ha2User> {
   await ensureHa2Schema();
   const pool = getDbPool();
   const existingById = await findHa2UserById(user.id);
-  if (existingById) return existingById;
+  if (existingById) {
+    await ensureDemoMutualCrush(existingById.id).catch((err) => {
+      console.warn("[ha2-auth] ensureDemoMutualCrush skipped:", err);
+    });
+    return existingById;
+  }
 
   const email = user.email.trim().toLowerCase();
   const byEmail = await findHa2UserByEmail(email);
   if (byEmail) {
-    return {
+    const normalized = {
       id: byEmail.id,
       email: byEmail.email,
       nickname: byEmail.nickname,
@@ -173,6 +179,10 @@ export async function ensureHa2UserPersisted(user: Ha2User): Promise<Ha2User> {
       gender: byEmail.gender,
       profile: byEmail.profile,
     };
+    await ensureDemoMutualCrush(normalized.id).catch((err) => {
+      console.warn("[ha2-auth] ensureDemoMutualCrush skipped:", err);
+    });
+    return normalized;
   }
 
   const placeholderHash = hashPassword(`ha2-ensure-${randomUUID()}`);
@@ -191,7 +201,11 @@ export async function ensureHa2UserPersisted(user: Ha2User): Promise<Ha2User> {
       JSON.stringify(user.profile ?? {}),
     ],
   );
-  return normalizeUser(result.rows[0]);
+  const created = normalizeUser(result.rows[0]);
+  await ensureDemoMutualCrush(created.id).catch((err) => {
+    console.warn("[ha2-auth] ensureDemoMutualCrush skipped:", err);
+  });
+  return created;
 }
 
 export async function createHa2User(email: string, password: string): Promise<Ha2User> {

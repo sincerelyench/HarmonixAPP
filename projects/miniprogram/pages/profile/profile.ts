@@ -14,8 +14,8 @@ Page({
   },
 
   onShow() {
-    this.getTabBar?.()?.init?.(2)
-    void refreshContactTab(this as never, 2)
+    this.getTabBar?.()?.init?.(3)
+    void refreshContactTab(this as never, 3)
     const user = store.get('user')
     if (!store.get('token') || !user) {
       wx.redirectTo({ url: '/pages/login/login' })
@@ -37,6 +37,11 @@ Page({
 
   goOnboarding() {
     wx.navigateTo({ url: '/pages/onboarding/onboarding' })
+  },
+
+  goLegal(e: { currentTarget: { dataset: { doc?: string } } }) {
+    const doc = e.currentTarget.dataset.doc || 'privacy'
+    wx.navigateTo({ url: `/pages/legal/legal?doc=${doc}` })
   },
 
   async onLogout() {

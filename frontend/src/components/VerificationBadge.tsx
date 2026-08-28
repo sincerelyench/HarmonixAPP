@@ -14,7 +14,7 @@ function docMeta(type: string): { label: string; subtitle: string; icon: string 
     video: { label: "视频", subtitle: "视频认证", icon: "🎬" },
     id_card: { label: "身份", subtitle: "证件信息", icon: "🪪" }
   };
-  return map[type.toLowerCase()] ?? { label: type, subtitle: type.toUpperCase(), icon: "📄" };
+  return map[type.toLowerCase()] ?? { label: "其他材料", subtitle: "认证材料", icon: "📄" };
 }
 
 export function VerificationBadge({ type, status, onUpload, uploading }: Props) {

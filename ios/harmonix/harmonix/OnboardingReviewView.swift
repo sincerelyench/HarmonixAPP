@@ -52,7 +52,7 @@ struct OnboardingReviewView: View {
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("这些内容用于帮助 AI 理解你，并支持后续匹配解释。")
+                        Text("这些内容用于帮助系统 理解你，并支持后续匹配解释。")
                         Text("确认后会保存到长期婚恋档案，你后续仍可以继续补充和修正。")
                     }
                     .font(.footnote)

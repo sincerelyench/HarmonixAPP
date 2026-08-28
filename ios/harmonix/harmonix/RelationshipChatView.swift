@@ -17,6 +17,14 @@ private struct HeartbeatTool: Identifiable {
     let icon: String
 }
 
+/// Soft next-step chips for the matched-user workspace (dialogue / status /
+/// task guidance from the PRD). They only open AI draft intents.
+private struct HeartbeatNextStep: Identifiable {
+    let id: String
+    let title: String
+    let intent: String
+}
+
 struct RelationshipChatView: View {
     @Bindable var store: AppStore
     var preselectedMatchID: Int? = nil
@@ -45,7 +53,6 @@ struct RelationshipChatView: View {
     @State private var selectedMatchID: Int?
     @State private var draft = ""
     @State private var messages: [RelationshipMessage] = []
-    @State private var showRelationshipBoard = false
     // D2: which tool intent is currently generating (nil when idle).
     @State private var generatingIntent: String?
     // Chat coaching: polishing the user's current draft via /chat/suggest.
@@ -69,15 +76,10 @@ struct RelationshipChatView: View {
             .task {
                 await loadHeartbeatMatches()
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("查看合拍") {
-                        showRelationshipBoard = true
-                    }
+            .onChange(of: store.selectedMainTab) { _, tab in
+                if tab == .heartbeat {
+                    Task { await loadHeartbeatMatches() }
                 }
-            }
-            .sheet(isPresented: $showRelationshipBoard) {
-                MatchesView(store: store)
             }
         }
     }
@@ -87,17 +89,63 @@ struct RelationshipChatView: View {
             Text("和真实的人慢慢靠近")
                 .hxHeadline()
 
-            Text("这里是你和心动对象的真实双边消息。AI 只在旁边给你建议，不会替你发送，也不会伪装成对方。")
+            Text("双方确认后的私人空间：真实对话、关系状态与 助手辅助草稿。助手不会替你发送，也不会伪装成对方。")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
                 .lineSpacing(3)
 
             HStack(spacing: HXSpacing.sm) {
                 overviewChip(title: "心动对象", value: "\(matches.count)")
-                overviewChip(title: "当前能力", value: "真实聊天")
+                overviewChip(title: "关系状态", value: selectedMatch == nil ? "待选择" : "心动中")
+            }
+
+            if let match = selectedMatch {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(peerDisplayName(match))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(HXColor.textPrimary)
+                    Text(statusSummary(for: match))
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textSecondary)
+                        .lineSpacing(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 2)
+
+                nextStepRow
             }
         }
         .hxCard()
+    }
+
+    /// Deterministic next-step prompts for the matched-user workspace.
+    /// These only trigger AI draft intents — they never change match status.
+    private var nextStepRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("下一步（建议，非匹配状态）")
+                .font(.caption2)
+                .foregroundStyle(HXColor.textTertiary)
+
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(nextSteps) { step in
+                        Button {
+                            Task { await generateSuggestion(step.intent) }
+                        } label: {
+                            Text(step.title)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(HXColor.textPrimary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(HXColor.cardBackgroundMuted, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(selectedMatchID == nil || generatingIntent != nil)
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
     }
 
     private var matchSelector: some View {
@@ -189,7 +237,7 @@ struct RelationshipChatView: View {
 
     private var suggestionRow: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("AI 工具箱 · 只写入草稿，不会替你发送")
+            Text("助手工具箱 · 只写入草稿，不会替你发送")
                 .font(.caption2)
                 .foregroundStyle(HXColor.textTertiary)
 
@@ -262,12 +310,56 @@ struct RelationshipChatView: View {
         .padding(.bottom, 6)
     }
 
+    private var selectedMatch: HeartbeatMatchItem? {
+        guard let selectedMatchID else { return nil }
+        return matches.first { $0.id == selectedMatchID }
+    }
+
+    private var nextSteps: [HeartbeatNextStep] {
+        if messages.isEmpty {
+            return [
+                HeartbeatNextStep(id: "opening", title: "写开场白", intent: "opening"),
+                HeartbeatNextStep(id: "date", title: "约会建议", intent: "date_idea"),
+            ]
+        }
+        let hasPeer = messages.contains { $0.role == "peer" }
+        if !hasPeer {
+            return [
+                HeartbeatNextStep(id: "followup", title: "跟进一句", intent: "reply"),
+                HeartbeatNextStep(id: "repair", title: "冷场急救", intent: "repair"),
+            ]
+        }
+        return [
+            HeartbeatNextStep(id: "reply", title: "帮我回复", intent: "reply"),
+            HeartbeatNextStep(id: "date", title: "约会建议", intent: "date_idea"),
+            HeartbeatNextStep(id: "advance", title: "关系推进", intent: "relationship_advice"),
+        ]
+    }
+
+    private func peerDisplayName(_ match: HeartbeatMatchItem) -> String {
+        let nick = (match.peerNickname ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return nick.isEmpty ? "对象 \(match.peerUserId)" : nick
+    }
+
+    private func statusSummary(for match: HeartbeatMatchItem) -> String {
+        let preview = (match.lastMessage ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if preview.isEmpty {
+            return "状态：心动中 · 还没有消息，可以从开场白开始"
+        }
+        if let raw = match.lastMessageAt, !raw.isEmpty {
+            return "状态：心动中 · 最近：\(preview)（\(relativeTimeText(from: raw))）"
+        }
+        return "状态：心动中 · 最近：\(preview)"
+    }
+
     private func loadHeartbeatMatches() async {
         isLoading = true
         defer { isLoading = false }
         do {
             let response = try await store.heartbeatService.listMatches()
-            matches = response.matches
+            // Product: only one 心动对象 — keep the first (server also limits to 1).
+            matches = Array(response.matches.prefix(1))
+            store.setHasHeartbeat(!matches.isEmpty)
 
             if let preferred = preselectedMatchID,
                response.matches.contains(where: { $0.id == preferred }) {
@@ -476,7 +568,7 @@ struct RelationshipChatView: View {
                 Spacer(minLength: 30)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("AI 辅助建议")
+                    Text("助手辅助建议")
                         .font(.caption2)
                         .foregroundStyle(HXColor.textTertiary)
 

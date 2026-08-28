@@ -1,152 +1,209 @@
-// pages/chat/chat.ts
+// pages/chat/chat.ts — 心动 tab: real bilateral heartbeat chat + AI sidecar toolbox
 import { store } from '../../store/store'
-import { getMatches } from '../../api/match'
-import { sendDemoChat, streamChat } from '../../api/chat'
-import type { MatchItem } from '../../api/match'
-import { showError } from '../../utils/toast'
-import { getDisplayName } from '../../utils/format'
+import {
+  listHeartbeatMatches,
+  listHeartbeatMessages,
+  sendHeartbeatMessage,
+  suggestHeartbeatReply,
+  type HeartbeatAIIntent,
+  type HeartbeatMatchItem,
+  type HeartbeatMessageItem,
+} from '../../api/heartbeat'
+import { showError, showToast } from '../../utils/toast'
 import { logger } from '../../utils/logger'
 
 interface Message {
   id: number
-  role: 'user' | 'assistant'
+  role: 'user' | 'peer'
   text: string
   timestamp: string
+  read: boolean
 }
 
 interface ConvItem {
   id: number
   name: string
-  pct: number
+  peerUserId: number
   status: string
   isActive: boolean
-  candidateId: number
+  lastMessage: string
 }
 
-const COACH_SUGGESTIONS = [
-  '询问对方喜欢的书',
-  '分享一段旅行故事',
-  '聊聊彼此的周末计划',
+interface ToolChip {
+  id: HeartbeatAIIntent
+  label: string
+}
+
+interface NextStep {
+  id: HeartbeatAIIntent
+  label: string
+}
+
+const TOOLS: ToolChip[] = [
+  { id: 'opening', label: '开场白' },
+  { id: 'reply', label: '回复' },
+  { id: 'repair', label: '冷场急救' },
+  { id: 'date_idea', label: '约会建议' },
+  { id: 'relationship_advice', label: '关系推进' },
 ]
 
-function formatTime(ts: number): string {
-  const d = new Date(ts)
+/** Deterministic next-step chips from local message state (AI draft only). */
+function buildNextSteps(messages: Message[]): NextStep[] {
+  if (messages.length === 0) {
+    return [
+      { id: 'opening', label: '写开场白' },
+      { id: 'date_idea', label: '约会建议' },
+    ]
+  }
+  if (!messages.some((m) => m.role === 'peer')) {
+    return [
+      { id: 'reply', label: '跟进一句' },
+      { id: 'repair', label: '冷场急救' },
+    ]
+  }
+  return [
+    { id: 'reply', label: '帮我回复' },
+    { id: 'date_idea', label: '约会建议' },
+    { id: 'relationship_advice', label: '关系推进' },
+  ]
+}
+
+function formatTime(iso: string | number): string {
+  const d = typeof iso === 'number' ? new Date(iso) : new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
   const h = d.getHours().toString().padStart(2, '0')
   const m = d.getMinutes().toString().padStart(2, '0')
   return `${h}:${m}`
 }
 
-function storageKey(userId: number, matchId: number): string {
-  return `harmonix:chat:${userId}:${matchId}`
+function peerName(match: HeartbeatMatchItem): string {
+  const nick = (match.peer_nickname || '').trim()
+  return nick || `对象 ${match.peer_user_id}`
 }
 
-function loadMessages(userId: number, matchId: number): Message[] {
-  const fallback: Message[] = [
-    { id: 1, role: 'assistant', text: '你好，我是对方的模拟扮演者。试着给我发条消息吧！', timestamp: formatTime(Date.now()) },
-  ]
-  const raw = wx.getStorageSync(storageKey(userId, matchId)) as string | undefined
-  if (!raw) return fallback
-  try {
-    const parsed = JSON.parse(raw) as Message[]
-    if (Array.isArray(parsed) && parsed.length > 0) return parsed
-  } catch { /* ignore */ }
-  return fallback
-}
-
-function saveMessages(userId: number, matchId: number, msgs: Message[]) {
-  wx.setStorageSync(storageKey(userId, matchId), JSON.stringify(msgs))
+function mapMessages(items: HeartbeatMessageItem[], userId: number): Message[] {
+  return items.map((m) => ({
+    id: m.id,
+    role: m.sender_user_id === userId ? 'user' : 'peer',
+    text: m.content,
+    timestamp: formatTime(m.created_at),
+    read: Boolean(m.read_at),
+  }))
 }
 
 Page({
   data: {
     userId: 101,
-    matchId: 1,
+    matchId: 0,
     draft: '',
     sending: false,
+    suggesting: false,
+    loadingMsgs: false,
     messages: [] as Message[],
     conversations: [] as ConvItem[],
     loadingConvs: true,
-    showStream: false,
-    streamPrompt: '给我一个自然开场白',
-    streamingText: '',
-    streaming: false,
-    coachSuggestions: COACH_SUGGESTIONS,
+    tools: TOOLS,
+    nextSteps: [] as NextStep[],
+    statusLine: '',
+    activePeerName: '',
     scrollToMsg: '',
   },
 
-  // ── Lifecycle ──────────────────────────────────────────────────────────────
-
   onLoad() {
     const userId = store.get('currentUserId')
-    const matchId = store.get('selectedMatchId') ?? 1
-    const messages = loadMessages(userId, matchId)
-    this.setData({ userId, matchId, messages })
-    this._loadConversations()
-    this._scrollToBottom()
+    const matchId = store.get('selectedMatchId') ?? 0
+    this.setData({ userId, matchId })
   },
 
   onShow() {
-    // Logical tab 1 = 合拍/心动 (mutually exclusive with matches)
     const tabBar = this.getTabBar() as unknown as {
       init: (i: number) => void
       setHeartbeat?: (v: boolean) => void
     } | null
-    tabBar?.init?.(1)
-    // Reload conversations in case a new heartbeat match was added
-    this._loadConversations()
+    tabBar?.init?.(2)
+    void this._loadConversations()
   },
 
-  // ── Data ──────────────────────────────────────────────────────────────────
-
-  _loadConversations() {
+  async _loadConversations() {
     this.setData({ loadingConvs: true })
-    getMatches()
-      .then((data) => {
-        const allMatches = data.matches ?? []
-        const hasHeartbeat = allMatches.some((m) => m.status === 'heartbeat')
-        store.set('hasHeartbeat', hasHeartbeat)
-        const tabBar = this.getTabBar() as unknown as { setHeartbeat?: (v: boolean) => void } | null
-        tabBar?.setHeartbeat?.(hasHeartbeat)
-        if (!hasHeartbeat) {
-          this.setData({ loadingConvs: false })
-          wx.switchTab({ url: '/pages/matches/matches' })
-          return
-        }
+    try {
+      const data = await listHeartbeatMatches()
+      // Product: only one 心动对象
+      const matches = (data.matches ?? []).slice(0, 1)
+      const hasHeartbeat = matches.length > 0
+      store.set('hasHeartbeat', hasHeartbeat)
+      const tabBar = this.getTabBar() as unknown as { setHeartbeat?: (v: boolean) => void } | null
+      tabBar?.setHeartbeat?.(hasHeartbeat)
 
-        const visibleMatches = allMatches.filter((m) => m.status === 'heartbeat')
-
-        let matchId = this.data.matchId
-        if (!visibleMatches.some((m) => m.id === matchId) && visibleMatches.length > 0) {
-          matchId = visibleMatches[0].id
-          store.set('selectedMatchId', matchId)
-        }
-
-        const conversations: ConvItem[] = visibleMatches.map((m: MatchItem) => ({
-          id: m.id,
-          name: getDisplayName(m.candidate_user_id),
-          pct: Math.round((m.score ?? 0) * 100),
-          status: m.status,
-          isActive: m.id === matchId,
-          candidateId: m.candidate_user_id,
-        }))
-
-        const updates: Record<string, unknown> = {
-          conversations,
+      if (!hasHeartbeat) {
+        this.setData({
           loadingConvs: false,
-          matchId,
-        }
+          conversations: [],
+          messages: [],
+          matchId: 0,
+          activePeerName: '',
+          statusLine: '',
+          nextSteps: [],
+        })
+        // Keep 心动 tab visible with empty state (temporary dual-tab IA).
+        return
+      }
 
-        if (matchId !== this.data.matchId) {
-          updates.messages = loadMessages(this.data.userId, matchId)
-        }
+      let matchId = this.data.matchId
+      if (!matches.some((m) => m.match_id === matchId)) {
+        matchId = matches[0].match_id
+        store.set('selectedMatchId', matchId)
+      }
 
-        this.setData(updates as WechatMiniprogram.Page.DataOption)
-        this._scrollToBottom()
+      const conversations: ConvItem[] = matches.map((m) => ({
+        id: m.match_id,
+        name: peerName(m),
+        peerUserId: m.peer_user_id,
+        status: m.status,
+        isActive: m.match_id === matchId,
+        lastMessage: (m.last_message || '').trim() || '开始你们的专属对话',
+      }))
+
+      const active = matches.find((m) => m.match_id === matchId) ?? matches[0]
+      this.setData({
+        conversations,
+        loadingConvs: false,
+        matchId,
+        userId: store.get('currentUserId'),
+        activePeerName: peerName(active),
+        statusLine: this._statusLine(active),
       })
-      .catch((err) => {
-        logger.error('chat', `loadConvs failed: ${String(err)}`)
-        this.setData({ loadingConvs: false })
+      await this._loadMessages(matchId)
+    } catch (err) {
+      logger.error('chat', `loadConvs failed: ${String(err)}`)
+      this.setData({ loadingConvs: false })
+      showError((err as Error).message || '加载心动列表失败')
+    }
+  },
+
+  _statusLine(match: HeartbeatMatchItem): string {
+    const preview = (match.last_message || '').trim()
+    if (!preview) return '状态：心动中 · 还没有消息，可以从开场白开始'
+    return `状态：心动中 · 最近：${preview}`
+  },
+
+  async _loadMessages(matchId: number) {
+    if (!matchId) return
+    this.setData({ loadingMsgs: true })
+    try {
+      const res = await listHeartbeatMessages(matchId)
+      const messages = mapMessages(res.messages ?? [], this.data.userId)
+      this.setData({
+        messages,
+        loadingMsgs: false,
+        nextSteps: buildNextSteps(messages),
       })
+      this._scrollToBottom()
+    } catch (err) {
+      logger.error('chat', `loadMsgs failed: ${String(err)}`)
+      this.setData({ loadingMsgs: false, messages: [], nextSteps: buildNextSteps([]) })
+      showError((err as Error).message || '加载消息失败')
+    }
   },
 
   _scrollToBottom() {
@@ -155,115 +212,102 @@ Page({
     this.setData({ scrollToMsg: `msg-${lastId}` })
   },
 
-  // ── Conversation selector ─────────────────────────────────────────────────
-
   onSelectConv(e: WechatMiniprogram.TouchEvent) {
-    const matchId = e.currentTarget.dataset.matchid as number
-    if (matchId === this.data.matchId) return
+    const matchId = Number(e.currentTarget.dataset.matchid)
+    if (!matchId || matchId === this.data.matchId) return
     store.set('selectedMatchId', matchId)
-    const messages = loadMessages(this.data.userId, matchId)
     const conversations = this.data.conversations.map((c) => ({
       ...c,
       isActive: c.id === matchId,
     }))
-    this.setData({ matchId, messages, conversations })
-    this._scrollToBottom()
+    const active = conversations.find((c) => c.id === matchId)
+    this.setData({
+      matchId,
+      conversations,
+      draft: '',
+      activePeerName: active?.name || '',
+      statusLine: active
+        ? this._statusLine({
+            match_id: active.id,
+            peer_user_id: active.peerUserId,
+            peer_nickname: active.name,
+            status: active.status,
+            last_message: active.lastMessage,
+            last_message_at: null,
+          })
+        : '',
+    })
+    void this._loadMessages(matchId)
   },
-
-  // ── Message send ──────────────────────────────────────────────────────────
 
   onDraftInput(e: WechatMiniprogram.Input) {
     this.setData({ draft: e.detail.value })
   },
 
-  onSend() {
-    if (this.data.conversations.length === 0) return
+  async onSend() {
+    if (this.data.conversations.length === 0 || this.data.sending) return
     const draft = this.data.draft.trim()
-    if (!draft || this.data.sending) return
+    const matchId = this.data.matchId
+    if (!draft || !matchId) return
 
     this.setData({ sending: true, draft: '' })
-
-    const now = Date.now()
-    const userMsg: Message = { id: now, role: 'user', text: draft, timestamp: formatTime(now) }
-    const pendingMsg: Message = { id: now + 1, role: 'assistant', text: '生成中...', timestamp: '' }
-    const msgs = [...this.data.messages, userMsg, pendingMsg]
-    this.setData({ messages: msgs })
-    this._scrollToBottom()
-
-    sendDemoChat(this.data.matchId, draft)
-      .then((resp) => {
-        const assistantMsg: Message = {
-          id: now + 1,
-          role: 'assistant',
-          text: resp.text,
-          timestamp: formatTime(Date.now()),
-        }
-        const updated = this.data.messages.map((m) => (m.id === now + 1 ? assistantMsg : m))
-        this.setData({ messages: updated })
-        saveMessages(this.data.userId, this.data.matchId, updated)
-        this._scrollToBottom()
+    try {
+      const resp = await sendHeartbeatMessage(matchId, draft)
+      const msg = resp.message
+      const next: Message = {
+        id: msg.id,
+        role: 'user',
+        text: msg.content,
+        timestamp: formatTime(msg.created_at),
+        read: Boolean(msg.read_at),
+      }
+      const messages = [...this.data.messages, next]
+      const conversations = this.data.conversations.map((c) =>
+        c.id === matchId ? { ...c, lastMessage: msg.content } : c,
+      )
+      this.setData({
+        messages,
+        conversations,
+        nextSteps: buildNextSteps(messages),
+        statusLine: `状态：心动中 · 最近：${msg.content}`,
       })
-      .catch((err) => {
-        showError((err as Error).message || '获取回复失败')
-        // Remove pending message
-        const updated = this.data.messages.filter((m) => m.id !== now + 1)
-        this.setData({ messages: updated })
-      })
-      .finally(() => {
-        this.setData({ sending: false })
-      })
+      this._scrollToBottom()
+    } catch (err) {
+      this.setData({ draft })
+      showError((err as Error).message || '发送失败')
+    } finally {
+      this.setData({ sending: false })
+    }
   },
 
-  onChipTap(e: WechatMiniprogram.TouchEvent) {
-    const text = e.currentTarget.dataset.text as string
-    this.setData({ draft: text })
-  },
+  async onToolTap(e: WechatMiniprogram.TouchEvent) {
+    const intent = e.currentTarget.dataset.intent as HeartbeatAIIntent
+    const matchId = this.data.matchId
+    if (!intent || !matchId || this.data.suggesting) return
 
-  // ── Empty-state CTAs ──────────────────────────────────────────────────────
+    this.setData({ suggesting: true })
+    try {
+      const res = await suggestHeartbeatReply(matchId, intent, this.data.draft)
+      const suggestion = (res.suggestion || '').trim()
+      if (!suggestion) {
+        showError('暂时没有建议，请稍后再试')
+        return
+      }
+      // Sidecar only: fill draft, never auto-send / never impersonate peer
+      this.setData({ draft: suggestion })
+      showToast('已写入草稿，确认后再发送')
+    } catch (err) {
+      showError((err as Error).message || '建议暂时不可用')
+    } finally {
+      this.setData({ suggesting: false })
+    }
+  },
 
   onGoImprove() {
-    wx.navigateTo({ url: '/pages/onboarding/onboarding' })
+    wx.switchTab({ url: '/pages/discover/discover' })
   },
 
   onGoMatches() {
     wx.switchTab({ url: '/pages/matches/matches' })
-  },
-
-  // ── Streaming AI suggestion ───────────────────────────────────────────────
-
-  onStreamToggle() {
-    const showing = !this.data.showStream
-    if (showing) {
-      this.setData({ showStream: true }, () => this._startStream())
-    } else {
-      this.setData({ showStream: false })
-    }
-  },
-
-  onStreamPromptInput(e: WechatMiniprogram.Input) {
-    this.setData({ streamPrompt: e.detail.value })
-  },
-
-  _startStream() {
-    if (this.data.streaming) return
-    this.setData({ streaming: true, streamingText: '' })
-
-    // Get the streaming-text component and reset it
-    const streamComp = this.selectComponent('#streamingText') as {
-      appendToken: (t: string) => void
-      reset: () => void
-    } | null
-    streamComp?.reset()
-
-    streamChat(this.data.matchId, this.data.streamPrompt, (token) => {
-      streamComp?.appendToken(token)
-      this.setData({ streamingText: this.data.streamingText + token })
-    })
-      .catch((err) => {
-        logger.error('chat', `stream failed: ${String(err)}`)
-      })
-      .finally(() => {
-        this.setData({ streaming: false })
-      })
   },
 })

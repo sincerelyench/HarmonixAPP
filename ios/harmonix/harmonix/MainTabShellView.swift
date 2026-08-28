@@ -1,27 +1,34 @@
 import SwiftUI
 
-private enum MainTab: Hashable {
+/// Temporary dual middle tabs: 合拍 + 心动 both visible (not rename-flip).
+enum MainTab: Hashable {
     case ai
-    case relationship
+    case matches
+    case heartbeat
     case profile
 }
 
 struct MainTabShellView: View {
     @Bindable var store: AppStore
-    @State private var selection: MainTab = .ai
 
     var body: some View {
-        TabView(selection: $selection) {
+        TabView(selection: $store.selectedMainTab) {
             UnifiedChatView(store: store)
                 .tag(MainTab.ai)
                 .tabItem {
                     Label("专属AI", systemImage: "sparkles")
                 }
 
-            RelationshipHubView(store: store)
-                .tag(MainTab.relationship)
+            MatchesView(store: store)
+                .tag(MainTab.matches)
                 .tabItem {
-                    Label(store.hasHeartbeat ? "心动" : "合拍", systemImage: store.hasHeartbeat ? "heart.fill" : "person.2.fill")
+                    Label("合拍", systemImage: "person.2.fill")
+                }
+
+            RelationshipChatView(store: store)
+                .tag(MainTab.heartbeat)
+                .tabItem {
+                    Label("心动", systemImage: "heart.fill")
                 }
 
             ProfileHubView(store: store)
@@ -33,18 +40,6 @@ struct MainTabShellView: View {
         .tint(HXColor.accent)
         .task {
             await store.refreshHeartbeatState()
-        }
-    }
-}
-
-private struct RelationshipHubView: View {
-    @Bindable var store: AppStore
-
-    var body: some View {
-        if store.hasHeartbeat {
-            RelationshipChatView(store: store)
-        } else {
-            MatchesView(store: store)
         }
     }
 }

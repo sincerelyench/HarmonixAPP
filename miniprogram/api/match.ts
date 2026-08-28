@@ -1,6 +1,18 @@
-// api/match.ts
+// api/match.ts — Harmonix FastAPI match + billing (iOS parity)
 
 import { apiRequest } from './client'
+
+export interface CandidateProfile {
+  nickname?: string | null
+  age?: number | null
+  occupation?: string | null
+  location?: string | null
+  photo_url?: string | null
+  distance_label?: string | null
+  verification_status?: string
+  matched_preferences?: string[]
+  risk_flags?: string[]
+}
 
 export interface MatchItem {
   id: number
@@ -11,6 +23,10 @@ export interface MatchItem {
   ai_reason_text?: string | null
   interest_priority?: number | null
   wait_deadline?: string | null
+  confirmed_by_me?: boolean
+  declined_by_me?: boolean
+  profile?: CandidateProfile
+  photo_unlocked?: boolean
 }
 
 export interface ReceivedInterestItem {
@@ -20,19 +36,49 @@ export interface ReceivedInterestItem {
   ai_reason_text?: string | null
   status: string
   wait_deadline?: string | null
+  profile?: CandidateProfile
+}
+
+export interface ExpressedInterestItem {
+  match_id: number
+  target_user_id: number
+  score?: number | null
+  ai_reason_text?: string | null
+  status: string
+  other_confirmed?: boolean
+  other_declined?: boolean
+  seen_by_other?: boolean
+  profile?: CandidateProfile
+}
+
+export interface BillingStatus {
+  has_active_coverage: boolean
+  active_plan?: string | null
+  active_plan_title?: string | null
+  refund_promise?: boolean
+  per_action_price_yuan: number
+  payment_label?: string
+  notice?: string | null
 }
 
 export function getMatches(): Promise<{ user_id: number; matches: MatchItem[] }> {
   return apiRequest('/match/')
 }
 
-/** "收到的心动" — matches where the other party confirmed interest in me */
 export function getReceivedInterests(): Promise<{ user_id: number; received: ReceivedInterestItem[] }> {
   return apiRequest('/match/received-interests')
 }
 
+export function getExpressedInterests(): Promise<{ user_id: number; expressed: ExpressedInterestItem[] }> {
+  return apiRequest('/match/expressed-interests')
+}
+
 export function confirmMatch(matchId: number): Promise<{ match_id: number; status: string }> {
   return apiRequest(`/match/${matchId}/confirm`, { method: 'POST' })
+}
+
+export function declineMatch(matchId: number): Promise<{ match_id: number; status: string }> {
+  return apiRequest(`/match/${matchId}/decline`, { method: 'POST' })
 }
 
 export function updateMatchPriority(
@@ -54,4 +100,46 @@ export function submitMatchFeedback(
     method: 'POST',
     data: { feedback_text: feedbackText, feedback_tags: feedbackTags } as unknown as Record<string, unknown>,
   })
+}
+
+export function getBillingStatus(): Promise<BillingStatus> {
+  return apiRequest('/match/billing/status')
+}
+
+export function getBillingCatalog(): Promise<{
+  plans: Array<{
+    code: string
+    price_yuan: number
+    title: string
+    subtitle: string
+    refund_promise: boolean
+  }>
+  per_action_price_yuan: number
+  payment_label: string
+}> {
+  return apiRequest('/match/billing/catalog')
+}
+
+export function purchaseBillingPlan(planCode: 'guarantee_3y' | 'lifetime') {
+  return apiRequest<{ ok: boolean; notice: string; status: BillingStatus }>(
+    '/match/billing/purchase-plan',
+    { method: 'POST', data: { plan_code: planCode, confirm: true } },
+  )
+}
+
+export function purchaseBillingAction(
+  action: 'unlock_photo' | 'add_match_slot',
+  candidateUserId?: number,
+) {
+  return apiRequest<{ ok: boolean; notice: string; status: BillingStatus }>(
+    '/match/billing/purchase-action',
+    {
+      method: 'POST',
+      data: {
+        action,
+        confirm: true,
+        candidate_user_id: candidateUserId ?? null,
+      } as unknown as Record<string, unknown>,
+    },
+  )
 }

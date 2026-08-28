@@ -82,7 +82,7 @@
           <text class="ai-icon-text">✨</text>
         </view>
         <view>
-          <text class="card-title">AI 性格画像</text>
+          <text class="card-title">性格画像</text>
           <text class="card-sub">心理性格分析</text>
         </view>
       </view>
@@ -157,6 +157,22 @@
           </view>
         </view>
       </view>
+    </view>
+
+    <!-- ── Legal ── -->
+    <view class="card card--row" bindtap="onLegalTap" data-doc="terms">
+      <view>
+        <text class="card-title">用户服务协议</text>
+        <text class="card-sub-text">服务条款与使用规范</text>
+      </view>
+      <text class="arrow-icon">›</text>
+    </view>
+    <view class="card card--row" bindtap="onLegalTap" data-doc="privacy">
+      <view>
+        <text class="card-title">隐私政策</text>
+        <text class="card-sub-text">个人信息收集、使用与存储说明</text>
+      </view>
+      <text class="arrow-icon">›</text>
     </view>
 
     <view style="height: 40rpx;"></view>

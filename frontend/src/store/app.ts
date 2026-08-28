@@ -6,7 +6,7 @@ type AppState = {
   selectedMatchId: number | null;
   customUserInput: string;
   // hasHeartbeat: true when the current user has an active heartbeat match.
-  // Drives the AI / 合拍 / 心动 mutually-exclusive tab logic.
+  // Used for empty-state / badges; tab bar always shows both 合拍 and 心动.
   hasHeartbeat: boolean;
   setCurrentUserId: (id: number) => void;
   setToken: (token: string | null) => void;

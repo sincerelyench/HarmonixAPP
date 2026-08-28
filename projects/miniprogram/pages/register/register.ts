@@ -1,9 +1,16 @@
 import { register } from '../../api/auth'
 import { store } from '../../store/store'
 import { toast } from '../../utils/toast'
+import { setPrivacyAccepted } from '../../utils/legalContent'
 
 Page({
-  data: { email: '', password: '', loading: false, error: '' },
+  data: {
+    email: '',
+    password: '',
+    loading: false,
+    error: '',
+    agreed: false,
+  },
 
   onEmail(e: { detail: { value: string } }) {
     this.setData({ email: e.detail.value })
@@ -12,8 +19,24 @@ Page({
     this.setData({ password: e.detail.value })
   },
 
+  onToggleAgree() {
+    this.setData({ agreed: !this.data.agreed })
+  },
+
+  openTerms() {
+    wx.navigateTo({ url: '/pages/legal/legal?doc=terms' })
+  },
+
+  openPrivacy() {
+    wx.navigateTo({ url: '/pages/legal/legal?doc=privacy' })
+  },
+
   async onSubmit() {
     if (this.data.loading) return
+    if (!this.data.agreed) {
+      this.setData({ error: '请先阅读并同意《用户服务协议》和《隐私政策》' })
+      return
+    }
     const email = this.data.email.trim().toLowerCase()
     const password = this.data.password
     if (!email || !password) {
@@ -31,6 +54,7 @@ Page({
         this.setData({ error: '注册成功但未返回令牌，请升级后端 auth' })
         return
       }
+      setPrivacyAccepted()
       store.setSession(res.token, res.session.user)
       toast('注册成功', 'success')
       wx.redirectTo({ url: '/pages/onboarding/onboarding' })

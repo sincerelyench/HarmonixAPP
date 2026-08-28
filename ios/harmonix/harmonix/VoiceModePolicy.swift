@@ -26,13 +26,13 @@ enum VoiceModePolicy {
     static func segmentedFallbackCopy(mode: VoiceChatView.Mode) -> String {
         switch mode {
         case .companion, .onboarding:
-            return "实时语音暂时不可用。你可以切换到分段语音：录完一段后转成文字，再由 AI 文字回复。"
+            return "实时语音暂时不可用。你可以切换到分段语音：录完一段后转成文字，再由助手 文字回复。"
         case .listeningRecord:
             return "倾听记录暂不支持分段回复模式。"
         }
     }
 
-    /// AI 倾听 / 倾听记录：等用户点「我说完了」再回复，避免短暂停顿就被抢话。
+    /// 倾听 / 倾听记录：等用户点「我说完了」再回复，避免短暂停顿就被抢话。
     static func waitsForUserToFinishBeforeAssistantSpeech(mode: VoiceChatView.Mode) -> Bool {
         mode == .onboarding || mode == .listeningRecord
     }

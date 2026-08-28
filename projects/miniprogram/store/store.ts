@@ -12,7 +12,7 @@ export interface Ha2User {
 export interface StoreData {
   token: string | null
   user: Ha2User | null
-  /** True when user has at least one mutual crush — middle tab shows 心动 */
+  /** True when user has at least one mutual crush — badges / empty-state (tab bar always shows 合拍+心动) */
   hasMutualContact: boolean
 }
 

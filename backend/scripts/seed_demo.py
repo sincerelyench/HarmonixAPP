@@ -74,7 +74,7 @@ DEMO_USERS = [
         "nickname": "苏菲亚",
         "gender": "female",
         "age": 28,
-        "location": "Shanghai, CN",
+        "location": "上海",
         "name": "Sophia Chen",
         "traits": {
             "extroversion": ("value", 0.72),
@@ -95,7 +95,7 @@ DEMO_USERS = [
         "nickname": "詹姆斯",
         "gender": "male",
         "age": 30,
-        "location": "Beijing, CN",
+        "location": "北京",
         "name": "James Liu",
         "traits": {
             "extroversion": ("value", 0.68),
@@ -116,7 +116,7 @@ DEMO_USERS = [
         "nickname": "艾米丽",
         "gender": "female",
         "age": 26,
-        "location": "Guangzhou, CN",
+        "location": "广州",
         "name": "Emily Zhang",
         "traits": {
             "extroversion": ("value", 0.45),
@@ -137,7 +137,7 @@ DEMO_USERS = [
         "nickname": "凯文",
         "gender": "male",
         "age": 32,
-        "location": "Shenzhen, CN",
+        "location": "深圳",
         "name": "Kevin Wang",
         "traits": {
             "extroversion": ("value", 0.85),
@@ -158,7 +158,7 @@ DEMO_USERS = [
         "nickname": "莉莉",
         "gender": "female",
         "age": 29,
-        "location": "Chengdu, CN",
+        "location": "成都",
         "name": "Lily Zhao",
         "traits": {
             "extroversion": ("value", 0.55),
@@ -176,10 +176,10 @@ DEMO_USERS = [
     },
     {
         "id": 106,
-        "nickname": "Eric",
+        "nickname": "艾瑞克",
         "gender": "male",
         "age": 27,
-        "location": "Hangzhou, CN",
+        "location": "杭州",
         "name": "Eric Sun",
         "traits": {
             "extroversion": ("value", 0.62),
@@ -200,7 +200,7 @@ DEMO_USERS = [
         "nickname": "大卫",
         "gender": "male",
         "age": 34,
-        "location": "Nanjing, CN",
+        "location": "南京",
         "name": "David Wu",
         "traits": {
             "extroversion": ("value", 0.35),
@@ -221,7 +221,7 @@ DEMO_USERS = [
         "nickname": "艾莉丝",
         "gender": "female",
         "age": 25,
-        "location": "Wuhan, CN",
+        "location": "武汉",
         "name": "Alice Lin",
         "traits": {
             "extroversion": ("value", 0.90),
@@ -242,7 +242,7 @@ DEMO_USERS = [
         "nickname": "汤姆",
         "gender": "male",
         "age": 29,
-        "location": "Xi'an, CN",
+        "location": "西安",
         "name": "Tom Zhou",
         "traits": {
             "extroversion": ("value", 0.50),
@@ -263,7 +263,7 @@ DEMO_USERS = [
         "nickname": "柔伊",
         "gender": "female",
         "age": 31,
-        "location": "Chongqing, CN",
+        "location": "重庆",
         "name": "Zoe Chen",
         "traits": {
             "extroversion": ("value", 0.75),
@@ -284,7 +284,7 @@ DEMO_USERS = [
         "nickname": "迈克尔",
         "gender": "male",
         "age": 28,
-        "location": "Suzhou, CN",
+        "location": "苏州",
         "name": "Michael Yang",
         "traits": {
             "extroversion": ("value", 0.60),
@@ -305,7 +305,7 @@ DEMO_USERS = [
         "nickname": "菲奥娜",
         "gender": "female",
         "age": 27,
-        "location": "Xiamen, CN",
+        "location": "厦门",
         "name": "Fiona Huang",
         "traits": {
             "extroversion": ("value", 0.82),
@@ -326,7 +326,7 @@ DEMO_USERS = [
         "nickname": "理查德",
         "gender": "male",
         "age": 33,
-        "location": "Changsha, CN",
+        "location": "长沙",
         "name": "Richard Xu",
         "traits": {
             "extroversion": ("value", 0.70),
@@ -347,7 +347,7 @@ DEMO_USERS = [
         "nickname": "格蕾丝",
         "gender": "female",
         "age": 30,
-        "location": "Qingdao, CN",
+        "location": "青岛",
         "name": "Grace Li",
         "traits": {
             "extroversion": ("value", 0.40),
@@ -368,7 +368,7 @@ DEMO_USERS = [
         "nickname": "卢卡斯",
         "gender": "male",
         "age": 26,
-        "location": "Dalian, CN",
+        "location": "大连",
         "name": "Lucas Guo",
         "traits": {
             "extroversion": ("value", 0.65),
@@ -555,9 +555,9 @@ def compute_score(a: dict, b: dict) -> tuple[float, dict[str, float]]:
 def build_reason(score: float, breakdown: dict[str, float]) -> str:
     """Chinese explanation that is NOT the match_engine deterministic prefix.
 
-    match_engine treats reasons starting with \"Overall compatibility\" as stubs and
-    tries to regenerate them via LLM on every GET /match. Seeding a Chinese
-    sentence keeps the list fast and offline-friendly for demos.
+    match_engine treats reasons starting with \"规则估算：\" (or legacy
+    \"Overall compatibility\") as stubs and may regenerate them via LLM.
+    Seeding a different Chinese sentence keeps the list fast and offline-friendly.
     """
     top = sorted(breakdown.items(), key=lambda kv: kv[1], reverse=True)[:3]
     label = {

@@ -13,7 +13,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiPath } from "@/lib/base-path";
-import { speakWithBrowser, stopBrowserSpeech } from "@/lib/browser-tts";
+import { playHa2Tts, stopBrowserSpeech } from "@/lib/browser-tts";
+import { speakerForUserGender } from "@/lib/tts-speaker";
 import { AIAura } from "@/components/aura";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import type { UserProfile } from "@/hooks/use-onboarding-state";
@@ -29,14 +30,19 @@ export interface SummaryProfile {
     archetype: string;
     description: string;
     appearance: string;
+    education?: string;
+    region?: string;
     income: string;
     personality: string;
     values: string;
   };
+  /** 婚恋优先级排序（档案三支柱之一） */
+  priorities?: string[];
   plan: Array<{
     title: string;
     priority: "P1" | "P2" | "P3";
     detail: string;
+    source?: string;
   }>;
 }
 
@@ -68,51 +74,14 @@ export function SummaryStep({ profile, summary, onRestart, onConfirm }: SummaryS
   }, []);
 
   const playText = async (text: string, section: "self" | "plan") => {
-    const playBrowserFallback = () => {
-      const started = speakWithBrowser(text, {
-        onEnd: () => setPlayingSection(null),
-        onError: () => setPlayingSection(null),
-      });
-      if (!started) {
-        setPlayingSection(null);
-      }
-    };
-
-    try {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.currentTime = 0;
-      }
-      stopBrowserSpeech();
-      setPlayingSection(section);
-      const res = await fetch(apiPath("/api/tts"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
-      });
-      if (!res.ok) {
-        playBrowserFallback();
-        return;
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = new Audio(url);
-      audioRef.current = a;
-      a.onended = () => {
-        setPlayingSection(null);
-        URL.revokeObjectURL(url);
-      };
-      a.onerror = () => {
-        setPlayingSection(null);
-        URL.revokeObjectURL(url);
-      };
-      await a.play().catch(() => {
-        URL.revokeObjectURL(url);
-        playBrowserFallback();
-      });
-    } catch {
-      playBrowserFallback();
-    }
+    setPlayingSection(section);
+    await playHa2Tts(text, {
+      apiPath,
+      audioRef,
+      voice: speakerForUserGender(profile.gender),
+      onEnd: () => setPlayingSection(null),
+      onError: () => setPlayingSection(null),
+    });
   };
 
   const handlePlaySelf = () => {
@@ -149,7 +118,7 @@ export function SummaryStep({ profile, summary, onRestart, onConfirm }: SummaryS
           你的专属画像
         </p>
         <h2 className="font-serif text-2xl leading-tight text-foreground">
-          {profile.nickname}，这是 AI 眼中的你
+          {profile.nickname}，这是 助手眼中的你
         </h2>
       </header>
 
@@ -255,8 +224,8 @@ export function SummaryStep({ profile, summary, onRestart, onConfirm }: SummaryS
           </div>
           {feedback === "edit" && (
             <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-              提示：在后续对话里直接告诉 AI「其实我不是…」「我更像是…」，
-              AI 会重新整理你的画像。
+              提示：在后续对话里直接告诉助手「其实我不是…」「我更像是…」，
+              助手会重新整理你的画像。
             </p>
           )}
           {feedback === "ok" && (
@@ -323,6 +292,8 @@ export function SummaryStep({ profile, summary, onRestart, onConfirm }: SummaryS
               <div className="mt-4 grid grid-cols-2 gap-3 text-xs">
                 <AspectRow label="外貌" value={finalIdeal.appearance} />
                 <AspectRow label="收入" value={finalIdeal.income} />
+                <AspectRow label="学历" value={finalIdeal.education || "未提及"} />
+                <AspectRow label="地域" value={finalIdeal.region || "未提及"} />
                 <AspectRow label="性格" value={finalIdeal.personality} />
                 <AspectRow label="价值观" value={finalIdeal.values} />
               </div>
@@ -337,6 +308,31 @@ export function SummaryStep({ profile, summary, onRestart, onConfirm }: SummaryS
             </>
           )}
         </section>
+
+        {/* 婚恋优先级 */}
+        {(summary.priorities?.length ?? 0) > 0 && (
+          <section className="hp-glass rounded-2xl border border-border bg-card/40 p-5">
+            <div className="mb-4 flex items-center gap-2">
+              <SectionIcon color="primary">
+                <Heart className="h-3.5 w-3.5" />
+              </SectionIcon>
+              <p className="font-serif text-base text-foreground">婚恋优先级</p>
+            </div>
+            <ol className="space-y-2">
+              {(summary.priorities || []).map((item, i) => (
+                <li
+                  key={i}
+                  className="flex items-start gap-2.5 text-sm text-foreground/90"
+                >
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] text-primary">
+                    {i + 1}
+                  </span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
 
         {/* 提升计划 */}
         <section className="hp-glass rounded-2xl border border-border bg-card/40 p-5">
@@ -362,7 +358,7 @@ export function SummaryStep({ profile, summary, onRestart, onConfirm }: SummaryS
             </button>
           </div>
           <p className="mb-3 text-[11px] text-muted-foreground">
-            按优先级排序，先做 P1
+            来自自我短板与吸引理想对象所需特质；按优先级排序，先做优先项
           </p>
           <div className="space-y-3">
             {summary.plan.map((p, i) => (
@@ -486,7 +482,7 @@ function AspectRow({ label, value }: { label: string; value: string }) {
 }
 
 function PriorityChip({ p }: { p: "P1" | "P2" | "P3" }) {
-  const label = p === "P1" ? "P1 优先" : p === "P2" ? "P2 重要" : "P3 参考";
+  const label = p === "P1" ? "优先" : p === "P2" ? "重要" : "参考";
   return (
     <span
       className={cn(

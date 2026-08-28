@@ -12,6 +12,8 @@
   <view class="menu">
     <view class="row card" bindtap="goSettings">设置</view>
     <view class="row card" bindtap="goOnboarding">重新完善档案</view>
+    <view class="row card" bindtap="goLegal" data-doc="terms">用户服务协议</view>
+    <view class="row card" bindtap="goLegal" data-doc="privacy">隐私政策</view>
     <view class="row card danger" bindtap="onLogout">退出登录</view>
   </view>
 

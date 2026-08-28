@@ -81,16 +81,24 @@ struct RootView: View {
         let raw = message ?? ""
         let lower = raw.lowercased()
         if raw.contains("ASR_UNAVAILABLE") {
-            return "语音识别服务未配置，请联系后端补充 DOUBAO_SPEECH_API_KEY / DOUBAO_SPEECH_RESOURCE_ID（当前 API：\(BuildConfig.apiBaseURL.absoluteString)）"
+            return "语音识别服务未配置，请检查后端语音相关配置后重试"
         }
         if raw.contains("ASR_FAILED") {
-            return "语音识别服务暂时不可用，请稍后重试或改用文字输入（当前 API：\(BuildConfig.apiBaseURL.absoluteString)）"
+            return "语音识别暂时不可用，请稍后重试或改用文字输入"
         }
         if lower.contains("could not connect") || lower.contains("network") || lower.contains("timed out") || lower.contains("tls") || lower.contains("certificate") {
-            return "连接服务器失败，请检查网络或后端服务是否已启动（当前 API：\(BuildConfig.apiBaseURL.absoluteString)）"
+            return "连接服务器失败，请检查网络或后端服务是否已启动"
         }
         if lower.contains("unsupported url") || lower.contains("invalid url") {
-            return "服务地址配置不正确，请检查 API 地址"
+            return "服务地址配置不正确，请检查接口地址"
+        }
+        // Prefer Chinese message after "CODE: …" when backend sends bilingual envelopes.
+        if let colon = raw.firstIndex(of: ":") {
+            let code = String(raw[..<colon]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let rest = String(raw[raw.index(after: colon)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if code.range(of: #"^[A-Z0-9_]+$"#, options: .regularExpression) != nil, !rest.isEmpty {
+                return rest
+            }
         }
         return raw
     }

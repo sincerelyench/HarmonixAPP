@@ -1,13 +1,10 @@
 .nav-bar {
   flex-shrink: 0;
   background: #0E0B1A;
-  /* Break out of page horizontal padding so title bar is edge-to-edge */
   width: 100vw;
   position: relative;
   left: 50%;
-  right: 50%;
-  margin-left: -50vw;
-  margin-right: -50vw;
+  transform: translateX(-50%);
 }
 
 .nav-inner {

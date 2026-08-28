@@ -4,6 +4,7 @@
 // NO skip button on any step. On consent confirm → write storage → /onboarding.
 
 import { INTRO_STORAGE_KEY } from '../../utils/constants'
+import { setPrivacyAccepted } from '../../utils/legalContent'
 
 const INFO_STEPS = [
   {
@@ -35,8 +36,8 @@ const INFO_STEPS = [
     title: '合拍陪你走完每一步',
     bullets: [
       '从第一次对话到双方确认心动',
-      'AI 全程分析，帮你读懂自己和对方',
-      '遇到困惑随时找 AI 聊，不是一个人面对',
+      '全程分析，帮你读懂自己和对方',
+      '遇到困惑随时找助手 聊，不是一个人面对',
     ],
     hint: '开始吧，你值得一段真实而深刻的关系',
   },
@@ -66,6 +67,8 @@ Page({
 
     // Consent modal
     showConsent: false,
+    agreedTerms: false,
+    agreedPrivacy: false,
   },
 
   onLoad() {
@@ -109,8 +112,31 @@ Page({
     this.setData({ gender: key })
   },
 
+  onToggleTerms() {
+    this.setData({ agreedTerms: !this.data.agreedTerms })
+  },
+
+  onTogglePrivacy() {
+    this.setData({ agreedPrivacy: !this.data.agreedPrivacy })
+  },
+
+  openTerms() {
+    wx.navigateTo({ url: '/pages/legal/legal?doc=terms' })
+  },
+
+  openPrivacy() {
+    wx.navigateTo({ url: '/pages/legal/legal?doc=privacy' })
+  },
+
   onConsentConfirm() {
+    if (!this.data.agreedTerms || !this.data.agreedPrivacy) {
+      wx.showToast({ title: '请先阅读并同意协议', icon: 'none' })
+      return
+    }
     this.setData({ showConsent: false })
+    setPrivacyAccepted()
+    const app = getApp<IAppOption>()
+    app.startLoginAfterConsent()
     this._saveProfileAndNavigate()
   },
 
@@ -120,6 +146,9 @@ Page({
 
   async _saveProfileAndNavigate() {
     const { nickname, age, gender } = this.data
+    // Wait for login after consent so patchUser has a token
+    const app = getApp<IAppOption>()
+    await app.waitForLogin()
     // Persist profile + intro_seen stage (best-effort)
     try {
       const { patchUser, patchUserSettings } = require('../../api/user') as typeof import('../../api/user')

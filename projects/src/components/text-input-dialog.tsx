@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { Send, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useVisualViewportLock } from "@/hooks/use-visual-viewport-lock";
 
 interface TextInputDialogProps {
   open: boolean;
@@ -13,6 +14,7 @@ interface TextInputDialogProps {
 export function TextInputDialog({ open, onOpenChange, onSubmit }: TextInputDialogProps) {
   const [text, setText] = useState("");
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const viewport = useVisualViewportLock();
 
   useEffect(() => {
     if (open) {
@@ -31,8 +33,16 @@ export function TextInputDialog({ open, onOpenChange, onSubmit }: TextInputDialo
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-background/70 backdrop-blur-sm">
-      <div className="hp-glass hp-rise-in w-full max-w-md rounded-t-3xl border-t border-border bg-card p-6 shadow-2xl">
+    <div
+      className="fixed z-50 flex items-end justify-center bg-background/70 backdrop-blur-sm"
+      style={{
+        top: viewport.offsetTop,
+        left: 0,
+        right: 0,
+        height: viewport.height != null ? viewport.height : "100dvh",
+      }}
+    >
+      <div className="hp-glass hp-rise-in w-full max-w-md rounded-t-3xl border-t border-border bg-card p-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <p className="text-sm font-medium text-foreground">输入你想说的</p>
           <button

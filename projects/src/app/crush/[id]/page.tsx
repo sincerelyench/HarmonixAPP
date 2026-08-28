@@ -1,257 +1,405 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { apiPath } from "@/lib/base-path";
+import { useAuth } from "@/lib/auth-context";
 
 interface Message {
   id: string;
-  role: "user" | "partner" | "ai";
+  role: "user" | "partner" | "ai_tool";
   content: string;
   timestamp: string;
 }
 
-const CRUSH_DATA = {
-  "1": {
-    nickname: "林深",
-    age: 30,
-    occupation: "建筑设计师",
-    avatarColor: "from-[#7DD3C0] to-[#9B7FE8]",
-    vibe: "感觉越来越默契了",
-  },
-  "2": {
-    nickname: "苏然",
-    age: 29,
-    occupation: "产品经理",
-    avatarColor: "from-[#F5C9A8] to-[#9B7FE8]",
-    vibe: "聊得很投机",
-  },
-};
+type ToolId =
+  | "opening"
+  | "reply"
+  | "love-butler"
+  | "emotional-safe"
+  | "tactical-first-aid"
+  | "relationship_advice";
 
-const INITIAL_MESSAGES: Message[] = [
-  { id: "1", role: "partner", content: "周末有空吗？想带你去看个展", timestamp: "10:30" },
-  { id: "2", role: "user", content: "好呀！是什么展？", timestamp: "10:32" },
-  { id: "3", role: "partner", content: "是一个现代建筑摄影展，我觉得你会喜欢", timestamp: "10:33" },
+const AI_TOOLS: { id: ToolId; label: string; prompt: string; aliases: string[] }[] = [
+  {
+    id: "opening",
+    label: "开场白",
+    prompt: "写一句自然真诚的开场白，给对方容易回应的话题。只输出草稿正文。",
+    aliases: [],
+  },
+  {
+    id: "reply",
+    label: "帮我回复",
+    prompt: "基于最近对话，给一条得体、推进关系的中文回复草稿。只输出草稿正文。",
+    aliases: ["assistant"],
+  },
+  {
+    id: "love-butler",
+    label: "恋爱全案管家",
+    prompt:
+      "你是恋爱全案管家。结合双方已透露的兴趣与节奏，给一个具体轻量的约会点子，写成可发给对方的一句话。只输出草稿正文。不要筛选/打匹配分。",
+    aliases: ["butler"],
+  },
+  {
+    id: "emotional-safe",
+    label: "情感资产保险箱",
+    prompt:
+      "你是情感资产保险箱。根据对话中对方提到的偏好（食物、颜色、爱好等），写一句自然关心的话，可顺带复述一条偏好。只输出草稿正文。",
+    aliases: ["safe"],
+  },
+  {
+    id: "tactical-first-aid",
+    label: "挽回和急救",
+    prompt: "当前对话可能尴尬或冷场，给一条能自然化解并重启交流的话。只输出草稿正文。",
+    aliases: ["first-aid", "repair"],
+  },
+  {
+    id: "relationship_advice",
+    label: "关系推进",
+    prompt: "给一条温和推进关系的下一步提议（仍是可发给对方的一句话）。只输出草稿正文。",
+    aliases: [],
+  },
 ];
+
+function resolveTool(toolId: string | null) {
+  if (!toolId) return null;
+  return AI_TOOLS.find((t) => t.id === toolId || t.aliases.includes(toolId)) ?? null;
+}
+
+function buildNextSteps(messages: Message[]): ToolId[] {
+  if (messages.length === 0) return ["opening", "love-butler"];
+  if (!messages.some((m) => m.role === "partner")) return ["reply", "tactical-first-aid"];
+  return ["reply", "love-butler", "relationship_advice"];
+}
+
+function formatTime(raw: string): string {
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+}
 
 export default function CrushChatPage() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const router = useRouter();
-  const crush = CRUSH_DATA[params.id as keyof typeof CRUSH_DATA];
-  const [messages, setMessages] = useState<Message[]>(INITIAL_MESSAGES);
+  const { user } = useAuth();
+  const crushId = String(params.id || "");
+  const [peerName, setPeerName] = useState("心动对象");
+  const [peerBio, setPeerBio] = useState("");
+  const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
-  const [showAITools, setShowAITools] = useState(false);
-  const [aiSuggestion, setAiSuggestion] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [showAITools, setShowAITools] = useState(true);
+  const [suggesting, setSuggesting] = useState(false);
+  const [activeTool, setActiveTool] = useState<string | null>(null);
+  const bootToolRef = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    // Scroll only the message pane — avoid scrollIntoView (ancestor scroll hides composer).
+    const el = messagesScrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
   }, [messages]);
 
-  if (!crush) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-b from-[#0E0B1A] to-[#1A1430]">
-        <p className="text-[#9C95A8]">对话不存在</p>
-      </div>
-    );
-  }
-
-  const handleSend = () => {
-    if (!input.trim()) return;
-    const newMsg: Message = {
-      id: Date.now().toString(),
-      role: "user",
-      content: input,
-      timestamp: new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }),
+  useEffect(() => {
+    if (!crushId) return;
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        if (user?.id) {
+          const crushRes = await fetch(
+            apiPath(`/api/crush?userId=${encodeURIComponent(user.id)}`),
+          );
+          if (crushRes.ok) {
+            const crushData = await crushRes.json();
+            const found = (crushData.crushes || []).find(
+              (c: { id: string }) => c.id === crushId,
+            );
+            if (found?.candidate?.nickname) setPeerName(found.candidate.nickname);
+            if (found?.candidate?.bio) setPeerBio(String(found.candidate.bio));
+          }
+        }
+        const msgRes = await fetch(
+          apiPath(`/api/crush/conversation?crushId=${encodeURIComponent(crushId)}`),
+        );
+        if (!msgRes.ok) throw new Error("加载对话失败");
+        const data = await msgRes.json();
+        if (cancelled) return;
+        const mapped: Message[] = (data.messages || []).map(
+          (m: { id: string; role: string; content: string; created_at: string }) => ({
+            id: String(m.id),
+            role:
+              m.role === "user"
+                ? "user"
+                : m.role === "ai_tool"
+                  ? "ai_tool"
+                  : "partner",
+            content: String(m.content || ""),
+            timestamp: formatTime(m.created_at),
+          }),
+        );
+        setMessages(mapped);
+      } catch {
+        if (!cancelled) setMessages([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
     };
-    setMessages((prev) => [...prev, newMsg]);
-    setInput("");
+  }, [crushId, user?.id]);
+
+  const handleAITool = async (toolId: string) => {
+    const tool = resolveTool(toolId);
+    if (!tool || suggesting) return;
+    setSuggesting(true);
+    setActiveTool(tool.id);
+    setShowAITools(true);
+    try {
+      const history = messages
+        .slice(-8)
+        .map((m) => `${m.role === "user" ? "我" : "对方"}: ${m.content}`)
+        .join("\n");
+      const res = await fetch(apiPath("/api/llm/chat"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          system:
+            "你是合拍实验室心动助手。只给用户一条可复制的中文草稿，不要假装成对方，不要自动发送，不要打匹配分或改状态，不要承诺结果。",
+          messages: [
+            {
+              role: "user",
+              content: `${tool.prompt}\n\n对方昵称: ${peerName}\n对方简介: ${peerBio || "无"}\n用户当前草稿: ${input || "无"}\n最近消息:\n${history || "暂无"}`,
+            },
+          ],
+        }),
+      });
+      if (!res.ok || !res.body) throw new Error("助手暂不可用");
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      let suggestion = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const parts = buf.split("\n\n");
+        buf = parts.pop() || "";
+        for (const part of parts) {
+          const line = part.trim();
+          if (!line.startsWith("data:")) continue;
+          const raw = line.slice(5).trim();
+          if (raw === "[DONE]") continue;
+          try {
+            const json = JSON.parse(raw) as { content?: string; error?: string };
+            if (json.error) throw new Error(json.error);
+            if (json.content) suggestion += json.content;
+          } catch {
+            // ignore partial JSON
+          }
+        }
+      }
+      const cleaned = suggestion.trim();
+      if (cleaned) setInput(cleaned);
+    } catch {
+      // keep silent; user can retry
+    } finally {
+      setSuggesting(false);
+      setActiveTool(null);
+    }
   };
 
-  const handleAITool = (tool: string) => {
-    switch (tool) {
-      case "assistant":
-        setAiSuggestion("可以分享一些你最近看到的好看的建筑，或者问问他周末有什么安排");
-        break;
-      case "butler":
-        setAiSuggestion("建议约会地点：798 艺术区附近的咖啡馆，看完展可以聊聊感受");
-        break;
-      case "safe":
-        setAiSuggestion("他提到过喜欢摄影和旅行，可以聊聊你去过的地方");
-        break;
-      case "first-aid":
-        setAiSuggestion("如果不知道说什么，可以问问他最近在忙什么项目，或者分享一个有趣的日常");
-        break;
+  useEffect(() => {
+    if (loading || bootToolRef.current) return;
+    const tool = searchParams.get("tool");
+    if (!tool || !resolveTool(tool)) return;
+    bootToolRef.current = true;
+    void handleAITool(tool);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, searchParams]);
+
+  const handleSend = async () => {
+    const content = input.trim();
+    if (!content || !crushId || sending) return;
+    setSending(true);
+    setInput("");
+    try {
+      const res = await fetch(apiPath("/api/crush/conversation"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ crushId, role: "user", content }),
+      });
+      if (!res.ok) throw new Error("发送失败");
+      const data = await res.json();
+      const msg = data.message;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: String(msg.id ?? Date.now()),
+          role: "user",
+          content: String(msg.content ?? content),
+          timestamp: formatTime(msg.created_at || new Date().toISOString()),
+        },
+      ]);
+    } catch {
+      setInput(content);
+    } finally {
+      setSending(false);
     }
-    setShowAITools(false);
   };
+
+  const nextSteps = buildNextSteps(messages);
+  const lastPartner = [...messages].reverse().find((m) => m.role === "partner");
 
   return (
-    <div className="flex h-screen flex-col bg-gradient-to-b from-[#0E0B1A] to-[#1A1430]">
-      {/* Header */}
-      <header className="flex items-center gap-3 border-b border-white/5 bg-[#0E0B1A]/80 px-4 py-3 backdrop-blur-xl">
+    <div className="flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden bg-gradient-to-b from-[#0E0B1A] to-[#1A1430]">
+      <header className="flex shrink-0 items-center gap-3 border-b border-white/5 bg-[#0E0B1A]/80 px-4 py-3 backdrop-blur-xl">
         <button
-          onClick={() => router.back()}
+          type="button"
+          onClick={() => router.push("/crush")}
           className="rounded-lg p-2 text-[#9C95A8] hover:text-[#F2EDE5]"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
             <path d="M19 12H5M12 19l-7-7 7-7" />
           </svg>
         </button>
-        <div className={cn(
-          "flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br text-sm font-medium text-white",
-          crush.avatarColor
-        )}>
-          {crush.nickname[0]}
+        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] text-sm font-medium text-white">
+          {peerName[0] || "心"}
         </div>
-        <div className="flex-1">
-          <h1 className="text-base font-medium text-[#F2EDE5]">{crush.nickname}</h1>
-          <p className="text-xs text-[#F5C9A8]">{crush.vibe}</p>
+        <div className="flex-1 min-w-0">
+          <h1 className="truncate text-base font-medium text-[#F2EDE5]">{peerName}</h1>
+          <p className="text-xs text-[#F5C9A8]">心动中 · 专属对话</p>
         </div>
         <button
+          type="button"
           onClick={() => setShowAITools(!showAITools)}
           className={cn(
-            "rounded-lg p-2 transition-colors",
-            showAITools ? "bg-[#F5C9A8]/20 text-[#F5C9A8]" : "text-[#9C95A8] hover:text-[#F2EDE5]"
+            "rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors",
+            showAITools ? "bg-[#F5C9A8]/20 text-[#F5C9A8]" : "text-[#9C95A8] hover:text-[#F2EDE5]",
           )}
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
-            <path d="M12 2a10 10 0 1010 10A10 10 0 0012 2zm0 14a1 1 0 111-1 1 1 0 01-1 1zm1-4.38V12a1 1 0 01-2 0v-.38a1 1 0 01-1-.62 1 1 0 01.38-1.38A3 3 0 1012 5a3 3 0 00-2.62 4.62 1 1 0 01.38 1.38 1 1 0 01-1 .62z" />
-          </svg>
+          工具箱
         </button>
       </header>
 
-      {/* AI Tools Panel */}
-      {showAITools && (
-        <div className="border-b border-white/5 bg-[#1A1430]/80 px-4 py-3 backdrop-blur-xl">
-          <p className="mb-3 text-xs text-[#9C95A8]">AI 工具箱</p>
-          <div className="grid grid-cols-4 gap-2">
-            <button
-              onClick={() => handleAITool("assistant")}
-              className="flex flex-col items-center gap-1 rounded-xl bg-white/5 p-3 transition-colors hover:bg-white/10"
-            >
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F5C9A8]/20">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 text-[#F5C9A8]">
-                  <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z" />
-                </svg>
-              </div>
-              <span className="text-xs text-[#F2EDE5]/80">AI 辅助</span>
-            </button>
-            <button
-              onClick={() => handleAITool("butler")}
-              className="flex flex-col items-center gap-1 rounded-xl bg-white/5 p-3 transition-colors hover:bg-white/10"
-            >
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#9B7FE8]/20">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 text-[#9B7FE8]">
-                  <path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-                </svg>
-              </div>
-              <span className="text-xs text-[#F2EDE5]/80">恋爱管家</span>
-            </button>
-            <button
-              onClick={() => handleAITool("safe")}
-              className="flex flex-col items-center gap-1 rounded-xl bg-white/5 p-3 transition-colors hover:bg-white/10"
-            >
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#7DD3C0]/20">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 text-[#7DD3C0]">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-              </div>
-              <span className="text-xs text-[#F2EDE5]/80">情感保险箱</span>
-            </button>
-            <button
-              onClick={() => handleAITool("first-aid")}
-              className="flex flex-col items-center gap-1 rounded-xl bg-white/5 p-3 transition-colors hover:bg-white/10"
-            >
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E8B57F]/20">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 text-[#E8B57F]">
-                  <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
-                </svg>
-              </div>
-              <span className="text-xs text-[#F2EDE5]/80">战术急救</span>
-            </button>
-          </div>
+      {/* Status strip + next-step chips */}
+      <div className="mx-4 mt-3 shrink-0 rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="truncate text-sm font-semibold text-[#F2EDE5]">{peerName}</p>
+          <span className="rounded-full bg-[#F5C9A8]/15 px-2 py-0.5 text-[10px] font-bold text-[#F5C9A8]">
+            心动中
+          </span>
         </div>
-      )}
-
-      {/* AI Suggestion */}
-      {aiSuggestion && (
-        <div className="border-b border-white/5 bg-[#F5C9A8]/10 px-4 py-3">
-          <div className="flex items-start gap-2">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#F5C9A8]">
-              <circle cx="12" cy="12" r="10" />
-              <path d="M12 16v-4M12 8h.01" />
-            </svg>
-            <div className="flex-1">
-              <p className="text-xs text-[#F5C9A8]">AI 建议</p>
-              <p className="mt-1 text-sm text-[#F2EDE5]/90">{aiSuggestion}</p>
-            </div>
-            <button
-              onClick={() => setAiSuggestion(null)}
-              className="text-[#9C95A8] hover:text-[#F2EDE5]"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4">
-                <path d="M18 6L6 18M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-4">
-        <div className="space-y-4">
-          {messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={cn(
-                "flex",
-                msg.role === "user" ? "justify-end" : "justify-start"
-              )}
-            >
-              <div
-                className={cn(
-                  "max-w-[75%] rounded-2xl px-4 py-3",
-                  msg.role === "user"
-                    ? "bg-[#F5C9A8] text-[#0E0B1A]"
-                    : "bg-white/10 text-[#F2EDE5]"
-                )}
+        <p className="mt-1 text-xs leading-relaxed text-[#9C95A8]">
+          {lastPartner
+            ? `状态：心动中 · 最近：${lastPartner.content.slice(0, 48)}${lastPartner.content.length > 48 ? "…" : ""}`
+            : "状态：心动中 · 还没有消息，可以从开场白开始"}
+        </p>
+        <p className="mt-2 text-[10px] font-semibold text-[#6B6578]">下一步（建议草稿，非匹配状态）</p>
+        <div className="mt-1.5 flex flex-wrap gap-2">
+          {nextSteps.map((id) => {
+            const tool = AI_TOOLS.find((t) => t.id === id)!;
+            return (
+              <button
+                key={id}
+                type="button"
+                disabled={suggesting}
+                onClick={() => void handleAITool(id)}
+                className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-[#F2EDE5] disabled:opacity-50"
               >
-                <p className="text-sm">{msg.content}</p>
-                <p className={cn(
-                  "mt-1 text-xs",
-                  msg.role === "user" ? "text-[#0E0B1A]/60" : "text-[#9C95A8]"
-                )}>
-                  {msg.timestamp}
-                </p>
-              </div>
-            </div>
-          ))}
-          <div ref={messagesEndRef} />
+                {tool.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Input */}
-      <div className="border-t border-white/5 bg-[#0E0B1A]/80 px-4 py-3 backdrop-blur-xl">
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && handleSend()}
-            placeholder="说点什么..."
-            className="flex-1 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-[#F2EDE5] placeholder:text-[#9C95A8] focus:border-[#F5C9A8]/50 focus:outline-none"
-          />
-          <button
-            onClick={handleSend}
-            disabled={!input.trim()}
-            className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#F5C9A8] text-[#0E0B1A] transition-colors hover:bg-[#F5C9A8]/90 disabled:opacity-50"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
-              <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" />
-            </svg>
-          </button>
+      {showAITools && (
+        <div className="shrink-0 border-b border-white/5 bg-[#0E0B1A]/90 px-4 py-3">
+          <p className="mb-2 text-xs text-[#9C95A8]">
+            助手工具箱 · 只写入草稿，不会替你发送
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {AI_TOOLS.map((tool) => (
+              <button
+                key={tool.id}
+                type="button"
+                disabled={suggesting}
+                onClick={() => void handleAITool(tool.id)}
+                className="rounded-full bg-white/5 px-3 py-1.5 text-xs text-[#F5C9A8] disabled:opacity-50"
+              >
+                {activeTool === tool.id && suggesting ? "生成中…" : tool.label}
+              </button>
+            ))}
+          </div>
         </div>
+      )}
+
+      <div
+        ref={messagesScrollRef}
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain hp-scroll-touch px-4 py-4"
+      >
+        {loading && <p className="py-8 text-center text-sm text-[#9C95A8]">加载消息中…</p>}
+        {!loading && messages.length === 0 && (
+          <p className="py-8 text-center text-sm text-[#9C95A8]">
+            还没有消息。用上方工具箱写一句开场白草稿吧。
+          </p>
+        )}
+        {messages.map((msg) => (
+          <div
+            key={msg.id}
+            className={cn("flex", msg.role === "user" ? "justify-end" : "justify-start")}
+          >
+            <div
+              className={cn(
+                "max-w-[75%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed",
+                msg.role === "user"
+                  ? "bg-[#F5C9A8] text-[#0E0B1A]"
+                  : msg.role === "ai_tool"
+                    ? "bg-white/5 text-[#9C95A8] italic"
+                    : "bg-white/10 text-[#F2EDE5]",
+              )}
+            >
+              {msg.role === "partner" && (
+                <p className="mb-1 text-[10px] font-semibold text-[#F5C9A8]/80">{peerName}</p>
+              )}
+              {msg.content}
+              {msg.timestamp && (
+                <div className="mt-1 text-[10px] opacity-60">{msg.timestamp}</div>
+              )}
+            </div>
+          </div>
+        ))}
+        <div ref={messagesEndRef} />
+      </div>
+
+      <div className="flex shrink-0 items-center gap-2 border-t border-white/5 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]">
+        <input
+          className="flex-1 rounded-xl bg-white/5 px-3 py-2.5 text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8]"
+          placeholder="输入要发给对方的消息…"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              void handleSend();
+            }
+          }}
+        />
+        <button
+          type="button"
+          disabled={!input.trim() || sending}
+          onClick={() => void handleSend()}
+          className="rounded-xl bg-[#F5C9A8] px-4 py-2.5 text-sm font-medium text-[#0E0B1A] disabled:opacity-50"
+        >
+          发送
+        </button>
       </div>
     </div>
   );

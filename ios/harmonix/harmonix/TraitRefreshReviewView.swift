@@ -30,7 +30,7 @@ struct TraitRefreshReviewView: View {
                     HXEmptyState(
                         systemImage: "sparkles",
                         title: "暂无待确认的更新",
-                        message: "当 AI 在你的对话里发现新的特质线索时，会出现在这里等待你确认。"
+                        message: "当助手 在你的对话里发现新的特质线索时，会出现在这里等待你确认。"
                     )
                     .padding(.top, HXSpacing.xl)
                 } else {
@@ -50,9 +50,9 @@ struct TraitRefreshReviewView: View {
 
     private var headerCard: some View {
         VStack(alignment: .leading, spacing: HXSpacing.sm) {
-            Text("AI 发现的新线索")
+            Text("助手发现的新线索")
                 .hxHeadline()
-            Text("这些是 AI 从你的对话里捕捉到、但还没写进档案的特质更新。采纳后才会更新你的画像；忽略则不影响任何匹配。")
+            Text("这些是助手 从你的对话里捕捉到、但还没写进档案的特质更新。采纳后才会更新你的画像；忽略则不影响任何匹配。")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
                 .lineSpacing(3)
@@ -69,7 +69,7 @@ struct TraitRefreshReviewView: View {
                     Text(traitKeyLabel(candidate.traitKey))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(HXColor.accent)
-                    Text(candidate.proposedValueText ?? formattedNumber(candidate.proposedValueNumber))
+                    Text(proposedValueLabel(for: candidate))
                         .font(.headline)
                         .foregroundStyle(HXColor.textPrimary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -174,17 +174,14 @@ struct TraitRefreshReviewView: View {
         return String(format: "%.2f", value)
     }
 
+    private func proposedValueLabel(for candidate: TraitRefreshCandidateItem) -> String {
+        if let text = candidate.proposedValueText?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            return DisplayLabels.traitValue(text, forKey: candidate.traitKey)
+        }
+        return formattedNumber(candidate.proposedValueNumber)
+    }
+
     private func traitKeyLabel(_ key: String) -> String {
-        let map: [String: String] = [
-            "attachment": "依恋风格",
-            "extroversion": "性格倾向",
-            "communication": "沟通风格",
-            "values": "价值观",
-            "marriage_priority": "婚恋优先级",
-            "love_language": "爱的语言",
-            "conflict_style": "冲突处理",
-            "financial": "金钱观",
-        ]
-        return map[key.lowercased()] ?? key
+        DisplayLabels.traitKey(key)
     }
 }

@@ -7,8 +7,19 @@ final class RealtimeAudioPlayer {
     private let engine = AVAudioEngine()
     private let playerNode = AVAudioPlayerNode()
 
-    private let playbackRate: Double = 24000
+    /// Doubao realtime TTS contract when requesting `pcm_s16le`.
+    private let sourceSampleRate: Double = 24000
     private let captureRate: Double = 16000
+
+    private let sourceFormat = AVAudioFormat(
+        commonFormat: .pcmFormatInt16,
+        sampleRate: 24000,
+        channels: 1,
+        interleaved: true
+    )!
+
+    private var playerFormat: AVAudioFormat?
+    private var playbackConverter: AVAudioConverter?
 
     private(set) var isRunning = false
     private(set) var hasBufferedAudio = false
@@ -21,29 +32,41 @@ final class RealtimeAudioPlayer {
 
     private var captureConverter: AVAudioConverter?
     private var routeChangeObserver: NSObjectProtocol?
+    private var pendingSourceBytes = Data()
 
     func start() throws {
         guard !engine.isRunning else { return }
 
-        let playbackFormat = AVAudioFormat(
-            commonFormat: .pcmFormatInt16,
-            sampleRate: playbackRate,
-            channels: 1,
-            interleaved: true
-        )!
-
         try configureAudioSession()
         startObservingRouteChanges()
 
-        engine.attach(playerNode)
-        engine.connect(playerNode, to: engine.mainMixerNode, format: playbackFormat)
-
+        // Enable voice processing before graph connect so node formats settle.
         try enableVoiceProcessing()
+
+        // Keep player at Doubao TTS rate (24 kHz Float32). Mixer/VP resamples to
+        // hardware. Never schedule raw Int16 into playerNode.outputFormat after VP
+        // (usually Float32@48k) — that yields static/noise.
+        guard let floatFormat = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: sourceSampleRate,
+            channels: 1,
+            interleaved: false
+        ) else {
+            throw RealtimeAudioPlayerError.badFormat
+        }
+
+        playerFormat = floatFormat
+        playbackConverter = AVAudioConverter(from: sourceFormat, to: floatFormat)
+        pendingSourceBytes.removeAll(keepingCapacity: true)
+
+        engine.attach(playerNode)
+        engine.connect(playerNode, to: engine.mainMixerNode, format: floatFormat)
 
         engine.prepare()
         try engine.start()
         playerNode.play()
         isRunning = true
+        log("[audio] playback_format sr=\(Int(sourceSampleRate)) common=float32 source_pcm_s16le=\(Int(sourceSampleRate))")
         emitDebugSnapshot(context: "engine_started")
     }
 
@@ -92,30 +115,66 @@ final class RealtimeAudioPlayer {
     }
 
     func enqueueAudio(_ data: Data) {
-        let format = playerNode.outputFormat(forBus: 0)
-        let bytesPerFrame = 2
-        let totalSamples = data.count / bytesPerFrame
-        let microWindowSamples = 1440
-        let bytesPerSample = bytesPerFrame
+        guard isRunning, let playerFormat, let converter = playbackConverter else { return }
+        guard !data.isEmpty else { return }
 
+        // Align to Int16 frame boundaries across streaming chunks.
+        pendingSourceBytes.append(data)
+        let bytesPerFrame = 2
+        let alignedCount = (pendingSourceBytes.count / bytesPerFrame) * bytesPerFrame
+        guard alignedCount > 0 else { return }
+
+        let aligned = pendingSourceBytes.prefix(alignedCount)
+        pendingSourceBytes.removeFirst(alignedCount)
+
+        let microWindowSamples = 1440
         var offset = 0
-        while offset < data.count {
-            let remainingSamples = totalSamples - offset / bytesPerSample
+        while offset < aligned.count {
+            let remainingSamples = (aligned.count - offset) / bytesPerFrame
             let windowSamples = min(microWindowSamples, remainingSamples)
-            let windowByteCount = windowSamples * bytesPerSample
-            let windowData = data.subdata(in: offset..<offset + windowByteCount)
+            let windowByteCount = windowSamples * bytesPerFrame
+            let windowData = aligned.subdata(in: offset..<(offset + windowByteCount))
             let peak = PlaybackAudioLevel.rawPeak(fromPCM16: windowData)
 
-            guard let microBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(windowSamples)) else { break }
-            microBuffer.frameLength = AVAudioFrameCount(windowSamples)
+            guard let inputBuffer = AVAudioPCMBuffer(
+                pcmFormat: sourceFormat,
+                frameCapacity: AVAudioFrameCount(windowSamples)
+            ) else { break }
+            inputBuffer.frameLength = AVAudioFrameCount(windowSamples)
             windowData.withUnsafeBytes { ptr in
                 guard let base = ptr.baseAddress else { return }
-                microBuffer.int16ChannelData?.pointee.update(from: base.assumingMemoryBound(to: Int16.self), count: windowSamples)
+                inputBuffer.int16ChannelData?.pointee.update(
+                    from: base.assumingMemoryBound(to: Int16.self),
+                    count: windowSamples
+                )
+            }
+
+            let ratio = playerFormat.sampleRate / sourceFormat.sampleRate
+            let outCapacity = AVAudioFrameCount(max(Double(windowSamples) * ratio, Double(windowSamples))) + 16
+            guard let outputBuffer = AVAudioPCMBuffer(
+                pcmFormat: playerFormat,
+                frameCapacity: outCapacity
+            ) else { break }
+
+            var error: NSError?
+            var inputted = false
+            let status = converter.convert(to: outputBuffer, error: &error) { _, outStatus in
+                if inputted {
+                    outStatus.pointee = .noDataNow
+                    return nil
+                }
+                inputted = true
+                outStatus.pointee = .haveData
+                return inputBuffer
+            }
+            if status == .error || error != nil || outputBuffer.frameLength == 0 {
+                offset += windowByteCount
+                continue
             }
 
             scheduledCount += 1
             hasBufferedAudio = true
-            playerNode.scheduleBuffer(microBuffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            playerNode.scheduleBuffer(outputBuffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
                 guard let self else { return }
                 DispatchQueue.main.async {
                     self.onPlaybackLevel?(peak)
@@ -135,6 +194,7 @@ final class RealtimeAudioPlayer {
         isRunning = false
         hasBufferedAudio = false
         scheduledCount = 0
+        pendingSourceBytes.removeAll(keepingCapacity: false)
         playerNode.stop()
         playerNode.reset()
     }
@@ -143,6 +203,8 @@ final class RealtimeAudioPlayer {
         guard isRunning else { return }
         hasBufferedAudio = false
         scheduledCount = 0
+        pendingSourceBytes.removeAll(keepingCapacity: false)
+        playbackConverter?.reset()
         playerNode.stop()
         playerNode.reset()
         playerNode.play()
@@ -153,6 +215,8 @@ final class RealtimeAudioPlayer {
         stopCapture()
         engine.stop()
         stopObservingRouteChanges()
+        playbackConverter = nil
+        playerFormat = nil
     }
 
     private func configureAudioSession() throws {
@@ -211,7 +275,7 @@ final class RealtimeAudioPlayer {
 
     private func describePort(_ port: AVAudioSessionPortDescription) -> String {
         let channels = port.channels?.count ?? 0
-        let dataSources = port.dataSources?.compactMap(\ .dataSourceName).joined(separator: "/") ?? "-"
+        let dataSources = port.dataSources?.compactMap(\.dataSourceName).joined(separator: "/") ?? "-"
         return "\(port.portType.rawValue):\(port.portName){ch=\(channels),ds=\(dataSources)}"
     }
 

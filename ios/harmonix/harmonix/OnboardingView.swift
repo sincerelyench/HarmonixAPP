@@ -20,21 +20,21 @@ private let onboardingNudgeMap: [String: String] = [
 ]
 
 private let onboardingScopeLabelMap: [String: String] = [
-    "conflict_approach": "感情经历",
-    "self_awareness": "性格特质",
-    "family_timeline": "原生家庭",
-    "relationship_vision": "理想画像",
-    "lifestyle_values": "婚姻观",
-    "work_identity": "找对象困难",
+    "work_identity": "工作与日常",
+    "relationship_vision": "理想关系",
+    "conflict_approach": "处理矛盾",
+    "lifestyle_values": "生活方式与价值观",
+    "family_timeline": "家庭与婚姻期待",
+    "self_awareness": "自我认识",
 ]
 
 private let onboardingScopeOrder = [
-    "conflict_approach",
-    "self_awareness",
-    "family_timeline",
-    "relationship_vision",
-    "lifestyle_values",
     "work_identity",
+    "relationship_vision",
+    "conflict_approach",
+    "lifestyle_values",
+    "family_timeline",
+    "self_awareness",
 ]
 
 enum ExtractionStage: Equatable {
@@ -93,6 +93,7 @@ struct OnboardingView: View {
     @State private var recordingLevel: CGFloat = 0.18
     @State private var waveformPhase: CGFloat = 0
     @State private var showVoiceEntry = false
+    @State private var liveUserBubbleID: String?
     @FocusState private var inputFocused: Bool
 
     var body: some View {
@@ -180,6 +181,7 @@ struct OnboardingView: View {
             if isRecording {
                 store.speechService.cancelRecording()
                 isRecording = false
+                removeLiveUserBubbleIfNeeded()
             }
             recordingLevel = 0.18
         }
@@ -275,7 +277,7 @@ struct OnboardingView: View {
 
                     IMESafeChatTextField(
                         text: $draft,
-                        placeholder: isStreaming ? "AI 正在回复，你也可以继续说…" : "说点关于你的事…",
+                        placeholder: isStreaming ? "助手正在回复，你也可以继续说…" : "说点关于你的事…",
                         isFocused: $inputFocused,
                         isSubmitEnabled: !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             && !isExtracting
@@ -328,7 +330,6 @@ struct OnboardingView: View {
                 startPoint: .top,
                 endPoint: .bottom
             )
-            .ignoresSafeArea(edges: .bottom)
         )
     }
 
@@ -484,7 +485,7 @@ struct OnboardingView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 18) {
                         ForEach(onboardingScopeOrder, id: \.self) { key in
-                            let label = onboardingScopeLabelMap[key] ?? key
+                            let label = onboardingScopeLabelMap[key] ?? DisplayLabels.traitKey(key)
                             let covered = coveredTopics.contains(key)
                             Text(label)
                                 .font(.caption.weight(.medium))
@@ -588,7 +589,7 @@ struct OnboardingView: View {
                 Image(systemName: "sparkles")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(HXColor.accent)
-                Text("AI 对你的认知增加了")
+                Text("助手对你的了解增加了")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(HXColor.textSecondary)
             }
@@ -619,11 +620,11 @@ struct OnboardingView: View {
     }
 
     private var privacyBadge: some View {
-        Label("对话仅你与 AI 可见", systemImage: "lock.fill")
+        Label("对话仅你与助手 可见", systemImage: "lock.fill")
             .font(.caption2.weight(.medium))
             .foregroundStyle(HXColor.textTertiary)
             .frame(maxWidth: .infinity, alignment: .center)
-            .accessibilityLabel("隐私提示：对话仅你与 AI 可见")
+            .accessibilityLabel("隐私提示：对话仅你与助手 可见")
     }
 
     private func onboardingTopicLabel(_ topic: String) -> String? {
@@ -631,8 +632,8 @@ struct OnboardingView: View {
             "work_identity": "工作与日常",
             "relationship_vision": "理想关系",
             "conflict_approach": "处理矛盾",
-            "lifestyle_values": "生活与价值观",
-            "family_timeline": "家庭期待",
+            "lifestyle_values": "生活方式与价值观",
+            "family_timeline": "家庭与婚姻期待",
             "self_awareness": "自我认识",
         ]
         return labels[topic]
@@ -801,9 +802,14 @@ struct OnboardingView: View {
             } else {
                 Spacer(minLength: 44)
                 VStack(alignment: .trailing, spacing: 4) {
-                    Text(msg.content)
+                    let display = msg.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && msg.streaming
+                        ? "正在聆听…"
+                        : msg.content
+                    Text(display)
                         .font(.system(size: 16.5, weight: .regular))
-                        .foregroundStyle(HXColor.userBubbleText)
+                        .foregroundStyle(HXColor.userBubbleText.opacity(
+                            msg.streaming && (msg.content.isEmpty || msg.content == "正在聆听…") ? 0.72 : 1
+                        ))
                         .lineSpacing(3)
                         .hxChatBubble(isUser: true)
                     if showTime {
@@ -884,7 +890,7 @@ struct OnboardingView: View {
                 finishStream()
                 store.errorMessage = apiError.localizedDescription
             } catch {
-                replaceStreamingMessage(with: "AI 暂时不可用，请稍后重试")
+                replaceStreamingMessage(with: "助手暂时不可用，请稍后重试")
                 finishStream()
                 store.errorMessage = error.localizedDescription
             }
@@ -954,7 +960,7 @@ struct OnboardingView: View {
         case let .network(message):
             return message
         default:
-            return "AI 暂时不可用，请稍后重试"
+            return "助手暂时不可用，请稍后重试"
         }
     }
 
@@ -1029,8 +1035,8 @@ struct OnboardingView: View {
         let raw = error.localizedDescription
         let lower = raw.lowercased()
 
-        if raw.contains("USER_ONBOARD_AI_UNAVAILABLE") || raw.contains("AI 正在忙") {
-            return "AI 现在有点忙，特质提炼还没完成。你可以稍等几秒再试。"
+        if raw.contains("USER_ONBOARD_AI_UNAVAILABLE") || raw.contains("助手正在忙") {
+            return "助手现在有点忙，特质提炼还没完成。你可以稍等几秒再试。"
         }
         if raw.contains("USER_ONBOARD_VALIDATION_FAILED") || raw.contains("对话内容不足") {
             return "现在的信息还不够完整，再多聊一点，我们才能更准确地提炼你的特质。"
@@ -1075,6 +1081,35 @@ struct OnboardingView: View {
         }
     }
 
+    private func ensureLiveUserBubble(placeholder: String = "正在聆听…") {
+        if let liveUserBubbleID,
+           let idx = messages.firstIndex(where: { $0.id == liveUserBubbleID }) {
+            if messages[idx].content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                messages[idx].content = placeholder
+            }
+            messages[idx].streaming = true
+            return
+        }
+        let id = "live-user-\(UUID().uuidString)"
+        liveUserBubbleID = id
+        messages.append(ChatMessage(id: id, role: "user", content: placeholder, streaming: true))
+    }
+
+    private func removeLiveUserBubbleIfNeeded() {
+        guard let liveUserBubbleID,
+              let idx = messages.firstIndex(where: { $0.id == liveUserBubbleID }) else {
+            self.liveUserBubbleID = nil
+            return
+        }
+        let content = messages[idx].content.trimmingCharacters(in: .whitespacesAndNewlines)
+        if content.isEmpty || content == "正在聆听…" {
+            messages.remove(at: idx)
+        } else {
+            messages[idx].streaming = false
+        }
+        self.liveUserBubbleID = nil
+    }
+
     private func startRecordingIfPossible() async {
         guard !isStreaming && !isTranscribing else { return }
         let granted = await store.speechService.requestPermission()
@@ -1085,6 +1120,7 @@ struct OnboardingView: View {
 
         do {
             try store.speechService.startRecording()
+            ensureLiveUserBubble()
             isRecording = true
             recordingLevel = 0.2
         } catch {
@@ -1103,13 +1139,16 @@ struct OnboardingView: View {
             }
             isTranscribing = false
             recordingLevel = 0.18
-            draft = text
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            removeLiveUserBubbleIfNeeded()
+            draft = trimmed
             if autoSend {
                 send()
             }
         } catch {
             isTranscribing = false
             recordingLevel = 0.18
+            removeLiveUserBubbleIfNeeded()
             store.errorMessage = error.localizedDescription
         }
     }

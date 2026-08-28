@@ -17,7 +17,8 @@ Unify backend AI capabilities under Doubao with clear service boundaries and no 
 
 Verifier auth note:
 - `--token` must be Harmonix backend JWT (`Authorization: Bearer <jwt>`), not WeChat access token.
-- Development shortcut only: when `WECHAT_APP_ID` is unset, `POST /api/v1/auth/wx_login` accepts any `code` string and returns a JWT for diagnostics.
+- Development shortcut: when `WECHAT_APP_ID` is unset, `POST /api/v1/auth/wx_login` accepts any `code` string as raw openid.
+- Demo allowlist: codes `101`–`115` / `demo_*` skip WeChat when `APP_ENV!=production` or `ALLOW_DEMO_LOGIN=true` (even if WECHAT_* is set).
 - Verifier preflight now fails fast when local provider env values are empty/placeholders for `DOUBAO_API_KEY`, `DOUBAO_SPEECH_API_KEY`, or `DOUBAO_SPEECH_RESOURCE_ID`.
 
 ## Project Structure

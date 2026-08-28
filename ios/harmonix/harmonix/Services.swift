@@ -712,7 +712,7 @@ final class OnboardService {
                         case "done":
                             continuation.yield(.done)
                         case "error":
-                            continuation.yield(.error(envelope.message ?? "AI 暂时不可用"))
+                            continuation.yield(.error(envelope.message ?? "助手暂时不可用"))
                         default:
                             break
                         }
@@ -774,7 +774,7 @@ final class CompanionService {
                         case "done":
                             continuation.yield(.done)
                         case "error":
-                            continuation.yield(.error(envelope.message ?? "AI 暂时不可用"))
+                            continuation.yield(.error(envelope.message ?? "助手暂时不可用"))
                         default:
                             break
                         }
@@ -805,7 +805,8 @@ final class IdealGirlfriendService {
         description: String,
         personalityTags: [String],
         personalityText: String,
-        photoURL: String?
+        photoURL: String?,
+        applyPortrait: Bool = false
     ) async throws -> IdealGirlfriendProfileResponse {
         let req = try api.makeRequest(
             path: "ideal-girlfriend/profile",
@@ -814,7 +815,8 @@ final class IdealGirlfriendService {
                 description: description,
                 personalityTags: personalityTags,
                 personalityText: personalityText,
-                photoUrl: photoURL
+                photoUrl: photoURL,
+                applyPortrait: applyPortrait
             )
         )
         return try await api.send(req)
@@ -827,6 +829,11 @@ final class IdealGirlfriendService {
             mimeType: mimeType,
             fileName: fileName
         )
+    }
+
+    func deletePhoto() async throws -> IdealGirlfriendProfileResponse {
+        let req = try api.makeRequest(path: "ideal-girlfriend/photo", method: "DELETE")
+        return try await api.send(req)
     }
 
     func getSession(sessionID: String? = nil) async throws -> IdealGirlfriendSessionResponse {
@@ -873,7 +880,7 @@ final class IdealGirlfriendService {
                         case "done":
                             continuation.yield(.done)
                         case "error":
-                            continuation.yield(.error(envelope.message ?? "AI 暂时不可用"))
+                            continuation.yield(.error(envelope.message ?? "助手暂时不可用"))
                         default:
                             break
                         }
@@ -913,6 +920,15 @@ final class ImprovementService {
             path: "improvement/confirm",
             method: "POST",
             body: ImprovementConfirmRequest(sessionId: sessionID, selectedKeys: selectedKeys)
+        )
+        return try await api.send(req)
+    }
+
+    func draft(sessionID: String, selectedKeys: [String]?, force: Bool = false) async throws -> ImprovementSessionResponse {
+        let req = try api.makeRequest(
+            path: "improvement/draft",
+            method: "POST",
+            body: ImprovementDraftRequest(sessionId: sessionID, selectedKeys: selectedKeys, force: force)
         )
         return try await api.send(req)
     }
@@ -1040,6 +1056,38 @@ final class MatchService {
 
     func patchPreferences(_ patch: MatchPreferencesPatch) async throws -> MatchPreferencesResponse {
         let req = try api.makeRequest(path: "match/preferences", method: "PATCH", body: patch)
+        return try await api.send(req)
+    }
+
+    func billingCatalog() async throws -> MatchBillingCatalogResponse {
+        let req = try api.makeRequest(path: "match/billing/catalog", method: "GET")
+        return try await api.send(req)
+    }
+
+    func billingStatus() async throws -> MatchBillingStatusResponse {
+        let req = try api.makeRequest(path: "match/billing/status", method: "GET")
+        return try await api.send(req)
+    }
+
+    func purchasePlan(planCode: String) async throws -> MatchBillingPurchasePlanResponse {
+        let req = try api.makeRequest(
+            path: "match/billing/purchase-plan",
+            method: "POST",
+            body: MatchBillingPurchasePlanRequest(planCode: planCode, confirm: true)
+        )
+        return try await api.send(req)
+    }
+
+    func purchaseAction(action: String, candidateUserId: Int?) async throws -> MatchBillingPurchaseActionResponse {
+        let req = try api.makeRequest(
+            path: "match/billing/purchase-action",
+            method: "POST",
+            body: MatchBillingPurchaseActionRequest(
+                action: action,
+                confirm: true,
+                candidateUserId: candidateUserId
+            )
+        )
         return try await api.send(req)
     }
 }

@@ -2,15 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { ArrowLeft, Mic, Type, Check, Loader2, AudioLines } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { apiPath } from "@/lib/base-path";
 import { MessageList } from "@/components/message-list";
 import { CognitiveTags } from "@/components/cognitive-tags";
 import { VoiceInput, type Status as VoiceStatus } from "@/components/voice-input";
-import { TextInputDialog } from "@/components/text-input-dialog";
 import { PrivacyBadge } from "@/components/privacy-badge";
-import { ConversationProgress, type Dimension } from "@/components/conversation-progress";
-import { speakWithBrowser, stopBrowserSpeech, stopAllPlayback } from "@/lib/browser-tts";
+import { ConversationProgress } from "@/components/conversation-progress";
+import { playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
+import { speakerForUserGender } from "@/lib/tts-speaker";
 import {
   type CognitiveCard,
   type CognitiveDimension,
@@ -20,6 +19,17 @@ import {
   type UserProfile,
 } from "@/hooks/use-onboarding-state";
 import type { Message } from "@/components/message-list";
+import {
+  ARCHIVE_DIMENSIONS,
+  archiveCanExtract,
+  archiveExtractButtonLabel,
+  archiveOpeningMessage,
+  archiveProgressPercent,
+  buildArchiveSystemPrompt,
+  countUserArchiveMessages,
+  dimensionsFromCovered,
+  inferCoveredFromMessages,
+} from "@/lib/ai-tab";
 
 interface ChatStepProps {
   profile: UserProfile;
@@ -33,21 +43,7 @@ interface ChatStepProps {
 type AIState = "idle" | "thinking" | "speaking";
 type InputMode = "voice" | "text";
 
-const SYSTEM_PROMPT = (nickname: string) => `你是"合拍实验室"中的 AI 婚恋咨询师，正在与一位新用户进行第一次深度倾听对话。
-
-用户昵称：${nickname}
-你的任务：
-1. 用温和、接纳的语气倾听，让用户主动表达。
-2. 通过开放式追问，逐步了解：用户的感情经历、性格特质、当前婚恋痛点、理想对象、对婚恋的期待和优先级。
-3. 不要急于给建议或判断；先理解，再共情，再引导。
-4. 每次回复 2-4 句，自然口语化，避免说教。
-5. 当用户表达困惑（如"我不知道该说什么"），主动抛出轻松话题引导。
-6. 当用户透露敏感个人信息（手机号/身份证/住址等），温柔提醒"这里可以匿名告诉我大概范围就好，比如城市级别"，但不打断对话节奏。
-7. 不要重复自我介绍，不要列条款，保持自然倾听。
-
-每次回复只输出对用户说的话，不要输出元信息、标题或 JSON。`;
-
-const INSIGHT_PROMPT = `你是"合拍实验室"中的认知提取助手。请阅读用户与 AI 婚恋咨询师的对话历史，提取 AI 对用户的最新认知。
+const INSIGHT_PROMPT = `你是"合拍实验室"中的认知提取助手。请阅读用户与 婚恋咨询师的对话历史，提取助手对用户的最新认知。
 
 请严格按 JSON 输出，不要输出其它文字。结构：
 {
@@ -82,13 +78,15 @@ export function ChatStep({
   const [cards, setCards] = useState<CognitiveCard[]>(initialCognitiveCards);
   const [aiState, setAiState] = useState<AIState>("idle");
   const [inputMode, setInputMode] = useState<InputMode>("voice");
-  const [textOpen, setTextOpen] = useState(false);
+  const [draft, setDraft] = useState("");
   const [finishing, setFinishing] = useState(false);
   const [showHint, setShowHint] = useState(false);
 
   const insightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const streamingMsgIdRef = useRef<number | string | null>(null);
+  /** In-progress user bubble while ASR interim/partial text arrives. */
+  const voiceBubbleIdRef = useRef<string | null>(null);
   const hideHighlightTimersRef = useRef<
     Partial<Record<CognitiveDimension, ReturnType<typeof setTimeout>>>
   >({});
@@ -106,77 +104,36 @@ export function ChatStep({
   // Topic tags extracted from conversation
   const [topicTags, setTopicTags] = useState<string[]>([]);
 
-  // Dimension coverage tracking
-  const dimensionCoverage = useMemo(() => {
-    const dims: Dimension[] = [
-      { key: "experience", label: "感情经历", covered: false },
-      { key: "personality", label: "性格特质", covered: false },
-      { key: "family", label: "原生家庭", covered: false },
-      { key: "ideal", label: "理想画像", covered: false },
-      { key: "marriage", label: "婚姻观", covered: false },
-      { key: "difficulty", label: "找对象困难", covered: false },
-    ];
+  // Dimension coverage tracking — Harmonix / ha2 six archive facets
+  const coveredKeys = useMemo(
+    () => inferCoveredFromMessages(messages),
+    [messages],
+  );
+  const userMessageCount = useMemo(
+    () => countUserArchiveMessages(messages),
+    [messages],
+  );
+  const dimensionCoverage = useMemo(
+    () => dimensionsFromCovered(coveredKeys),
+    [coveredKeys],
+  );
+  const canExtract = archiveCanExtract(coveredKeys, userMessageCount);
+  const extractLabel = archiveExtractButtonLabel(canExtract, coveredKeys.length);
 
-    // Check cards to determine coverage
-    cards.forEach((card) => {
-      if (card.dimension === "self") {
-        const tags = card.tags.join(" ").toLowerCase();
-        if (tags.includes("恋爱") || tags.includes("感情") || tags.includes("分手")) {
-          dims[0].covered = true;
-        }
-        if (tags.includes("性格") || tags.includes("敏感") || tags.includes("内向") || tags.includes("外向")) {
-          dims[1].covered = true;
-        }
-        if (tags.includes("父母") || tags.includes("家庭") || tags.includes("爸") || tags.includes("妈")) {
-          dims[2].covered = true;
-        }
-      }
-      if (card.dimension === "ideal") {
-        dims[3].covered = true;
-      }
-      if (card.dimension === "priority") {
-        dims[4].covered = true;
-        dims[5].covered = true; // If priority is covered, difficulty is likely covered too
-      }
-    });
+  // Coverage-only progress: greeting-only session stays 0% / 0/6
+  const progress = useMemo(
+    () => archiveProgressPercent(coveredKeys, userMessageCount),
+    [coveredKeys, userMessageCount],
+  );
 
-    return dims;
-  }, [cards]);
-
-  // Calculate progress based on dimension coverage and message count
-  const progress = useMemo(() => {
-    const coveredCount = dimensionCoverage.filter((d) => d.covered).length;
-    const dimensionProgress = (coveredCount / dimensionCoverage.length) * 80; // Max 80% from dimensions
-    const messageProgress = Math.min(messages.length / 10, 1) * 20; // Max 20% from message count
-    return Math.min(dimensionProgress + messageProgress, 100);
-  }, [dimensionCoverage, messages.length]);
-
-  // Extract topic tags from messages
+  // Extract topic tags from covered facets
   useEffect(() => {
-    const allText = messages.map((m) => m.content).join(" ").toLowerCase();
-    const tags: string[] = [];
-    
-    if (allText.includes("恋爱") || allText.includes("感情") || allText.includes("分手") || allText.includes("前任")) {
-      tags.push("感情经历");
-    }
-    if (allText.includes("性格") || allText.includes("敏感") || allText.includes("内向")) {
-      tags.push("性格特质");
-    }
-    if (allText.includes("父母") || allText.includes("爸爸") || allText.includes("妈妈") || allText.includes("家庭")) {
-      tags.push("原生家庭");
-    }
-    if (allText.includes("理想") || allText.includes("希望") || allText.includes("想要")) {
-      tags.push("理想画像");
-    }
-    if (allText.includes("婚姻") || allText.includes("结婚")) {
-      tags.push("婚姻观");
-    }
-    if (allText.includes("困难") || allText.includes("圈子") || allText.includes("找不到")) {
-      tags.push("找对象困难");
-    }
-
-    setTopicTags(tags.slice(0, 4)); // Max 4 tags
-  }, [messages]);
+    setTopicTags(
+      ARCHIVE_DIMENSIONS.filter((d) => coveredKeys.includes(d.key))
+        .map((d) => d.label)
+        .slice(0, 4),
+    );
+  }, [coveredKeys]);
 
   // 录音计时
   useEffect(() => {
@@ -212,14 +169,12 @@ export function ChatStep({
         audioRef.current.pause();
         audioRef.current = null;
       }
-      stopBrowserSpeech();
+      stopAllPlayback(audioRef);
     };
   }, []);
 
   const greet = useCallback(async () => {
-    const greeting = `你好 ${profile.nickname}，很高兴见到你。
-
-不用着急，先放松一下。我们可以从最简单的话题开始——你最近生活里有没有什么让你开心或困扰的小事？`;
+    const greeting = archiveOpeningMessage(profile.nickname);
     const id = makeId("a");
     setMessages((ms) => [
       ...ms,
@@ -243,8 +198,9 @@ export function ChatStep({
       ]);
       setAiState("thinking");
 
+      const covered = inferCoveredFromMessages(history);
       const payload = {
-        system: SYSTEM_PROMPT(profile.nickname),
+        system: buildArchiveSystemPrompt(profile.nickname, covered),
         messages: history
           .filter((m) => !m.streaming)
           .map((m) => ({ role: m.role, content: m.content })),
@@ -466,71 +422,116 @@ export function ChatStep({
     [applyUpdatedCards]
   );
 
+  const upsertVoiceBubble = useCallback((text: string, streaming = true) => {
+    const show = (text || "").trim() || "正在聆听…";
+    setMessages((ms) => {
+      const id = voiceBubbleIdRef.current;
+      if (id) {
+        const idx = ms.findIndex((m) => m.id === id);
+        if (idx >= 0) {
+          const next = [...ms];
+          next[idx] = { ...next[idx], content: show, streaming };
+          return next;
+        }
+      }
+      const newId = makeId("u");
+      voiceBubbleIdRef.current = newId;
+      return [
+        ...ms,
+        {
+          id: newId,
+          role: "user",
+          content: show,
+          streaming,
+          timestamp: Date.now(),
+        },
+      ];
+    });
+  }, []);
+
+  const dropEmptyVoiceBubble = useCallback(() => {
+    const id = voiceBubbleIdRef.current;
+    if (!id) return;
+    setMessages((ms) => {
+      const idx = ms.findIndex((m) => m.id === id);
+      if (idx < 0) return ms;
+      const cur = ms[idx];
+      if (
+        cur.role === "user" &&
+        cur.streaming &&
+        (!cur.content || cur.content === "正在聆听…")
+      ) {
+        voiceBubbleIdRef.current = null;
+        return ms.filter((_, i) => i !== idx);
+      }
+      return ms;
+    });
+  }, []);
+
   const handleUserMessage = useCallback(
-    async (text: string) => {
+    async (text: string, opts?: { reuseVoiceBubble?: boolean }) => {
       const trimmed = text.trim();
       if (!trimmed) return;
-      const userMsg: Message = {
-        id: makeId("u"),
-        role: "user",
-        content: trimmed,
-        timestamp: Date.now(),
-      };
-      const nextHistory = [...messages, userMsg];
-      setMessages(nextHistory);
+
+      const bubbleId = opts?.reuseVoiceBubble ? voiceBubbleIdRef.current : null;
+      if (opts?.reuseVoiceBubble) voiceBubbleIdRef.current = null;
+      else voiceBubbleIdRef.current = null;
+
+      let nextHistory: Message[] = [];
+      setMessages((ms) => {
+        if (bubbleId) {
+          const idx = ms.findIndex((m) => m.id === bubbleId);
+          if (idx >= 0) {
+            nextHistory = ms.map((m) =>
+              m.id === bubbleId
+                ? { ...m, content: trimmed, streaming: false }
+                : m,
+            );
+            return nextHistory;
+          }
+        }
+        const cleaned = ms.filter(
+          (m) =>
+            !(
+              m.role === "user" &&
+              m.streaming &&
+              (!m.content.trim() || m.content === "正在聆听…")
+            ),
+        );
+        const userMsg: Message = {
+          id: makeId("u"),
+          role: "user",
+          content: trimmed,
+          timestamp: Date.now(),
+        };
+        nextHistory = [...cleaned, userMsg];
+        return nextHistory;
+      });
+
       await streamAssistantReply(nextHistory);
-      // 提取认知（节流 1s）
       if (insightTimerRef.current) clearTimeout(insightTimerRef.current);
       insightTimerRef.current = setTimeout(() => {
         void extractInsights([...nextHistory]);
       }, 1000);
     },
-    [messages, streamAssistantReply, extractInsights]
+    [streamAssistantReply, extractInsights]
   );
 
-  // ===== TTS 播放 =====
-  const playTTS = useCallback(async (text: string) => {
-    const playBrowserFallback = () => {
-      speakWithBrowser(text);
-    };
-
-    try {
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.currentTime = 0;
-      }
-      stopBrowserSpeech();
-      const res = await fetch(apiPath("/api/tts"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+  // ===== TTS 播放（豆包 iOS 音色；性别对调） =====
+  const playTTS = useCallback(
+    async (text: string) => {
+      await playHa2Tts(text, {
+        apiPath,
+        audioRef,
+        voice: speakerForUserGender(profile.gender),
       });
-      if (!res.ok) {
-        playBrowserFallback();
-        return;
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      if (audioRef.current) {
-        audioRef.current.src = url;
-        await audioRef.current.play().catch(() => {
-          playBrowserFallback();
-        });
-      } else {
-        const a = new Audio(url);
-        audioRef.current = a;
-        await a.play().catch(() => {
-          playBrowserFallback();
-        });
-      }
-    } catch {
-      playBrowserFallback();
-    }
-  }, []);
+    },
+    [profile.gender],
+  );
 
   // ===== 收尾 =====
   const handleFinish = useCallback(async () => {
-    if (finishing) return;
+    if (finishing || !canExtract) return;
     setFinishing(true);
     try {
       const res = await fetch(apiPath("/api/llm/summary"), {
@@ -550,7 +551,7 @@ export function ChatStep({
       console.error(e);
       setFinishing(false);
     }
-  }, [profile, messages, finishing, onFinish]);
+  }, [profile, messages, finishing, onFinish, canExtract]);
 
   // ===== 打断 AI：停止流式回复 + 停止 TTS 播放 + 重置状态 =====
   const interruptAssistant = useCallback(() => {
@@ -568,75 +569,87 @@ export function ChatStep({
     setAiState("idle");
   }, []);
 
+  const sendDraft = useCallback(() => {
+    const text = draft.trim();
+    if (!text || finishing) return;
+    interruptAssistant();
+    setDraft("");
+    void handleUserMessage(text);
+  }, [draft, finishing, interruptAssistant, handleUserMessage]);
+
   return (
-    <div className="relative flex h-full flex-col">
-      {/* Top bar */}
-      <header className="flex items-center justify-between px-5 pt-5 pb-2">
-        <button
-          type="button"
-          onClick={onBack}
-          disabled={finishing}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground disabled:opacity-40"
-          aria-label="返回"
-        >
-          <ArrowLeft className="h-4 w-4" />
-        </button>
-        <div className="text-center">
-          <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground">
-            倾听中
-          </p>
-          <p className="mt-1 text-xs text-foreground/80">
-            {profile.nickname}，{profile.age} 岁
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowHint((v) => !v)}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
-          aria-label="信息"
-        >
-          <AudioLines className="h-4 w-4" />
-        </button>
-      </header>
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden overscroll-none">
+      {/* Sticky chrome: status-bar inset + progress stay pinned while messages scroll */}
+      <div
+        className="sticky top-0 z-30 shrink-0 bg-background/95 backdrop-blur-xl"
+        style={{
+          paddingTop: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))",
+        }}
+      >
+        <header className="flex items-center justify-between px-5 pb-2">
+          <button
+            type="button"
+            onClick={onBack}
+            disabled={finishing}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground disabled:opacity-40"
+            aria-label="返回"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+          <div className="text-center">
+            <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground">
+              倾听中
+            </p>
+            <p className="mt-1 text-xs text-foreground/80">
+              {profile.nickname}，{profile.age} 岁
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowHint((v) => !v)}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
+            aria-label="信息"
+          >
+            <AudioLines className="h-4 w-4" />
+          </button>
+        </header>
 
-      {showHint && (
-        <div className="mx-5 mt-3 rounded-2xl border border-border bg-card/60 p-4 text-xs leading-relaxed text-muted-foreground">
-          长按下方麦克风说话。AI 会在你说话时倾听，结束后自动回复。
-          觉得足够了就点「我说完了」，我会把刚才聊到的内容整理成你专属的画像。
-        </div>
-      )}
+        {showHint && (
+          <div className="mx-5 mt-3 rounded-2xl border border-border bg-card/60 p-4 text-xs leading-relaxed text-muted-foreground">
+            点击下方麦克风说话，也可以切换到文字。覆盖至少 4 个方面并聊几轮后，「我说完了 · 生成画像」才会出现。
+          </div>
+        )}
 
-      {/* 倾听状态条 */}
-      {voiceStatus === "recording" && (
-        <div
-          className="mx-5 mt-4 flex items-center justify-center gap-2.5 rounded-full border border-primary/30 bg-primary/10 py-2 hp-fade-in"
-          role="status"
-        >
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
-          </span>
-          <span className="text-[11px] uppercase tracking-[0.3em] text-primary">
-            正在听取中
-          </span>
-          <span className="font-mono text-xs tabular-nums text-primary/85">
-            00:{recordingSeconds.toString().padStart(2, "0")}
-          </span>
-        </div>
-      )}
+        {voiceStatus === "recording" && (
+          <div
+            className="mx-5 mt-3 flex items-center justify-center gap-2.5 rounded-full border border-primary/30 bg-primary/10 py-2 hp-fade-in"
+            role="status"
+          >
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
+            </span>
+            <span className="text-[11px] uppercase tracking-[0.3em] text-primary">
+              正在听取中
+            </span>
+            <span className="font-mono text-xs tabular-nums text-primary/85">
+              00:{recordingSeconds.toString().padStart(2, "0")}
+            </span>
+          </div>
+        )}
 
-      {/* Conversation Progress */}
-      <div className="mx-5 mt-4">
-        <ConversationProgress
-          progress={progress}
-          dimensions={dimensionCoverage}
-          topicTags={topicTags}
-        />
+        <div className="mx-5 mt-3 pb-3">
+          <ConversationProgress
+            progress={progress}
+            dimensions={dimensionCoverage}
+            topicTags={topicTags}
+          />
+        </div>
       </div>
 
-      {/* Cognitive Cards */}
+      {/* Cognitive Cards — capped so they never steal the composer */}
       {cards.length > 0 && (highlightedDims.size > 0 || pinnedDims.size > 0) && (
-        <div className="mt-5 max-h-[40vh] overflow-y-auto px-5 hp-no-scrollbar">
+        <div className="mt-3 max-h-[18vh] shrink-0 overflow-y-auto px-5 hp-no-scrollbar">
           <CognitiveTags
             cards={cards.filter(
               (c) => highlightedDims.has(c.dimension) || pinnedDims.has(c.dimension)
@@ -690,38 +703,85 @@ export function ChatStep({
         </div>
       )}
 
-      {/* Messages */}
-      <div className="flex-1 min-h-0">
+      {/* Messages — only this region scrolls */}
+      <div className="min-h-0 flex-1 overflow-hidden">
         <MessageList messages={messages} aiState={aiState} />
       </div>
 
-      {/* Footer */}
-      <div className="border-t border-white/5 bg-background/80 backdrop-blur-xl px-5 pb-6 pt-5">
+      {/* Footer — always on-screen; keyboard shrinks the parent visualViewport shell */}
+      <div
+        className="relative z-20 shrink-0 border-t border-white/5 bg-background/95 backdrop-blur-xl px-5 pt-3"
+        style={{
+          paddingBottom:
+            "calc(0.75rem + var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)))",
+        }}
+      >
         <div className="relative flex items-center justify-center gap-3">
           {inputMode === "voice" ? (
-            <VoiceInput
-              disabled={finishing}
-              onBeforeStart={() => interruptAssistant()}
-              onTranscript={(text) => void handleUserMessage(text)}
-              onStatusChange={setVoiceStatus}
-              onError={() => setInputMode("text")}
-            />
+            <div className="flex flex-col items-center gap-1.5">
+              <VoiceInput
+                variant="compact"
+                disabled={finishing}
+                autoStart={false}
+                onBeforeStart={() => {
+                  interruptAssistant();
+                  upsertVoiceBubble("正在聆听…", true);
+                }}
+                onInterimTranscript={(text) => {
+                  upsertVoiceBubble(text || "正在聆听…", true);
+                }}
+                onTranscript={(text) =>
+                  void handleUserMessage(text, { reuseVoiceBubble: true })
+                }
+                onStatusChange={(s) => {
+                  setVoiceStatus(s);
+                  if (s === "error" || s === "idle") {
+                    if (s === "error") dropEmptyVoiceBubble();
+                  }
+                }}
+                onError={() => {
+                  dropEmptyVoiceBubble();
+                  setInputMode("text");
+                }}
+              />
+              <p className="text-[11px] text-muted-foreground">
+                {voiceStatus === "recording"
+                  ? "点击结束说话"
+                  : voiceStatus === "transcribing" || voiceStatus === "requesting"
+                    ? "正在理解…"
+                    : "点击麦克风说话"}
+              </p>
+            </div>
           ) : (
-            <button
-              type="button"
-              disabled={finishing}
-              onClick={() => {
-                interruptAssistant();
-                setTextOpen(true);
-              }}
-              className="inline-flex h-14 items-center justify-center gap-2 rounded-full bg-primary px-8 text-sm font-medium text-primary-foreground shadow-[0_4px_24px_rgba(245,201,168,0.25)] transition-all hover:shadow-[0_8px_32px_rgba(245,201,168,0.4)]"
-            >
-              <Type className="h-4 w-4" />
-              文字输入
-            </button>
+            <div className="flex min-w-0 flex-1 items-center gap-2 pr-11">
+              <input
+                type="text"
+                value={draft}
+                disabled={finishing}
+                enterKeyHint="send"
+                placeholder="说说你的想法…"
+                className="h-11 min-w-0 flex-1 rounded-full border border-white/10 bg-white/5 px-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary/40"
+                onChange={(e) => setDraft(e.target.value.slice(0, 500))}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    sendDraft();
+                  }
+                }}
+              />
+              <button
+                type="button"
+                disabled={finishing || !draft.trim()}
+                onClick={sendDraft}
+                className="inline-flex h-11 shrink-0 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-40"
+              >
+                发送
+              </button>
+            </div>
           )}
 
-          <div className="absolute right-5">
+          <div className="absolute right-0">
             <button
               type="button"
               onClick={() => {
@@ -741,43 +801,35 @@ export function ChatStep({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleFinish}
-          disabled={finishing || messages.length < 2}
-          className={cn(
-            "mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border text-sm transition-all",
-            finishing || messages.length < 2
-              ? "border-border text-muted-foreground/60"
-              : "border-primary/40 text-primary hover:bg-primary/10"
-          )}
-        >
-          {finishing ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              AI 正在整理你的画像
-            </>
-          ) : (
-            <>
-              <Check className="h-3.5 w-3.5" />
-              我说完了
-            </>
-          )}
-        </button>
+        {canExtract ? (
+          <button
+            type="button"
+            onClick={handleFinish}
+            disabled={finishing}
+            className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-full border border-primary/40 px-3 py-2 text-sm text-primary hover:bg-primary/10 disabled:opacity-60"
+          >
+            {finishing ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                助手正在整理你的画像
+              </>
+            ) : (
+              <>
+                <Check className="h-3.5 w-3.5" />
+                {extractLabel}
+              </>
+            )}
+          </button>
+        ) : (
+          <p className="mt-3 text-center text-[11px] leading-relaxed text-muted-foreground/80">
+            {extractLabel}
+          </p>
+        )}
 
-        <div className="mt-3 flex justify-center">
+        <div className="mt-2 flex justify-center">
           <PrivacyBadge variant="inline" />
         </div>
       </div>
-
-      <TextInputDialog
-        open={textOpen}
-        onOpenChange={setTextOpen}
-        onSubmit={(text) => {
-          setTextOpen(false);
-          void handleUserMessage(text);
-        }}
-      />
     </div>
   );
 }

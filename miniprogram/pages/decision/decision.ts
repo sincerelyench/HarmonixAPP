@@ -153,7 +153,13 @@ Page({
 
   onDismissCelebration() {
     this.setData({ showCelebration: false, celebrationVisible: false })
-    wx.navigateBack({ delta: 1 })
+    // Land on dedicated 心动 tab after both-side confirm.
+    wx.switchTab({ url: '/pages/chat/chat' })
+  },
+
+  onEnterHeartbeatTap() {
+    store.set('hasHeartbeat', true)
+    wx.switchTab({ url: '/pages/chat/chat' })
   },
 
   onAiChatTap() {

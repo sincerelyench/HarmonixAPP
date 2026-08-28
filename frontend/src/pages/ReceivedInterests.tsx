@@ -1,24 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { getReceivedInterests, requestVerification } from "../api/match";
 import type { ReceivedInterestItem } from "../api/match";
 import { AvatarPlaceholder } from "../components/AvatarPlaceholder";
 import { useAppStore } from "../store/app";
 
-// ── ReceivedInterests page ────────────────────────────────────────────────────
-// Shows matches where the other party has already confirmed interest in the
-// current user. Backed by GET /match/{user_id}/received-interests (P1-6).
-
-function candidateName(id: number) {
-  const names: Record<number, string> = {
-    101: "苏菲亚", 102: "詹姆斯", 103: "艾米丽", 104: "凯文", 105: "莉莉", 106: "Eric",
-  };
-  const fallback = ["晓雨", "俊杰", "思琪", "浩然", "雨涵", "子轩", "梦婷", "嘉辉"];
-  return names[id] ?? fallback[id % fallback.length];
-}
-
-function candidateAge(id: number) {
-  return 25 + (id % 12);
-}
+// Shows matches where the other party confirmed interest (iOS「收到的心动」parity).
 
 function IconVerify() {
   return (
@@ -32,12 +19,14 @@ function IconVerify() {
 function ReceivedCard({
   item,
   onRequestVerify,
+  onOpenDecision,
 }: {
   item: ReceivedInterestItem;
   onRequestVerify: (matchId: number) => void;
+  onOpenDecision: (matchId: number) => void;
 }) {
-  const name = candidateName(item.requester_user_id);
-  const age = candidateAge(item.requester_user_id);
+  const name = item.profile?.nickname || `用户 ${item.requester_user_id}`;
+  const age = item.profile?.age;
   const pct = item.score != null ? Math.round(item.score * 100) : null;
 
   return (
@@ -45,16 +34,18 @@ function ReceivedCard({
       className="bg-white rounded-2xl p-4 flex items-start gap-4"
       style={{ boxShadow: "0 2px 12px rgba(15,23,42,0.07)" }}
     >
-      {/* Avatar */}
       <div className="shrink-0 rounded-full overflow-hidden" style={{ width: "52px", height: "52px" }}>
-        <AvatarPlaceholder name={`${name} ${item.requester_user_id}`} size={52} />
+        {item.profile?.photo_url ? (
+          <img src={item.profile.photo_url} alt="" className="w-full h-full object-cover" />
+        ) : (
+          <AvatarPlaceholder name={`${name} ${item.requester_user_id}`} size={52} />
+        )}
       </div>
 
-      {/* Info */}
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2 mb-0.5">
           <p className="text-sm font-semibold text-slate-800 truncate">
-            {name}, {age}
+            {name}{age != null ? `, ${age}` : ""}
           </p>
           {pct != null && (
             <span
@@ -67,29 +58,35 @@ function ReceivedCard({
         </div>
 
         <p className="text-xs text-slate-500 leading-snug line-clamp-2">
-          {item.ai_reason_text ?? "AI 检测到高度契合，对方已表达心动。"}
+          {item.ai_reason_text ?? "对方已确认感兴趣。"}
         </p>
 
-        {/* Status badge */}
         <div className="flex items-center gap-2 mt-2 flex-wrap">
           <span
             className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
             style={{ background: "#f0fdf4", color: "#16a34a", border: "1px solid #bbf7d0" }}
           >
-            ❤️ 对方已心动
+            对方已心动
           </span>
 
-          {/* Wait deadline */}
           {item.wait_deadline && (
             <span
               className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
               style={{ background: "#fef2f2", color: "#dc2626", border: "1px solid #fca5a5" }}
             >
-              ⏱ {new Date(item.wait_deadline).toLocaleDateString("zh-CN")} 截止
+              {new Date(item.wait_deadline).toLocaleDateString("zh-CN")} 截止
             </span>
           )}
 
-          {/* Request verification button */}
+          <button
+            type="button"
+            onClick={() => onOpenDecision(item.match_id)}
+            className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
+            style={{ background: "#fff5f5", color: "#8B3A3A", border: "1px solid #fca5a5" }}
+          >
+            查看决策
+          </button>
+
           <button
             type="button"
             onClick={() => onRequestVerify(item.match_id)}
@@ -106,7 +103,9 @@ function ReceivedCard({
 }
 
 export function ReceivedInterestsPage({ embedded = false }: { embedded?: boolean }) {
+  const navigate = useNavigate();
   const userId = useAppStore((s) => s.currentUserId);
+  const setSelectedMatch = useAppStore((s) => s.setSelectedMatchId);
   const result = useQuery({
     queryKey: ["received-interests", userId],
     queryFn: () => getReceivedInterests(),
@@ -148,7 +147,7 @@ export function ReceivedInterestsPage({ embedded = false }: { embedded?: boolean
           style={{ boxShadow: "0 2px 12px rgba(15,23,42,0.07)" }}
         >
           <p className="text-slate-400 text-sm">
-            完成 AI 档案并确认感兴趣后，当对方也确认，你们会出现在这里。
+            当对方先确认感兴趣后，会显示在这里。
           </p>
         </div>
       )}
@@ -158,6 +157,10 @@ export function ReceivedInterestsPage({ embedded = false }: { embedded?: boolean
           <ReceivedCard
             key={item.match_id}
             item={item}
+            onOpenDecision={(matchId) => {
+              setSelectedMatch(matchId);
+              navigate(`/decision/${matchId}`);
+            }}
             onRequestVerify={async (matchId) => {
               try {
                 const resp = await requestVerification(matchId);

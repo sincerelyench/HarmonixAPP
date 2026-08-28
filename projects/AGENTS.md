@@ -38,7 +38,7 @@ src/
 │   ├── voice-input.tsx                # 麦克风录制 + ASR + 波形
 │   ├── message-list.tsx               # 聊天气泡
 │   ├── privacy-badge.tsx              # 隐私提示
-│   ├── bottom-nav.tsx                 # 底部导航栏（专属AI/合拍/我的）
+│   ├── bottom-nav.tsx                 # 底部导航栏（专属AI | 合拍 | 心动 | 我的）
 │   ├── onboarding-flow.tsx            # 4 步状态机
 │   ├── text-input-dialog.tsx          # 文字输入兜底
 │   └── steps/
@@ -56,7 +56,8 @@ src/
 
 ## 关键约定
 - **包管理**：仅用 pnpm；用 `pnpm add / pnpm install`。
-- **端口**：5000，HMR 自动。
+- **端口**：优先 5000；macOS AirPlay 占用时 `scripts/dev.sh` 回退 5001。HMR 自动。
+- **Dev bundler**：自定义 `src/server.ts` 默认走 webpack（避免 iCloud 下 Turbopack FS cache 损坏）；需要 Turbopack 时设 `HA2_USE_TURBOPACK=1`。
 - **目录**：源码在 `src/`，新增组件放 `src/components/` 或 `src/components/steps/`。
 - **类型**：strict，避免 `any`；用 shadcn/ui 组件。
 - **Hydration**：所有 `window`/`Date.now()`/随机数据必须在 `useEffect` 内。
@@ -89,7 +90,7 @@ RLS 已启用，service_role_key 绕过。无需在代码里写 RLS policy。
 ## 语音
 - 录制：浏览器 `MediaRecorder`（webm/opus）
 - ASR：POST `/api/asr` 用 `recognizeAudio({ url, format: 'webm' })`
-- TTS：POST `/api/tts` 用 `synthesizeSpeech` → 返回 mp3 二进制
+- TTS：POST `/api/tts`（body 含 `text` + `voice` from `speakerForUserGender`）→ mp3；服务端 jupiter→uranus；浏览器 TTS 仅 `allowBrowserFallback`
 
 ## 调试
 - 实时日志：`/app/work/logs/bypass/{app,dev,console}.log`

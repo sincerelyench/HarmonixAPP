@@ -1,8 +1,16 @@
-// api/idealGirlfriend.ts — virtual ideal girlfriend (user-authored persona)
+// api/idealGirlfriend.ts — virtual ideal partner (portrait-grounded personality)
 
 import { apiRequest, API_BASE_URL, createUtf8StreamDecoder } from './client'
 import { store } from '../store/store'
 import { logger } from '../utils/logger'
+
+export type IdealGirlfriendPortrait = {
+  self_profile: string[]
+  ideal_partner_profile: string[]
+  relationship_priorities: string[]
+  trait_highlights: string[]
+  source?: string
+}
 
 export type IdealGirlfriendProfile = {
   user_id: number
@@ -11,6 +19,14 @@ export type IdealGirlfriendProfile = {
   personality_text: string
   photo_url: string | null
   ready: boolean
+  portrait?: IdealGirlfriendPortrait
+  suggested_personality_tags?: string[]
+  suggested_personality_text?: string
+  suggested_description?: string
+  effective_personality_tags?: string[]
+  effective_personality_text?: string
+  effective_description?: string
+  personality_from_portrait?: boolean
 }
 
 export type IdealGirlfriendSession = {
@@ -19,6 +35,7 @@ export type IdealGirlfriendSession = {
   history: Array<{ role: string; content: string }>
   opening_message?: string | null
   profile_ready: boolean
+  photo_url?: string | null
 }
 
 export type IdealGirlfriendChatMeta = {
@@ -35,6 +52,7 @@ export function putIdealGirlfriendProfile(payload: {
   personality_tags: string[]
   personality_text: string
   photo_url?: string | null
+  apply_portrait?: boolean
 }): Promise<IdealGirlfriendProfile> {
   return apiRequest<IdealGirlfriendProfile>('/ideal-girlfriend/profile', {
     method: 'PUT',
@@ -72,6 +90,12 @@ export function uploadIdealGirlfriendPhoto(
       },
       fail: (err) => reject(new Error(err.errMsg || '照片上传失败')),
     })
+  })
+}
+
+export function deleteIdealGirlfriendPhoto(): Promise<IdealGirlfriendProfile> {
+  return apiRequest<IdealGirlfriendProfile>('/ideal-girlfriend/photo', {
+    method: 'DELETE',
   })
 }
 
@@ -143,7 +167,7 @@ export function streamIdealGirlfriendChat(
           onDone()
           cancelled = true
         } else if (event.type === 'error') {
-          onError(event.message ?? 'AI 暂时不可用')
+          onError(event.message ?? '助手暂时不可用')
           cancelled = true
         }
       } catch {

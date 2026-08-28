@@ -26,7 +26,7 @@ Scope: native iOS app + supporting backend. Ignore `miniprogram/` unless explici
 - [ ] AI Tab has **no** header「通话」/ full-screen voice overlay entry; composer = 输入 + 麦 + 发送.
 - [ ] Under composer, global **陪聊 | 倾听** (default 陪聊); both accept text + voice.
 - [ ] 陪聊：voice take → ASR → immediate onboard/companion reply on the same page.
-- [ ] 倾听：recording shows streaming user bubble（「正在聆听…」then transcript）;「我说完了」keeps session open and streams listening reflection.
+- [ ] 倾听：recording shows streaming user bubble（SAUC partials live, or「正在聆听…」on file-ASR fallback）;「我说完了」keeps session open and streams listening reflection.
 - [ ] 「理想女友」mode still available and is not regressed by the composer voice work.
 
 ## 2) Matching → Received interests → Decision → Heartbeat

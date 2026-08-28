@@ -27,14 +27,33 @@ settings = get_settings()
 # Statuses that are considered "settled" — score/reason must not be overwritten.
 _FROZEN_STATUSES = {"heartbeat", "closed"}
 
-# Marker prefix used by _build_deterministic_reason; used to detect stale reasons.
-_DETERMINISTIC_PREFIX = "Overall compatibility"
+# Marker prefixes used by _build_deterministic_reason; used to detect stale stubs.
+# Seed/LLM reasons must NOT start with these (see seed_demo.build_reason).
+_DETERMINISTIC_PREFIX = "规则估算："
+_DETERMINISTIC_PREFIX_LEGACY = "Overall compatibility"
 
 _REASON_TTL_SECONDS = 3600  # 1 hour
 
+_SCORE_DIM_LABELS_ZH: dict[str, str] = {
+    "attachment": "依恋风格",
+    "extroversion": "外向度",
+    "communication": "沟通方式",
+    "love_language": "爱的语言",
+    "conflict": "冲突处理",
+    "financial": "金钱观",
+    "marriage_priority": "婚恋优先级",
+    "lifestyle": "生活方式",
+    "values": "价值观",
+    "family_vision": "家庭愿景",
+}
+
 
 def _is_deterministic_reason(text: str | None) -> bool:
-    return text is None or text.startswith(_DETERMINISTIC_PREFIX)
+    if text is None:
+        return True
+    return text.startswith(_DETERMINISTIC_PREFIX) or text.startswith(
+        _DETERMINISTIC_PREFIX_LEGACY
+    )
 
 
 # Deterministic preference recall/ranking knobs. Kept module-level and free of
@@ -289,7 +308,8 @@ class MatchEngineService:
         cache_key = f"matches:{user_id}"
         cached = await cache_get_json(cache_key)
         if isinstance(cached, list):
-            return [MatchItem.model_validate(item) for item in cached]
+            items = [MatchItem.model_validate(item) for item in cached]
+            return await self._apply_photo_gate(db, user_id, items)
 
         user = await db.scalar(select(User).where(User.id == user_id))
         if user is None:
@@ -428,7 +448,30 @@ class MatchEngineService:
             [item.model_dump() for item in results],
             ttl_seconds=15 * 60,
         )
-        return results
+        return await self._apply_photo_gate(db, user_id, results)
+
+    async def _apply_photo_gate(
+        self, db: AsyncSession, user_id: int, items: list[MatchItem]
+    ) -> list[MatchItem]:
+        """Overlay monetization photo gate without affecting deterministic scores."""
+        from app.services.match_billing_service import match_billing_service
+
+        membership = await match_billing_service.get_active_membership(db, user_id)
+        unlocked_ids: set[int] = set()
+        if membership is None:
+            unlocked_ids = set(
+                await match_billing_service.list_unlocked_candidate_ids(db, user_id)
+            )
+        gated: list[MatchItem] = []
+        for item in items:
+            unlocked = membership is not None or item.candidate_user_id in unlocked_ids
+            profile = item.profile.model_copy()
+            if not unlocked:
+                profile.photo_url = None
+            gated.append(
+                item.model_copy(update={"photo_unlocked": unlocked, "profile": profile})
+            )
+        return gated
 
     async def confirm_interest(
         self, db: AsyncSession, match_id: int, user_id: int
@@ -1020,14 +1063,22 @@ class MatchEngineService:
 
 
 def _build_deterministic_reason(score: float, breakdown: dict[str, float]) -> str:
-    """Build a match reason string without calling the LLM (keeps hot path fast)."""
+    """Build a Chinese match reason without calling the LLM (keeps hot path fast).
+
+    Prefix must stay distinct from seed/LLM copy so upsert can refresh stubs only.
+    """
     top = sorted(
         ((k, v) for k, v in breakdown.items() if not k.startswith("_")),
         key=lambda kv: kv[1],
         reverse=True,
     )[:3]
-    factors = ", ".join(f"{name} ({val:.2f})" for name, val in top)
-    return f"Overall compatibility {score:.2f}; strongest alignment in {factors}."
+    factors = "、".join(
+        f"{_SCORE_DIM_LABELS_ZH.get(name, name)} {val:.0%}" for name, val in top
+    )
+    pct = int(round(max(0.0, min(float(score), 1.0)) * 100))
+    if factors:
+        return f"{_DETERMINISTIC_PREFIX}契合度约 {pct}%，较强维度为{factors}。"
+    return f"{_DETERMINISTIC_PREFIX}契合度约 {pct}%。"
 
 
 match_engine_service = MatchEngineService()

@@ -11,7 +11,7 @@ struct DecisionView: View {
     @State private var decision: MatchDecisionResponse?
     @State private var actionMessage: String?
     @State private var actionMessageIsError = false
-    @State private var navigateToHeartbeatChat = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollView {
@@ -50,9 +50,6 @@ struct DecisionView: View {
         .background(HXColor.pageBackground)
         .navigationTitle("匹配决策")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(isPresented: $navigateToHeartbeatChat) {
-            RelationshipChatView(store: store, preselectedMatchID: matchID)
-        }
         .task {
             await loadDecision()
         }
@@ -67,7 +64,7 @@ struct DecisionView: View {
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
 
-            Text("进入心动后，你可以在心动工作台与对方真实双向聊天，并随时调用 AI 辅助做开场、润色与关系推进建议。")
+            Text("进入心动后，你可以在心动工作台与对方真实双向聊天，并随时调用 助手辅助做开场、润色与关系推进建议。")
                 .font(.caption)
                 .foregroundStyle(HXColor.textTertiary)
                 .lineSpacing(2)
@@ -126,7 +123,7 @@ struct DecisionView: View {
 
     private func reasonCard(_ decision: MatchDecisionResponse) -> some View {
         VStack(alignment: .leading, spacing: HXSpacing.md) {
-            Text("AI 解释").hxSectionTitle()
+            Text("匹配解读").hxSectionTitle()
 
             Text(decision.explanation.whyCompatible)
                 .font(.subheadline)
@@ -184,13 +181,19 @@ struct DecisionView: View {
     }
 
     private var heartbeatChatEntry: some View {
-        NavigationLink {
-            RelationshipChatView(store: store, preselectedMatchID: matchID)
+        Button {
+            goToHeartbeatTab()
         } label: {
             Text("进入心动工作台")
                 .frame(maxWidth: .infinity)
         }
         .buttonStyle(HXSecondaryButtonStyle())
+    }
+
+    private func goToHeartbeatTab() {
+        store.setHasHeartbeat(true)
+        dismiss()
+        store.selectHeartbeatTab()
     }
 
     private func actionMessageBanner(_ message: String) -> some View {
@@ -229,7 +232,10 @@ struct DecisionView: View {
                 store.setHasHeartbeat(true)
                 actionMessage = "已进入心动阶段，可以开始关系推进准备。"
                 actionMessageIsError = false
-                navigateToHeartbeatChat = true
+                // Leave Decision stack, then land on dedicated 心动 tab.
+                dismiss()
+                store.selectHeartbeatTab()
+                return
             } else {
                 actionMessage = "心动发送成功，等待对方回应。"
                 actionMessageIsError = false
@@ -276,23 +282,10 @@ struct DecisionView: View {
     }
 
     private func scoreBreakdownLabel(_ key: String) -> String {
-        switch key {
-        case "attachment_style": return "依恋风格"
-        case "trait_similarity": return "特质相似"
-        case "value_alignment": return "价值观"
-        case "lifestyle_fit": return "生活方式"
-        case "relationship_goal": return "关系目标"
-        default: return key
-        }
+        DisplayLabels.scoreBreakdown(key)
     }
 
     private func ruleCheckLabel(_ key: String) -> String {
-        switch key {
-        case "score_threshold": return "匹配分达标 (>=80%)"
-        case "both_active": return "双方档案已激活"
-        case "mutual_interested": return "双方已互感兴趣"
-        case "stage_ready": return "阶段允许心跳"
-        default: return key
-        }
+        DisplayLabels.ruleCheck(key)
     }
 }

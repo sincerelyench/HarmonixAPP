@@ -10,11 +10,13 @@ export type ImprovementModule = {
   practice?: string;
 };
 
+export type ImprovementTaskStatus = "pending" | "partial" | "blocked" | "done";
+
 export type ImprovementTask = {
   id: string;
   title: string;
   detail?: string;
-  status: "pending" | "done" | string;
+  status: ImprovementTaskStatus | string;
   feedback?: string;
   completed_at?: number | null;
 };
@@ -23,6 +25,8 @@ export type ImprovementProgress = {
   total: number;
   done: number;
   pending: number;
+  partial?: number;
+  blocked?: number;
 };
 
 export type ImprovementSession = {
@@ -33,9 +37,15 @@ export type ImprovementSession = {
   plan_items: string[];
   modules: ImprovementModule[];
   tasks?: ImprovementTask[];
+  rationale?: string;
+  how_to_execute?: string;
+  expected_outcomes?: string[];
   progress?: ImprovementProgress;
   history: Array<{ role: string; content: string }>;
   opening_message?: string | null;
+  today_tasks?: ImprovementTask[];
+  day_index?: number;
+  daily_brief?: string | null;
 };
 
 export type ImprovementChatMeta = {
@@ -45,12 +55,33 @@ export type ImprovementChatMeta = {
   proposed_focus?: ImprovementFocus[];
   plan_items?: string[];
   tasks?: ImprovementTask[];
+  rationale?: string;
+  how_to_execute?: string;
+  expected_outcomes?: string[];
   progress?: ImprovementProgress;
+  today_tasks?: ImprovementTask[];
+  day_index?: number;
+  daily_brief?: string | null;
 };
 
 export function getImprovementSession(sessionId?: string | null): Promise<ImprovementSession> {
   const q = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : "";
   return apiRequest<ImprovementSession>(`/improvement/session${q}`);
+}
+
+export function draftImprovementPlan(
+  sessionId: string,
+  selectedKeys?: string[] | null,
+  force = false,
+): Promise<ImprovementSession> {
+  return apiRequest<ImprovementSession>("/improvement/draft", {
+    method: "POST",
+    body: JSON.stringify({
+      session_id: sessionId,
+      selected_keys: selectedKeys ?? null,
+      force,
+    }),
+  });
 }
 
 export function confirmImprovementPlan(
@@ -69,13 +100,16 @@ export function confirmImprovementPlan(
 export function updateImprovementTask(
   taskId: string,
   sessionId: string,
-  payload: { status?: "pending" | "done"; feedback?: string },
+  payload: { status?: ImprovementTaskStatus; feedback?: string },
 ): Promise<{
   session_id: string;
   phase: string;
   tasks: ImprovementTask[];
   progress: ImprovementProgress;
   task: ImprovementTask;
+  today_tasks?: ImprovementTask[];
+  day_index?: number;
+  daily_brief?: string | null;
 }> {
   return apiRequest(`/improvement/tasks/${encodeURIComponent(taskId)}`, {
     method: "PATCH",
@@ -139,7 +173,13 @@ export function streamImprovementChat(
               proposed_focus?: ImprovementFocus[];
               plan_items?: string[];
               tasks?: ImprovementTask[];
+              rationale?: string;
+              how_to_execute?: string;
+              expected_outcomes?: string[];
               progress?: ImprovementProgress;
+              today_tasks?: ImprovementTask[];
+              day_index?: number;
+              daily_brief?: string | null;
             };
             if (event.type === "delta" && event.text) onDelta(event.text);
             else if (event.type === "meta") {
@@ -150,10 +190,16 @@ export function streamImprovementChat(
                 proposed_focus: event.proposed_focus,
                 plan_items: event.plan_items,
                 tasks: event.tasks,
+                rationale: event.rationale,
+                how_to_execute: event.how_to_execute,
+                expected_outcomes: event.expected_outcomes,
                 progress: event.progress,
+                today_tasks: event.today_tasks,
+                day_index: event.day_index,
+                daily_brief: event.daily_brief,
               });
             } else if (event.type === "done") onDone();
-            else if (event.type === "error") onError(event.message ?? "AI 暂时不可用");
+            else if (event.type === "error") onError(event.message ?? "助手暂时不可用");
           } catch {
             /* ignore malformed SSE */
           }

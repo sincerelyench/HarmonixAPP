@@ -85,7 +85,7 @@ export default function ProfilePage() {
         </svg>
       ),
       label: "重新体验引导",
-      desc: "重新进行 Onboarding 流程",
+      desc: "重新进行引导流程",
       onClick: () => setShowRestartConfirm(true),
     },
     {
@@ -151,7 +151,7 @@ export default function ProfilePage() {
                     尚未建立档案
                   </h2>
                   <p className="mt-1 text-sm text-[#9C95A8]">
-                    完成 Onboarding 后展示你的信息
+                    完成引导后展示你的信息
                   </p>
                 </div>
               </>
@@ -191,7 +191,7 @@ export default function ProfilePage() {
           </div>
           <div className="border-t border-white/5 px-4 py-3">
             <p className="text-sm text-[#9C95A8]">
-              {profile ? "完成更多对话后，AI 将为你生成专属画像标签" : "完成 Onboarding 后展示你的画像标签"}
+              {profile ? "完成更多对话后，将为你生成专属画像标签" : "完成引导后展示你的画像标签"}
             </p>
           </div>
         </div>
@@ -276,13 +276,13 @@ export default function ProfilePage() {
         </div>
       )}
 
-      {/* Restart Onboarding Confirmation */}
+      {/* Restart 引导 Confirmation */}
       {showRestartConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
           <div className="mx-4 w-full max-w-sm rounded-2xl border border-white/10 bg-[#1A1430] p-6">
             <h3 className="text-lg font-medium text-[#F2EDE5]">重新体验引导</h3>
             <p className="mt-2 text-sm text-[#9C95A8]">
-              重新进行 Onboarding 流程将覆盖你之前的个人画像和偏好设置。确定要继续吗？
+              重新进行引导流程将覆盖你之前的个人画像和偏好设置。确定要继续吗？
             </p>
             <div className="mt-6 flex gap-3">
               <button

@@ -288,7 +288,7 @@ export function ProfilePage() {
               <IconSparkle />
             </div>
             <div>
-              <p className="text-sm font-semibold" style={{ color: "var(--color-text-primary)" }}>AI 性格画像</p>
+              <p className="text-sm font-semibold" style={{ color: "var(--color-text-primary)" }}>性格画像</p>
               <p className="text-[11px] uppercase tracking-wide" style={{ color: "var(--color-primary)" }}>
                 心理性格分析
               </p>
@@ -297,7 +297,7 @@ export function ProfilePage() {
           <p className="text-sm leading-relaxed" style={{ color: "var(--color-text-secondary)" }}>
             {tags.length > 0
               ? `基于你的性格特质分析，你展现出${tags.map((t) => t.trait_text).join("、")}等特点。`
-              : "完成档案建立后，AI 将为你生成个性化的性格画像。"}
+              : "完成档案建立后，将为你生成个性化的性格画像。"}
           </p>
         </div>
       </div>

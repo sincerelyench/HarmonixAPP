@@ -9,7 +9,8 @@
 //   • Extract button: calls existing POST /user/onboard (backend uses Redis session history)
 //   • Session persisted in Redis (24h); resumable on page re-load
 //   • Nudge chips: computed from covered_topics gap; max 2 shown after AI reply
-//   • Voice input: WechatSI live caption when available; else RecorderManager + /ai/speech-to-text
+//   • Voice input: WechatSI short-chunk progressive bubble when plugin available;
+//     else RecorderManager + /ai/speech-to-text (honest「正在聆听…」)
 //
 // LLM boundary preserved: no scoring/ranking logic here.
 
@@ -21,15 +22,10 @@ import {
   type OnboardChatMeta,
   type OnboardSessionHistoryItem,
 } from '../../api/user'
-import { ApiError, API_BASE_URL } from '../../api/client'
+import { ApiError } from '../../api/client'
 import { showError, showSuccess } from '../../utils/toast'
 import { logger } from '../../utils/logger'
-import { normalizeAsrTranscript } from '../../utils/asrText'
-import {
-  isLiveSpeechAvailable,
-  startLiveSpeech,
-  stopLiveSpeech,
-} from '../../utils/liveSpeech'
+import { createVoiceRecorder, type VoiceRecorder } from '../../utils/voice'
 
 interface Message {
   id: number
@@ -48,13 +44,14 @@ const ALL_TOPICS = [
   'self_awareness',
 ]
 
+/** Labels must match backend `TOPIC_LABELS_ZH` in onboard_chat_service. */
 const TOPIC_LABELS: Record<string, string> = {
-  work_identity: '工作身份',
-  relationship_vision: '关系愿景',
-  conflict_approach: '冲突处理',
-  lifestyle_values: '生活价值观',
-  family_timeline: '家庭时间线',
-  self_awareness: '自我觉察',
+  work_identity: '工作与日常',
+  relationship_vision: '理想关系',
+  conflict_approach: '处理矛盾',
+  lifestyle_values: '生活方式与价值观',
+  family_timeline: '家庭与婚姻期待',
+  self_awareness: '自我认识',
 }
 
 // Nudge chip text for each missing topic
@@ -82,7 +79,7 @@ Page({
       {
         id: 0,
         from: 'ai' as const,
-        text: '你好！很高兴认识你。接下来我会围绕工作身份、关系愿景、冲突处理、生活价值观、家庭时间线、自我觉察六个方面了解你——每次只聊一点，不用着急。',
+        text: '你好！很高兴认识你。接下来我会围绕工作与日常、理想关系、处理矛盾、生活方式与价值观、家庭与婚姻期待、自我认识六个方面了解你——每次只聊一点，不用着急。',
       },
     ] as Message[],
     draft: '',
@@ -116,19 +113,16 @@ Page({
   _streamingMsgId: null as number | null,
   // Cursor blink interval handle
   _cursorInterval: null as ReturnType<typeof setInterval> | null,
-  // Voice recorder manager
-  _recorderManager: null as WechatMiniprogram.RecorderManager | null,
-  // Temp file path from voice recording
-  _voiceTempFilePath: null as string | null,
-  _usingLiveSpeech: false,
-  _liveSpeechCancelled: false,
+  // Voice recorder (WechatSI chunked → bubble; RecorderManager fallback)
+  _voiceRecorder: null as VoiceRecorder | null,
+  _voiceBubbleId: null as number | null,
   _extractionTimers: [] as ReturnType<typeof setTimeout>[],
   _coverageTipTimer: null as ReturnType<typeof setTimeout> | null,
   _skipCoverageTip: true,
 
   onLoad() {
     this.setData({ userId: store.get('currentUserId') })
-    this._initRecorder()
+    this._ensureVoiceRecorder()
     this._startSession()
   },
 
@@ -144,9 +138,7 @@ Page({
     this._abortStream()
     this._stopCursor()
     this._clearExtractionTimers()
-    this._usingLiveSpeech = false
-    try { stopLiveSpeech() } catch { /* ignore */ }
-    try { this._recorderManager?.stop() } catch { /* ignore */ }
+    try { this._voiceRecorder?.stop() } catch { /* ignore */ }
   },
 
   // ── Session initialisation ─────────────────────────────────────────────────
@@ -156,7 +148,7 @@ Page({
     const fallbackMsg: Message = {
       id: 0,
       from: 'ai',
-      text: '你好！很高兴认识你。接下来我会围绕工作身份、关系愿景、冲突处理、生活价值观、家庭时间线、自我觉察六个方面了解你——每次只聊一点，不用着急。',
+      text: '你好！很高兴认识你。接下来我会围绕工作与日常、理想关系、处理矛盾、生活方式与价值观、家庭与婚姻期待、自我认识六个方面了解你——每次只聊一点，不用着急。',
     }
     this.setData({
       messages: [fallbackMsg],
@@ -254,21 +246,26 @@ Page({
     this._sendMessage(text)
   },
 
-  _sendMessage(text: string) {
+  _sendMessage(text: string, opts?: { reuseVoiceBubble?: boolean }) {
     if (!text || this.data.isStreaming || this.data.extracting || this.data.sessionLoading) return
 
-    const userMsgId = Date.now()
+    const bubbleId = opts?.reuseVoiceBubble ? this._voiceBubbleId : null
+    this._voiceBubbleId = null
+    const userMsgId = bubbleId ?? Date.now()
     const aiMsgId = userMsgId + 1
     this._streamingMsgId = aiMsgId
 
+    const prior = this.data.messages.filter((m) => m.id !== userMsgId)
     this.setData({
       messages: [
-        ...this.data.messages,
-        { id: userMsgId, from: 'user', text },
+        ...prior,
+        { id: userMsgId, from: 'user', text, streaming: false },
         { id: aiMsgId, from: 'ai', text: '', streaming: true },
       ],
       isStreaming: true,
       nudgeChips: [],
+      draft: '',
+      voiceLiveCaption: '',
     })
     this._startCursor()
     this._scrollToBottom()
@@ -312,7 +309,7 @@ Page({
       (errMsg) => {
         const msgs = this.data.messages.map((m) =>
           m.id === aiMsgId
-            ? { ...m, text: errMsg || 'AI 暂时不可用，请稍后再试', streaming: false }
+            ? { ...m, text: errMsg || '助手暂时不可用，请稍后再试', streaming: false }
             : m
         )
         this.setData({ messages: msgs, isStreaming: false })
@@ -324,160 +321,87 @@ Page({
     )
   },
 
-  // ── Voice input ───────────────────────────────────────────────────────────
-
-  _initRecorder() {
-    const rm = wx.getRecorderManager()
-    this._recorderManager = rm
-
-    rm.onStop((res) => {
-      if (this._usingLiveSpeech) return
-      const filePath = res.tempFilePath
-      if (!filePath) {
-        this.setData({ isRecording: false, voiceLiveCaption: '' })
+  _upsertVoiceBubble(text: string, opts?: { streaming?: boolean }) {
+    const show = (text || '').trim() || '正在聆听…'
+    const streaming = opts?.streaming !== false
+    const list = [...this.data.messages]
+    const id = this._voiceBubbleId
+    if (id != null) {
+      const idx = list.findIndex((m) => m.id === id)
+      if (idx >= 0) {
+        list[idx] = { ...list[idx], text: show, streaming }
+        this.setData({ messages: list, voiceLiveCaption: show })
+        this._scrollToBottom()
         return
       }
-      this._voiceTempFilePath = filePath
-      this._transcribeVoice(filePath)
-    })
-
-    rm.onError((err) => {
-      if (this._usingLiveSpeech) return
-      logger.warn('onboarding', `recorder error: ${String(err)}`)
-      this.setData({ isRecording: false, voiceLiveCaption: '' })
-      showError('录音失败，请重试')
-    })
+    }
+    const newId = Date.now()
+    this._voiceBubbleId = newId
+    list.push({ id: newId, from: 'user', text: show, streaming })
+    this.setData({ messages: list, voiceLiveCaption: show })
+    this._scrollToBottom()
   },
 
-  _startLiveOrRecorder() {
-    this._liveSpeechCancelled = false
-    this.setData({ isRecording: true, voiceLiveCaption: '正在聆听…' })
+  _dropEmptyVoiceBubble() {
+    const id = this._voiceBubbleId
+    if (id == null) return
+    const list = [...this.data.messages]
+    const idx = list.findIndex((m) => m.id === id)
+    if (idx < 0) return
+    const cur = list[idx]
     if (
-      isLiveSpeechAvailable() &&
-      startLiveSpeech(
-        {
-          onInterim: (text) => {
-            if (!this.data.isRecording || this._liveSpeechCancelled) return
-            this.setData({ voiceLiveCaption: text })
-          },
-          onFinal: (res) => {
-            if (this._liveSpeechCancelled) {
-              this._usingLiveSpeech = false
-              this.setData({ isRecording: false, voiceLiveCaption: '' })
-              return
-            }
-            this._usingLiveSpeech = false
-            this.setData({ isRecording: false })
-            const text = normalizeAsrTranscript(res.text || '')
-            if (text) {
-              this.setData({ draft: text, voiceLiveCaption: '' })
-              showSuccess('已转成文字，确认后发送')
-              return
-            }
-            if (res.tempFilePath) {
-              this._transcribeVoice(res.tempFilePath)
-              return
-            }
-            this.setData({ voiceLiveCaption: '' })
-            showError('没有识别到内容，请再说一次')
-          },
-          onError: (msg) => {
-            this._usingLiveSpeech = false
-            this.setData({ isRecording: false, voiceLiveCaption: '' })
-            showError(msg || '语音识别失败')
-          },
-        },
-        { duration: 60000 },
-      )
+      cur.from === 'user' &&
+      cur.streaming &&
+      (!cur.text.trim() || cur.text === '正在聆听…')
     ) {
-      this._usingLiveSpeech = true
-      return
+      list.splice(idx, 1)
+      this._voiceBubbleId = null
+      this.setData({ messages: list })
     }
-    this._usingLiveSpeech = false
-    this._recorderManager?.start({
-      duration: 60000,
-      sampleRate: 16000,
-      numberOfChannels: 1,
-      encodeBitRate: 48000,
-      format: 'mp3',
+  },
+
+  // ── Voice input ───────────────────────────────────────────────────────────
+
+  _ensureVoiceRecorder() {
+    if (this._voiceRecorder) return this._voiceRecorder
+    this._voiceRecorder = createVoiceRecorder({
+      onStart: () => {
+        this.setData({ isRecording: true, voiceLiveCaption: '正在聆听…' })
+        this._upsertVoiceBubble('正在聆听…', { streaming: true })
+      },
+      onInterim: (text) => {
+        if (!this.data.isRecording) return
+        this._upsertVoiceBubble(text || '正在聆听…', { streaming: true })
+      },
+      onTranscript: (text) => {
+        this.setData({ isRecording: false, isTranscribing: false, voiceLiveCaption: '' })
+        this._sendMessage(text, { reuseVoiceBubble: true })
+      },
+      onError: () => {
+        this._dropEmptyVoiceBubble()
+        this.setData({ isRecording: false, isTranscribing: false, voiceLiveCaption: '' })
+      },
     })
+    return this._voiceRecorder
   },
 
   onVoiceStart() {
     if (this.data.isStreaming || this.data.extracting || this.data.sessionLoading) return
-    wx.authorize({
-      scope: 'scope.record',
-      success: () => this._startLiveOrRecorder(),
-      fail: () => this._startLiveOrRecorder(),
-    })
+    this.setData({ isRecording: true, voiceLiveCaption: '正在聆听…' })
+    this._upsertVoiceBubble('正在聆听…', { streaming: true })
+    this._ensureVoiceRecorder().start()
   },
 
   onVoiceEnd() {
-    if (!this.data.isRecording) return
-    if (this._usingLiveSpeech) {
-      stopLiveSpeech()
-      return
-    }
-    this._recorderManager?.stop()
-    this.setData({ isRecording: false })
+    if (!this.data.isRecording && !this._voiceRecorder?.isRecording()) return
+    this._ensureVoiceRecorder().stop()
   },
 
   onVoiceCancel() {
-    if (!this.data.isRecording) return
-    if (this._usingLiveSpeech) {
-      this._liveSpeechCancelled = true
-      stopLiveSpeech()
-      this._usingLiveSpeech = false
-      this.setData({ isRecording: false, voiceLiveCaption: '' })
-      return
-    }
-    this._recorderManager?.stop()
-    this._voiceTempFilePath = null
+    if (!this.data.isRecording && !this._voiceRecorder?.isRecording()) return
+    try { this._voiceRecorder?.cancel() } catch { /* ignore */ }
+    this._dropEmptyVoiceBubble()
     this.setData({ isRecording: false, voiceLiveCaption: '' })
-  },
-
-  _transcribeVoice(filePath: string) {
-    this.setData({ isTranscribing: true, voiceLiveCaption: '正在识别…' })
-    const token = store.get('token') as string | null
-    wx.uploadFile({
-      url: `${API_BASE_URL}/ai/speech-to-text`,
-      filePath,
-      name: 'file',
-      header: {
-        Authorization: token ? `Bearer ${token}` : '',
-      },
-      success: (res) => {
-        try {
-          if (res.statusCode === 401) {
-            showError('登录状态失效，请重新进入小程序')
-            return
-          }
-          if (res.statusCode === 503) {
-            showError('语音识别暂时不可用，请改用文字')
-            return
-          }
-          if (res.statusCode < 200 || res.statusCode >= 300) {
-            showError(`语音识别失败 (${res.statusCode})`)
-            return
-          }
-          const data = JSON.parse(res.data) as { text?: string; error?: string }
-          if (data.text) {
-            this.setData({ draft: normalizeAsrTranscript(data.text) })
-            showSuccess('已转成文字，确认后发送')
-          } else {
-            showError(data.error || '没有识别到内容，请再说一次')
-          }
-        } catch {
-          showError('识别结果解析失败')
-        }
-      },
-      fail: (err) => {
-        showError(err.errMsg || '上传失败')
-      },
-      complete: () => {
-        this.setData({ isTranscribing: false, voiceLiveCaption: '' })
-      },
-    })
   },
 
   // ── Extraction ────────────────────────────────────────────────────────────
@@ -572,7 +496,7 @@ Page({
   _friendlyExtractionError(error: Error): string {
     if (error instanceof ApiError) {
       if (error.code === 'USER_ONBOARD_AI_UNAVAILABLE') {
-        return 'AI 现在有点忙，特质提炼还没完成。你可以稍等几秒再试。'
+        return '助手现在有点忙，特质提炼还没完成。你可以稍等几秒再试。'
       }
       if (error.code === 'USER_ONBOARD_VALIDATION_FAILED') {
         return '现在的信息还不够完整，再多聊一点，我们才能更准确地提炼你的特质。'

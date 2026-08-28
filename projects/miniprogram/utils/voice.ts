@@ -127,6 +127,30 @@ export function createVoiceRecorder(
     })
   }
 
+  /** When WechatSI onStop has no text, ASR the chunk file for progressive captions. */
+  const asrChunkQuiet = (tempFilePath: string): Promise<string> => {
+    return new Promise((resolve) => {
+      wx.getFileSystemManager().readFile({
+        filePath: tempFilePath,
+        encoding: 'base64',
+        success: async (fileRes) => {
+          try {
+            const base64 = typeof fileRes.data === 'string' ? fileRes.data : ''
+            if (!base64) {
+              resolve('')
+              return
+            }
+            const asr = await asrFromBase64(base64, 'mp3')
+            resolve(normalizeAsrTranscript(asr.text || ''))
+          } catch {
+            resolve('')
+          }
+        },
+        fail: () => resolve(''),
+      })
+    })
+  }
+
   const ensureFileRecorder = () => {
     if (fileRecorder) return fileRecorder
     const recorder = wx.getRecorderManager()
@@ -207,23 +231,37 @@ export function createVoiceRecorder(
           publishProgress(partial)
         },
         onFinal: (res) => {
+          const continueOrFinish = () => {
+            publishProgress('')
+            if (wantRecording) {
+              clearRestartTimer()
+              restartTimer = setTimeout(() => {
+                restartTimer = null
+                if (!wantRecording) return
+                if (!startLiveChunk()) {
+                  finishLiveSession(res.tempFilePath)
+                }
+              }, CHUNK_GAP_MS)
+              return
+            }
+            finishLiveSession(res.tempFilePath)
+          }
+
           if (res.text) {
             committed = committed ? `${committed}${res.text}` : res.text
-          }
-          publishProgress('')
-          if (wantRecording) {
-            // Plugin auto-stopped at chunk duration — continue for progressive UI.
-            clearRestartTimer()
-            restartTimer = setTimeout(() => {
-              restartTimer = null
-              if (!wantRecording) return
-              if (!startLiveChunk()) {
-                finishLiveSession(res.tempFilePath)
-              }
-            }, CHUNK_GAP_MS)
+            continueOrFinish()
             return
           }
-          finishLiveSession(res.tempFilePath)
+          if (res.tempFilePath && wantRecording) {
+            void asrChunkQuiet(res.tempFilePath).then((t) => {
+              if (t) {
+                committed = committed ? `${committed}${t}` : t
+              }
+              continueOrFinish()
+            })
+            return
+          }
+          continueOrFinish()
         },
         onError: (msg) => {
           console.warn('[voice] live chunk error:', msg)

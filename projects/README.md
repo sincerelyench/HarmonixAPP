@@ -20,7 +20,7 @@
 | 语音 | 同上 SDK（TTS / ASR） | 文字→语音、语音→文字 |
 | 数据库 | Supabase + Drizzle ORM | 持久化会话、消息、画像 |
 | 包管理 | pnpm（必须） | 沙箱强制 |
-| 端口 | 5000 | HMR 热更；见 `.coze` |
+| 端口 | 5000（本机若被占用则回退 5001） | HMR 热更；见 `.coze` / `scripts/dev.sh` |
 
 ## 快速开始
 
@@ -28,19 +28,23 @@
 # 安装依赖
 pnpm install
 
-# 启动开发服务器（HMR 自动热更）
+# 本机开发（推荐）
+pnpm dev
+
+# 或在 Coze 沙箱中
 coze dev
 
-# 构建生产版本
-coze build
+# 构建生产版本（默认 basePath=/ha2）
+pnpm build   # 或 coze build
 
 # 启动生产服务器
-coze start
+pnpm start   # 或 coze start
 ```
 
-浏览器打开 `http://localhost:5000`。
+浏览器打开 `http://localhost:5000`（macOS 若 AirPlay 占用 5000，则用 `http://localhost:5001`）。AI 页：`/ai`（生产反代路径为 `/ha2/ai`）。
 
-> 注意：项目运行在沙箱中，环境变量（API Key、Supabase 凭证）已由平台预置，无需手动 `.env`。
+> 本机需 Docker 中的 Postgres/Redis（`127.0.0.1:5432` / `:6379`）。`projects/.env` 可覆盖根目录 `.env` 的 `DATABASE_URL` / `REDIS_URL`；Doubao 等密钥仍读仓库根 `.env`。
+> 本地自定义 server 默认用 webpack（`HA2_USE_TURBOPACK=1` 可切回）；若 `.next` 已损坏可 `rm -rf .next` 后重开 `pnpm dev`。
 
 ## 项目结构
 

@@ -83,6 +83,10 @@ struct MatchesView: View {
     @State private var preferencesDealbreakers = ""
     @State private var preferencesPriorityTags = ""
     @State private var preferencesError: String?
+    @State private var billingStatus: MatchBillingStatusResponse?
+    @State private var billingCatalog: MatchBillingCatalogResponse?
+    @State private var isBillingPresented = false
+    @State private var isBillingBusy = false
 
     private let feedbackTagOptions = [
         "性格不符", "距离太远", "年龄差距大", "价值观不同",
@@ -96,10 +100,8 @@ struct MatchesView: View {
             VStack(spacing: HXSpacing.lg) {
                 // Editorial header with screen title
                 HXScreenHeader(
-                    store.hasHeartbeat ? "心动" : "合拍",
-                    subtitle: store.hasHeartbeat
-                        ? "继续与已确认感兴趣的人推进关系。"
-                        : "结构化画像 + 确定性匹配，不是随机刷卡。"
+                    "合拍",
+                    subtitle: "结构化画像 + 确定性匹配，不是随机刷卡。"
                 )
 
                 // Tab selector
@@ -131,6 +133,7 @@ struct MatchesView: View {
                 await loadExpressedIfNeeded()
                 await loadReceivedIfNeeded()
                 await loadFeedbackTags()
+                await loadBilling()
             }
             .onChange(of: subTab) { _, next in
                 if next == .received {
@@ -141,6 +144,7 @@ struct MatchesView: View {
             }
             .refreshable {
                 await loadCandidates()
+                await loadBilling()
                 if subTab == .received {
                     await loadReceivedIfNeeded(force: true)
                 } else if subTab == .expressed {
@@ -155,6 +159,9 @@ struct MatchesView: View {
             }
             .sheet(isPresented: $isPreferencesPresented) {
                 preferencesSheet
+            }
+            .sheet(isPresented: $isBillingPresented) {
+                billingSheet
             }
         }
     }
@@ -174,6 +181,23 @@ struct MatchesView: View {
                 }
                 .buttonStyle(HXSecondaryButtonStyle())
                 .fixedSize()
+                Button {
+                    isBillingPresented = true
+                } label: {
+                    Label("套餐", systemImage: "creditcard")
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(HXSecondaryButtonStyle())
+                .fixedSize()
+            }
+            if let billingStatus {
+                Text(
+                    billingStatus.hasActiveCoverage
+                    ? "\(billingStatus.activePlanTitle ?? "会员")已生效\(billingStatus.refundPromise ? " · 含退款承诺（演示/待人工）" : " · 无退款承诺")"
+                    : "按次 ¥\(Int(billingStatus.perActionPriceYuan))：看照片 / 增加对象（演示支付）"
+                )
+                .font(.caption)
+                .foregroundStyle(HXColor.textTertiary)
             }
         }
         .hxElevatedCard(padding: HXSpacing.lg)
@@ -223,7 +247,7 @@ struct MatchesView: View {
                             Text("匹配偏好")
                                 .font(.system(size: 28, weight: .semibold))
                                 .foregroundStyle(HXColor.textPrimary)
-                            Text("用于召回和排序候选。评分仍由确定性规则计算，AI 不参与排序决策。")
+                            Text("用于召回和排序候选。评分仍由确定性规则计算，系统不参与排序决策。")
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(HXColor.textSecondary)
                                 .lineSpacing(3)
@@ -338,6 +362,85 @@ struct MatchesView: View {
         }
     }
 
+    private var billingSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: HXSpacing.lg) {
+                    Text("合拍套餐")
+                        .font(.system(size: 28, weight: .semibold))
+                        .foregroundStyle(HXColor.textPrimary)
+                    Text("三年保障包含退款承诺；永久会员无退款；按次解锁 ¥\(Int(billingStatus?.perActionPriceYuan ?? 10))。全部为演示支付，非真实微信支付。")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(HXColor.textSecondary)
+                        .lineSpacing(3)
+
+                    if let billingStatus, billingStatus.hasActiveCoverage {
+                        Text(billingStatus.notice ?? "会员已生效")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(HXColor.accent)
+                    }
+
+                    ForEach(billingCatalog?.plans.filter { $0.code != "per_action" } ?? []) { plan in
+                        Button {
+                            Task { await buyPlan(plan.code) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text(plan.title)
+                                        .font(.headline)
+                                        .foregroundStyle(HXColor.textPrimary)
+                                    Spacer()
+                                    Text("¥\(Int(plan.priceYuan))")
+                                        .font(.headline)
+                                        .foregroundStyle(HXColor.accent)
+                                }
+                                Text(plan.subtitle)
+                                    .font(.caption)
+                                    .foregroundStyle(HXColor.textSecondary)
+                                    .multilineTextAlignment(.leading)
+                                Text(plan.refundPromise ? "含三年未婚退款承诺（演示/待人工）" : "无退款承诺")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(plan.refundPromise ? HXColor.accent : HXColor.textTertiary)
+                            }
+                            .padding(HXSpacing.lg)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isBillingBusy)
+                    }
+
+                    Button {
+                        Task { await addMatchSlot() }
+                    } label: {
+                        Text("增加合拍对象 · ¥\(Int(billingStatus?.perActionPriceYuan ?? 10))（演示支付）")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(HXSecondaryButtonStyle())
+                    .disabled(isBillingBusy || (billingStatus?.hasActiveCoverage == true))
+                }
+                .padding(HXSpacing.lg)
+            }
+            .background(HXColor.pageBackground)
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("关闭") { isBillingPresented = false }
+                        .foregroundStyle(HXColor.accent)
+                }
+            }
+            .task { await loadBilling() }
+            .overlay {
+                if isBillingBusy {
+                    ProgressView("演示支付中...")
+                        .padding(16)
+                        .background(HXColor.cardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+            }
+        }
+    }
+
     private var receivedSection: some View {
         Group {
             if isLoadingReceived && receivedItems.isEmpty {
@@ -404,7 +507,7 @@ struct MatchesView: View {
             // Identity header: small avatar + name + status (info-forward, not photo-forward)
             HStack(alignment: .top, spacing: HXSpacing.md) {
                 HXAvatar(
-                    urlString: match.profile?.photoURL,
+                    urlString: isPhotoUnlocked(match) ? match.profile?.photoURL : nil,
                     name: profileDisplayName(match.profile, fallbackUserID: match.candidateUserId),
                     size: 52
                 )
@@ -434,7 +537,7 @@ struct MatchesView: View {
                         Text("匹配 \(scoreText(match.score))")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(HXColor.accent)
-                        Text("· 意向顺位 #\(index + 1)")
+                        Text("· 意向顺位第 \(index + 1) 位")
                             .font(.caption)
                             .foregroundStyle(HXColor.textTertiary)
                     }
@@ -442,7 +545,7 @@ struct MatchesView: View {
             }
 
             // AI reasoning
-            if let reason = match.aiReasonText, !reason.isEmpty {
+            if let reason = DisplayLabels.matchReason(match.aiReasonText) {
                 Text(reason)
                     .font(.subheadline)
                     .foregroundStyle(HXColor.textSecondary)
@@ -469,6 +572,17 @@ struct MatchesView: View {
 
             // Action buttons
             VStack(spacing: HXSpacing.md) {
+                if !isPhotoUnlocked(match) {
+                    Button {
+                        Task { await unlockPhoto(candidateUserID: match.candidateUserId) }
+                    } label: {
+                        Text(photoUnlockButtonTitle)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(HXSecondaryButtonStyle())
+                    .disabled(isBillingBusy)
+                }
+
                 Button {
                     Task { await confirm(matchID: match.id) }
                 } label: {
@@ -481,7 +595,7 @@ struct MatchesView: View {
                 Button {
                     openFeedback(matchID: match.id)
                 } label: {
-                    Label("不合适 / 告诉AI", systemImage: "bubble.left.and.text.bubble.right")
+                    Label("不合适 / 告诉助手", systemImage: "bubble.left.and.text.bubble.right")
                         .font(.caption.weight(.medium))
                         .frame(maxWidth: .infinity)
                 }
@@ -535,7 +649,7 @@ struct MatchesView: View {
                 }
             }
 
-            if let reason = match.aiReasonText, !reason.isEmpty {
+            if let reason = DisplayLabels.matchReason(match.aiReasonText) {
                 Text(reason)
                     .font(.subheadline)
                     .foregroundStyle(HXColor.textSecondary)
@@ -596,7 +710,7 @@ struct MatchesView: View {
             }
 
             // AI reasoning
-            if let reason = item.aiReasonText, !reason.isEmpty {
+            if let reason = DisplayLabels.matchReason(item.aiReasonText) {
                 Text(reason)
                     .font(.subheadline)
                     .foregroundStyle(HXColor.textSecondary)
@@ -680,7 +794,7 @@ struct MatchesView: View {
                 }
             }
 
-            if let reason = item.aiReasonText, !reason.isEmpty {
+            if let reason = DisplayLabels.matchReason(item.aiReasonText) {
                 Text(reason)
                     .font(.subheadline)
                     .foregroundStyle(HXColor.textSecondary)
@@ -762,7 +876,9 @@ struct MatchesView: View {
         var parts: [String] = []
         if let age = profile.age { parts.append("\(age)岁") }
         if let occupation = profile.occupation, !occupation.isEmpty { parts.append(occupation) }
-        if let location = profile.location, !location.isEmpty { parts.append(location) }
+        if let location = profile.location, !location.isEmpty {
+            parts.append(DisplayLabels.location(location))
+        }
         if let distance = profile.distanceLabel, !distance.isEmpty { parts.append(distance) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -770,7 +886,7 @@ struct MatchesView: View {
     private var feedbackSheet: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                Text("告诉 AI 你的感受")
+                Text("告诉助手 你的感受")
                     .font(.title3.weight(.bold))
                     .foregroundStyle(HXColor.textPrimary)
 
@@ -909,6 +1025,77 @@ struct MatchesView: View {
             }
         } catch {
             // Silently fall back to feedbackTagOptions.
+        }
+    }
+
+    private var photoUnlockButtonTitle: String {
+        let price = Int(billingStatus?.perActionPriceYuan ?? 10)
+        return "申请看照片 · ¥\(price)（演示支付）"
+    }
+
+    private func isPhotoUnlocked(_ match: MatchItem) -> Bool {
+        if match.photoUnlocked { return true }
+        if billingStatus?.hasActiveCoverage == true { return true }
+        return billingStatus?.unlockedCandidateIds.contains(match.candidateUserId) == true
+    }
+
+    private func loadBilling() async {
+        do {
+            async let status = store.matchService.billingStatus()
+            async let catalog = store.matchService.billingCatalog()
+            billingStatus = try await status
+            billingCatalog = try await catalog
+        } catch {
+            // Non-fatal for older backends; keep paywall CTA with default ¥10.
+        }
+    }
+
+    private func buyPlan(_ planCode: String) async {
+        if isBillingBusy { return }
+        isBillingBusy = true
+        defer { isBillingBusy = false }
+        do {
+            let response = try await store.matchService.purchasePlan(planCode: planCode)
+            billingStatus = response.status
+            store.showToast(response.notice)
+            await loadCandidates()
+            isBillingPresented = false
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func unlockPhoto(candidateUserID: Int) async {
+        if isBillingBusy { return }
+        isBillingBusy = true
+        defer { isBillingBusy = false }
+        do {
+            let response = try await store.matchService.purchaseAction(
+                action: "unlock_photo",
+                candidateUserId: candidateUserID
+            )
+            billingStatus = response.status
+            store.showToast(response.notice)
+            await loadCandidates()
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func addMatchSlot() async {
+        if isBillingBusy { return }
+        isBillingBusy = true
+        defer { isBillingBusy = false }
+        do {
+            let response = try await store.matchService.purchaseAction(
+                action: "add_match_slot",
+                candidateUserId: nil
+            )
+            billingStatus = response.status
+            store.showToast(response.notice)
+            await loadCandidates()
+        } catch {
+            store.errorMessage = error.localizedDescription
         }
     }
 
@@ -1087,12 +1274,7 @@ struct MatchesView: View {
     }
 
     private func statusLabel(_ status: String) -> String {
-        switch status {
-        case "heartbeat": return "心动"
-        case "mutual": return "双向确认"
-        case "pending": return "待确认"
-        default: return status
-        }
+        DisplayLabels.matchStatus(status)
     }
 
     private func statusColor(_ status: String) -> Color {
@@ -1164,14 +1346,7 @@ struct MatchesView: View {
     }
 
     private func scoreLabel(_ key: String) -> String {
-        switch key {
-        case "attachment": return "依恋"
-        case "values": return "价值观"
-        case "communication": return "沟通"
-        case "lifestyle": return "生活方式"
-        case "family": return "家庭观"
-        default: return key
-        }
+        DisplayLabels.scoreBreakdown(key)
     }
 
     private func parseAge(_ raw: String) -> Int {

@@ -3,10 +3,10 @@
 // Production ha2 is served under /ha2 on yqchen.blog.
 // API routes live at: https://yqchen.blog/ha2/api/...
 //
-// Local Next.js (projects/): default port 5000, no basePath → http://127.0.0.1:5000/api
+// Local Next.js (projects/): prefer 5000; on macOS AirPlay often forces 5001 → http://127.0.0.1:5001/api
 //
 // Override in DevTools:
-//   wx.setStorageSync('ha2_api_base', 'http://127.0.0.1:5000/api')
+//   wx.setStorageSync('ha2_api_base', 'http://127.0.0.1:5001/api')
 
 const ENV = (
   typeof __wxConfig !== 'undefined' ? __wxConfig.envVersion : 'develop'
@@ -16,7 +16,7 @@ const ENV = (
 export const PRODUCTION_API_BASE = 'https://yqchen.blog/ha2/api'
 
 /** Local ha2 Next.js (projects/) without NEXT_PUBLIC_BASE_PATH. */
-export const LOCAL_API_BASE = 'http://127.0.0.1:5000/api'
+export const LOCAL_API_BASE = 'http://127.0.0.1:5001/api'
 
 const STORAGE_OVERRIDE_KEY = 'ha2_api_base'
 
@@ -49,6 +49,20 @@ const API_BASE_BY_ENV: Record<'develop' | 'trial' | 'release', string> = {
 export const IS_DEV = ENV === 'develop'
 
 export const API_BASE_URL = API_BASE_BY_ENV[ENV] ?? API_BASE_BY_ENV.develop
+
+/** Site origin for static assets (strip trailing `/api`). */
+export function ha2SiteOrigin(): string {
+  return API_BASE_URL.replace(/\/api\/?$/, '')
+}
+
+/** Resolve match photo (or other public) paths for <image src>. */
+export function resolveHa2AssetUrl(pathOrUrl: string | undefined | null): string {
+  if (!pathOrUrl) return ''
+  if (/^https?:\/\//i.test(pathOrUrl)) return pathOrUrl
+  const origin = ha2SiteOrigin()
+  if (pathOrUrl.startsWith('/')) return `${origin}${pathOrUrl}`
+  return `${origin}/${pathOrUrl}`
+}
 
 /** Demo account (same as ha2 web). */
 export const HA2_DEMO_LOGIN = '111@111'

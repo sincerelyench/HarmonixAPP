@@ -284,7 +284,17 @@ enum RealtimeWireProtocol: @unchecked Sendable {
         offset += 4
 
         guard offset + Int(payloadSize) <= data.count else { throw ProtocolError.payloadSizeMismatch }
-        let payload = data.subdata(in: offset..<offset + Int(payloadSize))
+        var payload = data.subdata(in: offset..<offset + Int(payloadSize))
+
+        // byte2 low nibble = compression; gzip TTS/JSON payloads must be inflated
+        // or PCM playback treats compressed bytes as samples → noise.
+        let compression = data[2] & 0x0F
+        if compression == Compression.gzip.rawValue, !payload.isEmpty {
+            guard let inflated = GzipCodec.decompress(payload) else {
+                throw ProtocolError.payloadSizeMismatch
+            }
+            payload = inflated
+        }
 
         if messageType == .error, !payload.isEmpty {
             if let json = try? JSONSerialization.jsonObject(with: payload) as? [String: Any] {

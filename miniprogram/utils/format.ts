@@ -1,5 +1,13 @@
 // utils/format.ts — shared formatting helpers
 
+import {
+  traitKeyLabel,
+  scoreKeyLabel,
+  matchStatusLabel,
+  traitValueLabel,
+  onboardingStageLabel,
+} from './displayLabels'
+
 const DEMO_NAMES: Record<number, string> = {
   101: '苏菲亚',
   102: '詹姆斯',
@@ -29,31 +37,12 @@ export function daysRemaining(deadline: string | null | undefined): number | nul
   return Math.ceil(ms / (1000 * 60 * 60 * 24))
 }
 
-const TRAIT_KEY_LABELS: Record<string, string> = {
-  // Score breakdown keys from match engine
-  attachment:          '依恋风格',
-  conflict:            '冲突处理',
-  financial:           '财务观念',
-  extroversion:        '外向程度',
-  love_language:       '爱的语言',
-  lifestyle:           '生活方式',
-  values:              '价值观',
-  communication:       '沟通方式',
-  // Legacy / alternate keys
-  attachment_style:    '依恋风格',
-  communication_style: '沟通方式',
-  lifestyle_values:    '生活方式',
-  family_timeline:     '家庭规划',
-  conflict_approach:   '冲突处理',
-  openness:            '开放程度',
-  emotional_availability: '情感投入',
-  relationship_goals:  '关系目标',
-}
-
 /** Convert a trait_key like "attachment_style" → "依恋风格" */
 export function formatTraitKey(key: string): string {
-  return TRAIT_KEY_LABELS[key] ?? key
+  return traitKeyLabel(key)
 }
+
+export { scoreKeyLabel, matchStatusLabel, traitValueLabel, onboardingStageLabel }
 
 /**
  * Generate initials + a consistent hue for avatar placeholder colors.
@@ -64,7 +53,7 @@ export function avatarMeta(name: string): { initials: string; hue: number } {
   const initials =
     words.length >= 2
       ? (words[0][0] + words[1][0]).toUpperCase()
-      : (words[0][0] ?? 'U').toUpperCase()
+      : (words[0][0] ?? '合').toUpperCase()
 
   // Simple hash of the name string to a hue
   let hash = 0

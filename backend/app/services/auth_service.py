@@ -10,13 +10,16 @@ Flow:
 6. We issue a signed JWT containing user_id; Mini Program stores it.
 7. All subsequent requests carry the JWT in Authorization: Bearer <token>.
 
-Development fallback:
-If WECHAT_APP_ID is empty (local dev without WeChat credentials), the service
-accepts a pre-hashed openid directly as `code` — skip the remote call.
-This lets the seed demo script and local frontend work without real WeChat creds.
+Development / demo fallbacks:
+- If WECHAT_APP_ID is empty, `code` is treated as a raw openid (local/dev).
+- Allowlisted demo codes ``101``…``115`` (or ``demo_101``…) skip WeChat when
+  ``APP_ENV != production`` or ``ALLOW_DEMO_LOGIN=true``, even if WECHAT_* is
+  set — so /ha web + iOS Debug quick-switch keep working after prod WeChat
+  credentials are configured. Random codes never get this bypass.
 """
 
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -33,6 +36,30 @@ _WX_SESSION_URL = "https://api.weixin.qq.com/sns/jscode2session"
 _WX_TOKEN_URL = "https://api.weixin.qq.com/cgi-bin/token"
 _WX_PHONE_URL = "https://api.weixin.qq.com/wxa/business/getuserphonenumber"
 
+# Seeded demo personas (seed_demo.py openid == str(id)); web/iOS quick-switch.
+_DEMO_USER_ID_MIN = 101
+_DEMO_USER_ID_MAX = 115
+_DEMO_CODE_RE = re.compile(r"^(?:demo_)?(\d{3,})$")
+
+
+def _parse_demo_user_id(code: str) -> int | None:
+    """Return allowlisted demo user id if `code` is a demo login token."""
+    match = _DEMO_CODE_RE.match(code.strip())
+    if not match:
+        return None
+    user_id = int(match.group(1))
+    if _DEMO_USER_ID_MIN <= user_id <= _DEMO_USER_ID_MAX:
+        return user_id
+    return None
+
+
+def _demo_login_enabled() -> bool:
+    """Demo allowlist bypass: non-production always; production needs flag."""
+    settings = get_settings()
+    if settings.app_env != "production":
+        return True
+    return bool(settings.allow_demo_login)
+
 
 async def _exchange_code_for_openid(code: str) -> str:
     """Call WeChat jscode2session and return the openid.
@@ -40,6 +67,17 @@ async def _exchange_code_for_openid(code: str) -> str:
     Raises ValueError if WeChat returns an error code.
     """
     settings = get_settings()
+
+    demo_uid = _parse_demo_user_id(code)
+    if demo_uid is not None and _demo_login_enabled():
+        # Seed openids are the digit string itself ("101"…); keep that contract.
+        openid = str(demo_uid)
+        logger.info(
+            "auth.demo_login_bypass user_id=%s (WECHAT creds present=%s)",
+            demo_uid,
+            bool(settings.wechat_app_id and settings.wechat_app_secret),
+        )
+        return openid
 
     # Dev bypass: if no app credentials are configured, treat `code` as a raw
     # openid so local development works without real WeChat keys.
@@ -137,6 +175,22 @@ async def wx_login(code: str, db: AsyncSession) -> tuple[str, int, bool]:
     Returns (access_token, user_id, is_new_user).
     Raises ValueError on WeChat API errors.
     """
+    demo_uid = _parse_demo_user_id(code)
+    if demo_uid is not None and _demo_login_enabled():
+        # Prefer the seeded row by primary key so quick-switch always hits
+        # personas 101–115 even if openid was renamed during a re-seed edge case.
+        user = await db.scalar(select(User).where(User.id == demo_uid))
+        if user is None:
+            openid = str(demo_uid)
+            user = await db.scalar(select(User).where(User.openid == openid))
+        if user is None:
+            raise ValueError(
+                f"Demo user {demo_uid} is not seeded; run backend/scripts/seed_demo.py"
+            )
+        token = _issue_jwt(user.id)
+        logger.info("auth.demo_login_complete user_id=%s", user.id)
+        return token, user.id, False
+
     openid = await _exchange_code_for_openid(code)
     user, is_new = await _upsert_user_by_openid(openid, db)
     token = _issue_jwt(user.id)

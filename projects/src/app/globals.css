@@ -207,9 +207,15 @@ body {
   animation: hp-waveform 0.9s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-/* 隐藏滚动条但保留功能 */
+/* 隐藏滚动条但保留功能（触控仍可滑） */
 .hp-no-scrollbar::-webkit-scrollbar { display: none; }
 .hp-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* iOS momentum scroll for fixed-height chat panes */
+.hp-scroll-touch {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
 
 /* 渐变文字 */
 .hp-text-gradient {

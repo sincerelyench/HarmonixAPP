@@ -30,8 +30,34 @@ _EXPLANATION_SCHEMA = {
 # M2: only 'active' and 'confirmed' are eligible; 'traits_extracted' is pre-active.
 _HEARTBEAT_ELIGIBLE_STAGES = {"active", "confirmed"}
 
+# Product rule: a user may have at most one active 心动 (heartbeat) partner.
+_SINGLE_HEARTBEAT_MSG = "只能有一个心动对象。结束当前心动后，才能与其他人进入心动。"
+
 
 class DecisionEngineService:
+    async def _active_heartbeat_match_id(
+        self, db: AsyncSession, user_id: int
+    ) -> int | None:
+        """Return the user's active heartbeat match id, if any."""
+        user = await db.scalar(select(User).where(User.id == user_id))
+        if user is not None and user.heartbeat_match_id is not None:
+            pinned = await db.scalar(
+                select(Match).where(
+                    Match.id == user.heartbeat_match_id,
+                    Match.status == "heartbeat",
+                )
+            )
+            if pinned is not None:
+                return pinned.id
+        row = await db.scalar(
+            select(Match)
+            .where(Match.status == "heartbeat")
+            .where((Match.user_low == user_id) | (Match.user_high == user_id))
+            .order_by(Match.updated_at.desc())
+            .limit(1)
+        )
+        return row.id if row is not None else None
+
     async def analyze_match(
         self,
         db: AsyncSession,
@@ -60,7 +86,13 @@ class DecisionEngineService:
             and user_high.onboarding_stage in _HEARTBEAT_ELIGIBLE_STAGES
         )
         status_ok = match.status in {"mutual", "heartbeat"}
-        eligible = score_ok and users_active and status_ok
+        # Single-heartbeat: either party already in another heartbeat blocks eligibility.
+        low_hb = await self._active_heartbeat_match_id(db, match.user_low)
+        high_hb = await self._active_heartbeat_match_id(db, match.user_high)
+        single_ok = (low_hb is None or low_hb == match.id) and (
+            high_hb is None or high_hb == match.id
+        )
+        eligible = score_ok and users_active and status_ok and single_ok
 
         explanation = await self._build_explanation(db=db, match=match)
         # B3: Pass through raw score data so the frontend can draw real trait bars.
@@ -79,6 +111,7 @@ class DecisionEngineService:
                 "score_gt_0_80": score_ok,
                 "both_users_active": users_active,
                 "status_allows_heartbeat": status_ok,
+                "single_heartbeat_slot": single_ok,
             },
             score=match.score,
             score_breakdown=breakdown,
@@ -126,6 +159,12 @@ class DecisionEngineService:
                 f"user_low_stage={(user_low_row.onboarding_stage if user_low_row else None)!r}, "
                 f"user_high_stage={(user_high_row.onboarding_stage if user_high_row else None)!r})"
             )
+
+        # Product: only one active 心动 partner per user.
+        for uid in (match.user_low, match.user_high):
+            existing_hb = await self._active_heartbeat_match_id(db, uid)
+            if existing_hb is not None and existing_hb != match_id:
+                raise ValueError(_SINGLE_HEARTBEAT_MSG)
 
         # Record this user's confirmation via heartbeat_match_id on the User row.
         # user_low_row / user_high_row were already fetched above for the eligibility check.
@@ -285,7 +324,22 @@ class DecisionEngineService:
             )
         except Exception:
             logger.warning("decision_engine.explanation_failed match_id=%s", match.id)
-            top_names = [name for name, _ in top[:2] if isinstance(_, float)]
+            dim_labels = {
+                "attachment": "依恋风格",
+                "extroversion": "外向度",
+                "communication": "沟通方式",
+                "love_language": "爱的语言",
+                "conflict": "冲突处理",
+                "financial": "金钱观",
+                "marriage_priority": "婚恋优先级",
+                "lifestyle": "生活方式",
+                "values": "价值观",
+            }
+            top_names = [
+                dim_labels.get(name, name)
+                for name, _ in top[:2]
+                if isinstance(_, float)
+            ]
             why = (
                 f"两人契合度评分为 {match.score or 0.0:.2f}，"
                 f"在{'、'.join(top_names) if top_names else '核心维度'}上表现出较强的匹配信号。"

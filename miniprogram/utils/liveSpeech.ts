@@ -1,10 +1,13 @@
 /**
- * Live speech recognition for WeChat mini program.
- * Prefers WechatSI plugin (interim + final). Falls back to null so callers
- * can use RecorderManager + /ai/speech-to-text without inventing fake text.
+ * WechatSI speech recognition (root miniprogram).
+ *
+ * Plugin id: wx069ba97219f66d99, alias `WechatSI` in app.json.
+ *
+ * Note: English docs list `onRecognize` for interim results, but WeChat community
+ * reports it is broken on 0.3.5+ (only `onStop` returns text). Callers should use
+ * short-duration chunks + restart for progressive UI; still wire `onRecognize` in
+ * case a build still fires it.
  */
-import { logger } from './logger'
-import { normalizeAsrTranscript } from './asrText'
 
 export type LiveSpeechFinal = {
   text: string
@@ -24,83 +27,141 @@ type RecoManager = {
   onStart: ((res: { msg?: string }) => void) | null
   onStop: ((res: { result?: string; tempFilePath?: string; duration?: number }) => void) | null
   onError: ((res: { msg?: string; retcode?: number }) => void) | null
-  onRecognize?: ((res: { result?: string }) => void) | null
+  onRecognize?: ((res: { result?: string } | string) => void) | null
 }
 
 type WechatSIPlugin = {
   getRecordRecognitionManager: () => RecoManager
 }
 
-let cachedAvailable: boolean | null = null
 let manager: RecoManager | null = null
 let active = false
+let probedOk: boolean | null = null
+let lastProbeDetail = ''
+
+export function getLiveSpeechProbeDetail(): string {
+  return lastProbeDetail
+}
+
+function extractResult(res: unknown): string {
+  if (res == null) return ''
+  if (typeof res === 'string') return res.trim()
+  if (typeof res === 'object') {
+    const o = res as Record<string, unknown>
+    for (const key of ['result', 'text', 'transcript', 'recognizeresult']) {
+      const c = o[key]
+      if (typeof c === 'string' && c.trim()) return c.trim()
+    }
+  }
+  return ''
+}
 
 export function isLiveSpeechAvailable(): boolean {
-  if (cachedAvailable !== null) return cachedAvailable
+  if (probedOk === true && manager) return true
   try {
     if (typeof requirePlugin !== 'function') {
-      cachedAvailable = false
+      lastProbeDetail = 'requirePlugin missing'
+      probedOk = false
       return false
     }
     const plugin = requirePlugin('WechatSI') as WechatSIPlugin
     if (!plugin || typeof plugin.getRecordRecognitionManager !== 'function') {
-      cachedAvailable = false
+      lastProbeDetail = 'WechatSI loaded but getRecordRecognitionManager missing'
+      probedOk = false
       return false
     }
-    manager = plugin.getRecordRecognitionManager() as RecoManager
-    cachedAvailable = !!manager
-    return cachedAvailable
+    manager = plugin.getRecordRecognitionManager()
+    probedOk = !!manager
+    lastProbeDetail = probedOk
+      ? `WechatSI ok; onRecognize=${typeof manager?.onRecognize}`
+      : 'getRecordRecognitionManager returned null'
+    console.log('[liveSpeech] probe', lastProbeDetail)
+    return probedOk
   } catch (err) {
-    logger.warn('liveSpeech', `WechatSI unavailable: ${String(err)}`)
-    cachedAvailable = false
+    lastProbeDetail = err instanceof Error ? err.message : String(err)
+    console.warn('[liveSpeech] WechatSI unavailable:', err)
+    probedOk = false
+    manager = null
     return false
   }
 }
 
-/** Start streaming recognition. Returns false if plugin unavailable / start failed. */
+export function resetLiveSpeechProbe(): void {
+  probedOk = null
+  manager = null
+  lastProbeDetail = ''
+}
+
+/**
+ * Start one recognition segment.
+ * Prefer duration ≤ 5000 for progressive chunk UI when onRecognize is dead.
+ */
 export function startLiveSpeech(
   cbs: LiveSpeechCallbacks,
   opts?: { duration?: number },
 ): boolean {
-  if (!isLiveSpeechAvailable() || !manager) return false
+  if (!isLiveSpeechAvailable() || !manager) {
+    resetLiveSpeechProbe()
+    if (!isLiveSpeechAvailable() || !manager) return false
+  }
   const m = manager
   active = true
+  let startedUi = false
 
-  m.onStart = () => {
-    if (!active) return
+  const notifyStart = () => {
+    if (!active || startedUi) return
+    startedUi = true
     cbs.onStart?.()
   }
 
-  // Undocumented but widely supported interim callback on WechatSI.
-  m.onRecognize = (res) => {
+  m.onStart = () => notifyStart()
+
+  const onRecognizeHandler = (res: { result?: string } | string) => {
     if (!active) return
-    const text = normalizeAsrTranscript(res?.result || '')
-    if (text) cbs.onInterim?.(text)
+    notifyStart()
+    const text = extractResult(res)
+    if (text) {
+      console.log('[liveSpeech] interim(onRecognize)', text.slice(0, 80))
+      cbs.onInterim?.(text)
+    }
   }
+  m.onRecognize = onRecognizeHandler
 
   m.onStop = (res) => {
     active = false
-    const text = normalizeAsrTranscript(res?.result || '')
+    const text = extractResult(res)
+    console.log('[liveSpeech] final(onStop)', text.slice(0, 80), 'file=', !!res?.tempFilePath)
     cbs.onFinal?.({ text, tempFilePath: res?.tempFilePath })
   }
 
   m.onError = (res) => {
-    active = false
     const code = res?.retcode
-    // -30012: stop with no active task — treat as quiet no-op
+    console.warn('[liveSpeech] error', code, res?.msg)
     if (code === -30012) {
+      active = false
       cbs.onFinal?.({ text: '' })
       return
     }
+    if (code === -30011) {
+      // already recognizing — keep session
+      active = true
+      notifyStart()
+      return
+    }
+    active = false
+    if (code === -30009 || code === -30010) resetLiveSpeechProbe()
     cbs.onError?.(res?.msg || `语音识别失败${code != null ? ` (${code})` : ''}`)
   }
 
   try {
-    m.start({ duration: opts?.duration ?? 60000, lang: 'zh_CN' })
+    const duration = Math.min(Math.max(opts?.duration ?? 3000, 1000), 60000)
+    m.start({ duration, lang: 'zh_CN' })
+    notifyStart()
     return true
   } catch (err) {
     active = false
-    logger.warn('liveSpeech', `start failed: ${String(err)}`)
+    resetLiveSpeechProbe()
+    console.warn('[liveSpeech] start failed:', err)
     cbs.onError?.(err instanceof Error ? err.message : '无法开始语音识别')
     return false
   }

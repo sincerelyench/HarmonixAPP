@@ -64,7 +64,7 @@ export function FeedbackModal({ matchId, onClose, onSubmitted }: Props) {
           不太合适？告诉我们原因
         </h2>
         <p className="text-xs text-slate-400 mb-4">
-          你的反馈帮助 AI 更精准地为你匹配
+          你的反馈帮助系统 更精准地为你匹配
         </p>
 
         {/* Preset tags */}

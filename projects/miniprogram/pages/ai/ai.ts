@@ -3,16 +3,21 @@ import { streamLlmChat } from '../../api/ai'
 import { createVoiceRecorder, type VoiceRecorder } from '../../utils/voice'
 import { refreshContactTab } from '../../utils/tabState'
 import { toast } from '../../utils/toast'
+import { bindKeyboardHeightChange, composerBottomInset, readWindowMetrics } from '../../utils/windowMetrics'
 import {
   AI_TAB_LABELS,
   AI_TAB_MODES,
   ARCHIVE_DIMENSIONS,
   MODE_SYSTEM_PROMPTS,
   IDEAL_GF_PERSONALITY_TAGS,
+  HA2_IDEAL_GF_STORAGE_KEY,
   aiTabLabel,
   buildCompanionSystemPrompt,
   buildIdealGirlfriendSystemPrompt,
   buildListeningReflectionPrompt,
+  deriveSuggestionsFromLocalProfile,
+  derivePlanTasksFromLocalProfile,
+  derivePlanIntroFromLocalProfile,
   OPENING_MESSAGES,
   PLAN_PAGE_TITLE,
   archiveOpeningMessage,
@@ -21,12 +26,16 @@ import {
   defaultAITabMode,
   dimensionsFromCovered,
   hasCompletedOnboarding,
+  idealGfSummaryMeta,
   idealPartnerCopy,
   inferCoveredFromMessages,
   isArchiveCompleteFromProfile,
   isIdealGirlfriendProfileReady,
+  mergeIdealGfTagPool,
   type AITabMode,
   type DimensionView,
+  type IdealPortraitSuggestion,
+  type LocalIdealGfProfile,
 } from '../../utils/aiTab'
 
 function labelsForGender(gender: string | null | undefined): Record<AITabMode, string> {
@@ -39,17 +48,6 @@ function labelsForGender(gender: string | null | undefined): Record<AITabMode, s
 }
 
 type LocalPlanTask = { id: string; title: string; status: 'pending' | 'done' }
-type LocalIdealProfile = {
-  description: string
-  personality_tags: string[]
-  personality_text: string
-  photo_path?: string
-}
-
-function idealGfSummaryMeta(tags: string[], hasPhoto: boolean, photoLabel = '已选照片'): string {
-  const base = tags.length ? tags.join(' · ') : '无标签'
-  return hasPhoto ? `${base} · ${photoLabel}` : base
-}
 
 interface Msg {
   role: 'user' | 'assistant'
@@ -82,7 +80,7 @@ Page({
     modes: AI_TAB_MODES,
     labels: labelsForGender(null),
     planTitle: PLAN_PAGE_TITLE,
-    headerTitle: 'AI 陪伴',
+    headerTitle: '助手陪伴',
     headerSub: '文字 + 语音随时聊',
     placeholder: '输入消息...',
     messages: [] as Msg[],
@@ -93,9 +91,17 @@ Page({
     scrollInto: '',
     planConfirmed: false,
     planTasks: [] as LocalPlanTask[],
+    planIntroCollapsed: false,
+    planWhy: '',
+    planHow: '',
+    planBenefits: [] as string[],
     planDone: 0,
     idealGfTitle: idealPartnerCopy(null).pageTitle,
     idealGfTags: IDEAL_GF_PERSONALITY_TAGS,
+    idealGfTagItems: IDEAL_GF_PERSONALITY_TAGS.map((name) => ({ name, on: false })) as Array<{
+      name: string
+      on: boolean
+    }>,
     idealGfEditing: true,
     idealGfReady: false,
     idealGfDescription: '',
@@ -103,6 +109,8 @@ Page({
     idealGfSelectedTags: [] as string[],
     idealGfPhotoPath: '',
     idealGfSummaryMeta: '无标签',
+    idealGfPortraitLine: '',
+    idealGfHasPortrait: false,
     voiceKind: 'companion' as VoiceKind,
     voiceHint: hintForKind('companion'),
     pendingListenText: '',
@@ -112,6 +120,9 @@ Page({
     coveredCount: 0,
     totalDims: ARCHIVE_DIMENSIONS.length,
     progress: 0,
+    keyboardHeight: 0,
+    composerInset: 0,
+    composerPadStyle: 'padding-bottom: 80px',
   },
 
   _voice: null as VoiceRecorder | null,
@@ -122,6 +133,26 @@ Page({
   _finishingUtterance: false,
   /** Index of the in-chat streaming user bubble for current voice take. */
   _voiceBubbleIndex: -1,
+  _offKeyboard: null as (() => void) | null,
+
+  _syncKeyboard(height?: number) {
+    const kb = height ?? this.data.keyboardHeight
+    const metrics = readWindowMetrics()
+    const tabBarPx = 65
+    const pad = kb > 0 ? kb + 12 : metrics.safeBottom + tabBarPx
+    this.setData({
+      keyboardHeight: kb,
+      composerInset: composerBottomInset(kb, metrics.safeBottom),
+      composerPadStyle: `padding-bottom: ${pad}px`,
+    })
+  },
+
+  onLoad() {
+    this._syncKeyboard(0)
+    this._offKeyboard = bindKeyboardHeightChange((height) => {
+      this._syncKeyboard(height)
+    })
+  },
 
   onShow() {
     this.getTabBar?.()?.init?.(0)
@@ -262,6 +293,8 @@ Page({
   onUnload() {
     this._stopVoiceQuiet()
     if (this._coverageTipTimer) clearTimeout(this._coverageTipTimer)
+    this._offKeyboard?.()
+    this._offKeyboard = null
   },
 
   _stopVoiceQuiet() {
@@ -312,7 +345,7 @@ Page({
           ? '提升计划'
           : mode === 'ideal_girlfriend'
             ? copy.pageTitle
-            : 'AI 陪伴'
+            : '助手陪伴'
     const headerSub =
       mode === 'plan'
         ? PLAN_PAGE_TITLE
@@ -328,7 +361,7 @@ Page({
           ? '和你的理想对象聊聊…'
           : '输入消息...'
     const messages = this.data.messagesByMode[mode]
-    this.setData({
+    const patch: Record<string, unknown> = {
       aiMode: mode,
       headerTitle,
       headerSub,
@@ -336,30 +369,113 @@ Page({
       messages,
       labels: labelsForGender(gender),
       idealGfTitle: copy.pageTitle,
-    })
+    }
+    if (mode === 'plan' && !this.data.planWhy) {
+      const profile = (store.get('user')?.profile as Record<string, unknown> | undefined) || null
+      const intro = derivePlanIntroFromLocalProfile(
+        profile,
+        this.data.planTasks.length || 3,
+      )
+      patch.planWhy = intro.why
+      patch.planHow = intro.how
+      patch.planBenefits = intro.benefits
+    }
+    this.setData(patch)
     if (mode === 'archive') this._refreshArchiveProgress(messages)
     if (mode === 'ideal_girlfriend') this._loadLocalIdealGf()
+    // 小程序：进入任何模式都不自动开麦，仅用户点麦克风后开始听
   },
 
   _loadLocalIdealGf() {
+    const user = store.get('user')
+    const suggestion = deriveSuggestionsFromLocalProfile(
+      (user?.profile as Record<string, unknown> | undefined) || null,
+    )
+    const portraitLine = this._portraitLine(suggestion)
     try {
-      const raw = wx.getStorageSync('ha2_ideal_gf_profile') as LocalIdealProfile | ''
-      if (!raw || typeof raw !== 'object') return
-      const ready = isIdealGirlfriendProfileReady(raw)
-      const tags = raw.personality_tags || []
+      const raw = wx.getStorageSync(HA2_IDEAL_GF_STORAGE_KEY) as LocalIdealGfProfile | ''
+      if (!raw || typeof raw !== 'object') {
+        const tags = suggestion.suggested_personality_tags
+        this.setData({
+          idealGfDescription: suggestion.suggested_description || '',
+          idealGfPersonalityText: suggestion.suggested_personality_text || '',
+          idealGfPortraitLine: portraitLine,
+          idealGfHasPortrait: suggestion.has_portrait,
+          idealGfReady: false,
+          idealGfEditing: true,
+          ...this._idealGfTagPatch(tags, tags, false),
+        })
+        return
+      }
+      const tags =
+        raw.personality_tags?.length
+          ? raw.personality_tags
+          : suggestion.suggested_personality_tags
+      const ready = isIdealGirlfriendProfileReady({
+        description: raw.description || suggestion.suggested_description,
+        personality_tags: tags,
+        personality_text: raw.personality_text || suggestion.suggested_personality_text,
+      }) && suggestion.has_portrait
       const photo = raw.photo_path || ''
       this.setData({
-        idealGfDescription: raw.description || '',
-        idealGfPersonalityText: raw.personality_text || '',
-        idealGfSelectedTags: tags,
+        idealGfDescription: raw.description || suggestion.suggested_description || '',
+        idealGfPersonalityText:
+          raw.personality_text || suggestion.suggested_personality_text || '',
         idealGfPhotoPath: photo,
-        idealGfSummaryMeta: idealGfSummaryMeta(tags, !!photo),
+        idealGfPortraitLine: portraitLine,
+        idealGfHasPortrait: suggestion.has_portrait,
         idealGfReady: ready,
         idealGfEditing: !ready,
+        ...this._idealGfTagPatch(tags || [], tags || [], !!photo, suggestion.has_portrait),
       })
     } catch {
-      /* ignore */
+      const tags = suggestion.suggested_personality_tags
+      this.setData({
+        idealGfPortraitLine: portraitLine,
+        idealGfHasPortrait: suggestion.has_portrait,
+        ...this._idealGfTagPatch([], tags),
+      })
     }
+  },
+
+  _portraitLine(s: IdealPortraitSuggestion): string {
+    const bits: string[] = []
+    if (s.ideal_partner_profile.length) {
+      bits.push(`理想对象：${s.ideal_partner_profile.slice(0, 4).join('、')}`)
+    }
+    if (s.relationship_priorities.length) {
+      bits.push(`优先级：${s.relationship_priorities.slice(0, 3).join('、')}`)
+    }
+    if (s.self_profile.length) {
+      bits.push(`沟通画像：${s.self_profile.slice(0, 3).join('、')}`)
+    }
+    return bits.join(' · ')
+  },
+
+  /** Patch for selectable/removable tag chips. Avoids WXML indexOf (unreliable). */
+  _idealGfTagPatch(
+    selected: string[],
+    pool?: string[],
+    hasPhoto?: boolean,
+    fromPortrait = false,
+  ) {
+    const sel = [...selected]
+    const all = mergeIdealGfTagPool([...(pool || this.data.idealGfTags || []), ...sel])
+    const selectedSet = new Set(sel)
+    return {
+      idealGfSelectedTags: sel,
+      idealGfTags: all,
+      idealGfTagItems: all.map((name) => ({ name, on: selectedSet.has(name) })),
+      idealGfSummaryMeta: idealGfSummaryMeta(
+        sel,
+        hasPhoto ?? !!this.data.idealGfPhotoPath,
+        fromPortrait,
+      ),
+    }
+  },
+
+  _setIdealGfTags(selected: string[], pool?: string[]) {
+    this.setData(this._idealGfTagPatch(selected, pool))
   },
 
   switchMode(e: WechatMiniprogram.TouchEvent) {
@@ -371,6 +487,7 @@ Page({
   switchVoiceKind(e: WechatMiniprogram.TouchEvent) {
     const kind = String(e.currentTarget.dataset['kind'] || '') as VoiceKind
     if (kind !== 'companion' && kind !== 'listening') return
+    // 切换/再点 陪聊|倾听 只改模式，不自动开麦；开麦仅由麦克风按钮
     if (this.data.voiceKind === kind) return
     this._finishingUtterance = false
     this._stopVoiceQuiet()
@@ -425,17 +542,35 @@ Page({
   },
   onIdealGfTag(e: WechatMiniprogram.TouchEvent) {
     const tag = String(e.currentTarget.dataset['tag'] || '')
+    if (!tag) return
     const selected = [...(this.data.idealGfSelectedTags || [])]
     const idx = selected.indexOf(tag)
     if (idx >= 0) selected.splice(idx, 1)
     else if (selected.length < 12) selected.push(tag)
-    this.setData({
-      idealGfSelectedTags: selected,
-      idealGfSummaryMeta: idealGfSummaryMeta(selected, !!this.data.idealGfPhotoPath),
-    })
+    this._setIdealGfTags(selected)
   },
   onIdealGfEdit() {
     this.setData({ idealGfEditing: true })
+  },
+  onIdealGfApplyPortrait() {
+    const user = store.get('user')
+    const suggestion = deriveSuggestionsFromLocalProfile(
+      (user?.profile as Record<string, unknown> | undefined) || null,
+    )
+    if (!suggestion.has_portrait) {
+      toast('画像不足：请先完成引导 总结中的理想对象/计划')
+      return
+    }
+    const tags = suggestion.suggested_personality_tags
+    this.setData({
+      idealGfDescription:
+        this.data.idealGfDescription?.trim() || suggestion.suggested_description || '',
+      idealGfPersonalityText: suggestion.suggested_personality_text,
+      idealGfPortraitLine: this._portraitLine(suggestion),
+      idealGfHasPortrait: true,
+      ...this._idealGfTagPatch(tags, tags, !!this.data.idealGfPhotoPath, true),
+    })
+    toast('已应用理想对象画像性格')
   },
   onIdealGfPickPhoto() {
     wx.chooseMedia({
@@ -446,25 +581,45 @@ Page({
         if (path) {
           this.setData({
             idealGfPhotoPath: path,
-            idealGfSummaryMeta: idealGfSummaryMeta(this.data.idealGfSelectedTags || [], true),
+            idealGfSummaryMeta: idealGfSummaryMeta(
+              this.data.idealGfSelectedTags || [],
+              true,
+              this.data.idealGfHasPortrait,
+            ),
           })
         }
       },
     })
   },
   onIdealGfSave() {
-    const profile: LocalIdealProfile = {
-      description: (this.data.idealGfDescription || '').trim(),
-      personality_tags: this.data.idealGfSelectedTags || [],
-      personality_text: (this.data.idealGfPersonalityText || '').trim(),
+    const user = store.get('user')
+    const suggestion = deriveSuggestionsFromLocalProfile(
+      (user?.profile as Record<string, unknown> | undefined) || null,
+    )
+    let description = (this.data.idealGfDescription || '').trim()
+    let personality_text = (this.data.idealGfPersonalityText || '').trim()
+    let personality_tags = this.data.idealGfSelectedTags || []
+    if ((!personality_tags.length && !personality_text) && suggestion.has_portrait) {
+      personality_tags = suggestion.suggested_personality_tags
+      personality_text = suggestion.suggested_personality_text
+      if (!description) description = suggestion.suggested_description
+    }
+    const profile: LocalIdealGfProfile = {
+      description,
+      personality_tags,
+      personality_text,
       photo_path: this.data.idealGfPhotoPath || '',
     }
+    if (!suggestion.has_portrait) {
+      toast('画像不足：请先完成引导 中的理想对象偏好/提升计划')
+      return
+    }
     if (!isIdealGirlfriendProfileReady(profile)) {
-      toast('请填写描述，并选择性格标签或补充性格')
+      toast('请填写描述，并应用或选择性格')
       return
     }
     try {
-      wx.setStorageSync('ha2_ideal_gf_profile', profile)
+      wx.setStorageSync(HA2_IDEAL_GF_STORAGE_KEY, profile)
     } catch {
       toast('本地保存失败')
       return
@@ -473,41 +628,60 @@ Page({
     byMode.ideal_girlfriend = [
       {
         role: 'assistant',
-        content: '我是按你描述塑造的理想伴侣。想先聊聊今天的心情，还是做一次沟通演练？',
+        content:
+          '我是按你的沟通画像、理想对象偏好与关系优先级塑造的理想伴侣。想先聊聊今天的心情，还是做一次沟通演练？',
       },
     ]
     this.setData({
       idealGfReady: true,
       idealGfEditing: false,
-      idealGfSummaryMeta: idealGfSummaryMeta(profile.personality_tags, !!profile.photo_path),
+      idealGfDescription: description,
+      idealGfPersonalityText: personality_text,
+      idealGfPortraitLine: this._portraitLine(suggestion),
       messagesByMode: byMode,
       messages: byMode.ideal_girlfriend,
+      ...this._idealGfTagPatch(
+        personality_tags,
+        personality_tags,
+        !!profile.photo_path,
+        true,
+      ),
     })
     toast('理想对象档案已保存')
   },
 
   confirmPlan() {
     const mode: AITabMode = 'plan'
-    const tasks: LocalPlanTask[] = [
-      { id: 't1', title: '今天完成一次 15 分钟形象或表达练习', status: 'pending' },
-      { id: 't2', title: '写一段想改进的沟通场景并复盘', status: 'pending' },
-      { id: 't3', title: '安排一次轻量社交/约会节奏练习', status: 'pending' },
-    ]
+    const user = store.get('user')
+    const profile = (user?.profile as Record<string, unknown> | undefined) || null
+    const tasks = derivePlanTasksFromLocalProfile(profile)
+    const intro = derivePlanIntroFromLocalProfile(profile, tasks.length)
     const byMode = { ...this.data.messagesByMode }
     byMode[mode] = [
       ...byMode[mode],
       {
         role: 'assistant',
-        content: `好，计划已确认，我为你安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
+        content: `好，计划已确认。我按你的自我短板与理想对象画像安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
       },
     ]
     this.setData({
       planConfirmed: true,
       planTasks: tasks,
       planDone: 0,
+      planWhy: intro.why,
+      planHow: intro.how,
+      planBenefits: intro.benefits,
       messagesByMode: byMode,
       messages: byMode[mode],
     })
+  },
+
+  onTogglePlanIntro() {
+    this.setData({ planIntroCollapsed: !this.data.planIntroCollapsed })
+  },
+
+  onDismissPlanIntro() {
+    this.setData({ planIntroCollapsed: true })
   },
 
   finishUtterance() {
@@ -536,12 +710,13 @@ Page({
 
   toggleMic() {
     if (!this._voice) return
-    if (this.data.recording) {
+    if (this.data.recording || this._voice.isRecording()) {
       this._voice.stop()
-      this.setData({ recording: false })
       return
     }
+    // Show streaming bubble immediately (before plugin authorize / start).
     this.setData({ recording: true, liveCaption: '正在聆听…' })
+    this._upsertVoiceBubble('正在聆听…', { streaming: true })
     this._voice.start()
   },
 
@@ -592,12 +767,20 @@ Page({
         this.setData({ loading: false })
         return
       }
+      const suggestion = deriveSuggestionsFromLocalProfile(
+        (user?.profile as Record<string, unknown> | undefined) || null,
+      )
       systemOverride = buildIdealGirlfriendSystemPrompt({
         description: this.data.idealGfDescription,
         personalityTags: this.data.idealGfSelectedTags,
         personalityText: this.data.idealGfPersonalityText,
         hasPhoto: !!this.data.idealGfPhotoPath,
         gender: user?.gender,
+        portrait: {
+          self_profile: suggestion.self_profile,
+          ideal_partner_profile: suggestion.ideal_partner_profile,
+          relationship_priorities: suggestion.relationship_priorities,
+        },
       })
     } else if (mode === 'plan' && this.data.planTasks.length) {
       const prog = `${this.data.planDone}/${this.data.planTasks.length}`

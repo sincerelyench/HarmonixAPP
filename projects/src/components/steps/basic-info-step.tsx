@@ -151,7 +151,7 @@ export function BasicInfoStep({ initial, onBack, onNext }: BasicInfoStepProps) {
             </>
           ) : (
             <>
-              下一步：与 AI 聊聊
+              下一步：与助手 聊聊
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </>
           )}

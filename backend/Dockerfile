@@ -9,9 +9,9 @@ WORKDIR /app
 
 COPY requirements.txt .
 RUN python -m pip install --upgrade pip \
-    && (python -m pip install --no-cache-dir -r requirements.txt \
-    || python -m pip install --no-cache-dir --index-url https://pypi.tuna.tsinghua.edu.cn/simple -r requirements.txt \
-    || python -m pip install --no-cache-dir --index-url https://mirrors.aliyun.com/pypi/simple -r requirements.txt)
+    && (python -m pip install --no-cache-dir --index-url https://pypi.tuna.tsinghua.edu.cn/simple -r requirements.txt \
+    || python -m pip install --no-cache-dir --index-url https://mirrors.aliyun.com/pypi/simple -r requirements.txt \
+    || python -m pip install --no-cache-dir -r requirements.txt)
 
 COPY app ./app
 

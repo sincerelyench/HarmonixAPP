@@ -8,7 +8,8 @@
     "pages/decision/decision",
     "pages/chat/chat",
     "pages/profile/profile",
-    "pages/verify/verify"
+    "pages/verify/verify",
+    "pages/legal/legal"
   ],
   "window": {
     "backgroundTextStyle": "light",
@@ -44,7 +45,13 @@
   },
   "permission": {
     "scope.record": {
-      "desc": "用于 AI 倾听模式与陪聊语音输入"
+      "desc": "用于倾听模式与陪聊语音输入"
+    }
+  },
+  "plugins": {
+    "WechatSI": {
+      "version": "0.3.5",
+      "provider": "wx069ba97219f66d99"
     }
   },
   "usingComponents": {

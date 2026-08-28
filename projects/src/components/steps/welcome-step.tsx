@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ArrowRight, ShieldCheck, Heart, Sparkles } from "lucide-react";
 import { AIAura } from "@/components/aura";
 import { PrivacyBadge } from "@/components/privacy-badge";
+import { ARCHIVE_DIMENSIONS } from "@/lib/ai-tab";
 
 interface WelcomeStepProps {
   onNext: () => void;
@@ -21,7 +22,7 @@ export function WelcomeStep({ onNext }: WelcomeStepProps) {
             合拍实验室
           </p>
           <h1 className="mt-4 px-2 font-serif text-[26px] leading-tight text-foreground">
-            我是你的 <span className="hp-text-gradient">AI 恋爱咨询师</span>
+            我是你的 <span className="hp-text-gradient">婚恋咨询师</span>
           </h1>
           <p className="mt-5 max-w-sm text-[14px] leading-[1.85] text-muted-foreground">
             接下来，我想先认真听你讲讲。
@@ -34,6 +35,22 @@ export function WelcomeStep({ onNext }: WelcomeStepProps) {
           </p>
         </div>
       </div>
+
+      <div className="w-full max-w-sm rounded-2xl border border-white/5 bg-white/[0.02] p-5">
+        <p className="text-[12px] font-medium text-foreground/90">我们会了解这六个方面</p>
+        <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
+          用来帮你看清真实需求，让后续匹配更贴近你；不会催促、不会打分排名。
+        </p>
+        <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1.5">
+          {ARCHIVE_DIMENSIONS.map((d) => (
+            <li key={d.key} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span className="text-muted-foreground/50">○</span>
+              {d.label}
+            </li>
+          ))}
+        </ul>
+      </div>
+
       <div className="flex w-full max-w-sm flex-col gap-3.5 rounded-2xl border border-white/5 bg-white/[0.02] p-5">
         <p className="text-[11px] uppercase tracking-[0.25em] text-muted-foreground/80">
           我会陪你做的事

@@ -1,55 +1,184 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { MOCK_MATCH_CANDIDATES } from "@/lib/match-candidates";
+import {
+  getBillingStatus,
+  isCandidatePhotoUnlocked,
+  PRICE,
+  PAYMENT_LABEL,
+  PAYMENT_MODE,
+} from "@/lib/match-billing";
+import { ensureHa2UserPersisted, resolveHa2UserFromRequest } from "@/lib/ha2-auth";
+import { withBasePath } from "@/lib/base-path";
+import { getDbPool, ensureHa2Schema } from "@/lib/db";
+import { listReceivedForUser } from "@/lib/match-user-state";
+import { FEEDBACK_TAG_OPTIONS } from "@/lib/match-inbound";
 
-// Mock candidate data with UUID IDs
-const MOCK_CANDIDATES = [
-  {
-    id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-    nickname: "林清",
-    age: 29,
-    gender: "female",
-    avatar: null,
-    bio: "喜欢阅读和旅行，希望找到一个能一起探索世界的人",
-    profile: {
-      appearance: "温柔知性，长发，喜欢穿简约风格的衣服",
-      income: "互联网产品经理，年薪 30w+",
-      personality: "温和、细心、有耐心，偶尔有点小固执",
-      values: "重视家庭，但也希望保持个人空间和独立性",
-      interests: ["阅读", "旅行", "瑜伽", "摄影"],
-    },
-  },
-  {
-    id: "b2c3d4e5-f6a7-8901-bcde-f12345678901",
-    nickname: "苏然",
-    age: 31,
-    gender: "female",
-    avatar: null,
-    bio: "设计师，热爱艺术和生活美学",
-    profile: {
-      appearance: "气质优雅，短发，喜欢艺术感的穿搭",
-      income: "自由设计师，收入稳定",
-      personality: "创意丰富、感性、有同理心",
-      values: "追求精神共鸣，物质要求不高",
-      interests: ["艺术展", "咖啡", "写作", "电影"],
-    },
-  },
-  {
-    id: "c3d4e5f6-a7b8-9012-cdef-123456789012",
-    nickname: "陈悦",
-    age: 27,
-    gender: "female",
-    avatar: null,
-    bio: "医生，工作忙碌但渴望真诚的陪伴",
-    profile: {
-      appearance: "清爽干练，笑容温暖",
-      income: "三甲医院医生，收入稳定",
-      personality: "理性、负责、有担当",
-      values: "家庭观念强，希望找理解医疗工作的人",
-      interests: ["健身", "烹饪", "旅行"],
-    },
-  },
-];
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-export async function GET() {
-  // In a real app, this would query from database based on user preferences
-  return NextResponse.json({ candidates: MOCK_CANDIDATES });
+function deadlineInDays(days: number): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString();
+}
+
+/**
+ * ha2 local candidates shaped like Harmonix MatchItem for iOS parity UI.
+ * Scores here are fixture constants — not LLM ranking.
+ */
+export async function GET(request: NextRequest) {
+  try {
+    const user = await resolveHa2UserFromRequest(request);
+    let status = null as Awaited<ReturnType<typeof getBillingStatus>> | null;
+    const expressedIds = new Set<string>();
+    const declinedIds = new Set<string>();
+    const expressed: Array<{
+      match_id: string;
+      target_user_id: string;
+      score: number | null;
+      ai_reason_text: string | null;
+      status: string;
+      other_confirmed: boolean;
+      other_declined: boolean;
+      seen_by_other: boolean;
+      wait_deadline: string | null;
+      profile: {
+        nickname: string;
+        age: number | null;
+        occupation: string | null;
+        location: string | null;
+        photo_url: string | null;
+        matched_preferences: string[];
+        risk_flags: string[];
+        verification_status: string;
+      };
+    }> = [];
+    let received: Awaited<ReturnType<typeof listReceivedForUser>> = [];
+
+    if (user) {
+      await ensureHa2UserPersisted(user).catch(() => user);
+      status = await getBillingStatus(user.id).catch(() => null);
+      received = await listReceivedForUser(user.id).catch(() => []);
+      try {
+        await ensureHa2Schema();
+        const pool = getDbPool();
+        const crushRes = await pool.query<{
+          id: string;
+          candidate_id: string;
+          status: string;
+          candidate_snapshot: { nickname?: string; age?: number; bio?: string } | null;
+        }>(
+          `SELECT id, candidate_id, status, candidate_snapshot
+           FROM ha2_crushes WHERE user_id = $1 ORDER BY created_at DESC`,
+          [user.id],
+        );
+        for (const row of crushRes.rows) {
+          if (row.status === "pass") {
+            declinedIds.add(row.candidate_id);
+            continue;
+          }
+          expressedIds.add(row.candidate_id);
+          const snap = row.candidate_snapshot;
+          const fixture = MOCK_MATCH_CANDIDATES.find((c) => c.id === row.candidate_id);
+          const photos = fixture ? fixture.photos.map((p) => withBasePath(p)) : [];
+          const unlocked = status
+            ? isCandidatePhotoUnlocked(status, row.candidate_id)
+            : false;
+          expressed.push({
+            match_id: row.id,
+            target_user_id: row.candidate_id,
+            score: fixture ? 0.72 + MOCK_MATCH_CANDIDATES.indexOf(fixture) * 0.07 : null,
+            ai_reason_text: fixture
+              ? `你们在「${fixture.profile.interests?.[0] || "生活方式"}」上较有共鸣（确定性说明，非排序）。`
+              : snap?.bio || null,
+            status: row.status === "mutual" ? "mutual" : "pending",
+            other_confirmed: row.status === "mutual",
+            other_declined: false,
+            seen_by_other: row.status === "mutual",
+            wait_deadline: row.status === "mutual" ? null : deadlineInDays(5),
+            profile: {
+              nickname: snap?.nickname || fixture?.nickname || "候选人",
+              age: snap?.age ?? fixture?.age ?? null,
+              occupation: fixture?.occupation || null,
+              location: fixture?.location || null,
+              photo_url: unlocked ? photos[0] || null : null,
+              matched_preferences: (fixture?.profile.interests || []).slice(0, 3),
+              risk_flags: fixture?.risk_flags || [],
+              verification_status: "unverified",
+            },
+          });
+        }
+      } catch {
+        // crush merge is best-effort
+      }
+    }
+
+    const baseVisible = 3 + (status?.extraMatchSlots ?? 0);
+    const visible = MOCK_MATCH_CANDIDATES.slice(
+      0,
+      Math.min(baseVisible, MOCK_MATCH_CANDIDATES.length),
+    );
+
+    const matches = visible.map((c, i) => {
+      const unlocked = status ? isCandidatePhotoUnlocked(status, c.id) : false;
+      const photos = c.photos.map((p) => withBasePath(p));
+      const score = 0.72 + i * 0.07;
+      const confirmed = expressedIds.has(c.id);
+      const declined = declinedIds.has(c.id);
+      return {
+        id: i + 1,
+        candidate_user_id: c.id,
+        score,
+        status: "pending",
+        score_breakdown: {
+          values: 0.7 + i * 0.05,
+          lifestyle: 0.65 + i * 0.04,
+          communication: 0.68 + i * 0.03,
+          attachment: 0.62 + i * 0.02,
+          family: 0.6 + i * 0.03,
+        },
+        ai_reason_text: `你们在「${c.profile.interests?.[0] || "生活方式"}」上较有共鸣（确定性说明，非排序）。`,
+        interest_priority: null,
+        wait_deadline: confirmed || declined ? null : deadlineInDays(5 - i),
+        confirmed_by_me: confirmed,
+        declined_by_me: declined,
+        photo_unlocked: unlocked,
+        profile: {
+          nickname: c.nickname,
+          age: c.age,
+          occupation: c.occupation || c.profile.income?.split("，")[0] || null,
+          location: c.location || null,
+          photo_url: unlocked ? photos[0] : null,
+          distance_label: null,
+          verification_status: "unverified",
+          matched_preferences: (c.profile.interests || []).slice(0, 3),
+          risk_flags: c.risk_flags || [],
+        },
+        candidate_id: c.id,
+        bio: c.bio,
+        photos,
+        photo_preview: photos[0] || null,
+      };
+    });
+
+    return NextResponse.json({
+      user_id: user?.id || null,
+      matches,
+      expressed,
+      received,
+      feedback_tags: FEEDBACK_TAG_OPTIONS,
+      billing: status,
+      photoUnlock: {
+        priceYuan: PRICE.per_action,
+        paymentMode: PAYMENT_MODE,
+        label: PAYMENT_LABEL,
+      },
+      source: "ha2_mock_candidates_ios_parity",
+      notice:
+        "ha2 本地候选 + crush 已表达 + fixture 入站心动；确认感兴趣→已表达；评分非 LLM。",
+    });
+  } catch (error) {
+    console.error("[match/candidates]", error);
+    return NextResponse.json({ error: "获取候选人失败" }, { status: 500 });
+  }
 }

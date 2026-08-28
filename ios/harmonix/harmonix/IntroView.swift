@@ -39,8 +39,8 @@ struct IntroView: View {
         ], "诚实面对，才能找到真正合适的人"),
         ("3/4", "合拍陪你走完每一步", [
             "从第一次对话到双方确认心动",
-            "AI 全程分析，帮你读懂自己和对方",
-            "遇到困惑随时找 AI 聊，不是一个人面对",
+            "全程分析，帮你读懂自己和对方",
+            "遇到困惑随时找助手 聊，不是一个人面对",
         ], "开始吧，你值得一段真实而深刻的关系"),
     ]
 
@@ -91,7 +91,7 @@ struct IntroView: View {
                         .foregroundStyle(HXColor.textTertiary)
                     Text("简单认识一下你")
                         .hxHeadline()
-                    Text("你的 AI 恋爱咨询师会先记住这些基本信息，再通过后续对话帮你梳理婚恋需求、理想对象和成长方向")
+                    Text("你的 婚恋咨询师会先记住这些基本信息，再通过后续对话帮你梳理婚恋需求、理想对象和成长方向")
                         .font(.subheadline)
                         .foregroundStyle(HXColor.textSecondary)
                         .lineSpacing(2)
@@ -251,7 +251,7 @@ struct ConsentSheet: View {
             Label("照片和虚拟画像在你主动开启前不对外展示", systemImage: "eye.slash")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
-            Label("AI 不会评判你，只提取特质", systemImage: "brain.head.profile")
+            Label("助手不会评判你，只提取特质", systemImage: "brain.head.profile")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
 
@@ -283,8 +283,8 @@ private struct PrivacyInfoSheet: View {
                         title: "你会得到什么",
                         icon: "sparkles.rectangle.stack",
                         lines: [
-                            "AI 会帮助你梳理婚恋需求、自我认知和理想对象画像",
-                            "AI 会给出匹配解释、表达建议和成长方向",
+                            "助手会帮助你梳理婚恋需求、自我认知和理想对象画像",
+                            "助手会给出匹配解释、表达建议和成长方向",
                             "这些结果之后可以继续查看和调整",
                         ]
                     )
@@ -294,7 +294,7 @@ private struct PrivacyInfoSheet: View {
                         icon: "hand.raised",
                         lines: [
                             "不会把你的原始对话直接展示给别人",
-                            "不会让 AI 决定匹配分、排序或关系状态",
+                            "不会让助手决定匹配分、排序或关系状态",
                             "不会在你不知情的情况下替你给别人发消息",
                         ]
                     )

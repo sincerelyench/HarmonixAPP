@@ -37,8 +37,8 @@ const STEPS = [
     title: "合拍陪你走完每一步",
     bullets: [
       "从第一次对话到双方确认心动",
-      "AI 全程分析，帮你读懂自己和对方",
-      "遇到困惑随时找 AI 聊，不是一个人面对",
+      "全程分析，帮你读懂自己和对方",
+      "遇到困惑随时找助手 聊，不是一个人面对",
     ],
     hint: "开始吧，你值得一段真实而深刻的关系",
   },
@@ -265,7 +265,7 @@ export function IntroPage() {
                 简单认识一下你
               </h2>
               <p className="text-sm text-slate-500 -mt-2 leading-relaxed">
-                AI 会用这些信息为你生成专属开场白，你可以之后随时修改
+                会用这些信息为你生成专属开场白，你可以之后随时修改
               </p>
 
               <Step4Form draft={profileDraft} onChange={setProfileDraft} />

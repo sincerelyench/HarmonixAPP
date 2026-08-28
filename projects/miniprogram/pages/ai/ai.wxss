@@ -50,6 +50,19 @@
 }
 .mode.on .mode-text { font-weight: 700; }
 
+.archive-progress {
+  margin: 0 32rpx 12rpx;
+  flex-shrink: 0;
+}
+.progress-hd { display: flex; justify-content: space-between; margin-bottom: 8rpx; }
+.progress-label, .progress-pct { font-size: 20rpx; color: #9C95A8; }
+.progress-track { height: 6rpx; border-radius: 999rpx; background: rgba(255,255,255,0.08); overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 999rpx; background: linear-gradient(90deg, #F5C9A8, #A78BFA); }
+.dim-row { display: flex; flex-wrap: wrap; gap: 10rpx; margin-top: 14rpx; }
+.dim-chip { font-size: 20rpx; color: rgba(156,149,168,0.55); }
+.dim-chip.covered { color: #7DCEA0; }
+.archive-pillars { display: block; margin-top: 12rpx; font-size: 18rpx; }
+
 .plan-box {
   margin: 0 32rpx 12rpx;
   flex-shrink: 0;
@@ -64,6 +77,11 @@
   margin-bottom: 8rpx;
 }
 .plan-btn { margin-top: 20rpx; }
+.plan-intro { margin-top: 16rpx; padding: 16rpx; background: rgba(255,255,255,0.04); border-radius: 16rpx; }
+.plan-intro-title { font-size: 24rpx; font-weight: 700; color: #F2EDE5; }
+.plan-intro-label { display: block; margin-top: 12rpx; font-size: 22rpx; font-weight: 600; color: #F2EDE5; }
+.plan-intro-body { display: block; margin-top: 6rpx; white-space: pre-wrap; line-height: 1.5; }
+.plan-intro-dismiss { margin-top: 16rpx; text-align: center; }
 .task-list { margin-top: 16rpx; }
 .task-row {
   margin-top: 10rpx;
@@ -120,6 +138,16 @@
   font-weight: 600;
   color: #9C95A8;
 }
+.ig-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin: 16rpx 0 8rpx;
+}
+.ig-label-row .ig-label { margin: 0; }
+.ig-portrait-line { display: block; margin-top: 8rpx; line-height: 1.45; }
+.ig-portrait-warn { display: block; margin-top: 8rpx; color: #f0b27a; line-height: 1.45; }
 .ig-label:first-child { margin-top: 0; }
 .ig-textarea {
   width: 100%;
@@ -133,12 +161,20 @@
   line-height: 1.5;
   box-sizing: border-box;
 }
+.ig-tag-hint {
+  display: block;
+  font-size: 20rpx;
+  margin: 4rpx 0 10rpx;
+}
 .ig-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 12rpx;
 }
 .ig-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
   padding: 10rpx 18rpx;
   border-radius: 999rpx;
   background: rgba(255,255,255,0.06);
@@ -149,6 +185,13 @@
 .ig-tag.on {
   background: rgba(245,201,168,0.28);
   color: #F5C9A8;
+  padding-right: 14rpx;
+}
+.ig-tag-x {
+  font-size: 26rpx;
+  line-height: 1;
+  opacity: 0.85;
+  padding-left: 2rpx;
 }
 .ig-input {
   width: 100%;
@@ -197,6 +240,24 @@
 }
 .ig-photo-hint { font-size: 20rpx; }
 .ig-summary { margin-top: 12rpx; }
+.ig-persona-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+}
+.ig-persona-avatar {
+  width: 96rpx;
+  height: 96rpx;
+  border-radius: 24rpx;
+  flex-shrink: 0;
+  background: rgba(255,255,255,0.08);
+}
+.ig-persona-avatar--ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ig-persona-meta { flex: 1; min-width: 0; }
 .ig-summary-desc {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -220,8 +281,15 @@
   padding: 0 32rpx 16rpx;
   box-sizing: border-box;
 }
-.row { display: flex; margin-bottom: 20rpx; }
+.row { display: flex; margin-bottom: 20rpx; align-items: flex-start; gap: 12rpx; }
 .row.user { justify-content: flex-end; }
+.msg-avatar {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 28rpx;
+  flex-shrink: 0;
+  background: rgba(255,255,255,0.08);
+}
 .bubble {
   max-width: 78%;
   padding: 20rpx 24rpx;
@@ -241,7 +309,6 @@
 .composer-wrap {
   flex-shrink: 0;
   padding: 12rpx 24rpx;
-  padding-bottom: calc(130rpx + env(safe-area-inset-bottom));
   background: rgba(14,11,26,0.94);
   border-top: 1rpx solid rgba(255,255,255,0.06);
 }

@@ -94,6 +94,11 @@
   border-bottom-right-radius: 8rpx;
 }
 
+.bubble--streaming {
+  opacity: 0.88;
+  border: 1rpx dashed rgba(255, 255, 255, 0.45);
+}
+
 .bubble-text {
   font-size: 28rpx;
   color: #334155;

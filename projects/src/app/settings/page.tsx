@@ -66,7 +66,7 @@ export default function SettingsPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-medium text-[#F2EDE5]">
-                    对话仅你与 AI 可见
+                    对话仅你与助手 可见
                   </h3>
                   <p className="mt-1 text-xs text-[#9C95A8]">
                     所有对话数据加密存储

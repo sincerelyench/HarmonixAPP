@@ -1,4 +1,4 @@
-// Sync middle tab label (合拍 ↔ 心动) from crush mutual state.
+// Sync hasMutualContact for badges / empty-state; tab bar always shows 合拍+心动.
 import { fetchCrushes } from '../api/match'
 import { store } from '../store/store'
 

@@ -119,7 +119,7 @@ struct VoiceChatView: View {
     ]
 
     static func onboardingTopicLabel(_ key: String) -> String {
-        onboardingTopicLabels[key] ?? key
+        onboardingTopicLabels[key] ?? DisplayLabels.traitKey(key)
     }
 
     private enum CurrentSpeaker {
@@ -341,7 +341,7 @@ struct VoiceChatView: View {
                     .padding(.horizontal, HXSpacing.md)
                     .padding(.bottom, HXSpacing.sm)
 
-                Label("实时字幕仅你与 AI 可见 · 内容由 AI 生成", systemImage: "lock.fill")
+                Label("实时字幕仅你与助手 可见 · 内容由助手 生成", systemImage: "lock.fill")
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(HXColor.textTertiary)
                     .padding(.bottom, HXSpacing.md)
@@ -486,7 +486,7 @@ struct VoiceChatView: View {
     private var topBar: some View {
         HStack(alignment: .center, spacing: HXSpacing.md) {
             VStack(alignment: .leading, spacing: HXSpacing.sm) {
-                Text(entryContext.isOnboarding ? "AI 倾听模式" : "合拍语音助手")
+                Text(entryContext.isOnboarding ? "倾听模式" : "合拍语音助手")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(HXColor.textSecondary)
 
@@ -526,7 +526,7 @@ struct VoiceChatView: View {
 
             Text(
                 transportMode == .segmented
-                    ? "轻点麦克风开始录音，再次轻点后转写；AI 回复会先以文字显示。"
+                    ? "轻点麦克风开始录音，再次轻点后转写；助手回复会先以文字显示。"
                     : (segmentedFallbackMessage ?? VoiceModePolicy.segmentedFallbackCopy(mode: mode))
             )
             .font(.system(size: 12))
@@ -618,7 +618,7 @@ struct VoiceChatView: View {
                     )
 
                     transcriptBlock(
-                        label: speakerState == .assistant || speakerState == .assistantOpening ? "AI 正在回复" : "AI 最近回复",
+                        label: speakerState == .assistant || speakerState == .assistantOpening ? "助手正在回复" : "助手最近回复",
                         text: (speakerState == .assistant || speakerState == .assistantOpening) ? activeAssistantTranscript : latestCommittedAssistantTranscript,
                         emphasis: .primary,
                         scrollsWhenOverflowing: speakerState == .assistant || speakerState == .assistantOpening
@@ -653,7 +653,7 @@ struct VoiceChatView: View {
                activeUserTranscript == nil,
                speakerState == .assistant || speakerState == .assistantOpening {
                 transcriptBlock(
-                    label: "AI 正在回应",
+                    label: "助手正在回应",
                     text: assistant,
                     emphasis: .secondary,
                     scrollsWhenOverflowing: true,
@@ -720,7 +720,7 @@ struct VoiceChatView: View {
                speakerState == .assistant || voiceState == .processing || voiceState == .speaking
                 || (activeUserTranscript == nil && listeningUtteranceBuffer.isEmpty) {
                 transcriptBlock(
-                    label: speakerState == .assistant || voiceState == .speaking ? "AI 正在回应" : "AI 反馈",
+                    label: speakerState == .assistant || voiceState == .speaking ? "助手正在回应" : "助手反馈",
                     text: assistant,
                     emphasis: .secondary,
                     scrollsWhenOverflowing: true,
@@ -806,7 +806,7 @@ struct VoiceChatView: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(HXColor.accent.opacity(0.85))
 
-                Text("AI 分析")
+                Text("助手分析")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(HXColor.textSecondary)
 
@@ -828,7 +828,7 @@ struct VoiceChatView: View {
             }
 
             if discoveredItems.isEmpty && !isAnalyzing {
-                Text("AI 会在你分享时默默分析并提炼特质")
+                Text("助手会在你分享时默默分析并提炼特质")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(HXColor.textTertiary)
                     .lineSpacing(3)
@@ -1180,7 +1180,7 @@ struct VoiceChatView: View {
                 return voiceState == .error ? "中断" : "连接中"
             }
             if isAssistantPlaybackActive {
-                return "AI 在说"
+                return "助手在说"
             }
             if isMicCapturing {
                 return "在听"
@@ -1249,14 +1249,14 @@ struct VoiceChatView: View {
                 return "正在录制这一段，不会显示伪造的实时字幕。"
             }
             if isSegmentedBusy {
-                return "录音已结束，正在识别文字并等待 AI 回复。"
+                return "录音已结束，正在识别文字并等待助手回复。"
             }
             return "当前不是实时通话；文字回复会在识别完成后显示。"
         }
         if isSwitchingMode {
             return "正在切换到\(mode.tabTitle)…"
         }
-        // Onboarding listening UI stays sparse: no instructional tips.
+        // 引导 listening UI stays sparse: no instructional tips.
         if entryContext.isOnboarding {
             switch voiceState {
             case .error:
@@ -1275,7 +1275,7 @@ struct VoiceChatView: View {
         case .processing:
             return VoiceModePolicy.usesStreamingASR(mode: mode) ? "正在整理记录…" : "思考中…"
         case .speaking:
-            return "AI 正在回答"
+            return "助手正在回答"
         case .listening:
             return nil
         case .idle:
@@ -1450,7 +1450,7 @@ struct VoiceChatView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("AI 语音音色")
+                    Text("助手语音音色")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(HXColor.textTertiary)
                         .padding(.horizontal, 20)
@@ -2463,7 +2463,7 @@ struct VoiceChatView: View {
                 case "error":
                     throw VoiceControlPlaneError(
                         code: "TEXT_TURN_FAILED",
-                        message: envelope.message ?? "AI 暂时不可用"
+                        message: envelope.message ?? "助手暂时不可用"
                     )
                 default:
                     break
@@ -2972,7 +2972,7 @@ struct VoiceChatView: View {
                     let version = detail.memoryVersion
 
                     if tracksProfile {
-                        // Onboarding & listening: refresh real signals on every poll.
+                        // 引导 & listening: refresh real signals on every poll.
                         // covered_topics / can_extract are updated synchronously at turn
                         // commit, and discovery_count grows as backend memory extraction
                         // lands. Keep polling the full window so late updates are picked up.
@@ -3112,18 +3112,18 @@ struct VoiceChatView: View {
         if onboardingCoveredTopics.isEmpty {
             coveredStr = "尚未覆盖任何领域"
         } else {
-            coveredStr = onboardingCoveredTopics.map { topicLabels[$0] ?? $0 }.joined(separator: "、")
+            coveredStr = onboardingCoveredTopics.map { topicLabels[$0] ?? DisplayLabels.traitKey($0) }.joined(separator: "、")
         }
 
         let pendingStr: String
         if pending.isEmpty {
             pendingStr = "已覆盖全部领域"
         } else {
-            pendingStr = pending.map { topicLabels[$0] ?? $0 }.joined(separator: "、")
+            pendingStr = pending.map { topicLabels[$0] ?? DisplayLabels.traitKey($0) }.joined(separator: "、")
         }
 
         let nextFocusKey = pending.first
-        let nextFocusLabel = nextFocusKey.map { topicLabels[$0] ?? $0 } ?? "收尾确认"
+        let nextFocusLabel = nextFocusKey.map { topicLabels[$0] ?? DisplayLabels.traitKey($0) } ?? "收尾确认"
         let nextFocusPurpose: String
         switch nextFocusKey {
         case "work_identity":

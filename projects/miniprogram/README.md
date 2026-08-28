@@ -9,6 +9,7 @@
 3. `project.config.json` 已设置 `"miniprogramRoot": "miniprogram/"`；公共 appid 为 `touristappid`，真实 AppID 在 `project.private.config.json`
 4. `app.json` 已声明 **微信同声传译** `WechatSI`（`wx069ba97219f66d99` @ `0.3.5`）用于陪聊/倾听流式字幕。请用 `project.private.config.json` 里已授权该插件的真实 AppID 打开；裸 `touristappid` 会因插件未授权而启动失败
 5. 本地调试勾选 **不校验合法域名**；编译后从登录页开始：演示账号 `111@111` / `111111`
+6. **隐私合规：** 登录/注册须勾选《用户服务协议》《隐私政策》后才能提交邮箱账号；协议页 `pages/legal/legal?doc=terms|privacy`
 
 ## API Base
 
@@ -61,7 +62,7 @@ projects/
 ## 与 Web（ha2）的已知差距
 
 - **无 Doubao realtime duplex**：陪聊/倾听优先 WechatSI interim 流式上屏 → `/llm/chat`；插件失败才回退 `RecorderManager` → `/asr` +「正在聆听…」
-- **无浏览器 TTS**；未接 `/tts` 播放。后续若接 `POST /api/tts`，默认 speaker 须与 iOS 一致：`zh_female_vv_jupiter_bigtts`
+- **无浏览器 TTS 默认回退**；未接 `/tts` 播放。后续若接 `POST /api/tts`，须传 `voice` = `speakerForUserGender`（男→维维 / 女→云舟），服务端 `toHttpTtsSpeaker` 映射到 HTTP uranus，与 ha2 web 一致
 - Onboarding UI 有进度维度；完整认知卡片动画 / Aura 仍简化
 - ASR：服务端须优先 `result.text`（勿与 utterances 拼接）；客户端另有 normalize。生产需部署含该修复的 ha2
 - 合拍分数仍为前端近似展示（与 web mock 一致）

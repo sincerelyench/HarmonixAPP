@@ -197,7 +197,7 @@ struct ChatHistoryView: View {
     }
 
     private func clearAllMessage(from warning: String) -> String {
-        let resetNote = "\n\n清空后会重新进入建立档案流程，但不会重新显示 Intro。"
+        let resetNote = "\n\n清空后会重新进入建立档案流程，但不会重新显示引导页。"
         if warning.contains("重新进入建立档案流程") {
             return warning
         }
@@ -208,7 +208,7 @@ struct ChatHistoryView: View {
         if let title = session.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
             return title
         }
-        return session.mode == "onboarding" ? "认识真实的你" : "AI 对话"
+        return session.mode == "onboarding" ? "认识真实的你" : "助手对话"
     }
 
     private func modeLabel(for mode: String) -> String {

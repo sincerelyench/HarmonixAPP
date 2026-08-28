@@ -141,6 +141,13 @@ class Settings(BaseSettings):
     wechat_app_secret: str = Field(
         default="", validation_alias=_env_alias("wechat_app_secret", "WECHAT_APP_SECRET")
     )
+    # Allowlisted demo wx_login codes (101–115 / demo_*) even when WECHAT_* is set.
+    # Production defaults off; set ALLOW_DEMO_LOGIN=true so /ha web + iOS Debug
+    # quick-switch keep working alongside real miniprogram jscode2session.
+    allow_demo_login: bool = Field(
+        default=False,
+        validation_alias=_env_alias("allow_demo_login", "ALLOW_DEMO_LOGIN"),
+    )
 
     # JWT session tokens
     jwt_secret: str = Field(

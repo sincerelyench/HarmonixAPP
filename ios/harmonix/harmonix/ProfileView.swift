@@ -210,7 +210,7 @@ struct ProfileView: View {
         VStack(alignment: .leading, spacing: HXSpacing.lg) {
             HXSectionHeader(
                 "婚恋档案概览",
-                subtitle: "AI 整理的 4 个关系板块",
+                subtitle: "助手整理的 4 个关系板块",
                 systemImage: "person.text.rectangle"
             ) {
                 Button {
@@ -279,7 +279,7 @@ struct ProfileView: View {
                     Text("认知更新")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(HXColor.textPrimary)
-                    Text(pendingTraitRefreshCount > 0 ? "AI 发现了新线索，点击确认是否写入档案" : "暂无待确认的更新")
+                    Text(pendingTraitRefreshCount > 0 ? "助手发现了新线索，点击确认是否写入档案" : "暂无待确认的更新")
                         .font(.caption)
                         .foregroundStyle(HXColor.textSecondary)
                         .lineLimit(2)
@@ -351,7 +351,7 @@ struct ProfileView: View {
         VStack(alignment: .leading, spacing: 12) {
             HXSectionHeader("会话历史", systemImage: "clock.arrow.circlepath")
 
-            Text("你的 AI 陪伴、onboarding 与倾听记录都会逐步汇总到这里。清空历史会重新打开 onboarding，但不会重新展示 Intro。")
+            Text("你的 助手陪伴、建档对话与倾听记录都会逐步汇总到这里。清空历史会重新打开建档流程，但不会重新展示引导页。")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
                 .lineSpacing(2)
@@ -427,14 +427,7 @@ struct ProfileView: View {
     }
 
     private var profileStageTitle: String {
-        switch profile?.onboardingStage {
-        case "active":
-            return "档案已建立"
-        case "completed", "confirmed":
-            return "档案已确认"
-        default:
-            return "尚未建立档案"
-        }
+        DisplayLabels.onboardingStage(profile?.onboardingStage)
     }
 
     private var verifyHeadline: String {

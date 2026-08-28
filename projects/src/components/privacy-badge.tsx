@@ -22,7 +22,7 @@ export function PrivacyBadge({ variant = "floating", onClick }: PrivacyBadgeProp
         aria-label="隐私与数据"
       >
         <Lock className="h-3.5 w-3.5" />
-        <span>你的对话仅你与 AI 可见 · </span>
+        <span>你的对话仅你与助手 可见 · </span>
         <span className="underline-offset-2 hover:underline">数据控制</span>
       </button>
     );
@@ -34,7 +34,7 @@ export function PrivacyBadge({ variant = "floating", onClick }: PrivacyBadgeProp
       className={cnSafe(baseClass, "px-4 py-2 rounded-full border border-border")}
     >
       <Eye className="h-3.5 w-3.5" />
-      <span>对话仅你与 AI 可见</span>
+      <span>对话仅你与助手 可见</span>
     </button>
   );
 }

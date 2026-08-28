@@ -1,4 +1,5 @@
 {
-  "navigationBarTitleText": "AI",
+  "navigationBarTitleText": "专属AI",
+  "disableScroll": true,
   "usingComponents": {}
 }

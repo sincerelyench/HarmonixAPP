@@ -7,6 +7,27 @@
   background: rgba(255,255,255,0.06); font-size: 28rpx; line-height: 1.5;
 }
 .row.user .bubble { background: #F5C9A8; color: #0E0B1A; }
+.tools {
+  padding: 8rpx 24rpx 0;
+  border-top: 1rpx solid rgba(255,255,255,0.06);
+}
+.tools-label {
+  display: block;
+  font-size: 20rpx;
+  color: rgba(255,255,255,0.45);
+  margin-bottom: 10rpx;
+}
+.tools-scroll { white-space: nowrap; }
+.tools-row { display: inline-flex; gap: 12rpx; padding-bottom: 8rpx; }
+.tool-chip {
+  display: inline-flex;
+  padding: 10rpx 22rpx;
+  border-radius: 999rpx;
+  background: rgba(245,201,168,0.12);
+  color: #F5C9A8;
+  font-size: 22rpx;
+}
+.tool-chip.disabled { opacity: 0.5; }
 .composer {
   display: flex; gap: 12rpx; align-items: center;
   padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));

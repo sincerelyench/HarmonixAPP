@@ -27,6 +27,8 @@ Harmonix onboarding and matching follow a strict split:
 
 Important: onboarding trait extraction is real AI-only in runtime flow. If AI is temporarily unavailable, API returns `503 USER_ONBOARD_AI_UNAVAILABLE`. Extraction can take 30–90s; nginx `/ha/api/` `proxy_read_timeout` and the iOS extract request timeout must stay ≥ 120s, otherwise the client shows "服务暂时不可用" while the backend may still succeed.
 
+Tokyo CVM demo URLs: web `http://8.216.53.29/ha/`；API `http://8.216.53.29/ha/api/v1`（header 101–105 / `wx_login` code）。ha2：`http://8.216.53.29/ha2`（`111@111` / `111111`）。
+
 ## 1.1) Live Chat Session Protocol
 
 ```

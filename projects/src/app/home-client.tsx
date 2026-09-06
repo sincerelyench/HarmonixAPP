@@ -71,7 +71,7 @@ function HomeInner() {
 
   return (
     <main
-      className="mx-auto flex w-full max-w-md flex-col overflow-hidden overscroll-none bg-[#0E0B1A]"
+      className="mx-auto flex h-full min-h-0 w-full max-w-md flex-col overflow-hidden overscroll-none bg-[#0E0B1A]"
       style={{
         ...visualViewportShellStyle(viewport),
         ["--ha2-safe-top" as string]: `${viewport.safeTop}px`,
@@ -79,7 +79,9 @@ function HomeInner() {
         ["--ha2-keyboard-inset" as string]: `${viewport.keyboardInset}px`,
       }}
     >
-      <OnboardingFlow />
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <OnboardingFlow />
+      </div>
     </main>
   );
 }

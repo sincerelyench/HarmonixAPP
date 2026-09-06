@@ -189,14 +189,16 @@
 
     <!-- Ideal girlfriend setup -->
     <view wx:if="{{aiMode === 'ideal_girlfriend'}}" class="plan-card {{idealGfEditing ? 'plan-card--ig-edit' : ''}}">
-      <view class="plan-title-row">
-        <text class="plan-title">{{idealGfPageTitle}}</text>
-        <text wx:if="{{idealGfReady && !idealGfEditing}}" class="extract-link" bindtap="onIdealGfEdit">编辑档案</text>
-      </view>
-      <text class="plan-sub">初始人设来自档案理想对象画像；可上传照片作为虚拟伴侣形象并对话。不做匹配打分。</text>
-      <text wx:if="{{idealGfPortraitLine}}" class="plan-sub ig-portrait-line">{{idealGfPortraitLine}}</text>
-      <text wx:elif="{{idealGfEditing}}" class="plan-sub ig-portrait-warn">暂无足够画像来源，请先完善档案中的理想对象偏好/优先级。</text>
-      <scroll-view wx:if="{{idealGfEditing}}" scroll-y class="ig-editor" enhanced show-scrollbar="{{false}}">
+      <block wx:if="{{idealGfEditing}}">
+      <scroll-view scroll-y class="ig-editor" enhanced show-scrollbar="{{true}}" bounces="{{true}}">
+        <view class="ig-editor-inner">
+        <view class="plan-title-row">
+          <text class="plan-title">{{idealGfPageTitle}}</text>
+        </view>
+        <text class="plan-sub">初始人设来自档案理想对象画像；可上传照片作为虚拟伴侣形象并对话。不做匹配打分。</text>
+        <text wx:if="{{idealGfPortraitLine}}" class="plan-sub ig-portrait-line">{{idealGfPortraitLine}}</text>
+        <text wx:else class="plan-sub ig-portrait-warn">暂无足够画像来源，请先完善档案中的理想对象偏好/优先级。</text>
+        <text class="ig-scroll-hint">内容较多时可上下滑动查看</text>
         <text class="ig-label">理想对象描述</text>
         <textarea
           class="ig-textarea"
@@ -258,8 +260,18 @@
         <view class="confirm-plan-btn {{idealGfSaving ? 'confirm-plan-btn--disabled' : ''}}" bindtap="onIdealGfSave">
           <text>{{idealGfSaving ? '保存中…' : '保存并开始互动'}}</text>
         </view>
+        </view>
       </scroll-view>
-      <view wx:elif="{{idealGfReady}}" class="ig-summary">
+      </block>
+      <block wx:elif="{{idealGfReady}}">
+      <view class="plan-title-row">
+        <text class="plan-title">{{idealGfPageTitle}}</text>
+        <text class="extract-link" bindtap="onIdealGfEdit">编辑档案</text>
+      </view>
+      <text class="plan-sub">初始人设来自档案理想对象画像；可上传照片作为虚拟伴侣形象并对话。不做匹配打分。</text>
+      <text wx:if="{{idealGfPortraitLine}}" class="plan-sub ig-portrait-line">{{idealGfPortraitLine}}</text>
+      <scroll-view scroll-y class="ig-summary-scroll" enhanced show-scrollbar="{{true}}">
+      <view class="ig-summary">
         <view class="ig-persona-row">
           <image
             wx:if="{{idealGfPhotoUrl}}"
@@ -277,6 +289,8 @@
           </view>
         </view>
       </view>
+      </scroll-view>
+      </block>
     </view>
 
     <!-- 建档编辑时隐藏对话与输入，避免表单与 composer 抢高度 -->

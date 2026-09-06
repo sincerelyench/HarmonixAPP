@@ -5,6 +5,11 @@ import next from 'next';
 const dev = process.env.COZE_PROJECT_ENV !== 'PROD';
 const hostname = process.env.HOSTNAME || 'localhost';
 const port = parseInt(process.env.PORT || '5000', 10);
+// Prod behind nginx: bind loopback only. Do not use process.env.HOSTNAME
+// (systemd/OS sets it to the machine name, e.g. Aliyun iZ…).
+const listenHost =
+  process.env.HOST ||
+  (process.env.COZE_PROJECT_ENV === 'PROD' ? '127.0.0.1' : undefined);
 
 // Prefer webpack in local/custom-server dev. Turbopack's filesystem cache under
 // iCloud-synced paths frequently corrupts (SST/meta panics → API 404/500).
@@ -36,11 +41,16 @@ app.prepare().then(() => {
     console.error(err);
     process.exit(1);
   });
-  server.listen(port, () => {
+  const onListen = () => {
     console.log(
-      `> Server listening at http://${hostname}:${port} as ${
+      `> Server listening at http://${listenHost || hostname}:${port} as ${
         dev ? 'development' : process.env.COZE_PROJECT_ENV
       }`,
     );
-  });
+  };
+  if (listenHost) {
+    server.listen(port, listenHost, onListen);
+  } else {
+    server.listen(port, onListen);
+  }
 });

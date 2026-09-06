@@ -377,8 +377,14 @@ Page({
         }
         this.setData({ llmStatus: label, llmStatusColor: color })
       })
-      .catch(() => {
-        this.setData({ llmStatus: '助手不可用', llmStatusColor: '#ef4444' })
+      .catch((err: unknown) => {
+        // status 0 / 无响应 = 后端未接通；有 HTTP 但失败 = 助手侧异常
+        const status =
+          err && typeof err === 'object' && 'status' in err
+            ? Number((err as { status?: number }).status)
+            : NaN
+        const label = !status || status === 0 ? '后端未接通' : '助手不可用'
+        this.setData({ llmStatus: label, llmStatusColor: '#ef4444' })
       })
   },
 

@@ -1,9 +1,11 @@
 <view class="page">
   <nav-bar title="设置" show-back="{{true}}" />
   <text class="h1">API Base</text>
-  <text class="muted tip">开发者工具可改本地地址；留空恢复默认生产地址。</text>
+  <text class="muted tip">默认 https://yqchen.blog/ha2/api。本机调试可点下方切换；开发者工具走本机时须勾选「不校验合法域名」。</text>
   <input class="input" value="{{apiBase}}" bindinput="onBase" placeholder="https://yqchen.blog/ha2/api" />
   <view class="btn-primary" bindtap="saveBase">保存并重启会话检查</view>
+  <view class="btn-ghost" bindtap="useDeployed">使用已部署 yqchen.blog</view>
+  <view class="btn-ghost" bindtap="useLocal">使用本机 127.0.0.1:5001</view>
   <view class="btn-ghost" bindtap="resetBase">恢复默认</view>
 
   <text class="h1 mt">演示账号</text>

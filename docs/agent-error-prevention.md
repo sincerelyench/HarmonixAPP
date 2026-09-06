@@ -377,6 +377,27 @@ If a task conflicts with these docs, update docs first or document exception in 
   - in develop mode on real devices, default API base to a reachable HTTPS domain
   - keep localhost base only for DevTools simulator/local machine workflows
 
+### 15d) Mistake: ha2 local `/api/llm/chat` 500 `__webpack_require__.add is not a function`
+
+- Symptom: DevTools 已指向 `http://127.0.0.1:5001/api`，陪伴发「你好」仍失败；curl POST `/api/llm/chat` 返回 HTML 500 / `coze-coding-dev-sdk` + `__webpack_require__.add is not a function`.
+- Root cause: custom server 默认 webpack 打包 `coze-coding-dev-sdk` 运行时不兼容。
+- Prevention:
+  - restart with `cd projects && HA2_USE_TURBOPACK=1 pnpm dev` (AirPlay → :5001)
+  - verify `curl -N -X POST http://127.0.0.1:5001/api/llm/chat -H 'Content-Type: application/json' -d '{"system":"x","messages":[{"role":"user","content":"你好"}]}'` streams `data: {"content":...}`
+  - keep `HA2_USE_WEBPACK=1` only when Turbopack cache on iCloud path is corrupted; then wipe `projects/.next`
+
+### 15c) Mistake: Mini program「后端未接通/助手不可用」while CVM backend is healthy
+
+- Symptom: 微信 DevTools AI Tab subtitle shows `后端未接通` or `助手不可用`; ha2 专属AI 发消息显示 `抱歉，暂时无法回复：request:fail TypeError: Failed to fetch`; `curl https://yqchen.blog/healthz`（或 `/ha2/api`）from Mac fails (TLS reset); HTTP may show Aliyun「未备案/Non-compliance ICP Filing」page.
+- Root cause: domain/IP on Aliyun without completed ICP filing — **external** HTTPS is reset / HTTP intercepted. On-server `curl http://127.0.0.1:18000/healthz` and LLM health can still be ok. ha2 mini defaulting develop to production URL reproduces the same fetch failure.
+- Prevention:
+  - Do not “fix” miniprogram API client code first; probe `curl -v https://yqchen.blog/healthz` vs `ssh … curl http://127.0.0.1:18000/healthz`.
+  - Root mini DevTools: develop 默认 `http://127.0.0.1:8000/ha/api/v1` +「不校验合法域名」; 公网 trial/release 用 `http://8.216.53.29/ha/api/v1`（nginx :80 → FastAPI :18000）。隧道：`ssh -N -L 8000:127.0.0.1:18000 root@8.216.53.29`。
+  - ha2 mini (`projects/miniprogram`): 默认 `https://yqchen.blog/ha2/api`。DevTools 走本机时不校验合法域名。本机仍用设置页「使用本机」→ `http://127.0.0.1:5001/api`（`cd projects && pnpm dev`，AirPlay 时常 :5001）
+  - Web `/ha`：`http://8.216.53.29/ha/`；健康检查机内 `curl http://127.0.0.1:18000/healthz`。
+  - Distinguish UI: network fail → `后端未接通` / `Failed to fetch`; `/system/health/llm` returns ok:false → `助手不可用`.
+  - Long-term: complete ICP 备案 or use a filed domain / tunnel (ngrok/Cloudflare) for real-device HTTPS.
+
 ### 15b) Mistake: iOS voice「连接异常」from broken Doubao handshake
 
 - Symptom: AI 倾听 /「通话」shows `中断` + `连接异常` + `连接异常，请重试`;「重新连接」repeats the same failure;「建档进度」may still render (onboarding voice entry).
@@ -460,6 +481,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - ha2 archive progress: infer coverage from **user** text only. The opening lists all six facet names — counting assistant text marks ~5/6 and ~69% on first enter. Extract CTA stays hidden until `archiveCanExtract` (min 4 user turns + ≥4 topics, or 8 user turns, or 6/6)
   - Root layout: `viewportFit: "cover"` so safe-area insets apply
   - Same pattern for AI Tab, crush `[id]` chat, onboarding `chat` step
+  - **Also for onboarding welcome / basic-info:** do not stack Aura + dual cards + CTA inside `h-full justify-between` under the fixed `overflow-hidden` shell — the CTA is clipped and `PrivacyBadge` floating at `bottom-6` sits over the cut-off cards. Use scrollable body (`min-h-0 flex-1 overflow-y-auto`) + sticky footer CTA (`shrink-0`); prefer inline privacy hint over floating badge on gate steps. ha2 mini (`projects/miniprogram` onboarding welcome/info) mirrors the same gate-scroll + gate-footer pattern.
 
 - For onboarding/matching/decision changes:
   - check deterministic boundary is preserved

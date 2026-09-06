@@ -5,20 +5,24 @@
 //   'trial'    — uploaded trial version
 //   'release'  — production release
 //
-// Canonical Harmonix API (matches iOS Config.swift / SETUP.md):
+// Canonical Harmonix API (Tokyo CVM nginx :80 → FastAPI :18000):
+//   http://8.216.53.29/ha/api/v1
+// 历史域名（ICP 未备案时外网 HTTPS 可能被拦截）:
 //   https://yqchen.blog/ha/api/v1
-// Local backend (must include /ha prefix):
+// Local backend / SSH tunnel (must include /ha prefix):
 //   http://127.0.0.1:8000/ha/api/v1
+//   例：ssh -N -L 8000:127.0.0.1:18000 root@8.216.53.29
 //
 // Override in DevTools console / code:
+//   wx.setStorageSync('harmonix_api_base', 'http://8.216.53.29/ha/api/v1')
 //   wx.setStorageSync('harmonix_api_base', 'http://127.0.0.1:8000/ha/api/v1')
 
 const ENV = (
   typeof __wxConfig !== 'undefined' ? __wxConfig.envVersion : 'develop'
 ) as 'develop' | 'trial' | 'release'
 
-/** Production / reachable HTTPS API used by iOS and web. */
-export const PRODUCTION_API_BASE = 'https://yqchen.blog/ha/api/v1'
+/** Production / reachable public API (Tokyo CVM HTTP; DevTools 须不校验合法域名). */
+export const PRODUCTION_API_BASE = 'http://8.216.53.29/ha/api/v1'
 
 /** Local FastAPI with API_PREFIX=/ha/api/v1 */
 export const LOCAL_API_BASE = 'http://127.0.0.1:8000/ha/api/v1'
@@ -41,9 +45,11 @@ function readStorageOverride(): string | null {
 function resolveDevelopBase(): string {
   const override = readStorageOverride()
   if (override) return override
-  // Default to the same public HTTPS API as iOS so DevTools / real-device
-  // debugging works without a local backend. Use storage override for localhost.
-  return PRODUCTION_API_BASE
+  // DevTools：默认走本机 FastAPI（或 ssh -L 8000:127.0.0.1:18000 隧道）。
+  // 生产域名 https://yqchen.blog 若未完成 ICP 备案，外网 HTTPS 会被云厂商拦截，
+  // 小程序会表现为「助手不可用/后端未接通」。需要公网时再 storage 覆盖为 PRODUCTION。
+  // DevTools 需勾选「不校验合法域名」。
+  return LOCAL_API_BASE
 }
 
 const API_BASE_BY_ENV: Record<'develop' | 'trial' | 'release', string> = {

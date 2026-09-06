@@ -43,3 +43,7 @@ Pods/
 *.pdf
 *.xcuserstate
 .opencode
+# Xcode CompilationCache sparse files (logical 16GB / 8GB / 1GB)
+ios/harmonix/DerivedData/CompilationCache.noindex/generic/v1.1/v3.actions
+ios/harmonix/DerivedData/CompilationCache.noindex/generic/v1.1/v8.data
+ios/harmonix/DerivedData/CompilationCache.noindex/generic/v1.1/v8.index

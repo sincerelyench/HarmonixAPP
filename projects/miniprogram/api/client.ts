@@ -62,8 +62,14 @@ export function apiRequest<T>(
         reject(new ApiError(res.statusCode, message))
       },
       fail(err: { errMsg?: string }) {
-        logger.error('api', `${method} ${path} network: ${err.errMsg || ''}`)
-        reject(new ApiError(0, `网络错误，请检查连接 (${_CONFIGURED_BASE})`))
+        const detail = err.errMsg || ''
+        logger.error('api', `${method} ${path} network: ${detail}`)
+        reject(
+          new ApiError(
+            0,
+            `网络错误 (${_CONFIGURED_BASE})：${detail || '请检查本机 pnpm dev / 不校验合法域名'}`,
+          ),
+        )
       },
     })
   })
@@ -250,7 +256,13 @@ export function streamChat(
           finishOk()
           return
         }
-        finishErr(new ApiError(0, err.errMsg || '流式请求失败'))
+        const detail = err.errMsg || '流式请求失败'
+        finishErr(
+          new ApiError(
+            0,
+            `${detail} @ ${_CONFIGURED_BASE}（本地请 pnpm dev :5001 + 不校验合法域名）`,
+          ),
+        )
       },
     })
 

@@ -17,7 +17,7 @@
 
 提升计划：进入时先展示计划导读（为何选 / 怎么执行 / 完成后好处，来自 `rationale` / `how_to_execute` / `expected_outcomes`，可收起）；确认后展示练习任务列表与进度；用户可点选完成（确定性 PATCH，不伪造进度）。
 
-虚拟理想对象（mode key `ideal_girlfriend`）：先填写描述 + 性格（标签/文本），可选 `chooseMedia` 上传形象参考照片（COS/MinIO HTTPS URL），保存后以照片为虚拟人头像进入 SSE 对话。v1「根据照片」= 头像展示 + prompt 外貌参考（非真人、非换脸）。文案/人设随当前用户性别切换。建档编辑时隐藏对话区与输入栏；四段 mode chip 字号约 `28rpx`（大于底部 Tab `26rpx`）并均分防溢出；ha2 导航标题约 `36rpx`（自定义 nav-bar）。
+虚拟理想对象（mode key `ideal_girlfriend`）：先填写描述 + 性格（标签/文本），可选 `chooseMedia` 上传形象参考照片（COS/MinIO HTTPS URL），保存后以照片为虚拟人头像进入 SSE 对话。v1「根据照片」= 头像展示 + prompt 外貌参考（非真人、非换脸）。文案/人设随当前用户性别切换。建档编辑时隐藏对话区与输入栏；表单必须用**固定高度** `scroll-view`（`height:0; flex:1`）才能上下滑动，摘要描述不要 2 行截断；四段 mode chip 字号约 `28rpx`（大于底部 Tab `26rpx`）并均分防溢出；ha2 导航标题约 `36rpx`（自定义 nav-bar）。
 
 语音路径（微信无 Doubao realtime WS）：`POST /voice/session/open` → `RecorderManager` mp3 → `POST /ai/speech-to-text` → `POST /voice/text-turn` SSE。「我说完了」结束本轮并保持会话，不关闭 overlay。倾听记录模式下 text-turn 会返回总结+理解加深+共情反馈；档案维度新增时短暂 tip「对你的「某方面」了解增加了」。ASR 解析优先完整 `result.text`，避免与 `utterances` 拼接造成重复；客户端再做一次 normalize。
 
@@ -25,10 +25,12 @@
 
 `miniprogram/config.ts`:
 
-- 默认（develop/trial/release）：`https://yqchen.blog/ha/api/v1`
-- 本地后端：DevTools 控制台执行  
-  `wx.setStorageSync('harmonix_api_base', 'http://127.0.0.1:8000/ha/api/v1')`  
-  并勾选「不校验合法域名」
+- **develop（DevTools）默认**：`http://127.0.0.1:8000/ha/api/v1`（本机 FastAPI，或 `ssh -N -L 8000:127.0.0.1:18000` 隧道到东京 CVM）
+- **trial / release**：`http://8.216.53.29/ha/api/v1`（东京 nginx :80 → FastAPI :18000）
+- 覆盖：`wx.setStorageSync('harmonix_api_base', '...')`，并勾选「不校验合法域名」
+- 顶栏状态：`助手可用` / `兼容模式` / `助手不可用`（LLM 探针失败）/ **`后端未接通`**（请求无响应，常见于公网 HTTPS 被 ICP 拦截或本机未起后端）
+
+若外网访问 `https://yqchen.blog` TLS 被重置、HTTP 出现阿里云「未备案」拦截页：属云厂商 ICP 限制，**不是**小程序代码问题。当前公网 Harmonix API 走东京 `http://8.216.53.29/ha/api/v1`；本地开发仍可用 `:8000` 隧道/本机后端。
 
 ## 隐私合规（微信审核）
 

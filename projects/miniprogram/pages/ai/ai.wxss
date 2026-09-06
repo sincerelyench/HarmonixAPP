@@ -2,6 +2,7 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
+  overflow: hidden;
   background: linear-gradient(180deg, #0E0B1A, #1A1430);
   box-sizing: border-box;
 }
@@ -67,9 +68,6 @@
   margin: 0 32rpx 12rpx;
   flex-shrink: 0;
 }
-.plan-box.ig-card--edit {
-  flex-shrink: 1;
-}
 .plan-title {
   display: block;
   font-size: 28rpx;
@@ -90,18 +88,17 @@
   line-height: 1.45;
 }
 
-/* Ideal partner profile card */
+/* Ideal partner profile card.
+   WeChat scroll-view only scrolls with an explicit height. `height:0; flex:1`
+   makes it fill leftover space under header/modes (page has disableScroll). */
 .ig-card { max-height: none; }
 .ig-card--edit {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  margin-bottom: calc(24rpx + 100rpx + env(safe-area-inset-bottom));
-}
-.ig-card--edit .ig-editor {
-  flex: 1;
-  max-height: none;
+  overflow: hidden;
+  margin-bottom: calc(16rpx + 110rpx + env(safe-area-inset-bottom));
 }
 .row-between {
   display: flex;
@@ -127,9 +124,20 @@
   line-height: 1.45;
 }
 .ig-editor {
-  margin-top: 16rpx;
-  max-height: 58vh;
+  flex: 1;
+  height: 0;
+  min-height: 280rpx;
+  margin-top: 8rpx;
   box-sizing: border-box;
+}
+.ig-editor-inner {
+  padding-bottom: 48rpx;
+}
+.ig-scroll-hint {
+  display: block;
+  margin: 8rpx 0 4rpx;
+  font-size: 20rpx;
+  color: rgba(156, 149, 168, 0.85);
 }
 .ig-label {
   display: block;
@@ -240,6 +248,11 @@
 }
 .ig-photo-hint { font-size: 20rpx; }
 .ig-summary { margin-top: 12rpx; }
+.ig-summary-scroll {
+  margin-top: 8rpx;
+  height: 220rpx;
+  max-height: 28vh;
+}
 .ig-persona-row {
   display: flex;
   align-items: flex-start;
@@ -259,13 +272,12 @@
 }
 .ig-persona-meta { flex: 1; min-width: 0; }
 .ig-summary-desc {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  display: block;
   font-size: 24rpx;
   color: #F2EDE5;
   line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .ig-summary-meta {
   display: block;

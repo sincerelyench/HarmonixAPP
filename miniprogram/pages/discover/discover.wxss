@@ -649,7 +649,8 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  margin-bottom: calc(24rpx + 100rpx + env(safe-area-inset-bottom));
+  overflow: hidden;
+  margin-bottom: calc(16rpx + 110rpx + env(safe-area-inset-bottom));
 }
 .plan-title { font-size: 28rpx; font-weight: 700; color: #1e293b; display: block; }
 .plan-sub { font-size: 22rpx; color: #94a3b8; margin-top: 8rpx; display: block; line-height: 1.5; }
@@ -772,11 +773,25 @@
 }
 .plan-title-row .plan-title { flex: 1; min-width: 0; }
 .ig-editor {
-  margin-top: 16rpx;
+  margin-top: 8rpx;
   flex: 1;
-  min-height: 0;
-  max-height: 58vh;
+  height: 0;
+  min-height: 280rpx;
   box-sizing: border-box;
+}
+.ig-editor-inner {
+  padding-bottom: 48rpx;
+}
+.ig-scroll-hint {
+  display: block;
+  margin: 8rpx 0 4rpx;
+  font-size: 20rpx;
+  color: #94a3b8;
+}
+.ig-summary-scroll {
+  margin-top: 8rpx;
+  height: 220rpx;
+  max-height: 28vh;
 }
 .ig-label {
   display: block;
@@ -935,13 +950,12 @@
   color: #1e293b;
 }
 .ig-summary-desc {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  display: block;
   font-size: 24rpx;
   color: #475569;
   line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 .ig-summary-meta {
   display: block;

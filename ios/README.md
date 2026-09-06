@@ -26,8 +26,8 @@ For a concise Xcode integration checklist, see `ios/SETUP.md`.
 
 Default API base URL (in `Config.swift`):
 
-- Device + Simulator fallback: `https://yqchen.blog/ha/api/v1`
-- Web mic recording requires HTTPS (`https://yqchen.blog/ha/`); plain HTTP IP will block `getUserMedia`
+- Device + Simulator fallback: `https://yqchen.blog/ha/api/v1`（ATS 需要 HTTPS；东京机当前公网是 HTTP `http://8.216.53.29/ha/api/v1`，真机需 ATS 例外或走已备案 HTTPS）
+- Web：`http://8.216.53.29/ha/`（浏览器录音在纯 HTTP IP 上会被拦；HTTPS 域名另配）
 
 You can override it with an environment variable in the Xcode scheme:
 

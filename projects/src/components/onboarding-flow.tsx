@@ -177,18 +177,16 @@ export function OnboardingFlow() {
 
   const step = hydrated ? state.step : "welcome";
 
-  // Chat step must fill the parent viewport shell (home-client already sets
-  // h-[100dvh]); nested 100dvh would ignore parent offset and clip the composer.
-  // Other steps may grow with content (min-h).
-  const shellHeight =
-    step === "chat"
-      ? "flex h-full min-h-0 max-h-full flex-col overflow-hidden"
-      : "min-h-[100dvh]";
+  // Parent (home-client) is fixed visualViewport height + overflow-hidden.
+  // Every step must fill that shell with h-full/min-h-0; welcome/info scroll
+  // inside their own panes so CTAs are not clipped below the fold.
+  const shellClass =
+    "flex h-full min-h-0 max-h-full flex-col overflow-hidden";
 
   return (
-    <div className={`relative bg-[#0E0B1A] ${shellHeight}`}>
+    <div className={`relative bg-[#0E0B1A] ${shellClass}`}>
       <div
-        className={`${shellHeight} transition-opacity duration-300 ${
+        className={`${shellClass} transition-opacity duration-300 ${
           transitioning ? "opacity-0" : "opacity-100"
         }`}
       >

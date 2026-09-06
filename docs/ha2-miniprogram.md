@@ -5,7 +5,12 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 - Open **`projects/`** in 微信开发者工具 (`miniprogramRoot: miniprogram/`)。不要打开仓库根目录。
 - Public `project.config.json` uses `touristappid`；真实 AppID 写在 `project.private.config.json`（与根包约定一致）。
 - `app.json` 已声明 `plugins.WechatSI`（`wx069ba97219f66d99` @ `0.3.5`）供陪聊/倾听 **interim 流式字幕**。须用已在公众平台授权该插件的真实 AppID（`project.private.config.json`）打开；`touristappid` 未授权时会启动失败，可临时去掉 plugins 调试。
-- API default: `https://yqchen.blog/ha2/api` — override with `wx.setStorageSync('ha2_api_base', ...)`.
+- API base (`projects/miniprogram/config.ts`):
+  - **develop / trial / release 默认** `https://yqchen.blog/ha2/api`
+  - **本机** `http://127.0.0.1:5001/api`（设置页「使用本机」或 `ha2_api_base`）
+  - override: `wx.setStorageSync('ha2_api_base', ...)` 或「我的 → 设置」
+  - 正式发布须在公众平台配置 request 合法域名 `yqchen.blog`。DevTools 走本机 HTTP 时勾选「不校验合法域名」。
+  - 本机 `/api/llm/chat` 若 webpack 下 500（`__webpack_require__.add`）：`HA2_USE_TURBOPACK=1 pnpm dev`。
 - Auth uses login/register `token` + Bearer / `X-Ha2-Session` (cookie still used by web).
 - See `projects/miniprogram/README.md` for pages, gaps (no Doubao duplex), and demo login `111@111` / `111111`.
 
@@ -39,6 +44,19 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 - Deploy order: complete `pnpm build` so `.next/BUILD_ID` exists, **then** `systemctl restart harmonix-ha2`. Restarting mid-copy causes chat 5xx and mini program「暂时无法回复」.
 - Chat failures do not block「我说完了 · 生成画像」(`POST /llm/summary` has a server FALLBACK).
 
+### Host `8.216.53.29` (Tokyo CVM, shared with iPitch / Keel)
+
+- App dir: `/opt/harmonix-ha2` · unit: `harmonix-ha2.service` · loopback `127.0.0.1:15000`
+- nginx `location /ha2` in `/etc/nginx/conf.d/ipitch.conf` (must stay **before** iPitch `location /`)
+- Postgres DB `ha2` (native, not Docker) · Redis `127.0.0.1:6379`
+- Public URL：小程序默认 `https://yqchen.blog/ha2/api`；东京直连 `http://8.216.53.29/ha2/api`（nginx :80）；`:9000/ha2/api` 仍可用
+- nginx `:9000`：`/ha2` → ha2 `:15000`；`/` → Keel `127.0.0.1:19000`（Keel 不再直接绑 `0.0.0.0:9000`）
+- nginx `:80`：`/ha2` → ha2 `:15000`；`/ha/api/` → Harmonix FastAPI `:18000`；`/ha/` → 静态 `frontend/dist`；`/` → iPitch `127.0.0.1:8000`
+- Harmonix FastAPI：`/opt/harmonix-ha` · unit `harmonix-backend.service` · loopback `127.0.0.1:18000` · DB `harmonix` · Redis db `1`
+- Public `/ha`：`http://8.216.53.29/ha/` （Web）；`http://8.216.53.29/ha/api/v1` （API）；`:9000` 上同样挂了 `/ha` 与 `/ha/api/`
+- Mini 默认走 `https://yqchen.blog/ha2/api`。本机：设置页「使用本机」
+- Do not bind ha2 / Harmonix FastAPI to host `:8000` / `:9001` (iPitch / Caddy).
+
 ## TTS timbre
 
 - iOS Doubao speakers only (`VoiceToneOption`): 维维 / 小荷 / 云舟 / 小天 (`*_jupiter_bigtts`, realtime dialog).
@@ -51,6 +69,7 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 - **开麦**：**所有客户端**仅用户点麦克风才开始听（进 AI Tab / 切 陪聊|倾听 / 回合结束均不自动开麦、不续麦）。ha2 web inline 固定 `autoStart={false}`。
 - 陪聊：停麦即写入主对话并回复；倾听：攒话 +「我说完了」再总结反馈（会话不关）；识别过程写入对话区用户气泡 + 实时字幕。
 - Mode chips「完善档案 / 陪伴 / 提升计划 / 理想对象*」；chip/标题随 `user.gender`（男→理想女友 / 女→理想男友 / 其他→理想对象）。
+- 「理想对象」建档表单在 `disableScroll` 页内用 **固定高度 `scroll-view`**（`height:0; flex:1`），可上下滑动看完描述/标签/照片；摘要描述不再 2 行截断。Web 编辑卡 `max-h + overflow-y-auto`。
 - 「提升计划」进入时展示本地计划导读（`derivePlanIntroFromLocalProfile`：why/how/benefits，档案短板模板）；确认后本地生成可打卡任务（`derivePlanTasksFromLocalProfile`，档案血缘）；「理想对象」`localStorage` key `ha2_ideal_gf_profile`（web+mini 同 helpers：`projects/src/lib/ai-tab.ts`）。
 - **ha2 web**（`projects/src/app/ai/page.tsx`）语音开麦策略与 mini 一致（点麦才听）；web 另接 `/api/tts`（`voice` = `speakerForUserGender`：男→维维 / 女→云舟；jupiter→uranus 服务端映射；浏览器 TTS 仅 `allowBrowserFallback`）。mini 尚未接线 TTS。
 

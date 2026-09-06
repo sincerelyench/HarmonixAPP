@@ -1,1 +1,6 @@
-{}
+{
+  "/api/auth/login/route": "app/api/auth/login/route.js",
+  "/api/auth/session/route": "app/api/auth/session/route.js",
+  "/api/llm/chat/route": "app/api/llm/chat/route.js",
+  "/login/page": "app/login/page.js"
+}

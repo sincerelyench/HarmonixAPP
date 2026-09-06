@@ -36,11 +36,19 @@ Page({
   resetBase() {
     wx.removeStorageSync(STORAGE_KEY)
     this.setData({ apiBase: PRODUCTION_API_BASE })
-    toast(`已恢复 ${PRODUCTION_API_BASE}`)
+    toast(`已恢复默认 ${PRODUCTION_API_BASE}`)
+  },
+
+  useDeployed() {
+    wx.setStorageSync(STORAGE_KEY, PRODUCTION_API_BASE)
+    this.setData({ apiBase: PRODUCTION_API_BASE })
+    toast('已切换到已部署后端，请重新编译后生效', 'success')
   },
 
   useLocal() {
+    wx.setStorageSync(STORAGE_KEY, LOCAL_API_BASE)
     this.setData({ apiBase: LOCAL_API_BASE })
+    toast('已切换到本机，请重新编译后生效', 'success')
   },
 
   openTerms() {

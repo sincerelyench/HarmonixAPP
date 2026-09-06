@@ -54,6 +54,7 @@ Purpose: ultra-compact context for agents before coding.
 - Frontend: React + TypeScript (`frontend/src`)
 - iOS app: native iOS client (active client track)
 - Mini Program: native WeChat + TypeScript (`miniprogram/`, active client track in parallel with iOS); ha2 port at `projects/miniprogram/` (ha2 Next `/ha2/api`, see `docs/ha2-miniprogram.md`)
+- Tokyo CVM `8.216.53.29` (native, no Docker; shared with iPitch/Keel): FastAPI `127.0.0.1:18000` via `/ha/api/`; web `/ha/`; ha2 `/ha2` → `:15000`. Do not bind `:8000`.
 - Active debug: iOS real device + miniprogram (network assumptions must follow each client’s constraints)
 - AI providers: Doubao only (Ark for chat/embedding, Speech for ASR/realtime)
 - Embedding dimension baseline: `2048`

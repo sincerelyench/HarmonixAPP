@@ -18,13 +18,15 @@
 | 环境 | 默认 Base |
 |------|-----------|
 | develop / trial / release | `https://yqchen.blog/ha2/api` |
-| 本地 Next（`projects/`，端口 5000，无 basePath） | `http://127.0.0.1:5000/api` |
+| 本机（设置页「使用本机」） | `http://127.0.0.1:5001/api`（`cd projects && pnpm dev`；AirPlay 占 5000 时脚本回退 5001） |
 
 覆盖方式（开发者工具 Console / 设置页）：
 
 ```js
-wx.setStorageSync('ha2_api_base', 'http://127.0.0.1:5000/api')
+wx.setStorageSync('ha2_api_base', 'https://yqchen.blog/ha2/api')
 ```
+
+正式发布须在公众平台配置 request 合法域名 `yqchen.blog`。若 storage 里仍是旧的东京 HTTP 或本机地址，点设置「使用已部署」或「恢复默认」（旧 `8.216.53.29` 会自动改写到 HTTPS）。本机 `/api/llm/chat` 若 webpack 下 500（`__webpack_require__.add`），用 `HA2_USE_TURBOPACK=1 pnpm dev`。
 
 请求路径示例：`{API_BASE}/auth/login`、`/llm/chat`、`/match/candidates`、`/crush`、`/asr`。
 

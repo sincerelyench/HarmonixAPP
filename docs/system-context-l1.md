@@ -32,6 +32,7 @@ Purpose: ultra-compact context for agents before coding.
   - 理想对象 (mode key `ideal_girlfriend`): chip/page/prompt follow `users.gender` — male→理想女友, female→理想男友, unknown/other→理想对象
     - **初始人设血缘**：必须来自档案 `ideal_partner_profile`（可补描述/照片）；禁止无关模板人设；no match scoring
     - **v1 根据照片**：上传照片 → COS/MinIO 公开 URL 存 `photo_url` → UI 作虚拟人头像 + system prompt 注明外貌参考（非真人/非换脸视频）；SSE 对话复用 `/ideal-girlfriend/chat`
+    - 聊天态顶部仅紧凑档案条（头像/标题/虚拟互动中/编辑），不占对话区、不展示助手工具箱
   - iOS AI Tab / ha2 mini: 无右上角「通话」全屏入口；composer = 输入 + 麦 + 发送；下方全局 陪聊|倾听（均可文字+语音）；识别过程写入对话区用户气泡
   - **开麦策略**：**所有客户端**（iOS / ha web / ha2 web / root+ha2 小程序）= 仅用户点麦克风才开始听（进 AI Tab / 切 陪聊|倾听 / 回合结束 / overlay 打开均不自动开麦）。全屏「通话」overlay 亦同：打开后 idle，点麦才收音。
   - Web/miniprogram: ASR（或 WechatSI）+ chat / `/voice/text-turn`；iOS AI Tab inline：优先 SAUC 流式 ASR（边说边出字进用户气泡），失败再回退文件 ASR；「我说完了」结束倾听本轮并保持会话

@@ -36,28 +36,37 @@ struct IdealGirlfriendView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    headerCard
-                    if editing {
-                        editorCard
-                    } else if ready {
-                        profileSummaryCard
-                    }
-                    if ready && !editing {
-                        conversationCard
-                    }
-                    if let loadError {
-                        Text(loadError)
-                            .font(.caption)
-                            .foregroundStyle(HXColor.statusRed)
-                    }
-                }
-                .padding(embedded ? 0 : 16)
-            }
-
             if ready && !editing {
+                compactChatHeader
+                    .padding(.horizontal, embedded ? 0 : 16)
+                    .padding(.bottom, 8)
+                ScrollView {
+                    conversationCard
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if let loadError {
+                    Text(loadError)
+                        .font(.caption)
+                        .foregroundStyle(HXColor.statusRed)
+                        .padding(.horizontal, embedded ? 0 : 16)
+                        .padding(.bottom, 6)
+                }
                 composerBar
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        headerCard
+                        if editing {
+                            editorCard
+                        }
+                        if let loadError {
+                            Text(loadError)
+                                .font(.caption)
+                                .foregroundStyle(HXColor.statusRed)
+                        }
+                    }
+                    .padding(embedded ? 0 : 16)
+                }
             }
         }
         .background(embedded ? Color.clear : HXColor.pageBackground)
@@ -69,6 +78,29 @@ struct IdealGirlfriendView: View {
             guard let item else { return }
             Task { await uploadPhoto(item) }
         }
+    }
+
+    private var compactChatHeader: some View {
+        HStack(spacing: 10) {
+            personaAvatar(size: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(partnerRole.pageTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(HXColor.textPrimary)
+                    .lineLimit(1)
+                Text("虚拟互动中")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(HXColor.accent)
+            }
+            Spacer(minLength: 8)
+            Button("编辑") { editing = true }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(HXColor.accent)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .hxCard()
     }
 
     private var headerCard: some View {
@@ -216,48 +248,6 @@ struct IdealGirlfriendView: View {
         .hxCard()
     }
 
-    private var profileSummaryCard: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Group {
-                if let photoURL, let url = URL(string: photoURL) {
-                    AsyncImage(url: url) { img in
-                        img.resizable().scaledToFill()
-                    } placeholder: {
-                        Color.gray.opacity(0.15)
-                    }
-                } else {
-                    Color.gray.opacity(0.12)
-                        .overlay(
-                            Text(String(partnerRole.pageTitle.prefix(1)))
-                                .font(.title3.weight(.semibold))
-                                .foregroundStyle(HXColor.textTertiary)
-                        )
-                }
-            }
-            .frame(width: 64, height: 64)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(partnerRole.pageTitle)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(HXColor.textPrimary)
-                Text(descriptionText)
-                    .font(.subheadline)
-                    .foregroundStyle(HXColor.textPrimary)
-                    .lineLimit(3)
-                Text(
-                    tags.joined(separator: " · ")
-                        + (fromPortrait ? " · 性格来自画像" : "")
-                        + (photoURL != nil ? " · 形象参考已设" : "")
-                )
-                .font(.caption)
-                .foregroundStyle(HXColor.textTertiary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .hxCard()
-    }
-
     private var conversationCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(messages) { msg in
@@ -276,6 +266,7 @@ struct IdealGirlfriendView: View {
             }
         }
         .padding(.vertical, 4)
+        .padding(.bottom, 8)
     }
 
     @ViewBuilder

@@ -188,7 +188,7 @@
     </view>
 
     <!-- Ideal girlfriend setup -->
-    <view wx:if="{{aiMode === 'ideal_girlfriend'}}" class="plan-card {{idealGfEditing ? 'plan-card--ig-edit' : ''}}">
+    <view wx:if="{{aiMode === 'ideal_girlfriend'}}" class="plan-card {{idealGfEditing ? 'plan-card--ig-edit' : (idealGfReady ? 'plan-card--ig-chat' : '')}}">
       <block wx:if="{{idealGfEditing}}">
       <scroll-view scroll-y class="ig-editor" enhanced show-scrollbar="{{true}}" bounces="{{true}}">
         <view class="ig-editor-inner">
@@ -264,32 +264,22 @@
       </scroll-view>
       </block>
       <block wx:elif="{{idealGfReady}}">
-      <view class="plan-title-row">
-        <text class="plan-title">{{idealGfPageTitle}}</text>
-        <text class="extract-link" bindtap="onIdealGfEdit">编辑档案</text>
-      </view>
-      <text class="plan-sub">初始人设来自档案理想对象画像；可上传照片作为虚拟伴侣形象并对话。不做匹配打分。</text>
-      <text wx:if="{{idealGfPortraitLine}}" class="plan-sub ig-portrait-line">{{idealGfPortraitLine}}</text>
-      <scroll-view scroll-y class="ig-summary-scroll" enhanced show-scrollbar="{{true}}">
-      <view class="ig-summary">
-        <view class="ig-persona-row">
-          <image
-            wx:if="{{idealGfPhotoUrl}}"
-            class="ig-persona-avatar"
-            src="{{idealGfPhotoUrl}}"
-            mode="aspectFill"
-          />
-          <view wx:else class="ig-persona-avatar ig-persona-avatar--placeholder">
-            <text>✨</text>
-          </view>
-          <view class="ig-persona-meta">
-            <text class="ig-persona-name">{{idealGfPageTitle}}</text>
-            <text class="ig-summary-desc">{{idealGfDescription}}</text>
-            <text class="ig-summary-meta">{{idealGfSummaryMeta}}</text>
-          </view>
+      <view class="ig-compact">
+        <image
+          wx:if="{{idealGfPhotoUrl}}"
+          class="ig-compact-avatar"
+          src="{{idealGfPhotoUrl}}"
+          mode="aspectFill"
+        />
+        <view wx:else class="ig-compact-avatar ig-compact-avatar--placeholder">
+          <text>✨</text>
         </view>
+        <view class="ig-compact-meta">
+          <text class="ig-compact-title">{{idealGfPageTitle}}</text>
+          <text class="ig-compact-status">虚拟互动中</text>
+        </view>
+        <text class="extract-link" bindtap="onIdealGfEdit">编辑</text>
       </view>
-      </scroll-view>
       </block>
     </view>
 

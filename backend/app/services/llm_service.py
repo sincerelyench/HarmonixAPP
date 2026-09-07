@@ -255,7 +255,7 @@ class LLMService:
             try:
                 response = await self._client.chat.completions.create(
                     model=self._require_model(),
-                    messages=base_messages,  # type: ignore[arg-type]
+                    messages=messages,  # type: ignore[arg-type]
                     max_tokens=max_tokens,
                     temperature=0.2,
                     top_p=0.8,

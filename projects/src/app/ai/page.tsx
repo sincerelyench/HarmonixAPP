@@ -925,10 +925,43 @@ export default function AITabPage() {
 
       {aiMode === "ideal_girlfriend" && (
         <div
-          className={`mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3 ${
-            idealEditing ? "min-h-0 max-h-[min(50dvh,420px)] overflow-y-auto" : ""
+          className={`mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 ${
+            idealReady && !idealEditing
+              ? "px-3 py-2"
+              : `px-4 py-3 ${idealEditing ? "min-h-0 max-h-[min(50dvh,420px)] overflow-y-auto" : ""}`
           }`}
         >
+          {idealReady && !idealEditing ? (
+            <div className="flex items-center gap-3">
+              {idealPhotoDataUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={idealPhotoDataUrl}
+                  alt=""
+                  className="h-8 w-8 shrink-0 rounded-lg object-cover"
+                />
+              ) : (
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-sm">
+                  ✨
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-[#F2EDE5]">{idealCopy.pageTitle}</p>
+                <p className="text-[11px] font-semibold text-[#F5C9A8]">虚拟互动中</p>
+              </div>
+              <button
+                type="button"
+                className="shrink-0 text-[11px] text-[#F5C9A8]"
+                onClick={() => {
+                  setIdealSaveHint(null);
+                  setIdealEditing(true);
+                }}
+              >
+                编辑
+              </button>
+            </div>
+          ) : (
+            <>
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-sm font-medium text-[#F2EDE5]">{idealCopy.pageTitle}</p>
@@ -943,18 +976,6 @@ export default function AITabPage() {
                 </p>
               ) : null}
             </div>
-            {idealReady && !idealEditing && (
-              <button
-                type="button"
-                className="text-[11px] text-[#F5C9A8]"
-                onClick={() => {
-                  setIdealSaveHint(null);
-                  setIdealEditing(true);
-                }}
-              >
-                编辑
-              </button>
-            )}
           </div>
           {idealEditing ? (
             <div className="mt-3 space-y-2">
@@ -1143,12 +1164,9 @@ export default function AITabPage() {
                 保存并开始互动
               </button>
             </div>
-          ) : idealReady ? (
-            <div className="mt-2 space-y-1">
-              <p className="line-clamp-3 text-xs text-[#F2EDE5]">{idealDescription}</p>
-              <p className="text-[11px] text-[#9C95A8]">{idealSummaryMeta}</p>
-            </div>
           ) : null}
+            </>
+          )}
         </div>
       )}
 

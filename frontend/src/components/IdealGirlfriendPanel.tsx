@@ -291,7 +291,38 @@ export function IdealGirlfriendPanel({ active, gender }: Props) {
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
-      <div className="mx-4 mb-2 px-4 py-3 rounded-2xl bg-white shadow-sm shrink-0">
+      <div
+        className={`mx-4 mb-2 rounded-2xl bg-white shadow-sm shrink-0 ${
+          profile?.ready && !editing ? "px-3 py-2" : "px-4 py-3"
+        }`}
+      >
+        {profile?.ready && !editing ? (
+          <div className="flex items-center gap-2.5">
+            {photoUrl ? (
+              <img
+                src={photoUrl}
+                alt=""
+                className="h-8 w-8 rounded-lg object-cover shrink-0"
+              />
+            ) : (
+              <div className="h-8 w-8 rounded-lg bg-slate-100 flex items-center justify-center text-sm shrink-0">
+                ✨
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-slate-800 truncate">{copy.pageTitle}</p>
+              <p className="text-[11px] font-semibold text-[#8B3A3A]">虚拟互动中</p>
+            </div>
+            <button
+              type="button"
+              className="text-[11px] font-semibold text-[#8B3A3A] whitespace-nowrap"
+              onClick={() => setEditing(true)}
+            >
+              编辑
+            </button>
+          </div>
+        ) : (
+          <>
         <div className="flex items-start justify-between gap-2">
           <div>
             <p className="text-sm font-bold text-slate-800">{copy.pageTitle}</p>
@@ -306,15 +337,6 @@ export function IdealGirlfriendPanel({ active, gender }: Props) {
               </p>
             )}
           </div>
-          {profile?.ready && !editing && (
-            <button
-              type="button"
-              className="text-[11px] font-semibold text-[#8B3A3A] whitespace-nowrap"
-              onClick={() => setEditing(true)}
-            >
-              编辑档案
-            </button>
-          )}
         </div>
 
         {editing && (
@@ -423,33 +445,7 @@ export function IdealGirlfriendPanel({ active, gender }: Props) {
             </button>
           </div>
         )}
-
-        {!editing && profile?.ready && (
-          <div className="mt-2 flex items-start gap-3">
-            {photoUrl ? (
-              <img
-                src={photoUrl}
-                alt="虚拟伴侣"
-                className="w-14 h-14 rounded-2xl object-cover shrink-0"
-              />
-            ) : (
-              <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center text-lg shrink-0">
-                ✨
-              </div>
-            )}
-            <div className="text-xs text-slate-600 space-y-1 min-w-0">
-              <p className="font-semibold text-slate-800">{copy.pageTitle}</p>
-              <p className="line-clamp-2">
-                {profile.effective_description || profile.description}
-              </p>
-              <p className="text-slate-400">
-                {(profile.effective_personality_tags || profile.personality_tags || []).join(" · ") ||
-                  "无标签"}
-                {profile.personality_from_portrait ? " · 性格来自画像" : ""}
-                {profile.photo_url ? " · 形象参考已设" : ""}
-              </p>
-            </div>
-          </div>
+          </>
         )}
       </div>
 

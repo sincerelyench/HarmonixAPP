@@ -75,7 +75,7 @@
     </view>
   </view>
 
-  <view class="plan-box card ig-card {{idealGfEditing ? 'ig-card--edit' : ''}}" wx:if="{{aiMode === 'ideal_girlfriend'}}">
+  <view class="plan-box card ig-card {{idealGfEditing ? 'ig-card--edit' : (idealGfReady ? 'ig-card--chat' : '')}}" wx:if="{{aiMode === 'ideal_girlfriend'}}">
     <block wx:if="{{idealGfEditing}}">
     <scroll-view scroll-y class="ig-editor" enhanced show-scrollbar="{{true}}" bounces="{{true}}">
       <view class="ig-editor-inner">
@@ -141,29 +141,20 @@
     </block>
 
     <block wx:elif="{{idealGfReady}}">
-    <view class="row-between">
-      <text class="plan-title">{{idealGfTitle}}</text>
+    <view class="ig-compact">
+      <image
+        wx:if="{{idealGfPhotoPath}}"
+        class="ig-compact-avatar"
+        src="{{idealGfPhotoPath}}"
+        mode="aspectFill"
+      />
+      <view wx:else class="ig-compact-avatar ig-compact-avatar--ph"><text>✨</text></view>
+      <view class="ig-compact-meta">
+        <text class="ig-compact-title">{{idealGfTitle}}</text>
+        <text class="ig-compact-status">虚拟互动中</text>
+      </view>
       <text class="link" bindtap="onIdealGfEdit">编辑</text>
     </view>
-    <text class="muted ig-lead">初始人设来自档案理想对象画像；照片仅本机参考。</text>
-    <text wx:if="{{idealGfPortraitLine}}" class="muted ig-portrait-line">{{idealGfPortraitLine}}</text>
-    <scroll-view scroll-y class="ig-summary-scroll" enhanced show-scrollbar="{{true}}">
-      <view class="ig-summary">
-        <view class="ig-persona-row">
-          <image
-            wx:if="{{idealGfPhotoPath}}"
-            class="ig-persona-avatar"
-            src="{{idealGfPhotoPath}}"
-            mode="aspectFill"
-          />
-          <view wx:else class="ig-persona-avatar ig-persona-avatar--ph"><text>✨</text></view>
-          <view class="ig-persona-meta">
-            <text class="ig-summary-desc">{{idealGfDescription}}</text>
-            <text class="muted ig-summary-meta">{{idealGfSummaryMeta}}</text>
-          </view>
-        </view>
-      </view>
-    </scroll-view>
     </block>
   </view>
 

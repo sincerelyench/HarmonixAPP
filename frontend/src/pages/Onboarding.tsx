@@ -238,15 +238,6 @@ const TOPIC_LABEL_MAP: Record<string, string> = {
   self_awareness: "自我认识",
 };
 
-const TOPIC_DISPLAY_ORDER = [
-  "conflict_approach",
-  "self_awareness",
-  "family_timeline",
-  "relationship_vision",
-  "lifestyle_values",
-  "work_identity",
-];
-
 type ExtractionStage = "collecting" | "extracting" | "preparing";
 
 function IconSparkle() {
@@ -312,7 +303,7 @@ export function OnboardingPage() {
   const [canExtract, setCanExtract] = useState(false);
   const [messageCount, setMessageCount] = useState(0);
   const [coveredTopics, setCoveredTopics] = useState<string[]>([]);
-  const [insights, setInsights] = useState<string[]>([]);
+  const [, setInsights] = useState<string[]>([]);
   const [insightToast, setInsightToast] = useState<string[]>([]);
   const [insightJustUpdated, setInsightJustUpdated] = useState(false);
   const [nudgeChips, setNudgeChips] = useState<string[]>([]);
@@ -420,7 +411,7 @@ export function OnboardingPage() {
       window.clearTimeout(timeoutId);
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, computeNudgeChips]);
 
   useEffect(() => () => {
     extractionTimersRef.current.forEach((timer) => window.clearTimeout(timer));
@@ -859,10 +850,6 @@ export function OnboardingPage() {
   const isExtracting = extractMutation.isPending;
   const isInputDisabled = isExtracting || sessionLoading;
   const progressLabel = `${coveredTopics.length}/${TOPIC_ORDER.length}`;
-  const progressPercent = Math.min(
-    100,
-    Math.round((coveredTopics.length / TOPIC_ORDER.length) * 100),
-  );
 
   return (
     <div className="relative flex h-full min-h-0 flex-col">

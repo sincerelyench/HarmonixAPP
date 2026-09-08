@@ -92,6 +92,9 @@ Page({
     planConfirmed: false,
     planTasks: [] as LocalPlanTask[],
     planIntroCollapsed: false,
+    planDetailsOpen: true,
+    planSummaryLine: '待确认',
+    planHintLine: '',
     planWhy: '',
     planHow: '',
     planBenefits: [] as string[],
@@ -348,7 +351,7 @@ Page({
             : '助手陪伴'
     const headerSub =
       mode === 'plan'
-        ? PLAN_PAGE_TITLE
+        ? '按进度推进，细节可展开'
         : mode === 'ideal_girlfriend'
           ? copy.pageTitle
           : mode === 'archive'
@@ -380,10 +383,35 @@ Page({
       patch.planHow = intro.how
       patch.planBenefits = intro.benefits
     }
+    if (mode === 'plan') {
+      Object.assign(patch, this._planChromePatch({
+        planConfirmed: this.data.planConfirmed,
+        planTasks: this.data.planTasks,
+        planDetailsOpen: this.data.planDetailsOpen,
+      }))
+    }
     this.setData(patch)
     if (mode === 'archive') this._refreshArchiveProgress(messages)
     if (mode === 'ideal_girlfriend') this._loadLocalIdealGf()
     // 小程序：进入任何模式都不自动开麦，仅用户点麦克风后开始听
+  },
+
+  _planChromePatch(overrides: Record<string, unknown> = {}) {
+    const confirmed =
+      overrides.planConfirmed !== undefined ? !!overrides.planConfirmed : this.data.planConfirmed
+    const tasks = (overrides.planTasks as LocalPlanTask[] | undefined) ?? this.data.planTasks
+    const detailsOpen =
+      overrides.planDetailsOpen !== undefined ? !!overrides.planDetailsOpen : this.data.planDetailsOpen
+    const done = (tasks || []).filter((t) => t.status === 'done').length
+    const pending = (tasks || []).find((t) => t.status !== 'done')
+    return {
+      planSummaryLine: confirmed ? `进度 ${done}/${tasks.length || '—'}` : '待确认',
+      planHintLine: !detailsOpen
+        ? confirmed && pending
+          ? `今日：${pending.title}`
+          : '导读与计划可展开查看'
+        : '',
+    }
   },
 
   _loadLocalIdealGf() {
@@ -531,6 +559,7 @@ Page({
     this.setData({
       planTasks: tasks,
       planDone: tasks.filter((t) => t.status === 'done').length,
+      ...this._planChromePatch({ planTasks: tasks }),
     })
   },
 
@@ -671,8 +700,22 @@ Page({
       planWhy: intro.why,
       planHow: intro.how,
       planBenefits: intro.benefits,
+      planDetailsOpen: false,
       messagesByMode: byMode,
       messages: byMode[mode],
+      ...this._planChromePatch({
+        planConfirmed: true,
+        planTasks: tasks,
+        planDetailsOpen: false,
+      }),
+    })
+  },
+
+  onTogglePlanDetails() {
+    const next = !this.data.planDetailsOpen
+    this.setData({
+      planDetailsOpen: next,
+      ...this._planChromePatch({ planDetailsOpen: next }),
     })
   },
 

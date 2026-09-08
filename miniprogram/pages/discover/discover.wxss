@@ -638,11 +638,48 @@
 
 .plan-card {
   margin: 0 32rpx 16rpx;
-  padding: 24rpx;
+  padding: 16rpx 20rpx;
   border-radius: 24rpx;
   background: #ffffff;
   box-shadow: 0 4rpx 16rpx rgba(15,23,42,0.06);
   flex-shrink: 0;
+}
+.plan-card--open {
+  max-height: 22vh;
+  overflow-y: auto;
+}
+.plan-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.plan-chrome-text { min-width: 0; flex: 1; }
+.plan-chrome-title {
+  display: block;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #1e293b;
+}
+.plan-chrome-hint {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 22rpx;
+  color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-chrome-toggle {
+  flex-shrink: 0;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #8B3A3A;
+}
+.confirm-plan-btn--compact {
+  margin-top: 12rpx;
+  padding: 12rpx;
+  font-size: 22rpx;
 }
 .plan-card--ig-edit {
   flex: 1;

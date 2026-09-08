@@ -41,9 +41,16 @@
     <text>✧ {{coverageTip}}</text>
   </view>
 
-  <view class="plan-box card" wx:if="{{aiMode === 'plan'}}">
-    <text class="plan-title">{{planTitle}}</text>
-    <text class="muted">先了解为何给你这份计划、怎么执行、完成后有什么好处，再确认并打卡。初始任务来自自我短板与理想对象画像。不会改匹配状态。</text>
+  <view class="plan-box card {{planDetailsOpen ? 'plan-box--open' : 'plan-box--compact'}}" wx:if="{{aiMode === 'plan'}}">
+    <view class="plan-chrome">
+      <view class="plan-chrome-text">
+        <text class="plan-chrome-title">{{planSummaryLine}}</text>
+        <text wx:if="{{planHintLine}}" class="muted plan-chrome-hint">{{planHintLine}}</text>
+      </view>
+      <text class="link" bindtap="onTogglePlanDetails">{{planDetailsOpen ? '收起' : '详情'}}</text>
+    </view>
+    <view class="btn-primary plan-btn plan-btn--compact" wx:if="{{!planDetailsOpen && !planConfirmed}}" bindtap="confirmPlan">确认提升计划</view>
+    <block wx:if="{{planDetailsOpen}}">
     <view class="plan-intro" wx:if="{{planWhy || planHow || planBenefits.length}}">
       <view class="row-between">
         <text class="plan-intro-title">计划导读</text>
@@ -73,6 +80,7 @@
         <text>{{item.status === 'done' ? '✓' : '○'}} {{item.title}}</text>
       </view>
     </view>
+    </block>
   </view>
 
   <view class="plan-box card ig-card {{idealGfEditing ? 'ig-card--edit' : ''}}" wx:if="{{aiMode === 'ideal_girlfriend'}}">

@@ -68,6 +68,30 @@
   margin: 0 32rpx 12rpx;
   flex-shrink: 0;
 }
+.plan-box--open {
+  max-height: 22vh;
+  overflow-y: auto;
+}
+.plan-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.plan-chrome-text { min-width: 0; flex: 1; }
+.plan-chrome-title {
+  display: block;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #F2EDE5;
+}
+.plan-chrome-hint {
+  display: block;
+  margin-top: 4rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .plan-title {
   display: block;
   font-size: 28rpx;
@@ -75,6 +99,7 @@
   margin-bottom: 8rpx;
 }
 .plan-btn { margin-top: 20rpx; }
+.plan-btn--compact { margin-top: 12rpx; }
 .plan-intro { margin-top: 16rpx; padding: 16rpx; background: rgba(255,255,255,0.04); border-radius: 16rpx; }
 .plan-intro-title { font-size: 24rpx; font-weight: 700; color: #F2EDE5; }
 .plan-intro-label { display: block; margin-top: 12rpx; font-size: 22rpx; font-weight: 600; color: #F2EDE5; }

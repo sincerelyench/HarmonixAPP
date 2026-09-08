@@ -14,7 +14,6 @@ import {
   HA2_IDEAL_GF_STORAGE_KEY,
   MODE_SYSTEM_PROMPTS,
   OPENING_MESSAGES,
-  PLAN_PAGE_TITLE,
   aiTabLabel,
   archiveOpeningMessage,
   archiveProgressPercent,
@@ -93,6 +92,7 @@ export default function AITabPage() {
   const [planConfirmed, setPlanConfirmed] = useState(false);
   const [planTasks, setPlanTasks] = useState<LocalPlanTask[]>([]);
   const [planIntroCollapsed, setPlanIntroCollapsed] = useState(false);
+  const [planDetailsOpen, setPlanDetailsOpen] = useState(true);
   const planIntro = derivePlanIntroFromLocalProfile(
     (user?.profile as Record<string, unknown> | undefined) || null,
     planTasks.length || 3,
@@ -750,7 +750,7 @@ export default function AITabPage() {
             <h1 className="text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
             <p className="text-[11px] text-[#9C95A8]">
               {aiMode === "plan"
-                ? PLAN_PAGE_TITLE
+                ? "按进度推进，细节可展开"
                 : aiMode === "archive"
                   ? "围绕六个方面慢慢了解你"
                   : "文字 + 语音随时聊"}
@@ -808,12 +808,63 @@ export default function AITabPage() {
       )}
 
       {aiMode === "plan" && (
-        <div className="mx-5 mb-2 max-h-[28vh] shrink-0 overflow-y-auto rounded-2xl bg-white/5 px-4 py-3">
-          <p className="text-sm font-medium text-[#F2EDE5]">{PLAN_PAGE_TITLE}</p>
-          <p className="mt-1 text-[11px] text-[#9C95A8]">
-            先了解为何给你这份计划、怎么执行、完成后有什么好处，再确认并打卡。初始任务来自自我短板与理想对象画像。不会改匹配状态。
-          </p>
-          <div className="mt-3 rounded-xl bg-white/5 px-3 py-2">
+        <div
+          className={`mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-3 py-2 ${
+            planDetailsOpen ? "max-h-[22vh] overflow-y-auto" : ""
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-[#F2EDE5]">
+                {planConfirmed
+                  ? `进度 ${planTasks.filter((t) => t.status === "done").length}/${planTasks.length || "—"}`
+                  : "待确认"}
+              </p>
+              {!planDetailsOpen ? (
+                <p className="mt-0.5 truncate text-[11px] text-[#9C95A8]">
+                  {planConfirmed && planTasks.find((t) => t.status !== "done")
+                    ? `今日：${planTasks.find((t) => t.status !== "done")?.title}`
+                    : "导读与计划可展开查看"}
+                </p>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className="shrink-0 text-[11px] font-semibold text-[#F5C9A8]"
+              onClick={() => setPlanDetailsOpen((v) => !v)}
+            >
+              {planDetailsOpen ? "收起" : "详情"}
+            </button>
+          </div>
+          {!planDetailsOpen && !planConfirmed ? (
+            <button
+              type="button"
+              onClick={() => {
+                const tasks = derivePlanTasksFromLocalProfile(
+                  (user?.profile as Record<string, unknown> | undefined) || null,
+                );
+                setPlanTasks(tasks);
+                setPlanConfirmed(true);
+                setPlanDetailsOpen(false);
+                setMessagesByMode((prev) => ({
+                  ...prev,
+                  plan: [
+                    ...prev.plan,
+                    {
+                      role: "assistant",
+                      content: `好，计划已确认。我按你的自我短板与理想对象画像安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
+                    },
+                  ],
+                }));
+              }}
+              className="mt-2 w-full rounded-xl bg-[#F5C9A8] py-1.5 text-[11px] font-semibold text-[#0E0B1A]"
+            >
+              确认提升计划
+            </button>
+          ) : null}
+          {planDetailsOpen ? (
+            <>
+          <div className="mt-2 rounded-xl bg-white/5 px-3 py-2">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[11px] font-semibold text-[#F2EDE5]">计划导读</p>
               <button
@@ -878,6 +929,7 @@ export default function AITabPage() {
                 );
                 setPlanTasks(tasks);
                 setPlanConfirmed(true);
+                setPlanDetailsOpen(false);
                 setMessagesByMode((prev) => ({
                   ...prev,
                   plan: [
@@ -920,6 +972,8 @@ export default function AITabPage() {
               ))}
             </ul>
           )}
+            </>
+          ) : null}
         </div>
       )}
 

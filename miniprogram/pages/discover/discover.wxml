@@ -71,11 +71,23 @@
       <text>✧ {{coverageTip}}</text>
     </view>
 
-    <!-- Plan header -->
-    <view wx:if="{{aiMode === 'plan'}}" class="plan-card">
-      <text class="plan-title">{{planPageTitle}}</text>
-      <text class="plan-sub">{{planPhase === 'coaching' ? '先了解为何给你这份计划、怎么执行、完成后有什么好处，再按今日任务推进。不会对合拍候选人打分或改匹配状态。' : '确认前请先看清计划导读（为何选 / 怎么执行 / 完成后好处）与计划内容；确认后才会进入今日任务。不会对合拍候选人打分或改匹配状态。'}}</text>
-      <text wx:if="{{planDayIndex > 0}}" class="plan-day">提升计划第 {{planDayIndex}} 天</text>
+    <!-- Plan header: compact chrome; details expand on demand so chat keeps height -->
+    <view wx:if="{{aiMode === 'plan'}}" class="plan-card {{planDetailsOpen ? 'plan-card--open' : 'plan-card--compact'}}">
+      <view class="plan-chrome">
+        <view class="plan-chrome-text">
+          <text class="plan-chrome-title">{{planSummaryLine}}</text>
+          <text wx:if="{{planHintLine}}" class="plan-chrome-hint">{{planHintLine}}</text>
+        </view>
+        <text class="plan-chrome-toggle" bindtap="onTogglePlanDetails">{{planDetailsOpen ? '收起' : '详情'}}</text>
+      </view>
+      <view
+        wx:if="{{!planDetailsOpen && showConfirmPlan && planPhase !== 'coaching'}}"
+        class="confirm-plan-btn confirm-plan-btn--compact {{planConfirming || planDrafting || (!planItems.length && !planRationale) ? 'confirm-plan-btn--disabled' : ''}}"
+        bindtap="onConfirmPlan"
+      >
+        <text>{{planConfirming ? '确认中…' : '确认计划'}}</text>
+      </view>
+      <block wx:if="{{planDetailsOpen}}">
       <text wx:if="{{planDrafting}}" class="plan-drafting">正在生成计划预览…</text>
 
       <view wx:if="{{planRationale || planHowToExecute || planExpectedOutcomes.length}}" class="plan-intro">
@@ -185,6 +197,7 @@
           </view>
         </view>
       </view>
+      </block>
     </view>
 
     <!-- Ideal girlfriend setup -->

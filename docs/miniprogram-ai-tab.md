@@ -40,6 +40,8 @@
 
 ## 微信开发者工具本地验证
 
+GitHub / Cursor PR **不会**自动出现在微信正式版或体验版。必须在开发者工具里打开本仓库对应目录、切到功能分支后点「编译」。真机预览若仍是旧 UI，先清缓存再编，或重新上传体验版。
+
 1. 打开「微信开发者工具」→ 导入项目，目录选仓库内 `miniprogram/`（不要选仓库根目录）
 2. AppID：公共配置为 `touristappid`（可直接编译预览）。真机/上传在 `project.private.config.json` 覆盖为真实 AppID（当前团队调试可用 `wx6c4ac2c15f287956`）。**禁止**使用无效占位符 `__LOCAL_WECHAT_APPID__`，否则项目无法启动
 2b. WechatSI：根包与 ha2 均在 `app.json` 声明 `plugins.WechatSI`（`0.3.5` / `wx069ba97219f66d99`）。请用 private 真实 AppID 打开；未授权时 DevTools 会启动失败（可临时去掉 plugins 调试，此时只有「正在聆听…」无边说边出字）

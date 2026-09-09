@@ -59,11 +59,13 @@ Shared backend smoke is the default gate. After client-facing changes, spot-chec
 
 **Miniprogram (`miniprogram/`)**
 
+先在微信开发者工具打开 `miniprogram/`（ha2 则打开 `projects/`）并编译**当前功能分支**；正式版/体验版不会自动同步 GitHub。
+
 1. Login + tab shell (专属AI | 合拍 | 心动 | 我的)
 2. Onboard-chat / companion SSE readable Chinese (no mojibake)
 3. 合拍 / 收到的心动 use correct endpoints
 4. Voice overlay: 「我说完了」 keeps session open
-5. 提升计划：吸顶只有一行；点「详情」浮层可见计划导读后再确认；关闭浮层后对话区应明显变高
+5. 提升计划：吸顶只有一行（无大标题/无 6 条任务）；点「详情」浮层可见计划导读后再确认；关闭浮层后对话区应明显变高
 
 ## Related
 

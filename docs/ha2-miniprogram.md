@@ -3,6 +3,7 @@
 Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at `projects/miniprogram/`.
 
 - Open **`projects/`** in 微信开发者工具 (`miniprogramRoot: miniprogram/`)。不要打开仓库根目录。
+- GitHub PR 不会自动更新微信正式版/体验版：须在开发者工具编译当前功能分支后再预览；把 `/ha2` 网页当成小程序会看到未部署的旧 UI。
 - Public `project.config.json` uses `touristappid`；真实 AppID 写在 `project.private.config.json`（与根包约定一致）。
 - `app.json` 已声明 `plugins.WechatSI`（`wx069ba97219f66d99` @ `0.3.5`）供陪聊/倾听 **interim 流式字幕**。须用已在公众平台授权该插件的真实 AppID（`project.private.config.json`）打开；`touristappid` 未授权时会启动失败，可临时去掉 plugins 调试。
 - API base (`projects/miniprogram/config.ts`):

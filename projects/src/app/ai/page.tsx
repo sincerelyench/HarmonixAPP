@@ -758,24 +758,24 @@ export default function AITabPage() {
       }}
     >
       <header
-        className="relative z-10 flex shrink-0 items-center justify-between gap-3 px-5 pb-3"
+        className={`relative z-10 flex shrink-0 items-center justify-between gap-3 px-5 ${aiMode === "plan" ? "pb-1" : "pb-3"}`}
         style={{ paddingTop: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))" }}
       >
-        <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
-            <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
-          </div>
-          <div>
-            <h1 className="text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
-            {aiMode !== "plan" ? (
+        {aiMode !== "plan" ? (
+          <div className="flex items-center gap-3">
+            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
+              <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
+            </div>
+            <div>
+              <h1 className="text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
               <p className="text-[11px] text-[#9C95A8]">
                 {aiMode === "archive"
                   ? "围绕六个方面慢慢了解你"
                   : "文字 + 语音随时聊"}
               </p>
-            ) : null}
+            </div>
           </div>
-        </div>
+        ) : null}
       </header>
 
       {/* Mode switcher */}

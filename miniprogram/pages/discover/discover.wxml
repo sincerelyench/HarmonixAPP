@@ -3,8 +3,8 @@
   <!-- Main AI Tab surface -->
   <view class="main-bg" wx:if="{{!voiceOpen}}">
 
-    <view class="top-nav" style="padding-top: {{statusBarHeight}}px">
-      <view class="top-nav-inner">
+    <view class="top-nav {{aiMode === 'plan' ? 'top-nav--plan' : ''}}" style="padding-top: {{statusBarHeight}}px">
+      <view wx:if="{{aiMode !== 'plan'}}" class="top-nav-inner">
         <view class="top-nav-titles">
           <text class="top-nav-title">{{headerTitle}}</text>
           <text class="top-nav-subtitle">{{greeting}} · {{llmStatus}}</text>
@@ -86,7 +86,12 @@
       </view>
     </view>
 
-    <view wx:if="{{aiMode === 'plan' && planDetailsOpen}}" class="plan-sheet-mask" bindtap="onClosePlanDetails">
+    <view
+      wx:if="{{aiMode === 'plan' && planDetailsOpen}}"
+      class="plan-sheet-mask"
+      catchtouchmove="noop"
+      bindtap="onClosePlanDetails"
+    >
       <view class="plan-sheet" catchtap="noop">
         <view class="plan-sheet-hd">
           <text class="plan-sheet-title">计划详情</text>

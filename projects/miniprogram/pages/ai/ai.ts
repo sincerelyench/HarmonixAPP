@@ -387,8 +387,9 @@ Page({
       Object.assign(patch, this._planChromePatch({
         planConfirmed: this.data.planConfirmed,
         planTasks: this.data.planTasks,
-        planDetailsOpen: this.data.planDetailsOpen,
+        planDetailsOpen: false,
       }))
+      patch.planDetailsOpen = false
     }
     this.setData(patch)
     if (mode === 'archive') this._refreshArchiveProgress(messages)

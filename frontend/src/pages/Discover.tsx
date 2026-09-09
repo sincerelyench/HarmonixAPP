@@ -548,11 +548,12 @@ export function DiscoverPage() {
 
   return (
     <div className="relative h-full flex flex-col" style={{ background: "#F4F6FA" }}>
-      {/* Header */}
+      {/* Header — plan mode drops the title row so chat keeps the viewport */}
+      {aiMode !== "plan" ? (
       <div className="flex items-center justify-between px-4 pt-2 pb-1 shrink-0">
         <p className="text-base font-bold text-slate-800">{headerTitle}</p>
         <div className="flex items-center gap-2">
-          {aiMode !== "plan" && aiMode !== "ideal_girlfriend" && (
+          {aiMode !== "ideal_girlfriend" && (
             <button
               type="button"
               onClick={openVoiceForMode}
@@ -573,6 +574,7 @@ export function DiscoverPage() {
           )}
         </div>
       </div>
+      ) : null}
 
       {/* Mode switcher */}
       <div className="px-3 py-2 shrink-0">

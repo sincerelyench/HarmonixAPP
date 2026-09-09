@@ -69,6 +69,35 @@
   margin: 0 32rpx 12rpx;
   flex-shrink: 0;
   padding: 12rpx 20rpx;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1rpx solid var(--border-soft);
+  border-radius: 24rpx;
+}
+.plan-sheet-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.plan-sheet {
+  height: 50vh;
+  background: #1A1430;
+  border-radius: 32rpx 32rpx 0 0;
+  padding: 28rpx 32rpx 24rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+.plan-sheet-scroll {
+  flex: 1;
+  height: 0;
+  min-height: 200rpx;
 }
 .plan-chrome {
   display: flex;
@@ -99,28 +128,6 @@
   background: #F5C9A8;
   padding: 6rpx 16rpx;
   border-radius: 999rpx;
-}
-.plan-sheet-mask {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-  z-index: 40;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
-.plan-sheet {
-  max-height: 55vh;
-  background: #1A1430;
-  border-radius: 32rpx 32rpx 0 0;
-  padding: 28rpx 32rpx 40rpx;
-  box-sizing: border-box;
-}
-.plan-sheet-scroll {
-  max-height: 48vh;
 }
 .plan-sheet-hd {
   display: flex;

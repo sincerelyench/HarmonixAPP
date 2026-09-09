@@ -1,6 +1,6 @@
 <view class="page">
-  <nav-bar title="专属AI" />
-  <view class="header">
+  <nav-bar title="{{aiMode === 'plan' ? '提升计划' : '专属AI'}}" />
+  <view class="header" wx:if="{{aiMode !== 'plan'}}">
     <view>
       <text class="h1">{{headerTitle}}</text>
       <text wx:if="{{headerSub}}" class="muted">{{headerSub}}</text>
@@ -41,7 +41,7 @@
     <text>✧ {{coverageTip}}</text>
   </view>
 
-  <view class="plan-box card plan-box--compact" wx:if="{{aiMode === 'plan'}}">
+  <view class="plan-box plan-box--compact" wx:if="{{aiMode === 'plan'}}">
     <view class="plan-chrome">
       <text class="plan-chrome-title">{{planSummaryLine}}</text>
       <view class="plan-chrome-actions">
@@ -232,7 +232,12 @@
     </view>
   </block>
 
-  <view wx:if="{{aiMode === 'plan' && planDetailsOpen}}" class="plan-sheet-mask" bindtap="onClosePlanDetails">
+  <view
+    wx:if="{{aiMode === 'plan' && planDetailsOpen}}"
+    class="plan-sheet-mask"
+    catchtouchmove="noop"
+    bindtap="onClosePlanDetails"
+  >
     <view class="plan-sheet" catchtap="noop">
       <view class="plan-sheet-hd">
         <text class="plan-sheet-title">计划详情</text>

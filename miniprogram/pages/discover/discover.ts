@@ -400,6 +400,7 @@ Page({
       chatStreaming: false,
       chatDraft: '',
       planConfirming: false,
+      planDetailsOpen: false,
       headerTitle:
         mode === 'archive'
           ? '完善档案'

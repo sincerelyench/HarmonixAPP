@@ -25,7 +25,7 @@ Purpose: ultra-compact context for agents before coding.
     - Archive complete: free-form emotional support / 心理按摩 OK
   - 提升计划 (chip; page title 吸引力和关系提升计划): discover → **plan preview** → confirm → **tasks + progress** → coaching
     - **计划导读（why/how/benefits）**：进入提升计划主界面先展示「为何给你这份计划」（`rationale`）、「怎么执行」（`how_to_execute`）、「完成后有什么好处」（`expected_outcomes`）；可「知道了」收起，仍可展开。确认前与 coaching 阶段均可见。
-    - **AI Tab 吸顶**：固定区只留一行（待确认 / 进度 + 确认/详情），计划模式不再重复页标题。导读与任务在「详情」浮层中查看，不占对话高度。确认后仍默认只留这一行。小程序须在开发者工具编译当前分支才会看到该布局（微信体验版不会自动吃 GitHub）。
+    - **AI Tab 吸顶**：提升计划介绍**默认收起**，只留一行「提升计划 · 展开介绍」。点展开后出现摘要 + 确认/详情；点「收起介绍」关掉导读/任务浮层并把高度还给对话。导读仍在「详情」浮层（why/how/benefits）。小程序须编译当前功能分支才会看到（微信体验版不会自动吃 GitHub）。
     - **确认前预览**：计划内容（步骤/任务）+ 上述导读字段；`POST /improvement/draft` 生成预览，`POST /improvement/confirm` 才进入 coaching / 今日任务
     - **初始目标/任务血缘**：自我画像短板 + 吸引理想对象所需特质（确定性派生优先；LLM 可润色，不可打匹配分/改状态）
     - **今日任务**：确认后按进度确定性选出（pending→partial→blocked）；打开会话时 AI 主动注入当日简报；用户可反馈 已完成/部分完成/卡住了 + 笔记（`PATCH /improvement/tasks/{id}`）

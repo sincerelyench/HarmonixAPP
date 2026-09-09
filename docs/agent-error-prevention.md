@@ -320,7 +320,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - 根包：开发者工具导入 **`miniprogram/`**；ha2：导入 **`projects/`**（`miniprogramRoot: miniprogram/`）。不要开仓库根。
   - 编译 **本功能分支**（当前为 `cursor/compact-plan-header-bf20`），清缓存后再预览；体验版必须重新上传才会变。
   - 计划详情浮层：`position:fixed; z-index:1000` + 明确 `height`（如 `50vh`）；`scroll-view` 用 `height:0; flex:1`，不要只写 `max-height`。
-  - 吸顶只留一行摘要（待确认/进度 + 确认/详情）；导读与任务默认不渲染，点「详情」才打开浮层。
+  - 吸顶默认收起（「展开介绍」）；展开后才出现待确认/进度 + 确认/详情。点「收起介绍」关掉浮层。导读与任务不得放进 flex 文档流，必须 `wx:if` 包在 `position:fixed` 浮层里。
 
 ### 11) Mistake: custom tab bar switched to page not present in `tabBar.list`
 

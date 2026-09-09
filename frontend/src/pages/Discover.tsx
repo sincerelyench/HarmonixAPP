@@ -157,6 +157,7 @@ export function DiscoverPage() {
   const [planExpectedOutcomes, setPlanExpectedOutcomes] = useState<string[]>([]);
   const [planIntroCollapsed, setPlanIntroCollapsed] = useState(true);
   const [planDetailsOpen, setPlanDetailsOpen] = useState(false);
+  const [planPanelCollapsed, setPlanPanelCollapsed] = useState(true);
   const [planDrafting, setPlanDrafting] = useState(false);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [showHistory, setShowHistory] = useState(false);
@@ -504,6 +505,7 @@ export function DiscoverPage() {
       }
       pushToast("success", "提升计划已确认，今日任务已安排");
       setPlanDetailsOpen(false);
+      setPlanPanelCollapsed(true);
       await loadPlan();
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "确认失败");
@@ -583,7 +585,13 @@ export function DiscoverPage() {
             <button
               key={mode}
               type="button"
-              onClick={() => setAiMode(mode)}
+              onClick={() => {
+                setAiMode(mode);
+                if (mode === "plan") {
+                  setPlanPanelCollapsed(true);
+                  setPlanDetailsOpen(false);
+                }
+              }}
               className="flex-1 py-2 rounded-full text-[10px] sm:text-xs font-semibold transition leading-tight px-0.5"
               style={
                 aiMode === mode
@@ -653,7 +661,11 @@ export function DiscoverPage() {
       {aiMode === "plan" && (
         <div className="mx-4 mb-2 px-3 py-1.5 rounded-2xl bg-white shadow-sm shrink-0">
           <div className="flex items-center gap-2">
-            <p className="min-w-0 flex-1 text-xs font-semibold text-slate-800 truncate">{planSummaryLine}</p>
+            <p className="min-w-0 flex-1 text-xs font-semibold text-slate-800 truncate">
+              {planPanelCollapsed ? "提升计划" : planSummaryLine}
+            </p>
+            {!planPanelCollapsed ? (
+              <>
             {(planPhase === "awaiting_confirm" || proposedFocus.length > 0) && planPhase !== "coaching" ? (
               <button
                 type="button"
@@ -668,9 +680,28 @@ export function DiscoverPage() {
             <button
               type="button"
               className="shrink-0 text-[11px] font-semibold text-[#8B3A3A]"
-              onClick={() => setPlanDetailsOpen(true)}
+              onClick={() => {
+                setPlanPanelCollapsed(false);
+                setPlanDetailsOpen(true);
+              }}
             >
               详情
+            </button>
+              </>
+            ) : null}
+            <button
+              type="button"
+              className="shrink-0 text-[11px] font-semibold text-[#8B3A3A]"
+              onClick={() => {
+                const next = !planPanelCollapsed;
+                setPlanPanelCollapsed(next);
+                if (next) {
+                  setPlanDetailsOpen(false);
+                  setPlanIntroCollapsed(true);
+                }
+              }}
+            >
+              {planPanelCollapsed ? "展开介绍" : "收起介绍"}
             </button>
           </div>
         </div>
@@ -862,15 +893,28 @@ export function DiscoverPage() {
             role="dialog"
             aria-label="计划详情"
           >
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex items-center justify-between gap-2">
               <p className="text-sm font-semibold text-slate-800">计划详情</p>
-              <button
-                type="button"
-                className="text-[11px] font-semibold text-[#8B3A3A]"
-                onClick={() => setPlanDetailsOpen(false)}
-              >
-                关闭
-              </button>
+              <div className="flex shrink-0 items-center gap-3">
+                <button
+                  type="button"
+                  className="text-[11px] font-semibold text-[#8B3A3A]"
+                  onClick={() => {
+                    setPlanPanelCollapsed(true);
+                    setPlanDetailsOpen(false);
+                    setPlanIntroCollapsed(true);
+                  }}
+                >
+                  收起介绍
+                </button>
+                <button
+                  type="button"
+                  className="text-[11px] font-semibold text-[#8B3A3A]"
+                  onClick={() => setPlanDetailsOpen(false)}
+                >
+                  关闭
+                </button>
+              </div>
             </div>
             {planDrafting ? (
               <p className="text-[11px] text-[#8B3A3A] mb-2">正在生成计划预览…</p>

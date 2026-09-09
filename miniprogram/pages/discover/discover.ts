@@ -178,6 +178,7 @@ Page({
     planExpectedOutcomes: [] as string[],
     planIntroCollapsed: true,
     planDetailsOpen: false,
+    planPanelCollapsed: true,
     planSummaryLine: '待确认',
     planHintLine: '',
     planDrafting: false,
@@ -401,6 +402,7 @@ Page({
       chatDraft: '',
       planConfirming: false,
       planDetailsOpen: false,
+      planPanelCollapsed: true,
       headerTitle:
         mode === 'archive'
           ? '完善档案'
@@ -582,6 +584,7 @@ Page({
         planExpectedOutcomes: session.expected_outcomes ?? [],
         planIntroCollapsed: true,
         planDetailsOpen: false,
+        planPanelCollapsed: true,
         showConfirmPlan: session.phase === 'awaiting_confirm' || (session.proposed_focus?.length ?? 0) > 0,
         chatMessages: msgs,
         ...this._planChromePatch({
@@ -889,6 +892,7 @@ Page({
 
   onOpenPlanDetails() {
     this.setData({
+      planPanelCollapsed: false,
       planDetailsOpen: true,
       ...this._planChromePatch({ planDetailsOpen: true }),
     })
@@ -897,6 +901,24 @@ Page({
   onClosePlanDetails() {
     this.setData({
       planDetailsOpen: false,
+      ...this._planChromePatch({ planDetailsOpen: false }),
+    })
+  },
+
+  onTogglePlanPanel() {
+    const next = !this.data.planPanelCollapsed
+    this.setData({
+      planPanelCollapsed: next,
+      planDetailsOpen: next ? false : this.data.planDetailsOpen,
+      planIntroCollapsed: next ? true : this.data.planIntroCollapsed,
+    })
+  },
+
+  onCollapsePlanIntro() {
+    this.setData({
+      planPanelCollapsed: true,
+      planDetailsOpen: false,
+      planIntroCollapsed: true,
       ...this._planChromePatch({ planDetailsOpen: false }),
     })
   },

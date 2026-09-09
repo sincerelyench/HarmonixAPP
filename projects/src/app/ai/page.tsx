@@ -93,6 +93,7 @@ export default function AITabPage() {
   const [planTasks, setPlanTasks] = useState<LocalPlanTask[]>([]);
   const [planIntroCollapsed, setPlanIntroCollapsed] = useState(true);
   const [planDetailsOpen, setPlanDetailsOpen] = useState(false);
+  const [planPanelCollapsed, setPlanPanelCollapsed] = useState(true);
   const planIntro = derivePlanIntroFromLocalProfile(
     (user?.profile as Record<string, unknown> | undefined) || null,
     planTasks.length || 3,
@@ -674,6 +675,10 @@ export default function AITabPage() {
       setLiveCaption("");
       setIsRecording(false);
       setAiMode(mode);
+      if (mode === "plan") {
+        setPlanPanelCollapsed(true);
+        setPlanDetailsOpen(false);
+      }
     },
     [aiMode, dropEmptyVoiceBubble],
   );
@@ -702,6 +707,7 @@ export default function AITabPage() {
     setPlanTasks(tasks);
     setPlanConfirmed(true);
     setPlanDetailsOpen(false);
+    setPlanPanelCollapsed(true);
     setMessagesByMode((prev) => ({
       ...prev,
       plan: [
@@ -830,10 +836,14 @@ export default function AITabPage() {
         <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-3 py-1.5">
           <div className="flex items-center gap-2">
             <p className="min-w-0 flex-1 truncate text-xs font-semibold text-[#F2EDE5]">
-              {planConfirmed
-                ? `进度 ${planTasks.filter((t) => t.status === "done").length}/${planTasks.length || "—"}`
-                : "待确认"}
+              {planPanelCollapsed
+                ? "提升计划"
+                : planConfirmed
+                  ? `进度 ${planTasks.filter((t) => t.status === "done").length}/${planTasks.length || "—"}`
+                  : "待确认"}
             </p>
+            {!planPanelCollapsed ? (
+              <>
             {!planConfirmed ? (
               <button
                 type="button"
@@ -846,9 +856,28 @@ export default function AITabPage() {
             <button
               type="button"
               className="shrink-0 text-[11px] font-semibold text-[#F5C9A8]"
-              onClick={() => setPlanDetailsOpen(true)}
+              onClick={() => {
+                setPlanPanelCollapsed(false);
+                setPlanDetailsOpen(true);
+              }}
             >
               详情
+            </button>
+              </>
+            ) : null}
+            <button
+              type="button"
+              className="shrink-0 text-[11px] font-semibold text-[#F5C9A8]"
+              onClick={() => {
+                const next = !planPanelCollapsed;
+                setPlanPanelCollapsed(next);
+                if (next) {
+                  setPlanDetailsOpen(false);
+                  setPlanIntroCollapsed(true);
+                }
+              }}
+            >
+              {planPanelCollapsed ? "展开介绍" : "收起介绍"}
             </button>
           </div>
         </div>
@@ -1258,15 +1287,28 @@ export default function AITabPage() {
             role="dialog"
             aria-label="计划详情"
           >
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex items-center justify-between gap-2">
               <p className="text-sm font-semibold text-[#F2EDE5]">计划详情</p>
-              <button
-                type="button"
-                className="text-[11px] font-semibold text-[#F5C9A8]"
-                onClick={() => setPlanDetailsOpen(false)}
-              >
-                关闭
-              </button>
+              <div className="flex shrink-0 items-center gap-3">
+                <button
+                  type="button"
+                  className="text-[11px] font-semibold text-[#F5C9A8]"
+                  onClick={() => {
+                    setPlanPanelCollapsed(true);
+                    setPlanDetailsOpen(false);
+                    setPlanIntroCollapsed(true);
+                  }}
+                >
+                  收起介绍
+                </button>
+                <button
+                  type="button"
+                  className="text-[11px] font-semibold text-[#F5C9A8]"
+                  onClick={() => setPlanDetailsOpen(false)}
+                >
+                  关闭
+                </button>
+              </div>
             </div>
             <div className="rounded-xl bg-white/5 px-3 py-2">
               <div className="flex items-center justify-between gap-2">

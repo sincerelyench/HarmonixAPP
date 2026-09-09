@@ -93,6 +93,7 @@ Page({
     planTasks: [] as LocalPlanTask[],
     planIntroCollapsed: true,
     planDetailsOpen: false,
+    planPanelCollapsed: true,
     planSummaryLine: '待确认',
     planHintLine: '',
     planWhy: '',
@@ -390,6 +391,7 @@ Page({
         planDetailsOpen: false,
       }))
       patch.planDetailsOpen = false
+      patch.planPanelCollapsed = true
     }
     this.setData(patch)
     if (mode === 'archive') this._refreshArchiveProgress(messages)
@@ -702,6 +704,7 @@ Page({
       planHow: intro.how,
       planBenefits: intro.benefits,
       planDetailsOpen: false,
+      planPanelCollapsed: true,
       messagesByMode: byMode,
       messages: byMode[mode],
       ...this._planChromePatch({
@@ -714,6 +717,7 @@ Page({
 
   onOpenPlanDetails() {
     this.setData({
+      planPanelCollapsed: false,
       planDetailsOpen: true,
       ...this._planChromePatch({ planDetailsOpen: true }),
     })
@@ -722,6 +726,24 @@ Page({
   onClosePlanDetails() {
     this.setData({
       planDetailsOpen: false,
+      ...this._planChromePatch({ planDetailsOpen: false }),
+    })
+  },
+
+  onTogglePlanPanel() {
+    const next = !this.data.planPanelCollapsed
+    this.setData({
+      planPanelCollapsed: next,
+      planDetailsOpen: next ? false : this.data.planDetailsOpen,
+      planIntroCollapsed: next ? true : this.data.planIntroCollapsed,
+    })
+  },
+
+  onCollapsePlanIntro() {
+    this.setData({
+      planPanelCollapsed: true,
+      planDetailsOpen: false,
+      planIntroCollapsed: true,
       ...this._planChromePatch({ planDetailsOpen: false }),
     })
   },

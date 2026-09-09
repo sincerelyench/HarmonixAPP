@@ -715,6 +715,13 @@
   justify-content: space-between;
   align-items: center;
   margin-bottom: 16rpx;
+  gap: 16rpx;
+}
+.plan-sheet-hd-actions {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  flex-shrink: 0;
 }
 .plan-sheet-title {
   font-size: 28rpx;

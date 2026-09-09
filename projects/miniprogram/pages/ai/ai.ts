@@ -91,8 +91,8 @@ Page({
     scrollInto: '',
     planConfirmed: false,
     planTasks: [] as LocalPlanTask[],
-    planIntroCollapsed: false,
-    planDetailsOpen: true,
+    planIntroCollapsed: true,
+    planDetailsOpen: false,
     planSummaryLine: '待确认',
     planHintLine: '',
     planWhy: '',
@@ -351,7 +351,7 @@ Page({
             : '助手陪伴'
     const headerSub =
       mode === 'plan'
-        ? '按进度推进，细节可展开'
+        ? ''
         : mode === 'ideal_girlfriend'
           ? copy.pageTitle
           : mode === 'archive'
@@ -711,13 +711,21 @@ Page({
     })
   },
 
-  onTogglePlanDetails() {
-    const next = !this.data.planDetailsOpen
+  onOpenPlanDetails() {
     this.setData({
-      planDetailsOpen: next,
-      ...this._planChromePatch({ planDetailsOpen: next }),
+      planDetailsOpen: true,
+      ...this._planChromePatch({ planDetailsOpen: true }),
     })
   },
+
+  onClosePlanDetails() {
+    this.setData({
+      planDetailsOpen: false,
+      ...this._planChromePatch({ planDetailsOpen: false }),
+    })
+  },
+
+  noop() {},
 
   onTogglePlanIntro() {
     this.setData({ planIntroCollapsed: !this.data.planIntroCollapsed })

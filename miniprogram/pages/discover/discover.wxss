@@ -638,15 +638,11 @@
 
 .plan-card {
   margin: 0 32rpx 16rpx;
-  padding: 16rpx 20rpx;
+  padding: 12rpx 20rpx;
   border-radius: 24rpx;
   background: #ffffff;
   box-shadow: 0 4rpx 16rpx rgba(15,23,42,0.06);
   flex-shrink: 0;
-}
-.plan-card--open {
-  max-height: 22vh;
-  overflow-y: auto;
 }
 .plan-chrome {
   display: flex;
@@ -654,32 +650,67 @@
   justify-content: space-between;
   gap: 16rpx;
 }
-.plan-chrome-text { min-width: 0; flex: 1; }
 .plan-chrome-title {
-  display: block;
+  flex: 1;
+  min-width: 0;
   font-size: 24rpx;
   font-weight: 700;
   color: #1e293b;
-}
-.plan-chrome-hint {
-  display: block;
-  margin-top: 4rpx;
-  font-size: 22rpx;
-  color: #94a3b8;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.plan-chrome-actions {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  flex-shrink: 0;
+}
+.plan-chrome-confirm {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #C4786B, #8B3A3A);
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+}
+.plan-chrome-confirm--disabled { opacity: 0.4; }
 .plan-chrome-toggle {
   flex-shrink: 0;
   font-size: 22rpx;
   font-weight: 600;
   color: #8B3A3A;
 }
-.confirm-plan-btn--compact {
-  margin-top: 12rpx;
-  padding: 12rpx;
-  font-size: 22rpx;
+.plan-sheet-mask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 40;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.plan-sheet {
+  max-height: 55vh;
+  background: #ffffff;
+  border-radius: 32rpx 32rpx 0 0;
+  padding: 24rpx 28rpx 36rpx;
+  box-sizing: border-box;
+}
+.plan-sheet-scroll { max-height: 48vh; }
+.plan-sheet-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16rpx;
+}
+.plan-sheet-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #1e293b;
 }
 .plan-card--ig-edit {
   flex: 1;

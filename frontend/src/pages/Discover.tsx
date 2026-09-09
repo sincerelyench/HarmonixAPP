@@ -155,8 +155,8 @@ export function DiscoverPage() {
   const [planRationale, setPlanRationale] = useState("");
   const [planHowToExecute, setPlanHowToExecute] = useState("");
   const [planExpectedOutcomes, setPlanExpectedOutcomes] = useState<string[]>([]);
-  const [planIntroCollapsed, setPlanIntroCollapsed] = useState(false);
-  const [planDetailsOpen, setPlanDetailsOpen] = useState(true);
+  const [planIntroCollapsed, setPlanIntroCollapsed] = useState(true);
+  const [planDetailsOpen, setPlanDetailsOpen] = useState(false);
   const [planDrafting, setPlanDrafting] = useState(false);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [showHistory, setShowHistory] = useState(false);
@@ -278,7 +278,7 @@ export function DiscoverPage() {
           localStorage.getItem(`plan_intro_collapsed_${session.session_id}`) === "1",
         );
       }
-      setPlanDetailsOpen(session.phase !== "coaching");
+      setPlanDetailsOpen(false);
       if (profile?.growth_plan?.length) setGrowthPlan(profile.growth_plan);
       else if (session.plan_items?.length) setGrowthPlan(session.plan_items);
 
@@ -545,11 +545,6 @@ export function DiscoverPage() {
         ? `第 ${planDayIndex} 天 · 进度 ${planDoneCount}/${planTotalCount || "—"}`
         : `进度 ${planDoneCount}/${planTotalCount || "—"}`
       : "待确认";
-  const planHintLine = !planDetailsOpen
-    ? planPhase === "coaching" && planTodayTasks[0]
-      ? `今日：${planTodayTasks[0].title}`
-      : "导读与计划可展开查看"
-    : "";
 
   return (
     <div className="relative h-full flex flex-col" style={{ background: "#F4F6FA" }}>
@@ -654,198 +649,28 @@ export function DiscoverPage() {
       )}
 
       {aiMode === "plan" && (
-        <div
-          className={`mx-4 mb-2 px-3 py-2 rounded-2xl bg-white shadow-sm shrink-0 ${
-            planDetailsOpen ? "max-h-[22vh] overflow-y-auto" : ""
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-slate-800 truncate">{planSummaryLine}</p>
-              {planHintLine ? (
-                <p className="text-[11px] text-slate-400 truncate mt-0.5">{planHintLine}</p>
-              ) : null}
-            </div>
-            <button
-              type="button"
-              className="shrink-0 text-[11px] font-semibold text-[#8B3A3A]"
-              onClick={() => setPlanDetailsOpen((v) => !v)}
-            >
-              {planDetailsOpen ? "收起" : "详情"}
-            </button>
-          </div>
-          {!planDetailsOpen &&
-          (planPhase === "awaiting_confirm" || proposedFocus.length > 0) &&
-          planPhase !== "coaching" ? (
-            <button
-              type="button"
-              disabled={confirming || planDrafting || !planSessionId || (!planItems.length && !planRationale)}
-              onClick={() => void handleConfirmPlan()}
-              className="mt-2 w-full py-1.5 rounded-xl text-[11px] font-semibold text-white disabled:opacity-40"
-              style={{ background: "linear-gradient(135deg, #C4786B, #8B3A3A)" }}
-            >
-              {confirming ? "确认中…" : "确认计划"}
-            </button>
-          ) : null}
-          {planDetailsOpen && planDrafting ? (
-            <p className="text-[11px] text-[#8B3A3A] mt-2">正在生成计划预览…</p>
-          ) : null}
-          {planDetailsOpen && (planRationale || planHowToExecute || planExpectedOutcomes.length > 0) && (
-            <div className="mt-2 rounded-xl border border-[#f1e4e0] bg-[#fffaf8] px-3 py-2">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-bold text-slate-700">计划导读</p>
-                <button
-                  type="button"
-                  className="text-[11px] font-semibold text-[#8B3A3A]"
-                  onClick={() => {
-                    const next = !planIntroCollapsed;
-                    setPlanIntroCollapsed(next);
-                    if (planSessionId) {
-                      localStorage.setItem(
-                        `plan_intro_collapsed_${planSessionId}`,
-                        next ? "1" : "0",
-                      );
-                    }
-                  }}
-                >
-                  {planIntroCollapsed ? "展开" : "收起"}
-                </button>
-              </div>
-              {planIntroCollapsed ? (
-                <p className="text-[11px] text-slate-400 mt-1">
-                  为何选这份计划 · 怎么执行 · 完成后有什么好处
-                </p>
-              ) : (
-                <div className="mt-2 space-y-2">
-                  {planRationale ? (
-                    <div className="rounded-lg bg-white/80 px-2.5 py-2">
-                      <p className="text-[11px] font-bold text-slate-700 mb-1">为何给你这份计划</p>
-                      <p className="text-[11px] text-slate-500 leading-relaxed whitespace-pre-wrap">
-                        {planRationale}
-                      </p>
-                    </div>
-                  ) : null}
-                  {planHowToExecute ? (
-                    <div className="rounded-lg bg-white/80 px-2.5 py-2">
-                      <p className="text-[11px] font-bold text-slate-700 mb-1">怎么执行</p>
-                      <p className="text-[11px] text-slate-500 leading-relaxed whitespace-pre-wrap">
-                        {planHowToExecute}
-                      </p>
-                    </div>
-                  ) : null}
-                  {planExpectedOutcomes.length > 0 ? (
-                    <div>
-                      <p className="text-[11px] font-bold text-slate-700 mb-1">完成后有什么好处</p>
-                      <ul className="space-y-1">
-                        {planExpectedOutcomes.map((item, i) => (
-                          <li key={i} className="text-[11px] text-slate-600 flex gap-2">
-                            <span className="text-[#C4786B]">·</span>
-                            <span>{item}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="w-full py-1.5 rounded-lg text-[11px] font-semibold text-[#8B3A3A] border border-[#e7c9c2]"
-                    onClick={() => {
-                      setPlanIntroCollapsed(true);
-                      if (planSessionId) {
-                        localStorage.setItem(`plan_intro_collapsed_${planSessionId}`, "1");
-                      }
-                    }}
-                  >
-                    知道了
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-          {planDetailsOpen && proposedFocus.length > 0 && planPhase !== "coaching" ? (
-            <div className="mt-2">
-              <p className="text-[11px] font-bold text-slate-700 mb-1">提升方向</p>
-              <ul className="space-y-1.5">
-                {proposedFocus.map((f) => (
-                  <li key={f.key} className="text-[11px] text-slate-600">
-                    <span className="font-semibold text-slate-700">{f.title}</span>
-                    {f.reason ? (
-                      <span className="block text-slate-400 mt-0.5">{f.reason}</span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {planDetailsOpen && (growthPlan.length > 0 || planItems.length > 0) && (
-            <div className="mt-2">
-              <p className="text-[11px] font-bold text-slate-700 mb-1">计划内容</p>
-              <ul className="space-y-1">
-                {(planItems.length ? planItems : growthPlan).slice(0, 8).map((item, i) => (
-                  <li key={i} className="text-xs text-slate-600 flex gap-2">
-                    <span className="text-[#C4786B] font-bold">{i + 1}</span>
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {planDetailsOpen && planPhase !== "coaching" && planTasks.length > 0 ? (
-            <div className="mt-2">
-              <p className="text-[11px] font-bold text-slate-700 mb-1">练习步骤预览</p>
-              <ul className="space-y-1">
-                {planTasks.slice(0, 6).map((task) => (
-                  <li key={task.id} className="text-[11px] text-slate-600">
-                    <span className="font-semibold">{task.title}</span>
-                    {task.detail ? (
-                      <span className="block text-slate-400 mt-0.5">{task.detail}</span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {planDetailsOpen &&
-          (planPhase === "awaiting_confirm" || proposedFocus.length > 0) &&
-          planPhase !== "coaching" ? (
-            <div className="mt-2 space-y-2">
+        <div className="mx-4 mb-2 px-3 py-1.5 rounded-2xl bg-white shadow-sm shrink-0">
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 text-xs font-semibold text-slate-800 truncate">{planSummaryLine}</p>
+            {(planPhase === "awaiting_confirm" || proposedFocus.length > 0) && planPhase !== "coaching" ? (
               <button
                 type="button"
                 disabled={confirming || planDrafting || !planSessionId || (!planItems.length && !planRationale)}
                 onClick={() => void handleConfirmPlan()}
-                className="w-full py-2 rounded-xl text-xs font-semibold text-white disabled:opacity-40"
+                className="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40"
                 style={{ background: "linear-gradient(135deg, #C4786B, #8B3A3A)" }}
               >
-                {confirming ? "确认中…" : "确认计划"}
+                {confirming ? "确认中…" : "确认"}
               </button>
-              <button
-                type="button"
-                disabled={confirming || planDrafting || !planSessionId}
-                onClick={() => void handleRegeneratePlan()}
-                className="w-full py-2 rounded-xl text-xs font-semibold text-[#8B3A3A] border border-[#e7c9c2] disabled:opacity-40"
-              >
-                {planDrafting ? "生成中…" : "重新生成预览"}
-              </button>
-            </div>
-          ) : null}
-          {planDetailsOpen ? (
-            <ImprovementTasksPanel
-              sessionId={planSessionId}
-              phase={planPhase}
-              tasks={planTasks}
-              todayTasks={planTodayTasks}
-              dayIndex={planDayIndex}
-              dailyBrief={planDailyBrief}
-              progress={planProgress}
-              onUpdated={(tasks, progress, extras) => {
-                setPlanTasks(tasks);
-                setPlanProgress(progress);
-                if (extras?.today_tasks) setPlanTodayTasks(extras.today_tasks);
-                if (typeof extras?.day_index === "number") setPlanDayIndex(extras.day_index);
-                if (extras?.daily_brief !== undefined) setPlanDailyBrief(extras.daily_brief ?? null);
-              }}
-            />
-          ) : null}
+            ) : null}
+            <button
+              type="button"
+              className="shrink-0 text-[11px] font-semibold text-[#8B3A3A]"
+              onClick={() => setPlanDetailsOpen(true)}
+            >
+              详情
+            </button>
+          </div>
         </div>
       )}
 
@@ -1022,6 +847,175 @@ export function DiscoverPage() {
           </div>
         </div>
       )}
+
+      {aiMode === "plan" && planDetailsOpen ? (
+        <div
+          className="absolute inset-0 z-30 flex flex-col justify-end bg-black/40"
+          onClick={() => setPlanDetailsOpen(false)}
+          role="presentation"
+        >
+          <div
+            className="max-h-[50vh] overflow-y-auto rounded-t-3xl bg-white px-4 py-4"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label="计划详情"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <p className="text-sm font-semibold text-slate-800">计划详情</p>
+              <button
+                type="button"
+                className="text-[11px] font-semibold text-[#8B3A3A]"
+                onClick={() => setPlanDetailsOpen(false)}
+              >
+                关闭
+              </button>
+            </div>
+            {planDrafting ? (
+              <p className="text-[11px] text-[#8B3A3A] mb-2">正在生成计划预览…</p>
+            ) : null}
+            {(planRationale || planHowToExecute || planExpectedOutcomes.length > 0) && (
+              <div className="rounded-xl border border-[#f1e4e0] bg-[#fffaf8] px-3 py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold text-slate-700">计划导读</p>
+                  <button
+                    type="button"
+                    className="text-[11px] font-semibold text-[#8B3A3A]"
+                    onClick={() => {
+                      const next = !planIntroCollapsed;
+                      setPlanIntroCollapsed(next);
+                      if (planSessionId) {
+                        localStorage.setItem(
+                          `plan_intro_collapsed_${planSessionId}`,
+                          next ? "1" : "0",
+                        );
+                      }
+                    }}
+                  >
+                    {planIntroCollapsed ? "展开" : "收起"}
+                  </button>
+                </div>
+                {planIntroCollapsed ? (
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    为何选这份计划 · 怎么执行 · 完成后有什么好处
+                  </p>
+                ) : (
+                  <div className="mt-2 space-y-2">
+                    {planRationale ? (
+                      <div className="rounded-lg bg-white/80 px-2.5 py-2">
+                        <p className="text-[11px] font-bold text-slate-700 mb-1">为何给你这份计划</p>
+                        <p className="text-[11px] text-slate-500 leading-relaxed whitespace-pre-wrap">
+                          {planRationale}
+                        </p>
+                      </div>
+                    ) : null}
+                    {planHowToExecute ? (
+                      <div className="rounded-lg bg-white/80 px-2.5 py-2">
+                        <p className="text-[11px] font-bold text-slate-700 mb-1">怎么执行</p>
+                        <p className="text-[11px] text-slate-500 leading-relaxed whitespace-pre-wrap">
+                          {planHowToExecute}
+                        </p>
+                      </div>
+                    ) : null}
+                    {planExpectedOutcomes.length > 0 ? (
+                      <div>
+                        <p className="text-[11px] font-bold text-slate-700 mb-1">完成后有什么好处</p>
+                        <ul className="space-y-1">
+                          {planExpectedOutcomes.map((item, i) => (
+                            <li key={i} className="text-[11px] text-slate-600 flex gap-2">
+                              <span className="text-[#C4786B]">·</span>
+                              <span>{item}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            )}
+            {proposedFocus.length > 0 && planPhase !== "coaching" ? (
+              <div className="mt-3">
+                <p className="text-[11px] font-bold text-slate-700 mb-1">提升方向</p>
+                <ul className="space-y-1.5">
+                  {proposedFocus.map((f) => (
+                    <li key={f.key} className="text-[11px] text-slate-600">
+                      <span className="font-semibold text-slate-700">{f.title}</span>
+                      {f.reason ? (
+                        <span className="block text-slate-400 mt-0.5">{f.reason}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {(growthPlan.length > 0 || planItems.length > 0) && (
+              <div className="mt-3">
+                <p className="text-[11px] font-bold text-slate-700 mb-1">计划内容</p>
+                <ul className="space-y-1">
+                  {(planItems.length ? planItems : growthPlan).slice(0, 8).map((item, i) => (
+                    <li key={i} className="text-xs text-slate-600 flex gap-2">
+                      <span className="text-[#C4786B] font-bold">{i + 1}</span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {planPhase !== "coaching" && planTasks.length > 0 ? (
+              <div className="mt-3">
+                <p className="text-[11px] font-bold text-slate-700 mb-1">练习步骤预览</p>
+                <ul className="space-y-1">
+                  {planTasks.slice(0, 6).map((task) => (
+                    <li key={task.id} className="text-[11px] text-slate-600">
+                      <span className="font-semibold">{task.title}</span>
+                      {task.detail ? (
+                        <span className="block text-slate-400 mt-0.5">{task.detail}</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {(planPhase === "awaiting_confirm" || proposedFocus.length > 0) && planPhase !== "coaching" ? (
+              <div className="mt-3 space-y-2">
+                <button
+                  type="button"
+                  disabled={confirming || planDrafting || !planSessionId || (!planItems.length && !planRationale)}
+                  onClick={() => void handleConfirmPlan()}
+                  className="w-full py-2 rounded-xl text-xs font-semibold text-white disabled:opacity-40"
+                  style={{ background: "linear-gradient(135deg, #C4786B, #8B3A3A)" }}
+                >
+                  {confirming ? "确认中…" : "确认计划"}
+                </button>
+                <button
+                  type="button"
+                  disabled={confirming || planDrafting || !planSessionId}
+                  onClick={() => void handleRegeneratePlan()}
+                  className="w-full py-2 rounded-xl text-xs font-semibold text-[#8B3A3A] border border-[#e7c9c2] disabled:opacity-40"
+                >
+                  {planDrafting ? "生成中…" : "重新生成预览"}
+                </button>
+              </div>
+            ) : null}
+            <ImprovementTasksPanel
+              sessionId={planSessionId}
+              phase={planPhase}
+              tasks={planTasks}
+              todayTasks={planTodayTasks}
+              dayIndex={planDayIndex}
+              dailyBrief={planDailyBrief}
+              progress={planProgress}
+              onUpdated={(tasks, progress, extras) => {
+                setPlanTasks(tasks);
+                setPlanProgress(progress);
+                if (extras?.today_tasks) setPlanTodayTasks(extras.today_tasks);
+                if (typeof extras?.day_index === "number") setPlanDayIndex(extras.day_index);
+                if (extras?.daily_brief !== undefined) setPlanDailyBrief(extras.daily_brief ?? null);
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
 
       {voice && (
         <VoiceListenOverlay

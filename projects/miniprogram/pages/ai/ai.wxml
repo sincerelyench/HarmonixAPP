@@ -3,7 +3,7 @@
   <view class="header">
     <view>
       <text class="h1">{{headerTitle}}</text>
-      <text class="muted">{{headerSub}}</text>
+      <text wx:if="{{headerSub}}" class="muted">{{headerSub}}</text>
     </view>
   </view>
 
@@ -41,46 +41,14 @@
     <text>✧ {{coverageTip}}</text>
   </view>
 
-  <view class="plan-box card {{planDetailsOpen ? 'plan-box--open' : 'plan-box--compact'}}" wx:if="{{aiMode === 'plan'}}">
+  <view class="plan-box card plan-box--compact" wx:if="{{aiMode === 'plan'}}">
     <view class="plan-chrome">
-      <view class="plan-chrome-text">
-        <text class="plan-chrome-title">{{planSummaryLine}}</text>
-        <text wx:if="{{planHintLine}}" class="muted plan-chrome-hint">{{planHintLine}}</text>
-      </view>
-      <text class="link" bindtap="onTogglePlanDetails">{{planDetailsOpen ? '收起' : '详情'}}</text>
-    </view>
-    <view class="btn-primary plan-btn plan-btn--compact" wx:if="{{!planDetailsOpen && !planConfirmed}}" bindtap="confirmPlan">确认提升计划</view>
-    <block wx:if="{{planDetailsOpen}}">
-    <view class="plan-intro" wx:if="{{planWhy || planHow || planBenefits.length}}">
-      <view class="row-between">
-        <text class="plan-intro-title">计划导读</text>
-        <text class="link" bindtap="onTogglePlanIntro">{{planIntroCollapsed ? '展开' : '收起'}}</text>
-      </view>
-      <text wx:if="{{planIntroCollapsed}}" class="muted">为何选这份计划 · 怎么执行 · 完成后有什么好处</text>
-      <block wx:else>
-        <text wx:if="{{planWhy}}" class="plan-intro-label">为何给你这份计划</text>
-        <text wx:if="{{planWhy}}" class="muted plan-intro-body">{{planWhy}}</text>
-        <text wx:if="{{planHow}}" class="plan-intro-label">怎么执行</text>
-        <text wx:if="{{planHow}}" class="muted plan-intro-body">{{planHow}}</text>
-        <text wx:if="{{planBenefits.length}}" class="plan-intro-label">完成后有什么好处</text>
-        <view wx:for="{{planBenefits}}" wx:key="*this" class="muted">· {{item}}</view>
-        <view class="btn-ghost plan-intro-dismiss" bindtap="onDismissPlanIntro">知道了</view>
-      </block>
-    </view>
-    <view class="btn-primary plan-btn" wx:if="{{!planConfirmed}}" bindtap="confirmPlan">确认提升计划</view>
-    <view wx:if="{{planConfirmed && planTasks.length}}" class="task-list">
-      <text class="muted">进度 {{planDone}}/{{planTasks.length}}</text>
-      <view
-        wx:for="{{planTasks}}"
-        wx:key="id"
-        class="task-row"
-        data-id="{{item.id}}"
-        bindtap="togglePlanTask"
-      >
-        <text>{{item.status === 'done' ? '✓' : '○'}} {{item.title}}</text>
+      <text class="plan-chrome-title">{{planSummaryLine}}</text>
+      <view class="plan-chrome-actions">
+        <text wx:if="{{!planConfirmed}}" class="plan-chrome-confirm" bindtap="confirmPlan">确认</text>
+        <text class="link" bindtap="onOpenPlanDetails">详情</text>
       </view>
     </view>
-    </block>
   </view>
 
   <view class="plan-box card ig-card {{idealGfEditing ? 'ig-card--edit' : ''}}" wx:if="{{aiMode === 'ideal_girlfriend'}}">
@@ -263,4 +231,43 @@
       >我说完了</view>
     </view>
   </block>
+
+  <view wx:if="{{aiMode === 'plan' && planDetailsOpen}}" class="plan-sheet-mask" bindtap="onClosePlanDetails">
+    <view class="plan-sheet" catchtap="noop">
+      <view class="plan-sheet-hd">
+        <text class="plan-sheet-title">计划详情</text>
+        <text class="link" bindtap="onClosePlanDetails">关闭</text>
+      </view>
+      <scroll-view scroll-y class="plan-sheet-scroll" enhanced show-scrollbar="{{true}}">
+        <view class="plan-intro" wx:if="{{planWhy || planHow || planBenefits.length}}">
+          <view class="row-between">
+            <text class="plan-intro-title">计划导读</text>
+            <text class="link" bindtap="onTogglePlanIntro">{{planIntroCollapsed ? '展开' : '收起'}}</text>
+          </view>
+          <text wx:if="{{planIntroCollapsed}}" class="muted">为何选这份计划 · 怎么执行 · 完成后有什么好处</text>
+          <block wx:else>
+            <text wx:if="{{planWhy}}" class="plan-intro-label">为何给你这份计划</text>
+            <text wx:if="{{planWhy}}" class="muted plan-intro-body">{{planWhy}}</text>
+            <text wx:if="{{planHow}}" class="plan-intro-label">怎么执行</text>
+            <text wx:if="{{planHow}}" class="muted plan-intro-body">{{planHow}}</text>
+            <text wx:if="{{planBenefits.length}}" class="plan-intro-label">完成后有什么好处</text>
+            <view wx:for="{{planBenefits}}" wx:key="*this" class="muted">· {{item}}</view>
+          </block>
+        </view>
+        <view class="btn-primary plan-btn" wx:if="{{!planConfirmed}}" bindtap="confirmPlan">确认提升计划</view>
+        <view wx:if="{{planConfirmed && planTasks.length}}" class="task-list">
+          <text class="muted">进度 {{planDone}}/{{planTasks.length}}</text>
+          <view
+            wx:for="{{planTasks}}"
+            wx:key="id"
+            class="task-row"
+            data-id="{{item.id}}"
+            bindtap="togglePlanTask"
+          >
+            <text>{{item.status === 'done' ? '✓' : '○'}} {{item.title}}</text>
+          </view>
+        </view>
+      </scroll-view>
+    </view>
+  </view>
 </view>

@@ -91,8 +91,8 @@ export default function AITabPage() {
   });
   const [planConfirmed, setPlanConfirmed] = useState(false);
   const [planTasks, setPlanTasks] = useState<LocalPlanTask[]>([]);
-  const [planIntroCollapsed, setPlanIntroCollapsed] = useState(false);
-  const [planDetailsOpen, setPlanDetailsOpen] = useState(true);
+  const [planIntroCollapsed, setPlanIntroCollapsed] = useState(true);
+  const [planDetailsOpen, setPlanDetailsOpen] = useState(false);
   const planIntro = derivePlanIntroFromLocalProfile(
     (user?.profile as Record<string, unknown> | undefined) || null,
     planTasks.length || 3,
@@ -695,6 +695,25 @@ export default function AITabPage() {
     [voiceKind, pendingListenText, sendListening, sendMessage],
   );
 
+  const confirmHa2Plan = useCallback(() => {
+    const tasks = derivePlanTasksFromLocalProfile(
+      (user?.profile as Record<string, unknown> | undefined) || null,
+    );
+    setPlanTasks(tasks);
+    setPlanConfirmed(true);
+    setPlanDetailsOpen(false);
+    setMessagesByMode((prev) => ({
+      ...prev,
+      plan: [
+        ...prev.plan,
+        {
+          role: "assistant",
+          content: `好，计划已确认。我按你的自我短板与理想对象画像安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
+        },
+      ],
+    }));
+  }, [user]);
+
   if (authLoading || !user) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0E0B1A]">
@@ -730,7 +749,7 @@ export default function AITabPage() {
 
   return (
     <div
-      className="flex flex-col overflow-hidden bg-gradient-to-b from-[#0E0B1A] to-[#1A1430]"
+      className="relative flex flex-col overflow-hidden bg-gradient-to-b from-[#0E0B1A] to-[#1A1430]"
       style={{
         ...visualViewportShellStyle(viewport),
         ["--ha2-safe-top" as string]: `${viewport.safeTop}px`,
@@ -748,13 +767,13 @@ export default function AITabPage() {
           </div>
           <div>
             <h1 className="text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
-            <p className="text-[11px] text-[#9C95A8]">
-              {aiMode === "plan"
-                ? "按进度推进，细节可展开"
-                : aiMode === "archive"
+            {aiMode !== "plan" ? (
+              <p className="text-[11px] text-[#9C95A8]">
+                {aiMode === "archive"
                   ? "围绕六个方面慢慢了解你"
                   : "文字 + 语音随时聊"}
-            </p>
+              </p>
+            ) : null}
           </div>
         </div>
       </header>
@@ -808,172 +827,30 @@ export default function AITabPage() {
       )}
 
       {aiMode === "plan" && (
-        <div
-          className={`mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-3 py-2 ${
-            planDetailsOpen ? "max-h-[22vh] overflow-y-auto" : ""
-          }`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-[#F2EDE5]">
-                {planConfirmed
-                  ? `进度 ${planTasks.filter((t) => t.status === "done").length}/${planTasks.length || "—"}`
-                  : "待确认"}
-              </p>
-              {!planDetailsOpen ? (
-                <p className="mt-0.5 truncate text-[11px] text-[#9C95A8]">
-                  {planConfirmed && planTasks.find((t) => t.status !== "done")
-                    ? `今日：${planTasks.find((t) => t.status !== "done")?.title}`
-                    : "导读与计划可展开查看"}
-                </p>
-              ) : null}
-            </div>
+        <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-3 py-1.5">
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 truncate text-xs font-semibold text-[#F2EDE5]">
+              {planConfirmed
+                ? `进度 ${planTasks.filter((t) => t.status === "done").length}/${planTasks.length || "—"}`
+                : "待确认"}
+            </p>
+            {!planConfirmed ? (
+              <button
+                type="button"
+                onClick={confirmHa2Plan}
+                className="shrink-0 rounded-full bg-[#F5C9A8] px-2.5 py-1 text-[11px] font-semibold text-[#0E0B1A]"
+              >
+                确认
+              </button>
+            ) : null}
             <button
               type="button"
               className="shrink-0 text-[11px] font-semibold text-[#F5C9A8]"
-              onClick={() => setPlanDetailsOpen((v) => !v)}
+              onClick={() => setPlanDetailsOpen(true)}
             >
-              {planDetailsOpen ? "收起" : "详情"}
+              详情
             </button>
           </div>
-          {!planDetailsOpen && !planConfirmed ? (
-            <button
-              type="button"
-              onClick={() => {
-                const tasks = derivePlanTasksFromLocalProfile(
-                  (user?.profile as Record<string, unknown> | undefined) || null,
-                );
-                setPlanTasks(tasks);
-                setPlanConfirmed(true);
-                setPlanDetailsOpen(false);
-                setMessagesByMode((prev) => ({
-                  ...prev,
-                  plan: [
-                    ...prev.plan,
-                    {
-                      role: "assistant",
-                      content: `好，计划已确认。我按你的自我短板与理想对象画像安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
-                    },
-                  ],
-                }));
-              }}
-              className="mt-2 w-full rounded-xl bg-[#F5C9A8] py-1.5 text-[11px] font-semibold text-[#0E0B1A]"
-            >
-              确认提升计划
-            </button>
-          ) : null}
-          {planDetailsOpen ? (
-            <>
-          <div className="mt-2 rounded-xl bg-white/5 px-3 py-2">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold text-[#F2EDE5]">计划导读</p>
-              <button
-                type="button"
-                className="text-[11px] font-semibold text-[#F5C9A8]"
-                onClick={() => setPlanIntroCollapsed((v) => !v)}
-              >
-                {planIntroCollapsed ? "展开" : "收起"}
-              </button>
-            </div>
-            {planIntroCollapsed ? (
-              <p className="mt-1 text-[11px] text-[#9C95A8]">
-                为何选这份计划 · 怎么执行 · 完成后有什么好处
-              </p>
-            ) : (
-              <div className="mt-2 space-y-2">
-                <div>
-                  <p className="text-[11px] font-semibold text-[#F2EDE5]">为何给你这份计划</p>
-                  <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-[#9C95A8]">
-                    {planIntro.why}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-semibold text-[#F2EDE5]">怎么执行</p>
-                  <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-[#9C95A8]">
-                    {planIntro.how}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-semibold text-[#F2EDE5]">完成后有什么好处</p>
-                  <ul className="mt-1 space-y-1">
-                    {planIntro.benefits.map((item, i) => (
-                      <li key={i} className="text-[11px] text-[#9C95A8]">
-                        · {item}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <button
-                  type="button"
-                  className="w-full rounded-lg border border-white/10 py-1.5 text-[11px] font-semibold text-[#F5C9A8]"
-                  onClick={() => setPlanIntroCollapsed(true)}
-                >
-                  知道了
-                </button>
-              </div>
-            )}
-          </div>
-          {growthPlan.length > 0 && (
-            <ul className="mt-2 space-y-1">
-              {growthPlan.slice(0, 5).map((item, i) => (
-                <li key={i} className="text-xs text-[#F2EDE5]">{`${i + 1}. ${item}`}</li>
-              ))}
-            </ul>
-          )}
-          {!planConfirmed && (
-            <button
-              type="button"
-              onClick={() => {
-                const tasks = derivePlanTasksFromLocalProfile(
-                  (user?.profile as Record<string, unknown> | undefined) || null,
-                );
-                setPlanTasks(tasks);
-                setPlanConfirmed(true);
-                setPlanDetailsOpen(false);
-                setMessagesByMode((prev) => ({
-                  ...prev,
-                  plan: [
-                    ...prev.plan,
-                    {
-                      role: "assistant",
-                      content: `好，计划已确认。我按你的自我短板与理想对象画像安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
-                    },
-                  ],
-                }));
-              }}
-              className="mt-3 w-full rounded-xl bg-[#F5C9A8] py-2 text-xs font-semibold text-[#0E0B1A]"
-            >
-              确认提升计划
-            </button>
-          )}
-          {planConfirmed && planTasks.length > 0 && (
-            <ul className="mt-3 space-y-2">
-              <li className="text-[11px] text-[#9C95A8]">
-                进度 {planTasks.filter((t) => t.status === "done").length}/{planTasks.length}
-              </li>
-              {planTasks.map((task) => (
-                <li key={task.id}>
-                  <button
-                    type="button"
-                    className="text-left text-xs text-[#F2EDE5]"
-                    onClick={() =>
-                      setPlanTasks((prev) =>
-                        prev.map((t) =>
-                          t.id === task.id
-                            ? { ...t, status: t.status === "done" ? "pending" : "done" }
-                            : t,
-                        ),
-                      )
-                    }
-                  >
-                    {task.status === "done" ? "✓" : "○"} {task.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-            </>
-          ) : null}
         </div>
       )}
 
@@ -1368,6 +1245,113 @@ export default function AITabPage() {
           </div>
         </div>
       )}
+
+      {aiMode === "plan" && planDetailsOpen ? (
+        <div
+          className="absolute inset-0 z-30 flex flex-col justify-end bg-black/50"
+          onClick={() => setPlanDetailsOpen(false)}
+          role="presentation"
+        >
+          <div
+            className="max-h-[50vh] overflow-y-auto rounded-t-3xl bg-[#1A1430] px-5 py-4"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label="计划详情"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <p className="text-sm font-semibold text-[#F2EDE5]">计划详情</p>
+              <button
+                type="button"
+                className="text-[11px] font-semibold text-[#F5C9A8]"
+                onClick={() => setPlanDetailsOpen(false)}
+              >
+                关闭
+              </button>
+            </div>
+            <div className="rounded-xl bg-white/5 px-3 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold text-[#F2EDE5]">计划导读</p>
+                <button
+                  type="button"
+                  className="text-[11px] font-semibold text-[#F5C9A8]"
+                  onClick={() => setPlanIntroCollapsed((v) => !v)}
+                >
+                  {planIntroCollapsed ? "展开" : "收起"}
+                </button>
+              </div>
+              {planIntroCollapsed ? (
+                <p className="mt-1 text-[11px] text-[#9C95A8]">
+                  为何选这份计划 · 怎么执行 · 完成后有什么好处
+                </p>
+              ) : (
+                <div className="mt-2 space-y-2">
+                  <div>
+                    <p className="text-[11px] font-semibold text-[#F2EDE5]">为何给你这份计划</p>
+                    <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-[#9C95A8]">
+                      {planIntro.why}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-semibold text-[#F2EDE5]">怎么执行</p>
+                    <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-[#9C95A8]">
+                      {planIntro.how}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-semibold text-[#F2EDE5]">完成后有什么好处</p>
+                    <ul className="mt-1 space-y-1">
+                      {planIntro.benefits.map((item, i) => (
+                        <li key={i} className="text-[11px] text-[#9C95A8]">
+                          · {item}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
+            </div>
+            {growthPlan.length > 0 && (
+              <ul className="mt-3 space-y-1">
+                {growthPlan.slice(0, 5).map((item, i) => (
+                  <li key={i} className="text-xs text-[#F2EDE5]">{`${i + 1}. ${item}`}</li>
+                ))}
+              </ul>
+            )}
+            {!planConfirmed ? (
+              <button
+                type="button"
+                onClick={confirmHa2Plan}
+                className="mt-3 w-full rounded-xl bg-[#F5C9A8] py-2 text-xs font-semibold text-[#0E0B1A]"
+              >
+                确认提升计划
+              </button>
+            ) : null}
+            {planConfirmed && planTasks.length > 0 ? (
+              <ul className="mt-3 space-y-2">
+                {planTasks.map((task) => (
+                  <li key={task.id}>
+                    <button
+                      type="button"
+                      className="text-left text-xs text-[#F2EDE5]"
+                      onClick={() =>
+                        setPlanTasks((prev) =>
+                          prev.map((t) =>
+                            t.id === task.id
+                              ? { ...t, status: t.status === "done" ? "pending" : "done" }
+                              : t,
+                          ),
+                        )
+                      }
+                    >
+                      {task.status === "done" ? "✓" : "○"} {task.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       <TextInputDialog
         open={textDialogOpen}

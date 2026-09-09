@@ -71,23 +71,28 @@
       <text>✧ {{coverageTip}}</text>
     </view>
 
-    <!-- Plan header: compact chrome; details expand on demand so chat keeps height -->
-    <view wx:if="{{aiMode === 'plan'}}" class="plan-card {{planDetailsOpen ? 'plan-card--open' : 'plan-card--compact'}}">
+    <!-- Plan header: one-line chrome; details live in a sheet overlay -->
+    <view wx:if="{{aiMode === 'plan'}}" class="plan-card plan-card--compact">
       <view class="plan-chrome">
-        <view class="plan-chrome-text">
-          <text class="plan-chrome-title">{{planSummaryLine}}</text>
-          <text wx:if="{{planHintLine}}" class="plan-chrome-hint">{{planHintLine}}</text>
+        <text class="plan-chrome-title">{{planSummaryLine}}</text>
+        <view class="plan-chrome-actions">
+          <text
+            wx:if="{{showConfirmPlan && planPhase !== 'coaching'}}"
+            class="plan-chrome-confirm {{planConfirming || planDrafting || (!planItems.length && !planRationale) ? 'plan-chrome-confirm--disabled' : ''}}"
+            bindtap="onConfirmPlan"
+          >{{planConfirming ? '确认中…' : '确认'}}</text>
+          <text class="plan-chrome-toggle" bindtap="onOpenPlanDetails">详情</text>
         </view>
-        <text class="plan-chrome-toggle" bindtap="onTogglePlanDetails">{{planDetailsOpen ? '收起' : '详情'}}</text>
       </view>
-      <view
-        wx:if="{{!planDetailsOpen && showConfirmPlan && planPhase !== 'coaching'}}"
-        class="confirm-plan-btn confirm-plan-btn--compact {{planConfirming || planDrafting || (!planItems.length && !planRationale) ? 'confirm-plan-btn--disabled' : ''}}"
-        bindtap="onConfirmPlan"
-      >
-        <text>{{planConfirming ? '确认中…' : '确认计划'}}</text>
-      </view>
-      <block wx:if="{{planDetailsOpen}}">
+    </view>
+
+    <view wx:if="{{aiMode === 'plan' && planDetailsOpen}}" class="plan-sheet-mask" bindtap="onClosePlanDetails">
+      <view class="plan-sheet" catchtap="noop">
+        <view class="plan-sheet-hd">
+          <text class="plan-sheet-title">计划详情</text>
+          <text class="plan-chrome-toggle" bindtap="onClosePlanDetails">关闭</text>
+        </view>
+        <scroll-view scroll-y class="plan-sheet-scroll" enhanced show-scrollbar="{{true}}">
       <text wx:if="{{planDrafting}}" class="plan-drafting">正在生成计划预览…</text>
 
       <view wx:if="{{planRationale || planHowToExecute || planExpectedOutcomes.length}}" class="plan-intro">
@@ -197,7 +202,8 @@
           </view>
         </view>
       </view>
-      </block>
+        </scroll-view>
+      </view>
     </view>
 
     <!-- Ideal girlfriend setup -->

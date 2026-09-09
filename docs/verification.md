@@ -55,7 +55,7 @@ Shared backend smoke is the default gate. After client-facing changes, spot-chec
 2. Onboarding extract: success **or** clear AI-unavailable / retry UI (no silent fake traits)
 3. 合拍 list shows ranked cards; confirm both sides → mutual banner
 4. Heartbeat both sides → 心动 tab
-5. 提升计划：确认前点「详情」可见计划导读（为何选 / 怎么执行 / 完成后好处）与计划内容，再点「确认计划」进入今日任务；导读可收起后仍可展开；确认后吸顶应收成一行摘要，对话区应明显变高
+5. 提升计划：吸顶应只有一行摘要；点「详情」浮层可见计划导读（为何选 / 怎么执行 / 完成后好处）与计划内容，再点「确认计划」进入今日任务；关闭浮层后对话区应占满剩余屏幕
 
 **Miniprogram (`miniprogram/`)**
 
@@ -63,7 +63,7 @@ Shared backend smoke is the default gate. After client-facing changes, spot-chec
 2. Onboard-chat / companion SSE readable Chinese (no mojibake)
 3. 合拍 / 收到的心动 use correct endpoints
 4. Voice overlay: 「我说完了」 keeps session open
-5. 提升计划：确认前点「详情」可见计划导读（为何选 / 怎么执行 / 完成后好处）后再确认；确认后吸顶默认收起，导读与今日任务仍可从「详情」恢复
+5. 提升计划：吸顶只有一行；点「详情」浮层可见计划导读后再确认；关闭浮层后对话区应明显变高
 
 ## Related
 

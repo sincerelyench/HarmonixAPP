@@ -176,8 +176,8 @@ Page({
     planRationale: '',
     planHowToExecute: '',
     planExpectedOutcomes: [] as string[],
-    planIntroCollapsed: false,
-    planDetailsOpen: true,
+    planIntroCollapsed: true,
+    planDetailsOpen: false,
     planSummaryLine: '待确认',
     planHintLine: '',
     planDrafting: false,
@@ -579,8 +579,8 @@ Page({
         planRationale: session.rationale ?? '',
         planHowToExecute: session.how_to_execute ?? '',
         planExpectedOutcomes: session.expected_outcomes ?? [],
-        planIntroCollapsed: !!wx.getStorageSync(`plan_intro_collapsed_${session.session_id}`),
-        planDetailsOpen: session.phase !== 'coaching',
+        planIntroCollapsed: true,
+        planDetailsOpen: false,
         showConfirmPlan: session.phase === 'awaiting_confirm' || (session.proposed_focus?.length ?? 0) > 0,
         chatMessages: msgs,
         ...this._planChromePatch({
@@ -589,7 +589,7 @@ Page({
           planTasks: session.tasks ?? [],
           planTodayTasks: session.today_tasks ?? [],
           planProgress: session.progress ?? null,
-          planDetailsOpen: session.phase !== 'coaching',
+          planDetailsOpen: false,
         }),
       })
       this._scrollToBottom()
@@ -886,13 +886,21 @@ Page({
       })
   },
 
-  onTogglePlanDetails() {
-    const next = !this.data.planDetailsOpen
+  onOpenPlanDetails() {
     this.setData({
-      planDetailsOpen: next,
-      ...this._planChromePatch({ planDetailsOpen: next }),
+      planDetailsOpen: true,
+      ...this._planChromePatch({ planDetailsOpen: true }),
     })
   },
+
+  onClosePlanDetails() {
+    this.setData({
+      planDetailsOpen: false,
+      ...this._planChromePatch({ planDetailsOpen: false }),
+    })
+  },
+
+  noop() {},
 
   onTogglePlanIntro() {
     const next = !this.data.planIntroCollapsed

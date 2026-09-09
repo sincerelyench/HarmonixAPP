@@ -1,4 +1,5 @@
 .page {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -67,10 +68,7 @@
 .plan-box {
   margin: 0 32rpx 12rpx;
   flex-shrink: 0;
-}
-.plan-box--open {
-  max-height: 22vh;
-  overflow-y: auto;
+  padding: 12rpx 20rpx;
 }
 .plan-chrome {
   display: flex;
@@ -78,19 +76,62 @@
   justify-content: space-between;
   gap: 16rpx;
 }
-.plan-chrome-text { min-width: 0; flex: 1; }
 .plan-chrome-title {
-  display: block;
+  flex: 1;
+  min-width: 0;
   font-size: 24rpx;
   font-weight: 700;
   color: #F2EDE5;
-}
-.plan-chrome-hint {
-  display: block;
-  margin-top: 4rpx;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.plan-chrome-actions {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  flex-shrink: 0;
+}
+.plan-chrome-confirm {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #0E0B1A;
+  background: #F5C9A8;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+}
+.plan-sheet-mask {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.plan-sheet {
+  max-height: 55vh;
+  background: #1A1430;
+  border-radius: 32rpx 32rpx 0 0;
+  padding: 28rpx 32rpx 40rpx;
+  box-sizing: border-box;
+}
+.plan-sheet-scroll {
+  max-height: 48vh;
+}
+.plan-sheet-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16rpx;
+}
+.plan-sheet-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #F2EDE5;
 }
 .plan-title {
   display: block;

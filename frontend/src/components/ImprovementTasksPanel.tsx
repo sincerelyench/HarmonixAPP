@@ -45,6 +45,7 @@ export function ImprovementTasksPanel({
 }: Props) {
   const pushToast = useToastStore((s) => s.push);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [tasksCollapsed, setTasksCollapsed] = useState(true);
 
   if (phase !== "coaching" || tasks.length === 0) return null;
 
@@ -95,10 +96,18 @@ export function ImprovementTasksPanel({
         <div>
           <div className="flex items-center justify-between mb-2">
             <p className="text-xs font-bold text-slate-700">今日任务</p>
-            <p className="text-[11px] text-slate-400">
-              进度 {done}/{total}
-            </p>
+            <button
+              type="button"
+              className="text-[11px] font-semibold text-[#8B3A3A]"
+              onClick={() => setTasksCollapsed((v) => !v)}
+            >
+              {tasksCollapsed ? "展开" : "收起"}
+            </button>
           </div>
+          <p className="text-[11px] text-slate-400 mb-2">
+            进度 {done}/{total}
+          </p>
+          {tasksCollapsed ? null : (
           <ul className="space-y-2">
             {todayTasks.map((task) => (
               <li key={task.id} className="rounded-xl bg-slate-50 px-3 py-2">
@@ -136,16 +145,25 @@ export function ImprovementTasksPanel({
               </li>
             ))}
           </ul>
+          )}
         </div>
       ) : null}
 
       <div>
         <div className="flex items-center justify-between mb-2">
           <p className="text-xs font-bold text-slate-700">全部练习任务</p>
-          <p className="text-[11px] text-slate-400">
-            进度 {done}/{total}
-          </p>
+          <button
+            type="button"
+            className="text-[11px] font-semibold text-[#8B3A3A]"
+            onClick={() => setTasksCollapsed((v) => !v)}
+          >
+            {tasksCollapsed ? "展开" : "收起"}
+          </button>
         </div>
+        <p className="text-[11px] text-slate-400 mb-2">
+          进度 {done}/{total}
+        </p>
+        {tasksCollapsed ? null : (
         <ul className="space-y-2">
           {tasks.map((task) => {
             const doneItem = task.status === "done";
@@ -188,6 +206,7 @@ export function ImprovementTasksPanel({
             );
           })}
         </ul>
+        )}
       </div>
     </div>
   );

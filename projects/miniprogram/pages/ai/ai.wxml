@@ -267,16 +267,21 @@
         </view>
         <view class="btn-primary plan-btn" wx:if="{{!planConfirmed}}" bindtap="confirmPlan">确认提升计划</view>
         <view wx:if="{{planConfirmed && planTasks.length}}" class="task-list">
-          <text class="muted">进度 {{planDone}}/{{planTasks.length}}</text>
-          <view
-            wx:for="{{planTasks}}"
-            wx:key="id"
-            class="task-row"
-            data-id="{{item.id}}"
-            bindtap="togglePlanTask"
-          >
-            <text>{{item.status === 'done' ? '✓' : '○'}} {{item.title}}</text>
+          <view class="row-between">
+            <text class="muted">进度 {{planDone}}/{{planTasks.length}}</text>
+            <text class="link" bindtap="onTogglePlanTasks">{{planTasksCollapsed ? '展开' : '收起'}}</text>
           </view>
+          <block wx:if="{{!planTasksCollapsed}}">
+            <view
+              wx:for="{{planTasks}}"
+              wx:key="id"
+              class="task-row"
+              data-id="{{item.id}}"
+              bindtap="togglePlanTask"
+            >
+              <text>{{item.status === 'done' ? '✓' : '○'}} {{item.title}}</text>
+            </view>
+          </block>
         </view>
       </scroll-view>
     </view>

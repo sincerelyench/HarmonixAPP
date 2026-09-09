@@ -94,6 +94,7 @@ Page({
     planIntroCollapsed: true,
     planDetailsOpen: false,
     planPanelCollapsed: true,
+    planTasksCollapsed: true,
     planSummaryLine: '待确认',
     planHintLine: '',
     planWhy: '',
@@ -736,6 +737,7 @@ Page({
       planPanelCollapsed: next,
       planDetailsOpen: next ? false : this.data.planDetailsOpen,
       planIntroCollapsed: next ? true : this.data.planIntroCollapsed,
+      planTasksCollapsed: next ? true : this.data.planTasksCollapsed,
     })
   },
 
@@ -744,6 +746,7 @@ Page({
       planPanelCollapsed: true,
       planDetailsOpen: false,
       planIntroCollapsed: true,
+      planTasksCollapsed: true,
       ...this._planChromePatch({ planDetailsOpen: false }),
     })
   },
@@ -752,6 +755,10 @@ Page({
 
   onTogglePlanIntro() {
     this.setData({ planIntroCollapsed: !this.data.planIntroCollapsed })
+  },
+
+  onTogglePlanTasks() {
+    this.setData({ planTasksCollapsed: !this.data.planTasksCollapsed })
   },
 
   onDismissPlanIntro() {

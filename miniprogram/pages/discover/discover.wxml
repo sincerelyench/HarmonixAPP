@@ -151,11 +151,16 @@
         </view>
       </view>
       <view wx:if="{{planPhase !== 'coaching' && planTasks.length}}" class="plan-list">
-        <text class="preview-section-title">练习步骤预览</text>
+        <view class="task-head">
+          <text class="preview-section-title">练习步骤预览</text>
+          <text class="plan-intro-toggle" bindtap="onTogglePlanTasks">{{planTasksCollapsed ? '展开' : '收起'}}</text>
+        </view>
+        <block wx:if="{{!planTasksCollapsed}}">
         <view wx:for="{{planTasks}}" wx:key="id" wx:if="{{index < 6}}" class="focus-item">
           <text class="focus-title">{{item.title}}</text>
           <text wx:if="{{item.detail}}" class="focus-reason">{{item.detail}}</text>
         </view>
+        </block>
       </view>
       <view
         wx:if="{{showConfirmPlan && planPhase !== 'coaching'}}"
@@ -178,8 +183,10 @@
       <view wx:if="{{planPhase === 'coaching' && planTodayTasks.length}}" class="task-block task-block--today">
         <view class="task-head">
           <text class="task-title">今日任务</text>
-          <text class="task-progress">进度 {{planProgress.done || 0}}/{{planProgress.total || planTasks.length}}</text>
+          <text class="plan-intro-toggle" bindtap="onTogglePlanTasks">{{planTasksCollapsed ? '展开' : '收起'}}</text>
         </view>
+        <text class="task-progress">进度 {{planProgress.done || 0}}/{{planProgress.total || planTasks.length}}</text>
+        <block wx:if="{{!planTasksCollapsed}}">
         <view wx:for="{{planTodayTasks}}" wx:key="id" class="task-card">
           <text class="task-name">{{item.title}}</text>
           <text wx:if="{{item.detail}}" class="task-detail">{{item.detail}}</text>
@@ -192,12 +199,15 @@
             <view class="task-fb-btn {{item.status === 'blocked' ? 'task-fb-btn--on' : ''}}" data-id="{{item.id}}" data-status="blocked" bindtap="onPlanTaskFeedback">卡住了</view>
           </view>
         </view>
+        </block>
       </view>
       <view wx:if="{{planPhase === 'coaching' && planTasks.length}}" class="task-block">
         <view class="task-head">
           <text class="task-title">全部练习任务</text>
-          <text class="task-progress">进度 {{planProgress.done || 0}}/{{planProgress.total || planTasks.length}}</text>
+          <text class="plan-intro-toggle" bindtap="onTogglePlanTasks">{{planTasksCollapsed ? '展开' : '收起'}}</text>
         </view>
+        <text class="task-progress">进度 {{planProgress.done || 0}}/{{planProgress.total || planTasks.length}}</text>
+        <block wx:if="{{!planTasksCollapsed}}">
         <view
           wx:for="{{planTasks}}"
           wx:key="id"
@@ -212,6 +222,7 @@
             <text wx:if="{{item.feedback}}" class="task-detail">反馈：{{item.feedback}}</text>
           </view>
         </view>
+        </block>
       </view>
         </scroll-view>
       </view>

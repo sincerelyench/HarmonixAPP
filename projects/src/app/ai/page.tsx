@@ -94,6 +94,7 @@ export default function AITabPage() {
   const [planIntroCollapsed, setPlanIntroCollapsed] = useState(true);
   const [planDetailsOpen, setPlanDetailsOpen] = useState(false);
   const [planPanelCollapsed, setPlanPanelCollapsed] = useState(true);
+  const [planTasksCollapsed, setPlanTasksCollapsed] = useState(true);
   const planIntro = derivePlanIntroFromLocalProfile(
     (user?.profile as Record<string, unknown> | undefined) || null,
     planTasks.length || 3,
@@ -874,6 +875,7 @@ export default function AITabPage() {
                 if (next) {
                   setPlanDetailsOpen(false);
                   setPlanIntroCollapsed(true);
+                  setPlanTasksCollapsed(true);
                 }
               }}
             >
@@ -1297,6 +1299,7 @@ export default function AITabPage() {
                     setPlanPanelCollapsed(true);
                     setPlanDetailsOpen(false);
                     setPlanIntroCollapsed(true);
+                    setPlanTasksCollapsed(true);
                   }}
                 >
                   收起介绍
@@ -1369,7 +1372,21 @@ export default function AITabPage() {
               </button>
             ) : null}
             {planConfirmed && planTasks.length > 0 ? (
-              <ul className="mt-3 space-y-2">
+              <div className="mt-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-[11px] text-[#9C95A8]">
+                    进度 {planTasks.filter((t) => t.status === "done").length}/{planTasks.length}
+                  </p>
+                  <button
+                    type="button"
+                    className="text-[11px] font-semibold text-[#F5C9A8]"
+                    onClick={() => setPlanTasksCollapsed((v) => !v)}
+                  >
+                    {planTasksCollapsed ? "展开" : "收起"}
+                  </button>
+                </div>
+                {planTasksCollapsed ? null : (
+              <ul className="space-y-2">
                 {planTasks.map((task) => (
                   <li key={task.id}>
                     <button
@@ -1390,6 +1407,8 @@ export default function AITabPage() {
                   </li>
                 ))}
               </ul>
+                )}
+              </div>
             ) : null}
           </div>
         </div>

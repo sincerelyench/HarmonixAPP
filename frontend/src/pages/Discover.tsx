@@ -158,6 +158,7 @@ export function DiscoverPage() {
   const [planIntroCollapsed, setPlanIntroCollapsed] = useState(true);
   const [planDetailsOpen, setPlanDetailsOpen] = useState(false);
   const [planPanelCollapsed, setPlanPanelCollapsed] = useState(true);
+  const [planTasksCollapsed, setPlanTasksCollapsed] = useState(true);
   const [planDrafting, setPlanDrafting] = useState(false);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [showHistory, setShowHistory] = useState(false);
@@ -698,6 +699,7 @@ export function DiscoverPage() {
                 if (next) {
                   setPlanDetailsOpen(false);
                   setPlanIntroCollapsed(true);
+                  setPlanTasksCollapsed(true);
                 }
               }}
             >
@@ -903,6 +905,7 @@ export function DiscoverPage() {
                     setPlanPanelCollapsed(true);
                     setPlanDetailsOpen(false);
                     setPlanIntroCollapsed(true);
+                    setPlanTasksCollapsed(true);
                   }}
                 >
                   收起介绍
@@ -1009,7 +1012,17 @@ export function DiscoverPage() {
             )}
             {planPhase !== "coaching" && planTasks.length > 0 ? (
               <div className="mt-3">
-                <p className="text-[11px] font-bold text-slate-700 mb-1">练习步骤预览</p>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold text-slate-700">练习步骤预览</p>
+                  <button
+                    type="button"
+                    className="text-[11px] font-semibold text-[#8B3A3A]"
+                    onClick={() => setPlanTasksCollapsed((v) => !v)}
+                  >
+                    {planTasksCollapsed ? "展开" : "收起"}
+                  </button>
+                </div>
+                {planTasksCollapsed ? null : (
                 <ul className="space-y-1">
                   {planTasks.slice(0, 6).map((task) => (
                     <li key={task.id} className="text-[11px] text-slate-600">
@@ -1020,6 +1033,7 @@ export function DiscoverPage() {
                     </li>
                   ))}
                 </ul>
+                )}
               </div>
             ) : null}
             {(planPhase === "awaiting_confirm" || proposedFocus.length > 0) && planPhase !== "coaching" ? (

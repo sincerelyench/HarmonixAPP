@@ -179,6 +179,7 @@ Page({
     planIntroCollapsed: true,
     planDetailsOpen: false,
     planPanelCollapsed: true,
+    planTasksCollapsed: true,
     planSummaryLine: '待确认',
     planHintLine: '',
     planDrafting: false,
@@ -403,6 +404,7 @@ Page({
       planConfirming: false,
       planDetailsOpen: false,
       planPanelCollapsed: true,
+      planTasksCollapsed: true,
       headerTitle:
         mode === 'archive'
           ? '完善档案'
@@ -585,6 +587,7 @@ Page({
         planIntroCollapsed: true,
         planDetailsOpen: false,
         planPanelCollapsed: true,
+        planTasksCollapsed: true,
         showConfirmPlan: session.phase === 'awaiting_confirm' || (session.proposed_focus?.length ?? 0) > 0,
         chatMessages: msgs,
         ...this._planChromePatch({
@@ -911,6 +914,7 @@ Page({
       planPanelCollapsed: next,
       planDetailsOpen: next ? false : this.data.planDetailsOpen,
       planIntroCollapsed: next ? true : this.data.planIntroCollapsed,
+      planTasksCollapsed: next ? true : this.data.planTasksCollapsed,
     })
   },
 
@@ -919,6 +923,7 @@ Page({
       planPanelCollapsed: true,
       planDetailsOpen: false,
       planIntroCollapsed: true,
+      planTasksCollapsed: true,
       ...this._planChromePatch({ planDetailsOpen: false }),
     })
   },
@@ -930,6 +935,10 @@ Page({
     this.setData({ planIntroCollapsed: next })
     const sid = this.data.planSessionId
     if (sid) wx.setStorageSync(`plan_intro_collapsed_${sid}`, next)
+  },
+
+  onTogglePlanTasks() {
+    this.setData({ planTasksCollapsed: !this.data.planTasksCollapsed })
   },
 
   onDismissPlanIntro() {

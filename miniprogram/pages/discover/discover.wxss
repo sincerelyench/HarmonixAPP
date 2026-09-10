@@ -684,6 +684,19 @@
   font-weight: 600;
   color: #8B3A3A;
 }
+.task-list--inline {
+  margin-top: 12rpx;
+}
+.task-list--inline .task-row {
+  padding: 8rpx 0;
+  align-items: flex-start;
+}
+.task-list--inline .task-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  line-height: 1.45;
+}
 .plan-sheet-mask {
   position: fixed;
   left: 0;

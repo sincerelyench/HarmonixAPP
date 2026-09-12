@@ -33,9 +33,18 @@ import hashlib
 import json
 import math
 import random
+import sys
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import asyncpg
+
+_BACKEND_DIR = Path(__file__).resolve().parents[1]
+if str(_BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(_BACKEND_DIR))
+
+from app.schemas.user import UserTraitItem
+from app.utils.scoring import compute_score as _compute_score_traits
 
 # ── connection ────────────────────────────────────────────────────────────────
 import os
@@ -469,87 +478,24 @@ def _pseudo_embedding(text: str, dimensions: int = EMBEDDING_VECTOR_DIM) -> list
     return [round(v / norm, 6) for v in raw]
 
 
-# ── scoring (mirrors scoring.py) ──────────────────────────────────────────────
+# ── scoring (delegates to app.utils.scoring so seed matches live engine) ──────
 
-ATTACHMENT_MATRIX = {
-    "secure":       {"secure": 1.0,  "anxious": 0.82, "avoidant": 0.78, "disorganized": 0.6},
-    "anxious":      {"secure": 0.82, "anxious": 0.64, "avoidant": 0.38, "disorganized": 0.45},
-    "avoidant":     {"secure": 0.78, "anxious": 0.38, "avoidant": 0.58, "disorganized": 0.4},
-    "disorganized": {"secure": 0.6,  "anxious": 0.45, "avoidant": 0.4,  "disorganized": 0.3},
-}
-
-STYLE_COMPAT = {
-    "communication_style": {
-        "direct:direct": 1.0, "expressive:expressive": 0.92,
-        "indirect:indirect": 0.88, "reserved:reserved": 0.85,
-        "direct:expressive": 0.85, "indirect:reserved": 0.85,
-        "direct:indirect": 0.72, "direct:reserved": 0.68,
-        "expressive:indirect": 0.70, "expressive:reserved": 0.65,
-    },
-    "love_language": {
-        "words:words": 1.0, "acts:acts": 1.0, "gifts:gifts": 1.0,
-        "time:time": 1.0, "touch:touch": 1.0,
-        "acts:words": 0.78, "acts:time": 0.80, "gifts:words": 0.72,
-        "time:words": 0.75, "acts:touch": 0.74, "time:touch": 0.73,
-        "gifts:time": 0.68, "acts:gifts": 0.65, "gifts:touch": 0.62,
-        "touch:words": 0.70,
-    },
-    "conflict_style": {
-        "collaborative:collaborative": 1.0, "accommodating:accommodating": 0.78,
-        "avoidant:avoidant": 0.60, "competitive:competitive": 0.42,
-        "accommodating:collaborative": 0.84, "avoidant:collaborative": 0.65,
-        "collaborative:competitive": 0.55, "accommodating:avoidant": 0.62,
-        "accommodating:competitive": 0.48, "avoidant:competitive": 0.35,
-    },
-    "financial_attitude": {
-        "saver:saver": 1.0, "balanced:balanced": 1.0,
-        "spender:spender": 0.72, "risk_taker:risk_taker": 0.70,
-        "balanced:saver": 0.82, "balanced:spender": 0.75,
-        "balanced:risk_taker": 0.72, "risk_taker:saver": 0.52,
-        "saver:spender": 0.45, "risk_taker:spender": 0.60,
-    },
-}
-
-WEIGHTS = {
-    "attachment": 0.25, "extroversion": 0.15, "communication": 0.15,
-    "love_language": 0.1, "conflict": 0.15, "financial": 0.1,
-    "marriage_priority": 0.1,
-}
-
-
-def _norm_pair(a: str, b: str) -> str:
-    return f"{a}:{b}" if a <= b else f"{b}:{a}"
-
-
-def _style(kind: str, a: str, b: str) -> float:
-    matrix = STYLE_COMPAT.get(kind, {})
-    key = _norm_pair(a, b)
-    return matrix.get(key, 1.0 if a == b else 0.7)
-
-
-def _num(a: float, b: float) -> float:
-    return max(0.0, 1.0 - abs(a - b))
+def _traits_from_flat(flat: dict) -> list[UserTraitItem]:
+    items: list[UserTraitItem] = []
+    for key, val in flat.items():
+        if isinstance(val, bool):
+            items.append(UserTraitItem(trait_key=key, trait_text=str(val), confidence=0.9))
+        elif isinstance(val, (int, float)):
+            items.append(
+                UserTraitItem(trait_key=key, trait_value=float(val), confidence=0.9)
+            )
+        else:
+            items.append(UserTraitItem(trait_key=key, trait_text=str(val), confidence=0.9))
+    return items
 
 
 def compute_score(a: dict, b: dict) -> tuple[float, dict[str, float]]:
-    att = ATTACHMENT_MATRIX.get(a["attachment_style"], ATTACHMENT_MATRIX["secure"]).get(
-        b["attachment_style"], 0.6
-    )
-    ext = _num(a["extroversion"], b["extroversion"])
-    com = _style("communication_style", a["communication_style"], b["communication_style"])
-    ll  = _style("love_language", a["love_language"], b["love_language"])
-    con = _style("conflict_style", a["conflict_style"], b["conflict_style"])
-    fin = _style("financial_attitude", a["financial_attitude"], b["financial_attitude"])
-    mp  = _num(a["marriage_priority"], b["marriage_priority"])
-
-    breakdown = {
-        "attachment": round(att, 4), "extroversion": round(ext, 4),
-        "communication": round(com, 4), "love_language": round(ll, 4),
-        "conflict": round(con, 4), "financial": round(fin, 4),
-        "marriage_priority": round(mp, 4),
-    }
-    total = round(sum(breakdown[k] * WEIGHTS[k] for k in WEIGHTS), 4)
-    return total, breakdown
+    return _compute_score_traits(_traits_from_flat(a), _traits_from_flat(b))
 
 
 def build_reason(score: float, breakdown: dict[str, float]) -> str:
@@ -568,6 +514,8 @@ def build_reason(score: float, breakdown: dict[str, float]) -> str:
         "conflict": "冲突处理",
         "financial": "金钱观",
         "marriage_priority": "婚姻优先级",
+        "attraction": "双向吸引",
+        "completeness": "档案完整度",
     }
     factors = "、".join(f"{label.get(k, k)} {v:.0%}" for k, v in top)
     pct = int(round(score * 100))

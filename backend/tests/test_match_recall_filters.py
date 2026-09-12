@@ -159,3 +159,21 @@ def test_rank_bonus_combines_location_and_priority():
 
 def test_rank_bonus_zero_without_prefs():
     assert _preference_rank_bonus(None, _candidate(), [_trait("稳定")]) == 0.0
+
+
+def test_rank_order_prefers_score_over_preference_bonus():
+    """偏好加分只能打平手，不能让 0.70+0.14 排到 0.83 前面。"""
+    low_score_high_bonus = (1, 0.70, {}, 0.14)
+    high_score_no_bonus = (2, 0.83, {}, 0.00)
+    ranked = [low_score_high_bonus, high_score_no_bonus]
+    ranked.sort(key=lambda x: (x[1], x[3]), reverse=True)
+    assert [row[0] for row in ranked] == [2, 1]
+
+
+def test_rank_order_uses_bonus_as_tiebreaker():
+    """合拍分相同时，偏好加分高的排前面。"""
+    with_bonus = (1, 0.80, {}, 0.08)
+    without_bonus = (2, 0.80, {}, 0.00)
+    ranked = [without_bonus, with_bonus]
+    ranked.sort(key=lambda x: (x[1], x[3]), reverse=True)
+    assert [row[0] for row in ranked] == [1, 2]

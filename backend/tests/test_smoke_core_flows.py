@@ -422,7 +422,8 @@ def test_smoke_scoring_is_deterministic_not_llm() -> None:
     assert s1 == s2
     assert bd1 == bd2
     assert abs(sum(WEIGHTS.values()) - 1.0) < 1e-9
-    assert set(bd1.keys()) == set(WEIGHTS.keys())
+    assert set(WEIGHTS.keys()).issubset(bd1.keys())
+    assert {"attraction", "completeness"}.issubset(bd1.keys())
 
 
 # ── Verification ownership ───────────────────────────────────────────────────

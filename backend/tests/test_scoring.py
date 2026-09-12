@@ -19,7 +19,10 @@ import pytest
 from app.schemas.user import UserTraitItem
 from app.utils.scoring import (
     ATTACHMENT_MATRIX,
+    BREAKDOWN_EXTRA_KEYS,
     WEIGHTS,
+    ArchiveSignals,
+    compose_match_score,
     compute_score,
 )
 
@@ -125,19 +128,24 @@ def test_compute_score_is_symmetric() -> None:
 # ===========================================================================
 
 def test_all_empty_traits_returns_valid_score() -> None:
-    """两个用户均无任何 trait，不应崩溃，且分数在合法区间内。"""
+    """两个用户均无任何 trait，不应崩溃；缺维不再按 secure 抬分。"""
     score, breakdown = compute_score([], [])
     assert 0.0 <= score <= 1.0
-    assert set(breakdown.keys()) == set(WEIGHTS.keys())
+    assert set(WEIGHTS.keys()).issubset(breakdown.keys())
+    assert set(BREAKDOWN_EXTRA_KEYS).issubset(breakdown.keys())
+    assert breakdown["attachment"] == 0.5
+    assert breakdown["completeness"] == 0.0
+    assert score == pytest.approx(0.225, abs=1e-4)
 
 
 def test_unknown_attachment_style_falls_back_gracefully() -> None:
-    """不在矩阵中的 attachment style 不应崩溃，分数应在合法区间。"""
+    """未知 attachment 按缺维处理，不得默认为 secure–secure=1.0。"""
     a = _traits_partial(attachment_style="unknown_type", extroversion=0.5)
     b = _traits_partial(attachment_style="secure", extroversion=0.5)
     score, breakdown = compute_score(a, b)
     assert 0.0 <= score <= 1.0
-    assert 0.0 <= breakdown["attachment"] <= 1.0
+    assert breakdown["attachment"] == 0.5
+    assert breakdown["completeness"] < 1.0
 
 
 def test_extroversion_identical_gives_full_dimension_score() -> None:
@@ -291,23 +299,30 @@ def test_style_compatibility_exact_values(
 # ── C4. breakdown 加权求和 == score ─────────────────────────────────────────
 
 def test_total_score_equals_weighted_sum_of_breakdown() -> None:
-    """score 必须等于 Σ(breakdown[k] * WEIGHTS[k])，精确到小数点后 4 位。"""
+    """无档案吸引信号时，完整七维 pair 的 score == 七维加权和。"""
     a = _traits(0.65, "secure", "direct", "acts", "collaborative", "balanced", 0.8)
     b = _traits(0.4, "anxious", "indirect", "time", "avoidant", "saver", 0.55)
 
     score, breakdown = compute_score(a, b)
-    expected = round(sum(breakdown[k] * WEIGHTS[k] for k in WEIGHTS), 4)
+    compat = sum(breakdown[k] * WEIGHTS[k] for k in WEIGHTS)
+    expected = compose_match_score(
+        compat=compat,
+        attraction=breakdown["attraction"],
+        completeness=breakdown["completeness"],
+        has_attraction_signal=False,
+    )
     assert score == pytest.approx(expected, abs=1e-6)
 
 
 # ── C5. breakdown 包含所有预期维度 ───────────────────────────────────────────
 
 def test_breakdown_contains_all_expected_keys() -> None:
-    """breakdown 必须包含 WEIGHTS 中的所有 7 个维度键。"""
+    """breakdown 必须包含 7 个 WEIGHTS 键以及 attraction / completeness。"""
     a = _traits(0.5, "secure", "direct", "acts", "collaborative", "balanced", 0.7)
     b = _traits(0.5, "secure", "direct", "acts", "collaborative", "balanced", 0.7)
     _, breakdown = compute_score(a, b)
-    assert set(breakdown.keys()) == set(WEIGHTS.keys())
+    assert set(WEIGHTS.keys()).issubset(breakdown.keys())
+    assert set(BREAKDOWN_EXTRA_KEYS).issubset(breakdown.keys())
 
 
 # ── C6. 完全相同 persona 得分接近理论最高值 ──────────────────────────────────
@@ -462,12 +477,18 @@ def test_random_breakdown_bounded(pair_idx: int) -> None:
 
 @pytest.mark.parametrize("pair_idx", range(500))
 def test_random_score_equals_weighted_sum(pair_idx: int) -> None:
-    """随机对：score 必须等于 Σ(breakdown[k] * WEIGHTS[k])，误差 < 1e-6。"""
+    """随机对：无档案信号时 score 必须等于 compose_match_score（完整七维 = 加权和）。"""
     a, b = _RANDOM_PAIRS[pair_idx]
     score, breakdown = compute_score(a, b)
-    expected = round(sum(breakdown[k] * WEIGHTS[k] for k in WEIGHTS), 4)
+    compat = sum(breakdown[k] * WEIGHTS[k] for k in WEIGHTS)
+    expected = compose_match_score(
+        compat=compat,
+        attraction=breakdown["attraction"],
+        completeness=breakdown["completeness"],
+        has_attraction_signal=False,
+    )
     assert abs(score - expected) < 1e-6, (
-        f"pair {pair_idx}: score={score} != weighted_sum={expected}"
+        f"pair {pair_idx}: score={score} != composed={expected}"
     )
 
 
@@ -483,8 +504,89 @@ def test_random_score_is_symmetric(pair_idx: int) -> None:
 
 @pytest.mark.parametrize("pair_idx", range(500))
 def test_random_breakdown_has_all_keys(pair_idx: int) -> None:
-    """随机对：breakdown 必须包含所有 7 个 WEIGHTS 键。"""
+    """随机对：breakdown 必须包含 7 个 WEIGHTS 键以及 attraction / completeness。"""
     a, b = _RANDOM_PAIRS[pair_idx]
     _, breakdown = compute_score(a, b)
-    missing = set(WEIGHTS.keys()) - set(breakdown.keys())
+    missing = (set(WEIGHTS.keys()) | set(BREAKDOWN_EXTRA_KEYS)) - set(breakdown.keys())
     assert not missing, f"pair {pair_idx}: missing breakdown keys {missing}"
+
+
+# ===========================================================================
+# F. 完整度 / 双向吸引 / 家庭愿景冲突
+# ===========================================================================
+
+_FULL = _traits(0.7, "secure", "direct", "acts", "collaborative", "balanced", 0.8)
+
+
+def test_missing_attachment_does_not_use_secure_default() -> None:
+    """缺依恋风格时，不得按 secure–secure=1.0 抬高 attachment 维。"""
+    missing = [t for t in _FULL if t.trait_key != "attachment_style"]
+    complete = _FULL
+    _, bd_missing = compute_score(missing, complete)
+    _, bd_secure = compute_score(complete, complete)
+    assert bd_missing["attachment"] == 0.5
+    assert bd_secure["attachment"] == 1.0
+    assert bd_missing["completeness"] < bd_secure["completeness"]
+
+
+def test_incomplete_profile_scores_lower_than_complete() -> None:
+    """同样中等维分时，完整档案分必须高于空档案。"""
+    empty_score, _ = compute_score([], [])
+    full_score, _ = compute_score(_FULL, _FULL)
+    assert full_score > empty_score
+    assert full_score >= 0.7
+
+
+def test_attraction_is_symmetric() -> None:
+    """有档案时 compute_score(A,B) 仍必须等于 compute_score(B,A)。"""
+    a_archive = ArchiveSignals(
+        self_profile=("表达直接", "重视安全感"),
+        ideal_partner_profile=("情绪稳定", "愿意沟通"),
+        relationship_priorities=("长期承诺",),
+    )
+    b_archive = ArchiveSignals(
+        self_profile=("情绪稳定", "愿意沟通"),
+        ideal_partner_profile=("重视安全感",),
+        relationship_priorities=("长期承诺",),
+    )
+    score_ab, bd_ab = compute_score(_FULL, _FULL, a_archive=a_archive, b_archive=b_archive)
+    score_ba, bd_ba = compute_score(_FULL, _FULL, a_archive=b_archive, b_archive=a_archive)
+    assert score_ab == score_ba
+    assert bd_ab == bd_ba
+
+
+def test_matching_ideals_raise_score() -> None:
+    """理想对象/优先级命中对方自我画像时，总分应高于无档案对照。"""
+    matched = ArchiveSignals(
+        self_profile=("情绪稳定", "愿意倾听"),
+        ideal_partner_profile=("情绪稳定", "愿意倾听"),
+        relationship_priorities=("长期承诺",),
+    )
+    baseline, bd_base = compute_score(_FULL, _FULL)
+    raised, bd_raised = compute_score(
+        _FULL, _FULL, a_archive=matched, b_archive=matched
+    )
+    assert raised > baseline
+    assert bd_raised["attraction"] > bd_base["attraction"]
+    assert bd_raised["completeness"] == 1.0
+
+
+def test_family_vision_conflict_lowers_attraction() -> None:
+    """要孩子 vs 丁克 应降低吸引分，但不硬过滤。"""
+    wants_kids = [
+        *_FULL,
+        UserTraitItem(trait_key="family_vision", trait_text="希望有两个孩子", confidence=0.9),
+    ]
+    dink = [
+        *_FULL,
+        UserTraitItem(trait_key="family_vision", trait_text="倾向于丁克，更看重两人相处", confidence=0.9),
+    ]
+    aligned = [
+        *_FULL,
+        UserTraitItem(trait_key="family_vision", trait_text="希望有两个孩子，重视家庭", confidence=0.9),
+    ]
+    conflict_score, conflict_bd = compute_score(wants_kids, dink)
+    aligned_score, aligned_bd = compute_score(wants_kids, aligned)
+    assert conflict_bd["attraction"] < aligned_bd["attraction"]
+    assert conflict_score < aligned_score
+    assert 0.0 <= conflict_score <= 1.0

@@ -328,14 +328,15 @@ def _attraction_score(
 ) -> tuple[float, bool]:
     toward_b = _one_way_attraction(a_sig, b_sig, b_traits)
     toward_a = _one_way_attraction(b_sig, a_sig, a_traits)
+    raw: float
     if toward_b is None and toward_a is None:
         raw = 0.5
         has_pref_signal = False
     elif toward_b is None:
-        raw = toward_a
+        raw = toward_a if toward_a is not None else 0.5
         has_pref_signal = True
     elif toward_a is None:
-        raw = toward_b
+        raw = toward_b if toward_b is not None else 0.5
         has_pref_signal = True
     else:
         raw = (toward_b + toward_a) / 2

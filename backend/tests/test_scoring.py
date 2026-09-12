@@ -556,19 +556,26 @@ def test_attraction_is_symmetric() -> None:
 
 
 def test_matching_ideals_raise_score() -> None:
-    """理想对象/优先级命中对方自我画像时，总分应高于无档案对照。"""
+    """同样七维时，理想/优先级命中对方自我画像的 pair 应高于未命中。"""
     matched = ArchiveSignals(
-        self_profile=("情绪稳定", "愿意倾听"),
+        self_profile=("情绪稳定", "愿意倾听", "长期承诺"),
         ideal_partner_profile=("情绪稳定", "愿意倾听"),
         relationship_priorities=("长期承诺",),
     )
-    baseline, bd_base = compute_score(_FULL, _FULL)
-    raised, bd_raised = compute_score(
+    missed = ArchiveSignals(
+        self_profile=("喜欢熬夜打游戏",),
+        ideal_partner_profile=("必须会滑雪", "只想环游世界"),
+        relationship_priorities=("短期试试",),
+    )
+    hit_score, hit_bd = compute_score(
         _FULL, _FULL, a_archive=matched, b_archive=matched
     )
-    assert raised > baseline
-    assert bd_raised["attraction"] > bd_base["attraction"]
-    assert bd_raised["completeness"] == 1.0
+    miss_score, miss_bd = compute_score(
+        _FULL, _FULL, a_archive=matched, b_archive=missed
+    )
+    assert hit_score > miss_score
+    assert hit_bd["attraction"] > miss_bd["attraction"]
+    assert hit_bd["completeness"] == 1.0
 
 
 def test_family_vision_conflict_lowers_attraction() -> None:

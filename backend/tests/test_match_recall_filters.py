@@ -11,7 +11,6 @@ from types import SimpleNamespace
 
 from app.schemas.user import UserTraitItem
 from app.services.match_engine import (
-    _LOCATION_RANK_BONUS,
     _PRIORITY_TAG_RANK_BONUS,
     _opposite_gender,
     _passes_age_band,
@@ -19,6 +18,7 @@ from app.services.match_engine import (
     _resolve_target_gender,
     _violates_dealbreakers,
 )
+from app.utils.scoring import apply_location_fit, viewer_location_fit
 
 
 def _prefs(**kwargs):
@@ -127,11 +127,19 @@ def test_dealbreaker_empty_or_no_prefs_never_excludes():
 
 # ── ranking bonus (soft) ────────────────────────────────────────────────────
 
-def test_rank_bonus_rewards_preferred_location():
+def test_rank_bonus_does_not_include_location():
+    """地点已混入展示分，不再走 0.05 排名加分。"""
     bonus = _preference_rank_bonus(
         _prefs(priority_tags=[]), _candidate(location="上海"), []
     )
-    assert bonus == _LOCATION_RANK_BONUS
+    assert bonus == 0.0
+
+
+def test_viewer_location_fit_hits_preferred_city():
+    assert viewer_location_fit(["上海", "杭州"], "上海") == 1.0
+    assert viewer_location_fit(["上海", "杭州"], "广州") == 0.12
+    assert viewer_location_fit([], "上海") is None
+    assert viewer_location_fit(None, "上海") is None
 
 
 def test_rank_bonus_zero_for_non_preferred_location():
@@ -151,10 +159,10 @@ def test_rank_bonus_rewards_priority_tag_hits_and_is_capped():
     assert bonus == 3 * _PRIORITY_TAG_RANK_BONUS
 
 
-def test_rank_bonus_combines_location_and_priority():
+def test_rank_bonus_combines_only_priority_tags():
     prefs = _prefs(priority_tags=["稳定"])
     bonus = _preference_rank_bonus(prefs, _candidate(location="上海"), [_trait("稳定")])
-    assert bonus == _LOCATION_RANK_BONUS + _PRIORITY_TAG_RANK_BONUS
+    assert bonus == _PRIORITY_TAG_RANK_BONUS
 
 
 def test_rank_bonus_zero_without_prefs():
@@ -177,3 +185,11 @@ def test_rank_order_uses_bonus_as_tiebreaker():
     ranked = [without_bonus, with_bonus]
     ranked.sort(key=lambda x: (x[1], x[3]), reverse=True)
     assert [row[0] for row in ranked] == [1, 2]
+
+
+def test_preferred_city_displayed_score_outranks_remote():
+    preferred, _ = apply_location_fit(0.70, {}, 1.0)
+    remote, _ = apply_location_fit(0.83, {}, 0.12)
+    ranked = [(1, remote, {}, 0.0), (2, preferred, {}, 0.0)]
+    ranked.sort(key=lambda x: (x[1], x[3]), reverse=True)
+    assert [row[0] for row in ranked] == [2, 1]

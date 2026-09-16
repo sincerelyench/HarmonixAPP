@@ -90,16 +90,31 @@ STYLE_COMPATIBILITY: dict[str, dict[str, float]] = {
         "saver:spender": 0.45,
         "risk_taker:spender": 0.60,
     },
+    "lifestyle": {
+        "adventurous:adventurous": 1.0,
+        "balanced:balanced": 1.0,
+        "homebody:homebody": 1.0,
+        "social:social": 1.0,
+        "adventurous:social": 0.82,
+        "balanced:social": 0.80,
+        "adventurous:balanced": 0.78,
+        "balanced:homebody": 0.78,
+        "homebody:social": 0.48,
+        "adventurous:homebody": 0.38,
+    },
 }
 
 WEIGHTS: dict[str, float] = {
-    "attachment": 0.25,
-    "extroversion": 0.15,
-    "communication": 0.15,
-    "love_language": 0.1,
-    "conflict": 0.15,
-    "financial": 0.1,
-    "marriage_priority": 0.1,
+    "attachment": 0.16,
+    "extroversion": 0.10,
+    "communication": 0.12,
+    "love_language": 0.08,
+    "conflict": 0.12,
+    "financial": 0.08,
+    "marriage_priority": 0.08,
+    "lifestyle": 0.10,
+    "values": 0.08,
+    "family_vision": 0.08,
 }
 
 # Trait-compatibility mix vs bidirectional attraction. Attraction only mixes
@@ -110,7 +125,12 @@ COMPAT_MIX_WEIGHT = 0.65
 ATTRACTION_MIX_WEIGHT = 0.35
 COMPLETENESS_FLOOR = 0.45
 COMPLETENESS_SPAN = 0.55
-CORE_DIM_COUNT = 7
+CORE_DIM_COUNT = 10
+# Preferred-city mix into the displayed score (viewer prefs vs candidate city).
+# 0.20 is large vs the old +0.05 ranking-only bump so same-city prefs can
+# outrank a moderately higher remote compat score.
+LOCATION_MIX_WEIGHT = 0.20
+LOCATION_MISS = 0.12
 BREAKDOWN_EXTRA_KEYS: tuple[str, ...] = ("attraction", "completeness")
 
 # Keyword conflicts used as a soft attraction penalty (not a hard filter).
@@ -204,6 +224,34 @@ def compose_match_score(
     else:
         mixed = compat
     return round(max(0.0, min(1.0, factor * mixed)), 4)
+
+
+def viewer_location_fit(
+    preferred_locations: list[str] | None,
+    candidate_location: str | None,
+) -> float | None:
+    """1.0 if candidate city is in the viewer's preferred list; None if no prefs."""
+    if not preferred_locations:
+        return None
+    if not candidate_location:
+        return 0.25
+    return 1.0 if candidate_location in preferred_locations else LOCATION_MISS
+
+
+def apply_location_fit(
+    score: float,
+    breakdown: dict[str, float],
+    location_fit: float | None,
+) -> tuple[float, dict[str, float]]:
+    """Fold preferred-city fit into the displayed score. No prefs → leave score."""
+    updated = dict(breakdown)
+    if location_fit is None:
+        updated["location"] = 0.5
+        return score, updated
+    fit = round(max(0.0, min(1.0, location_fit)), 4)
+    updated["location"] = fit
+    mixed = (1.0 - LOCATION_MIX_WEIGHT) * score + LOCATION_MIX_WEIGHT * fit
+    return round(max(0.0, min(1.0, mixed)), 4), updated
 
 
 def _normalize_pair(a: str, b: str) -> tuple[str, str]:
@@ -306,6 +354,40 @@ def _one_way_attraction(
     hits = sum(1 for token in seeker_tokens if token in blob)
     rate = hits / len(seeker_tokens)
     return max(0.0, min(1.0, 0.15 + 0.85 * rate))
+
+
+def _token_overlap_score(a_text: str | None, b_text: str | None) -> float:
+    """Symmetric overlap over phrase tokens. Missing → 0.5."""
+    if not a_text or not b_text:
+        return 0.5
+    a_toks = set(_tokens([a_text]))
+    b_toks = set(_tokens([b_text]))
+    if not a_toks or not b_toks:
+        return 0.5
+    inter = float(len(a_toks & b_toks))
+    extra = 0.0
+    for token in a_toks:
+        for other in b_toks:
+            if token == other:
+                continue
+            if len(token) >= 2 and len(other) >= 2 and (
+                token in other or other in token
+            ):
+                extra += 0.5
+    union = len(a_toks | b_toks)
+    return max(0.0, min(1.0, (inter + extra) / union))
+
+
+def _family_vision_score(a_text: str | None, b_text: str | None) -> float:
+    if not a_text or not b_text:
+        return 0.5
+    a_norm = _normalize_text(a_text)
+    b_norm = _normalize_text(b_text)
+    penalty = _family_conflict_penalty(a_norm, b_norm)
+    if penalty:
+        return max(0.0, 0.22 - (penalty - _FAMILY_CONFLICT_PENALTY) * 0.5)
+    overlap = _token_overlap_score(a_text, b_text)
+    return round(0.35 + 0.65 * overlap, 4)
 
 
 def _family_conflict_penalty(a_blob: str, b_blob: str) -> float:
@@ -413,6 +495,18 @@ def compute_score(
     b_mp = _trait_value(b, "marriage_priority")
     marriage_priority = _num_score(a_mp, b_mp)
 
+    a_life = _trait_text(a, "lifestyle")
+    b_life = _trait_text(b, "lifestyle")
+    lifestyle = _style_score("lifestyle", a_life, b_life)
+
+    a_values = _trait_text(a, "values")
+    b_values = _trait_text(b, "values")
+    values = _token_overlap_score(a_values, b_values)
+
+    a_family = _trait_text(a, "family_vision")
+    b_family = _trait_text(b, "family_vision")
+    family_vision = _family_vision_score(a_family, b_family)
+
     present = 0
     if attachment_present:
         present += 1
@@ -428,6 +522,12 @@ def compute_score(
         present += 1
     if a_mp is not None and b_mp is not None:
         present += 1
+    if a_life and b_life:
+        present += 1
+    if a_values and b_values:
+        present += 1
+    if a_family and b_family:
+        present += 1
     completeness = present / CORE_DIM_COUNT
 
     breakdown = {
@@ -438,6 +538,9 @@ def compute_score(
         "conflict": round(conflict, 4),
         "financial": round(financial, 4),
         "marriage_priority": round(marriage_priority, 4),
+        "lifestyle": round(lifestyle, 4),
+        "values": round(values, 4),
+        "family_vision": round(family_vision, 4),
     }
     compat = sum(breakdown[k] * WEIGHTS[k] for k in WEIGHTS)
     attraction, has_attraction_signal = _attraction_score(

@@ -25,7 +25,13 @@ from app.schemas.user import UserTraitItem
 from app.services.event_service import event_service
 from app.utils.logging import get_logger
 from app.utils.profile_embedding import EMBEDDING_SCHEMA_VERSION
-from app.utils.scoring import ArchiveSignals, archive_from_profile, compute_score
+from app.utils.scoring import (
+    ArchiveSignals,
+    apply_location_fit,
+    archive_from_profile,
+    compute_score,
+    viewer_location_fit,
+)
 
 logger = get_logger(__name__)
 settings = get_settings()
@@ -53,6 +59,7 @@ _SCORE_DIM_LABELS_ZH: dict[str, str] = {
     "family_vision": "家庭愿景",
     "attraction": "双向吸引",
     "completeness": "档案完整度",
+    "location": "偏好城市",
 }
 
 
@@ -64,9 +71,8 @@ def _is_deterministic_reason(text: str | None) -> bool:
     )
 
 
-# Deterministic preference recall/ranking knobs. Kept module-level and free of
-# any LLM call so the candidate recall + ordering stays fully auditable.
-_LOCATION_RANK_BONUS = 0.05
+# Deterministic preference ranking knobs. Location is mixed into the displayed
+# score (see apply_location_fit); only priority-tag hits remain a tie-breaker.
 _PRIORITY_TAG_RANK_BONUS = 0.03
 _MAX_PRIORITY_TAG_HITS = 3
 
@@ -168,13 +174,6 @@ def _preference_rank_bonus(
     if prefs is None:
         return 0.0
     bonus = 0.0
-    if (
-        candidate is not None
-        and candidate.location
-        and prefs.preferred_locations
-        and candidate.location in prefs.preferred_locations
-    ):
-        bonus += _LOCATION_RANK_BONUS
     if prefs.priority_tags:
         blob = _candidate_trait_blob(traits)
         hits = sum(1 for tag in prefs.priority_tags if tag and tag in blob)
@@ -366,11 +365,16 @@ class MatchEngineService:
                 a_archive=my_archive,
                 b_archive=archives.get(candidate_id),
             )
+            location_fit = viewer_location_fit(
+                list(prefs.preferred_locations) if prefs else None,
+                candidate.location if candidate else None,
+            )
+            score, breakdown = apply_location_fit(score, breakdown, location_fit)
             rank_bonus = _preference_rank_bonus(prefs, candidate, candidate_traits)
             ranked.append((candidate_id, score, breakdown, rank_bonus))
 
-        # Rank by displayed match score first. Preference bonus is a tie-breaker
-        # only — it must not let a lower compatibility score jump a higher one.
+        # Rank by displayed score (already includes preferred-city mix).
+        # Remaining tag bonus is a tie-breaker only.
         ranked.sort(key=lambda x: (x[1], x[3]), reverse=True)
         top = ranked[:10]
 

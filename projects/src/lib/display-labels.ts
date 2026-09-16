@@ -34,6 +34,7 @@ const TRAIT_KEY_LABELS: Record<string, string> = {
   partner: "理想对象",
   attraction: "双向吸引",
   completeness: "档案完整度",
+  location: "偏好城市",
 };
 
 const SCORE_KEY_LABELS: Record<string, string> = {
@@ -56,6 +57,7 @@ const SCORE_KEY_LABELS: Record<string, string> = {
   emotional_availability: "情感投入",
   attraction: "双向吸引",
   completeness: "档案完整度",
+  location: "偏好城市",
 };
 
 const VALUE_MAPS: Record<string, Record<string, string>> = {

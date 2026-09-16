@@ -28,15 +28,16 @@ Purpose: compact but actionable architecture and implementation notes for agents
 - Preferences (`match_preferences`) **are consumed** (deterministic, no LLM):
   - `GET /api/v1/match/preferences` / `PATCH /api/v1/match/preferences`
   - Hard filters: age band; dealbreaker substring vs candidate trait blob
-  - Soft rank bonus (location +0.05, priority tag +0.03/hit cap 3): **tie-breaker only** after displayed score
+  - Preferred city is mixed into the **displayed score** (`apply_location_fit`, weight 0.20: hit=1.0 / miss=0.12). Priority-tag bonus (+0.03/hit cap 3) remains a tie-breaker only
   - Gender: `preferred_gender` overrides heterosexual default; `any` disables
 - Scoring (`backend/app/utils/scoring.py`):
-  - Seven trait weights still sum to 1. Missing/unknown attachment is **not** defaulted to `secure`; that dim is 0.5 and counts as incomplete
-  - `completeness` = share of 7 dims present on **both** sides; `factor = 0.45 + 0.55 * completeness`
-  - Bidirectional attraction from archive `ideal_partner_profile` + `relationship_priorities` vs the other side's `self_profile` + traits/`family_vision`/`lifestyle`/`values`. Family-vision keyword conflicts (要孩子↔丁克 etc.) penalize attraction; they do not hard-drop candidates
+  - Ten trait weights sum to 1 (7 original + `lifestyle` enum + `values` token overlap + `family_vision` text/conflict). Missing/unknown attachment is **not** defaulted to `secure`
+  - `completeness` = share of 10 dims present on **both** sides; `factor = 0.45 + 0.55 * completeness`
+  - Bidirectional attraction from archive `ideal_partner_profile` + `relationship_priorities` vs the other side's `self_profile` + traits. Family-vision keyword conflicts (要孩子↔丁克 etc.) also lower the `family_vision` dim and attraction; they do not hard-drop candidates
   - If neither side has ideals/priorities **and** no family conflict: attraction stays 0.5 in breakdown and does **not** dilute trait compat (`score = factor * compat`)
   - Otherwise `score = factor * (0.65 * compat + 0.35 * attraction)`
-  - Breakdown always includes the 7 weight keys plus `attraction` and `completeness`
+  - Then preferred-city mix: `score = 0.80 * score + 0.20 * location_fit` when the viewer set preferred locations
+  - Breakdown includes the 10 weight keys plus `attraction`, `completeness`, and `location`
 
 3) Mutual + heartbeat:
 - `POST /api/v1/match/{match_id}/confirm`
@@ -66,9 +67,9 @@ Purpose: compact but actionable architecture and implementation notes for agents
 ## 3. Deterministic matching contract
 
 - Score factors and weights are fixed in scoring logic (no LLM scoring/ranking/state)
-- Displayed score = completeness factor × (trait compat, or 0.65 compat + 0.35 attraction when archive signals exist)
-- Response must include `score_breakdown` (7 trait dims + `attraction` + `completeness`)
-- Preference rank bonus must not change the displayed score; it is a sort tie-breaker only
+- Displayed score = completeness factor × (trait compat, or 0.65 compat + 0.35 attraction when archive signals exist), then preferred-city mix (0.20) when the viewer set cities
+- Response must include `score_breakdown` (10 trait dims + `attraction` + `completeness` + `location`)
+- Priority-tag rank bonus must not change the displayed score; preferred city **does** change the displayed score
 - LLM may format explanation text, but must not alter scoring outcome
 
 ## 4. Decision engine contract
@@ -316,9 +317,9 @@ Covers the deterministic scoring algorithm in `backend/app/utils/scoring.py`. No
 | C. Exact values | 37 | all 16 attachment matrix cells; key style-compatibility entries; weights sum to 1.0; compose_match_score == score |
 | D. Monotonicity | 14 | ceteris-paribus: changing one dimension in the expected direction must move score accordingly |
 | E. Large-scale random | 2500 | 500 pairs (seed=42) × 5 assertions: bounds, breakdown bounds, composed score, symmetry, key completeness |
-| F. Archive mix | 5 | missing attachment ≠ secure default; incomplete < complete; attraction symmetry; matching ideals raise score; 要孩子↔丁克 lowers attraction |
+| F. Archive mix | 11 | missing attachment ≠ secure default; incomplete < complete; attraction; 要孩子↔丁克; lifestyle/values/family_vision in total; preferred-city mix |
 
-**Total: 2568 tests, ~2.5 s on a laptop.**
+**Total: 2574 tests, ~2.5 s on a laptop.**
 
 ## 8. Safe change checklist (agent)
 

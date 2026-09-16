@@ -46,6 +46,7 @@ enum DisplayLabels {
             "partner": "理想对象",
             "attraction": "双向吸引",
             "completeness": "档案完整度",
+            "location": "偏好城市",
         ]
         return map[normalized] ?? humanizeKey(normalized)
     }
@@ -266,6 +267,7 @@ enum DisplayLabels {
             "emotional_availability": "情感投入",
             "attraction": "双向吸引",
             "completeness": "档案完整度",
+            "location": "偏好城市",
         ]
         return map[normalized] ?? traitKey(normalized)
     }

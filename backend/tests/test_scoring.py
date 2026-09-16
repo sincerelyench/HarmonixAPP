@@ -38,6 +38,10 @@ def _traits(
     conflict: str,
     financial: str,
     marriage_priority: float,
+    *,
+    lifestyle: str = "balanced",
+    values: str = "成长, 真诚",
+    family_vision: str = "希望建立稳定温馨的家庭",
 ) -> list[UserTraitItem]:
     return [
         UserTraitItem(trait_key="extroversion", trait_value=extroversion, confidence=0.9),
@@ -47,6 +51,9 @@ def _traits(
         UserTraitItem(trait_key="conflict_style", trait_text=conflict, confidence=0.9),
         UserTraitItem(trait_key="financial_attitude", trait_text=financial, confidence=0.9),
         UserTraitItem(trait_key="marriage_priority", trait_value=marriage_priority, confidence=0.9),
+        UserTraitItem(trait_key="lifestyle", trait_text=lifestyle, confidence=0.9),
+        UserTraitItem(trait_key="values", trait_text=values, confidence=0.9),
+        UserTraitItem(trait_key="family_vision", trait_text=family_vision, confidence=0.9),
     ]
 
 
@@ -70,9 +77,17 @@ _COMMUNICATION_OPTS = ["direct", "expressive", "indirect", "reserved"]
 _LOVE_OPTS = ["words", "acts", "gifts", "time", "touch"]
 _CONFLICT_OPTS = ["collaborative", "accommodating", "avoidant", "competitive"]
 _FINANCIAL_OPTS = ["saver", "balanced", "spender", "risk_taker"]
+_LIFESTYLE_OPTS = ["adventurous", "homebody", "balanced", "social"]
+_VALUE_OPTS = ["成长", "真诚", "家庭", "自由", "责任", "独立"]
+_FAMILY_OPTS = [
+    "希望建立稳定温馨的家庭",
+    "希望两人共同成长",
+    "重视平等的伴侣关系",
+]
 
 
 def _random_traits(rng: random.Random) -> list[UserTraitItem]:
+    values = ", ".join(rng.sample(_VALUE_OPTS, k=2))
     return _traits(
         extroversion=round(rng.uniform(0.0, 1.0), 4),
         attachment=rng.choice(_ATTACHMENT_OPTS),
@@ -81,6 +96,9 @@ def _random_traits(rng: random.Random) -> list[UserTraitItem]:
         conflict=rng.choice(_CONFLICT_OPTS),
         financial=rng.choice(_FINANCIAL_OPTS),
         marriage_priority=round(rng.uniform(0.0, 1.0), 4),
+        lifestyle=rng.choice(_LIFESTYLE_OPTS),
+        values=values,
+        family_vision=rng.choice(_FAMILY_OPTS),
     )
 
 
@@ -317,7 +335,7 @@ def test_total_score_equals_weighted_sum_of_breakdown() -> None:
 # ── C5. breakdown 包含所有预期维度 ───────────────────────────────────────────
 
 def test_breakdown_contains_all_expected_keys() -> None:
-    """breakdown 必须包含 7 个 WEIGHTS 键以及 attraction / completeness。"""
+    """breakdown 必须包含 WEIGHTS 全部维度键以及 attraction / completeness。"""
     a = _traits(0.5, "secure", "direct", "acts", "collaborative", "balanced", 0.7)
     b = _traits(0.5, "secure", "direct", "acts", "collaborative", "balanced", 0.7)
     _, breakdown = compute_score(a, b)
@@ -504,7 +522,7 @@ def test_random_score_is_symmetric(pair_idx: int) -> None:
 
 @pytest.mark.parametrize("pair_idx", range(500))
 def test_random_breakdown_has_all_keys(pair_idx: int) -> None:
-    """随机对：breakdown 必须包含 7 个 WEIGHTS 键以及 attraction / completeness。"""
+    """随机对：breakdown 必须包含全部 WEIGHTS 键以及 attraction / completeness。"""
     a, b = _RANDOM_PAIRS[pair_idx]
     _, breakdown = compute_score(a, b)
     missing = (set(WEIGHTS.keys()) | set(BREAKDOWN_EXTRA_KEYS)) - set(breakdown.keys())
@@ -595,5 +613,69 @@ def test_family_vision_conflict_lowers_attraction() -> None:
     conflict_score, conflict_bd = compute_score(wants_kids, dink)
     aligned_score, aligned_bd = compute_score(wants_kids, aligned)
     assert conflict_bd["attraction"] < aligned_bd["attraction"]
+    assert conflict_bd["family_vision"] < aligned_bd["family_vision"]
     assert conflict_score < aligned_score
     assert 0.0 <= conflict_score <= 1.0
+
+
+def test_lifestyle_same_scores_full_dimension() -> None:
+    a = _traits_partial(lifestyle="social")
+    b = _traits_partial(lifestyle="social")
+    _, breakdown = compute_score(a, b)
+    assert breakdown["lifestyle"] == 1.0
+
+
+def test_lifestyle_adventurous_homebody_is_low() -> None:
+    a = _traits_partial(lifestyle="adventurous")
+    b = _traits_partial(lifestyle="homebody")
+    _, breakdown = compute_score(a, b)
+    assert breakdown["lifestyle"] == pytest.approx(0.38, abs=1e-4)
+
+
+def test_overlapping_values_score_higher_than_disjoint() -> None:
+    shared = _traits_partial(values="成长, 真诚, 家庭")
+    other_shared = _traits_partial(values="真诚, 成长")
+    disjoint = _traits_partial(values="享乐, 冲动, 刺激")
+    _, hit = compute_score(shared, other_shared)
+    _, miss = compute_score(shared, disjoint)
+    assert hit["values"] > miss["values"]
+
+
+def test_family_vision_enters_weighted_total() -> None:
+    """family_vision 必须在 WEIGHTS 里，冲突会拉低总分。"""
+    assert "family_vision" in WEIGHTS
+    assert "lifestyle" in WEIGHTS
+    assert "values" in WEIGHTS
+    wants_kids = _traits(
+        0.7, "secure", "direct", "acts", "collaborative", "balanced", 0.8,
+        family_vision="希望有两个孩子",
+    )
+    dink = _traits(
+        0.7, "secure", "direct", "acts", "collaborative", "balanced", 0.8,
+        family_vision="倾向于丁克",
+    )
+    aligned = _traits(
+        0.7, "secure", "direct", "acts", "collaborative", "balanced", 0.8,
+        family_vision="希望有两个孩子，重视家庭",
+    )
+    conflict, _ = compute_score(wants_kids, dink)
+    match, _ = compute_score(wants_kids, aligned)
+    assert match > conflict
+
+
+def test_preferred_city_boosts_displayed_score() -> None:
+    from app.utils.scoring import LOCATION_MIX_WEIGHT, apply_location_fit
+
+    boosted, bd_hit = apply_location_fit(0.80, {}, 1.0)
+    missed, bd_miss = apply_location_fit(0.80, {}, 0.12)
+    assert bd_hit["location"] == 1.0
+    assert boosted - missed >= 0.15
+    assert boosted - missed == pytest.approx(LOCATION_MIX_WEIGHT * (1.0 - 0.12), abs=1e-4)
+
+
+def test_preferred_city_can_outrank_higher_remote_compat() -> None:
+    from app.utils.scoring import apply_location_fit
+
+    preferred, _ = apply_location_fit(0.70, {}, 1.0)
+    remote, _ = apply_location_fit(0.85, {}, 0.12)
+    assert preferred > remote

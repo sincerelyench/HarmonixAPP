@@ -490,7 +490,9 @@ If a task conflicts with these docs, update docs first or document exception in 
   - never default missing/unknown `attachment_style` to `secure`
   - apply `completeness_factor = 0.45 + 0.55 * completeness` in `compute_score`
   - consume archive pillars for bidirectional attraction; family-vision conflicts are a penalty, not a hard drop
-  - sort matches by displayed `score` then preference bonus (bonus is tie-break only)
+  - `lifestyle` / `values` / `family_vision` belong in WEIGHTS, not only in attraction extra text
+  - preferred city mixes into displayed score (weight 0.20), not a +0.05 ranking-only bump
+  - remaining tag bonus is a sort tie-breaker only
   - LLM still must not score / rank / change match state
 
 - For onboarding/matching/decision changes:

@@ -76,7 +76,7 @@ Purpose: ultra-compact context for agents before coding.
 ## Critical Rules
 
 - Matching score must stay deterministic and auditable
-- `compute_score` = 档案完整度 × (七维相处 或 0.65相处+0.35双向吸引)；缺依恋不得默认 secure；偏好加分只作并列键
+- `compute_score` = 档案完整度 × (十维相处 或 0.65相处+0.35双向吸引)；十维含生活方式/价值观/家庭愿景；偏好城市按 0.20 混入展示分；缺依恋不得默认 secure
 - Heartbeat eligibility = score + stage + status rules (no LLM decision)
 - API errors should be explicit and front-end friendly
 - Do not silently degrade critical paths without clear product intent

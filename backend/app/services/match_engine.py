@@ -8,7 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.redis import cache_delete, cache_get_json, cache_set_json
 from app.config import get_settings
 from app.models.match import Match
-from app.models.user import MatchPreferences, User, UserEmbedding, UserTrait
+from app.models.user import (
+    MatchPreferences,
+    User,
+    UserEmbedding,
+    UserRelationshipProfile,
+    UserTrait,
+)
 from app.schemas.match import (
     CandidateProfile,
     ExpressedInterestItem,
@@ -19,7 +25,13 @@ from app.schemas.user import UserTraitItem
 from app.services.event_service import event_service
 from app.utils.logging import get_logger
 from app.utils.profile_embedding import EMBEDDING_SCHEMA_VERSION
-from app.utils.scoring import compute_score
+from app.utils.scoring import (
+    ArchiveSignals,
+    apply_location_fit,
+    archive_from_profile,
+    compute_score,
+    viewer_location_fit,
+)
 
 logger = get_logger(__name__)
 settings = get_settings()
@@ -45,6 +57,9 @@ _SCORE_DIM_LABELS_ZH: dict[str, str] = {
     "lifestyle": "生活方式",
     "values": "价值观",
     "family_vision": "家庭愿景",
+    "attraction": "双向吸引",
+    "completeness": "档案完整度",
+    "location": "偏好城市",
 }
 
 
@@ -56,9 +71,8 @@ def _is_deterministic_reason(text: str | None) -> bool:
     )
 
 
-# Deterministic preference recall/ranking knobs. Kept module-level and free of
-# any LLM call so the candidate recall + ordering stays fully auditable.
-_LOCATION_RANK_BONUS = 0.05
+# Deterministic preference ranking knobs. Location is mixed into the displayed
+# score (see apply_location_fit); only priority-tag hits remain a tie-breaker.
 _PRIORITY_TAG_RANK_BONUS = 0.03
 _MAX_PRIORITY_TAG_HITS = 3
 
@@ -160,13 +174,6 @@ def _preference_rank_bonus(
     if prefs is None:
         return 0.0
     bonus = 0.0
-    if (
-        candidate is not None
-        and candidate.location
-        and prefs.preferred_locations
-        and candidate.location in prefs.preferred_locations
-    ):
-        bonus += _LOCATION_RANK_BONUS
     if prefs.priority_tags:
         blob = _candidate_trait_blob(traits)
         hits = sum(1 for tag in prefs.priority_tags if tag and tag in blob)
@@ -337,6 +344,10 @@ class MatchEngineService:
         # dealbreaker filters and the soft location/priority ranking bonus can be
         # applied before truncating to the top 10.
         recall_users = await self._load_users_batch(db=db, user_ids=candidate_ids)
+        archives = await self._load_archives_batch(
+            db=db, user_ids=[user_id, *candidate_ids]
+        )
+        my_archive = archives.get(user_id)
 
         ranked: list[tuple[int, float, dict[str, float], float]] = []
         for candidate_id in candidate_ids:
@@ -348,14 +359,23 @@ class MatchEngineService:
                 continue
             if _violates_dealbreakers(prefs, candidate_traits):
                 continue
-            score, breakdown = compute_score(my_traits, candidate_traits)
+            score, breakdown = compute_score(
+                my_traits,
+                candidate_traits,
+                a_archive=my_archive,
+                b_archive=archives.get(candidate_id),
+            )
+            location_fit = viewer_location_fit(
+                list(prefs.preferred_locations) if prefs else None,
+                candidate.location if candidate else None,
+            )
+            score, breakdown = apply_location_fit(score, breakdown, location_fit)
             rank_bonus = _preference_rank_bonus(prefs, candidate, candidate_traits)
             ranked.append((candidate_id, score, breakdown, rank_bonus))
 
-        # Rank by compatibility score PLUS the deterministic preference bonus so
-        # location / priority-tag preferences influence ORDER. The displayed score
-        # stays the pure compatibility score (the bonus is ranking-only).
-        ranked.sort(key=lambda x: x[1] + x[3], reverse=True)
+        # Rank by displayed score (already includes preferred-city mix).
+        # Remaining tag bonus is a tie-breaker only.
+        ranked.sort(key=lambda x: (x[1], x[3]), reverse=True)
         top = ranked[:10]
 
         # R-M2: Batch-load all existing matches for this user before the upsert loop
@@ -678,6 +698,26 @@ class MatchEngineService:
             return {}
         rows = await db.scalars(select(User).where(User.id.in_(user_ids)))
         return {row.id: row for row in rows}
+
+    async def _load_archives_batch(
+        self, db: AsyncSession, user_ids: list[int]
+    ) -> dict[int, ArchiveSignals]:
+        """Batch-load archive three-pillar signals for scoring attraction."""
+        if not user_ids:
+            return {}
+        rows = await db.scalars(
+            select(UserRelationshipProfile).where(
+                UserRelationshipProfile.user_id.in_(user_ids)
+            )
+        )
+        result: dict[int, ArchiveSignals] = {}
+        for row in rows:
+            result[row.user_id] = archive_from_profile(
+                self_profile=list(row.self_profile or []),
+                ideal_partner_profile=list(row.ideal_partner_profile or []),
+                relationship_priorities=list(row.relationship_priorities or []),
+            )
+        return result
 
     async def _load_traits_batch(
         self, db: AsyncSession, user_ids: list[int]

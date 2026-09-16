@@ -19,7 +19,10 @@ import pytest
 from app.schemas.user import UserTraitItem
 from app.utils.scoring import (
     ATTACHMENT_MATRIX,
+    BREAKDOWN_EXTRA_KEYS,
     WEIGHTS,
+    ArchiveSignals,
+    compose_match_score,
     compute_score,
 )
 
@@ -35,6 +38,10 @@ def _traits(
     conflict: str,
     financial: str,
     marriage_priority: float,
+    *,
+    lifestyle: str = "balanced",
+    values: str = "成长, 真诚",
+    family_vision: str = "希望建立稳定温馨的家庭",
 ) -> list[UserTraitItem]:
     return [
         UserTraitItem(trait_key="extroversion", trait_value=extroversion, confidence=0.9),
@@ -44,6 +51,9 @@ def _traits(
         UserTraitItem(trait_key="conflict_style", trait_text=conflict, confidence=0.9),
         UserTraitItem(trait_key="financial_attitude", trait_text=financial, confidence=0.9),
         UserTraitItem(trait_key="marriage_priority", trait_value=marriage_priority, confidence=0.9),
+        UserTraitItem(trait_key="lifestyle", trait_text=lifestyle, confidence=0.9),
+        UserTraitItem(trait_key="values", trait_text=values, confidence=0.9),
+        UserTraitItem(trait_key="family_vision", trait_text=family_vision, confidence=0.9),
     ]
 
 
@@ -67,9 +77,17 @@ _COMMUNICATION_OPTS = ["direct", "expressive", "indirect", "reserved"]
 _LOVE_OPTS = ["words", "acts", "gifts", "time", "touch"]
 _CONFLICT_OPTS = ["collaborative", "accommodating", "avoidant", "competitive"]
 _FINANCIAL_OPTS = ["saver", "balanced", "spender", "risk_taker"]
+_LIFESTYLE_OPTS = ["adventurous", "homebody", "balanced", "social"]
+_VALUE_OPTS = ["成长", "真诚", "家庭", "自由", "责任", "独立"]
+_FAMILY_OPTS = [
+    "希望建立稳定温馨的家庭",
+    "希望两人共同成长",
+    "重视平等的伴侣关系",
+]
 
 
 def _random_traits(rng: random.Random) -> list[UserTraitItem]:
+    values = ", ".join(rng.sample(_VALUE_OPTS, k=2))
     return _traits(
         extroversion=round(rng.uniform(0.0, 1.0), 4),
         attachment=rng.choice(_ATTACHMENT_OPTS),
@@ -78,6 +96,9 @@ def _random_traits(rng: random.Random) -> list[UserTraitItem]:
         conflict=rng.choice(_CONFLICT_OPTS),
         financial=rng.choice(_FINANCIAL_OPTS),
         marriage_priority=round(rng.uniform(0.0, 1.0), 4),
+        lifestyle=rng.choice(_LIFESTYLE_OPTS),
+        values=values,
+        family_vision=rng.choice(_FAMILY_OPTS),
     )
 
 
@@ -125,19 +146,24 @@ def test_compute_score_is_symmetric() -> None:
 # ===========================================================================
 
 def test_all_empty_traits_returns_valid_score() -> None:
-    """两个用户均无任何 trait，不应崩溃，且分数在合法区间内。"""
+    """两个用户均无任何 trait，不应崩溃；缺维不再按 secure 抬分。"""
     score, breakdown = compute_score([], [])
     assert 0.0 <= score <= 1.0
-    assert set(breakdown.keys()) == set(WEIGHTS.keys())
+    assert set(WEIGHTS.keys()).issubset(breakdown.keys())
+    assert set(BREAKDOWN_EXTRA_KEYS).issubset(breakdown.keys())
+    assert breakdown["attachment"] == 0.5
+    assert breakdown["completeness"] == 0.0
+    assert score == pytest.approx(0.225, abs=1e-4)
 
 
 def test_unknown_attachment_style_falls_back_gracefully() -> None:
-    """不在矩阵中的 attachment style 不应崩溃，分数应在合法区间。"""
+    """未知 attachment 按缺维处理，不得默认为 secure–secure=1.0。"""
     a = _traits_partial(attachment_style="unknown_type", extroversion=0.5)
     b = _traits_partial(attachment_style="secure", extroversion=0.5)
     score, breakdown = compute_score(a, b)
     assert 0.0 <= score <= 1.0
-    assert 0.0 <= breakdown["attachment"] <= 1.0
+    assert breakdown["attachment"] == 0.5
+    assert breakdown["completeness"] < 1.0
 
 
 def test_extroversion_identical_gives_full_dimension_score() -> None:
@@ -291,23 +317,30 @@ def test_style_compatibility_exact_values(
 # ── C4. breakdown 加权求和 == score ─────────────────────────────────────────
 
 def test_total_score_equals_weighted_sum_of_breakdown() -> None:
-    """score 必须等于 Σ(breakdown[k] * WEIGHTS[k])，精确到小数点后 4 位。"""
+    """无档案吸引信号时，完整七维 pair 的 score == 七维加权和。"""
     a = _traits(0.65, "secure", "direct", "acts", "collaborative", "balanced", 0.8)
     b = _traits(0.4, "anxious", "indirect", "time", "avoidant", "saver", 0.55)
 
     score, breakdown = compute_score(a, b)
-    expected = round(sum(breakdown[k] * WEIGHTS[k] for k in WEIGHTS), 4)
+    compat = sum(breakdown[k] * WEIGHTS[k] for k in WEIGHTS)
+    expected = compose_match_score(
+        compat=compat,
+        attraction=breakdown["attraction"],
+        completeness=breakdown["completeness"],
+        has_attraction_signal=False,
+    )
     assert score == pytest.approx(expected, abs=1e-6)
 
 
 # ── C5. breakdown 包含所有预期维度 ───────────────────────────────────────────
 
 def test_breakdown_contains_all_expected_keys() -> None:
-    """breakdown 必须包含 WEIGHTS 中的所有 7 个维度键。"""
+    """breakdown 必须包含 WEIGHTS 全部维度键以及 attraction / completeness。"""
     a = _traits(0.5, "secure", "direct", "acts", "collaborative", "balanced", 0.7)
     b = _traits(0.5, "secure", "direct", "acts", "collaborative", "balanced", 0.7)
     _, breakdown = compute_score(a, b)
-    assert set(breakdown.keys()) == set(WEIGHTS.keys())
+    assert set(WEIGHTS.keys()).issubset(breakdown.keys())
+    assert set(BREAKDOWN_EXTRA_KEYS).issubset(breakdown.keys())
 
 
 # ── C6. 完全相同 persona 得分接近理论最高值 ──────────────────────────────────
@@ -462,12 +495,18 @@ def test_random_breakdown_bounded(pair_idx: int) -> None:
 
 @pytest.mark.parametrize("pair_idx", range(500))
 def test_random_score_equals_weighted_sum(pair_idx: int) -> None:
-    """随机对：score 必须等于 Σ(breakdown[k] * WEIGHTS[k])，误差 < 1e-6。"""
+    """随机对：无档案信号时 score 必须等于 compose_match_score（完整七维 = 加权和）。"""
     a, b = _RANDOM_PAIRS[pair_idx]
     score, breakdown = compute_score(a, b)
-    expected = round(sum(breakdown[k] * WEIGHTS[k] for k in WEIGHTS), 4)
+    compat = sum(breakdown[k] * WEIGHTS[k] for k in WEIGHTS)
+    expected = compose_match_score(
+        compat=compat,
+        attraction=breakdown["attraction"],
+        completeness=breakdown["completeness"],
+        has_attraction_signal=False,
+    )
     assert abs(score - expected) < 1e-6, (
-        f"pair {pair_idx}: score={score} != weighted_sum={expected}"
+        f"pair {pair_idx}: score={score} != composed={expected}"
     )
 
 
@@ -483,8 +522,160 @@ def test_random_score_is_symmetric(pair_idx: int) -> None:
 
 @pytest.mark.parametrize("pair_idx", range(500))
 def test_random_breakdown_has_all_keys(pair_idx: int) -> None:
-    """随机对：breakdown 必须包含所有 7 个 WEIGHTS 键。"""
+    """随机对：breakdown 必须包含全部 WEIGHTS 键以及 attraction / completeness。"""
     a, b = _RANDOM_PAIRS[pair_idx]
     _, breakdown = compute_score(a, b)
-    missing = set(WEIGHTS.keys()) - set(breakdown.keys())
+    missing = (set(WEIGHTS.keys()) | set(BREAKDOWN_EXTRA_KEYS)) - set(breakdown.keys())
     assert not missing, f"pair {pair_idx}: missing breakdown keys {missing}"
+
+
+# ===========================================================================
+# F. 完整度 / 双向吸引 / 家庭愿景冲突
+# ===========================================================================
+
+_FULL = _traits(0.7, "secure", "direct", "acts", "collaborative", "balanced", 0.8)
+
+
+def test_missing_attachment_does_not_use_secure_default() -> None:
+    """缺依恋风格时，不得按 secure–secure=1.0 抬高 attachment 维。"""
+    missing = [t for t in _FULL if t.trait_key != "attachment_style"]
+    complete = _FULL
+    _, bd_missing = compute_score(missing, complete)
+    _, bd_secure = compute_score(complete, complete)
+    assert bd_missing["attachment"] == 0.5
+    assert bd_secure["attachment"] == 1.0
+    assert bd_missing["completeness"] < bd_secure["completeness"]
+
+
+def test_incomplete_profile_scores_lower_than_complete() -> None:
+    """同样中等维分时，完整档案分必须高于空档案。"""
+    empty_score, _ = compute_score([], [])
+    full_score, _ = compute_score(_FULL, _FULL)
+    assert full_score > empty_score
+    assert full_score >= 0.7
+
+
+def test_attraction_is_symmetric() -> None:
+    """有档案时 compute_score(A,B) 仍必须等于 compute_score(B,A)。"""
+    a_archive = ArchiveSignals(
+        self_profile=("表达直接", "重视安全感"),
+        ideal_partner_profile=("情绪稳定", "愿意沟通"),
+        relationship_priorities=("长期承诺",),
+    )
+    b_archive = ArchiveSignals(
+        self_profile=("情绪稳定", "愿意沟通"),
+        ideal_partner_profile=("重视安全感",),
+        relationship_priorities=("长期承诺",),
+    )
+    score_ab, bd_ab = compute_score(_FULL, _FULL, a_archive=a_archive, b_archive=b_archive)
+    score_ba, bd_ba = compute_score(_FULL, _FULL, a_archive=b_archive, b_archive=a_archive)
+    assert score_ab == score_ba
+    assert bd_ab == bd_ba
+
+
+def test_matching_ideals_raise_score() -> None:
+    """同样七维时，理想/优先级命中对方自我画像的 pair 应高于未命中。"""
+    matched = ArchiveSignals(
+        self_profile=("情绪稳定", "愿意倾听", "长期承诺"),
+        ideal_partner_profile=("情绪稳定", "愿意倾听"),
+        relationship_priorities=("长期承诺",),
+    )
+    missed = ArchiveSignals(
+        self_profile=("喜欢熬夜打游戏",),
+        ideal_partner_profile=("必须会滑雪", "只想环游世界"),
+        relationship_priorities=("短期试试",),
+    )
+    hit_score, hit_bd = compute_score(
+        _FULL, _FULL, a_archive=matched, b_archive=matched
+    )
+    miss_score, miss_bd = compute_score(
+        _FULL, _FULL, a_archive=matched, b_archive=missed
+    )
+    assert hit_score > miss_score
+    assert hit_bd["attraction"] > miss_bd["attraction"]
+    assert hit_bd["completeness"] == 1.0
+
+
+def test_family_vision_conflict_lowers_attraction() -> None:
+    """要孩子 vs 丁克 应降低吸引分，但不硬过滤。"""
+    wants_kids = [
+        *_FULL,
+        UserTraitItem(trait_key="family_vision", trait_text="希望有两个孩子", confidence=0.9),
+    ]
+    dink = [
+        *_FULL,
+        UserTraitItem(trait_key="family_vision", trait_text="倾向于丁克，更看重两人相处", confidence=0.9),
+    ]
+    aligned = [
+        *_FULL,
+        UserTraitItem(trait_key="family_vision", trait_text="希望有两个孩子，重视家庭", confidence=0.9),
+    ]
+    conflict_score, conflict_bd = compute_score(wants_kids, dink)
+    aligned_score, aligned_bd = compute_score(wants_kids, aligned)
+    assert conflict_bd["attraction"] < aligned_bd["attraction"]
+    assert conflict_bd["family_vision"] < aligned_bd["family_vision"]
+    assert conflict_score < aligned_score
+    assert 0.0 <= conflict_score <= 1.0
+
+
+def test_lifestyle_same_scores_full_dimension() -> None:
+    a = _traits_partial(lifestyle="social")
+    b = _traits_partial(lifestyle="social")
+    _, breakdown = compute_score(a, b)
+    assert breakdown["lifestyle"] == 1.0
+
+
+def test_lifestyle_adventurous_homebody_is_low() -> None:
+    a = _traits_partial(lifestyle="adventurous")
+    b = _traits_partial(lifestyle="homebody")
+    _, breakdown = compute_score(a, b)
+    assert breakdown["lifestyle"] == pytest.approx(0.38, abs=1e-4)
+
+
+def test_overlapping_values_score_higher_than_disjoint() -> None:
+    shared = _traits_partial(values="成长, 真诚, 家庭")
+    other_shared = _traits_partial(values="真诚, 成长")
+    disjoint = _traits_partial(values="享乐, 冲动, 刺激")
+    _, hit = compute_score(shared, other_shared)
+    _, miss = compute_score(shared, disjoint)
+    assert hit["values"] > miss["values"]
+
+
+def test_family_vision_enters_weighted_total() -> None:
+    """family_vision 必须在 WEIGHTS 里，冲突会拉低总分。"""
+    assert "family_vision" in WEIGHTS
+    assert "lifestyle" in WEIGHTS
+    assert "values" in WEIGHTS
+    wants_kids = _traits(
+        0.7, "secure", "direct", "acts", "collaborative", "balanced", 0.8,
+        family_vision="希望有两个孩子",
+    )
+    dink = _traits(
+        0.7, "secure", "direct", "acts", "collaborative", "balanced", 0.8,
+        family_vision="倾向于丁克",
+    )
+    aligned = _traits(
+        0.7, "secure", "direct", "acts", "collaborative", "balanced", 0.8,
+        family_vision="希望有两个孩子，重视家庭",
+    )
+    conflict, _ = compute_score(wants_kids, dink)
+    match, _ = compute_score(wants_kids, aligned)
+    assert match > conflict
+
+
+def test_preferred_city_boosts_displayed_score() -> None:
+    from app.utils.scoring import LOCATION_MIX_WEIGHT, apply_location_fit
+
+    boosted, bd_hit = apply_location_fit(0.80, {}, 1.0)
+    missed, bd_miss = apply_location_fit(0.80, {}, 0.12)
+    assert bd_hit["location"] == 1.0
+    assert boosted - missed >= 0.15
+    assert boosted - missed == pytest.approx(LOCATION_MIX_WEIGHT * (1.0 - 0.12), abs=1e-4)
+
+
+def test_preferred_city_can_outrank_higher_remote_compat() -> None:
+    from app.utils.scoring import apply_location_fit
+
+    preferred, _ = apply_location_fit(0.70, {}, 1.0)
+    remote, _ = apply_location_fit(0.85, {}, 0.12)
+    assert preferred > remote

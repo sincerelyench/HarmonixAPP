@@ -32,6 +32,9 @@ const TRAIT_KEY_LABELS: Record<string, string> = {
   self_awareness: "自我认识",
   ideal_partner: "理想对象",
   partner: "理想对象",
+  attraction: "双向吸引",
+  completeness: "档案完整度",
+  location: "偏好城市",
 };
 
 const SCORE_KEY_LABELS: Record<string, string> = {
@@ -60,6 +63,9 @@ const SCORE_KEY_LABELS: Record<string, string> = {
   financial_attitude: "金钱观",
   openness: "开放程度",
   emotional_availability: "情感投入",
+  attraction: "双向吸引",
+  completeness: "档案完整度",
+  location: "偏好城市",
 };
 
 const VALUE_MAPS: Record<string, Record<string, string>> = {

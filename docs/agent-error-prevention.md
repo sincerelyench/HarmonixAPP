@@ -483,6 +483,18 @@ If a task conflicts with these docs, update docs first or document exception in 
   - Same pattern for AI Tab, crush `[id]` chat, onboarding `chat` step
   - **Also for onboarding welcome / basic-info:** do not stack Aura + dual cards + CTA inside `h-full justify-between` under the fixed `overflow-hidden` shell — the CTA is clipped and `PrivacyBadge` floating at `bottom-6` sits over the cut-off cards. Use scrollable body (`min-h-0 flex-1 overflow-y-auto`) + sticky footer CTA (`shrink-0`); prefer inline privacy hint over floating badge on gate steps. ha2 mini (`projects/miniprogram` onboarding welcome/info) mirrors the same gate-scroll + gate-footer pattern.
 
+### 21) Mistake: missing attachment / incomplete archive treated as medium-high match
+
+- Symptom: empty or half-filled profiles ranked like complete ones (~0.625) because missing attachment defaulted to `secure` and missing dims scored 0.5 with no completeness penalty; location/tag bonus could sort 0.70 above 0.83.
+- Prevention:
+  - never default missing/unknown `attachment_style` to `secure`
+  - apply `completeness_factor = 0.45 + 0.55 * completeness` in `compute_score`
+  - consume archive pillars for bidirectional attraction; family-vision conflicts are a penalty, not a hard drop
+  - `lifestyle` / `values` / `family_vision` belong in WEIGHTS, not only in attraction extra text
+  - preferred city mixes into displayed score (weight 0.20), not a +0.05 ranking-only bump
+  - remaining tag bonus is a sort tie-breaker only
+  - LLM still must not score / rank / change match state
+
 - For onboarding/matching/decision changes:
   - check deterministic boundary is preserved
   - check API error semantics are intentional

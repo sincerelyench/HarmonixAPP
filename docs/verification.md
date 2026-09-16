@@ -30,7 +30,7 @@ Pytest marker: `@pytest.mark.smoke`
 - Matches list ranked + `score_breakdown`
 - Confirm interest: `pending → mutual` (service)
 - Heartbeat: `mutual → heartbeat` (service)
-- Deterministic scoring boundary (weights / stable scores; LLM not involved)
+- Deterministic scoring boundary (weights / stable scores / completeness + attraction keys; LLM not involved)
 - Verification ownership `403` + cheap COS-config helper
 - Voice: `listening_record` open/detail + bootstrap `PROVIDER_NOT_CONFIGURED`
 - Demo quick users `101~105` present in `frontend/src/App.tsx` + `seed_demo.py`

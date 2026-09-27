@@ -18,7 +18,7 @@ class HarmonixApi(
 
     fun me(): UserMe = parseMe(json("GET", "user/me"))
 
-    fun patchMe(nickname: String, gender: String, age: Int): UserMe =
+    fun patchMe(nickname: String, gender: String, age: Int, advanceIntro: Boolean): UserMe =
         parseMe(
             json(
                 "PATCH",
@@ -27,7 +27,7 @@ class HarmonixApi(
                     put("nickname", nickname)
                     put("gender", gender)
                     put("age", age)
-                    put("onboarding_stage", "intro_seen")
+                    if (advanceIntro) put("onboarding_stage", "intro_seen")
                 },
             ),
         )

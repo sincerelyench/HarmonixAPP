@@ -65,6 +65,14 @@ class ProductTest {
     }
 
     @Test
+    fun introStageAdvancesOnlyFromInit() {
+        assertTrue(Product.shouldAdvanceIntroStage(null))
+        assertTrue(Product.shouldAdvanceIntroStage("init"))
+        assertFalse(Product.shouldAdvanceIntroStage("active"))
+        assertFalse(Product.shouldAdvanceIntroStage("traits_extracted"))
+    }
+
+    @Test
     fun portraitLineUsesIdealPartnerFirst() {
         val line = Product.portraitLine(listOf("温柔", "上海"), listOf("稳定"))
         assertTrue(line.startsWith("理想对象："))

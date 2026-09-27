@@ -117,7 +117,15 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
             val login = withContext(Dispatchers.IO) { api().login(prefs.demoCode) }
             prefs.token = login.accessToken
             prefs.userId = login.userId
-            val user = withContext(Dispatchers.IO) { api().patchMe(nickname.trim(), gender, age) }
+            val current = withContext(Dispatchers.IO) { api().me() }
+            val user = withContext(Dispatchers.IO) {
+                api().patchMe(
+                    nickname.trim(),
+                    gender,
+                    age,
+                    Product.shouldAdvanceIntroStage(current.onboardingStage),
+                )
+            }
             prefs.introSeen = true
             introSeen = true
             signedIn = true

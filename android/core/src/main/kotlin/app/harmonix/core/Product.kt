@@ -140,4 +140,10 @@ object Product {
     }
 
     fun hasIdealPortrait(ideal: List<String>): Boolean = ideal.any { it.isNotBlank() }
+
+    /** Clients may only move init → intro_seen. Later stages stay as they are. */
+    fun shouldAdvanceIntroStage(stage: String?): Boolean {
+        val current = stage?.trim().orEmpty()
+        return current.isEmpty() || current == "init"
+    }
 }

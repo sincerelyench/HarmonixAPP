@@ -4,6 +4,8 @@ Native Android app in `android/`. It talks to the same Harmonix API as iOS (`/ap
 
 ## Screens
 
+First launch is a four-scene viewing sequence (letterbox, scan line). The line under the button is 「进入 AI，陪伴你的旅程」. The button is 「开始进入我的旅程」. Scenes 1–3 advance the film; scene 4 asks for nickname, age, gender, and consent, then enters the app. The button stays above the keyboard. `onboarding_stage=intro_seen` is sent only when the current stage is empty or `init`.
+
 Bottom bar: 专属AI | 合拍 | 心动 | 我的.
 
 专属AI uses the same four modes: 完善档案 | 陪伴 | 提升计划 | 理想对象. The ideal-partner title follows gender (女友 / 男友 / 对象). The page is intentionally short: portrait line, one description, then chat. Personality is filled from `ideal_partner_profile` via `apply_portrait`. A missing portrait returns the server error and does not invent a template persona.

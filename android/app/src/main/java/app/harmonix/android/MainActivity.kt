@@ -36,7 +36,11 @@ class MainActivity : ComponentActivity() {
             HarmonixTheme {
                 val model: HarmonixViewModel = viewModel()
                 when {
-                    !model.introSeen -> IntroScreen(onDone = model::completeIntro, busy = model.busy)
+                    !model.introSeen -> IntroScreen(
+                        onDone = model::completeIntro,
+                        busy = model.busy,
+                        error = model.errorMessage,
+                    )
                     !model.signedIn -> DemoLoginScreen(onLogin = model::loginDemo, busy = model.busy)
                     else -> MainShell(model)
                 }

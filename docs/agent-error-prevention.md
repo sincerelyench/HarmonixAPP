@@ -15,6 +15,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 ## Current client platforms (mandatory)
 
 - Active clients run in **parallel**: native **iOS** (real device) + **miniprogram**, shared backend.
+- Android (`android/`) is an additional client on the same API. It does not replace iOS or miniprogram. Keep pages sparse; mic still starts only on tap; virtual partner persona still comes from `ideal_partner_profile`.
 - Do not assume local backend `127.0.0.1` is reachable from iPhone.
 - Do **not** ignore `miniprogram/` by default; scope to the track(s) in the task.
 - For iOS network failures, check base URL/domain reachability before changing business logic.

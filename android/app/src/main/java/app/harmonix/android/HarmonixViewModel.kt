@@ -1,0 +1,699 @@
+package app.harmonix.android
+
+import android.app.Application
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.harmonix.core.ApiException
+import app.harmonix.core.BillingSnapshot
+import app.harmonix.core.ChatTurn
+import app.harmonix.core.HarmonixApi
+import app.harmonix.core.HeartbeatMsg
+import app.harmonix.core.HeartbeatPeer
+import app.harmonix.core.IdealProfile
+import app.harmonix.core.InterestRow
+import app.harmonix.core.MatchRow
+import app.harmonix.core.PlanSession
+import app.harmonix.core.Product
+import app.harmonix.core.SseEvent
+import app.harmonix.core.UserMe
+import app.harmonix.core.metaBool
+import app.harmonix.core.metaString
+import app.harmonix.core.metaStringList
+import app.harmonix.core.visibleHistory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
+    private val prefs = SessionStore(app)
+    private val asr = SystemAsr(app)
+    private val main = Handler(Looper.getMainLooper())
+
+    var introSeen by mutableStateOf(prefs.introSeen)
+        private set
+    var signedIn by mutableStateOf(!prefs.token.isNullOrBlank())
+        private set
+    var me by mutableStateOf<UserMe?>(null)
+        private set
+    var tab by mutableStateOf(Product.MainTab.Ai)
+    var aiMode by mutableStateOf(Product.AiMode.Companion)
+        private set
+    var voiceKind by mutableStateOf(Product.VoiceKind.Companion)
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var listening by mutableStateOf(false)
+        private set
+    var errorMessage by mutableStateOf<String?>(null)
+    var banner by mutableStateOf<String?>(null)
+    var baseUrlDraft by mutableStateOf(prefs.baseUrl)
+
+    var archiveMessages by mutableStateOf<List<ChatTurn>>(emptyList())
+        private set
+    var archiveCovered by mutableStateOf<List<String>>(emptyList())
+        private set
+    var canExtract by mutableStateOf(false)
+        private set
+    var companionMessages by mutableStateOf(listOf(ChatTurn("assistant", Product.COMPANION_OPENING)))
+        private set
+    var draft by mutableStateOf("")
+
+    var ideal by mutableStateOf<IdealProfile?>(null)
+        private set
+    var idealMessages by mutableStateOf<List<ChatTurn>>(emptyList())
+        private set
+    var idealEditing by mutableStateOf(false)
+    var idealDescription by mutableStateOf("")
+    var idealPersonality by mutableStateOf("")
+
+    var plan by mutableStateOf<PlanSession?>(null)
+        private set
+    var planMessages by mutableStateOf<List<ChatTurn>>(emptyList())
+        private set
+    var planDraft by mutableStateOf("")
+
+    var matchTab by mutableStateOf(0)
+    var candidates by mutableStateOf<List<MatchRow>>(emptyList())
+        private set
+    var expressed by mutableStateOf<List<InterestRow>>(emptyList())
+        private set
+    var received by mutableStateOf<List<InterestRow>>(emptyList())
+        private set
+    var billing by mutableStateOf<BillingSnapshot?>(null)
+        private set
+
+    var peer by mutableStateOf<HeartbeatPeer?>(null)
+        private set
+    var heartbeatMessages by mutableStateOf<List<HeartbeatMsg>>(emptyList())
+        private set
+    var heartbeatDraft by mutableStateOf("")
+
+    private var onboardSessionId: String? = null
+    private var companionSessionId: String? = null
+    private var idealSessionId: String? = null
+    private var listeningSessionId: String? = null
+    private var listeningBuffer = ""
+
+    private fun api() = HarmonixApi({ prefs.baseUrl }, { prefs.token })
+
+    init {
+        if (signedIn && introSeen) bootstrap()
+    }
+
+    fun consumeError() {
+        errorMessage = null
+    }
+
+    fun completeIntro(nickname: String, gender: String, age: Int) {
+        launch {
+            val login = withContext(Dispatchers.IO) { api().login(prefs.demoCode) }
+            prefs.token = login.accessToken
+            prefs.userId = login.userId
+            val user = withContext(Dispatchers.IO) { api().patchMe(nickname.trim(), gender, age) }
+            prefs.introSeen = true
+            introSeen = true
+            signedIn = true
+            applyUser(user)
+        }
+    }
+
+    fun loginDemo(code: String) {
+        prefs.demoCode = code
+        launch {
+            val login = withContext(Dispatchers.IO) { api().login(code) }
+            prefs.token = login.accessToken
+            prefs.userId = login.userId
+            signedIn = true
+            resetChats()
+            val user = withContext(Dispatchers.IO) { api().me() }
+            applyUser(user)
+            banner = "已切换到 $code"
+        }
+    }
+
+    fun logout() {
+        asr.stop()
+        listening = false
+        prefs.clearAuth()
+        signedIn = false
+        me = null
+        resetChats()
+    }
+
+    fun saveBaseUrl() {
+        val next = baseUrlDraft.trim().trimEnd('/')
+        if (next.isBlank()) return
+        prefs.baseUrl = next
+        baseUrlDraft = prefs.baseUrl
+        banner = "接口地址已保存"
+    }
+
+    fun selectTab(next: Product.MainTab) {
+        tab = next
+        when (next) {
+            Product.MainTab.Matches -> loadMatches()
+            Product.MainTab.Heartbeat -> loadHeartbeat()
+            Product.MainTab.Ai -> ensureAiLoaded()
+            Product.MainTab.Profile -> Unit
+        }
+    }
+
+    fun selectAiMode(mode: Product.AiMode) {
+        if (listening) stopMic()
+        aiMode = mode
+        draft = ""
+        ensureAiLoaded()
+    }
+
+    fun selectVoiceKind(kind: Product.VoiceKind) {
+        if (listening) stopMic()
+        voiceKind = kind
+    }
+
+    fun sendComposer() {
+        val text = draft.trim()
+        if (text.isEmpty() || busy) return
+        if (voiceKind == Product.VoiceKind.Listening) {
+            finishListening(text)
+        } else {
+            draft = ""
+            sendChat(text)
+        }
+    }
+
+    fun applyNudge(text: String) {
+        draft = text
+    }
+
+    fun startMic() {
+        if (busy) return
+        listening = true
+        asr.start(
+            onPartial = { partial ->
+                draft = if (voiceKind == Product.VoiceKind.Listening) {
+                    listOf(listeningBuffer, partial).filter { it.isNotBlank() }.joinToString(" ")
+                } else {
+                    partial
+                }
+            },
+            onFinal = { text ->
+                listening = false
+                if (voiceKind == Product.VoiceKind.Listening &&
+                    (aiMode == Product.AiMode.Archive || aiMode == Product.AiMode.Companion)
+                ) {
+                    listeningBuffer = listOf(listeningBuffer, text).filter { it.isNotBlank() }.joinToString(" ")
+                    draft = listeningBuffer
+                } else {
+                    draft = ""
+                    sendChat(text)
+                }
+            },
+            onError = {
+                listening = false
+                errorMessage = it
+            },
+        )
+    }
+
+    fun stopMic() {
+        listening = false
+        asr.stop()
+    }
+
+    fun finishListening(extra: String? = null) {
+        val text = listOf(listeningBuffer.trim(), extra?.trim().orEmpty())
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+        if (text.isBlank() || busy) {
+            if (text.isBlank()) errorMessage = "先说一点，或输入文字"
+            return
+        }
+        listeningBuffer = ""
+        draft = ""
+        val target = if (aiMode == Product.AiMode.Archive) StreamSink.Archive else StreamSink.Companion
+        viewModelScope.launch {
+            try {
+                val sid = withContext(Dispatchers.IO) {
+                    listeningSessionId?.takeIf { it.isNotBlank() }
+                        ?: api().openVoice("listening_record").also { listeningSessionId = it }
+                }
+                stream(
+                    path = "voice/text-turn",
+                    body = buildJsonObject {
+                        put("session_id", sid)
+                        put("text", text)
+                    },
+                    sink = target,
+                    userText = text,
+                )
+            } catch (e: Exception) {
+                fail(e)
+            }
+        }
+    }
+
+    fun extractProfile() {
+        if (!canExtract || busy) return
+        launch {
+            val history = archiveMessages.joinToString("\n") { "${it.role}: ${it.content}" }
+            withContext(Dispatchers.IO) { api().extract(onboardSessionId, history) }
+            val user = withContext(Dispatchers.IO) { api().me() }
+            me = user
+            banner = "画像已生成"
+            loadArchiveSuspend()
+        }
+    }
+
+    fun startIdeal() {
+        val profile = ideal ?: return
+        if (!profile.hasPortrait) {
+            errorMessage = Product.PORTRAIT_MISSING
+            return
+        }
+        val description = idealDescription.ifBlank { profile.suggestedDescription }
+        if (description.isBlank()) {
+            errorMessage = Product.PORTRAIT_MISSING
+            return
+        }
+        launch {
+            val saved = withContext(Dispatchers.IO) {
+                api().saveIdeal(
+                    description = description,
+                    tags = emptyList(),
+                    personality = "",
+                    photoUrl = profile.photoUrl,
+                    applyPortrait = true,
+                )
+            }
+            applyIdeal(saved)
+            if (saved.ready) loadIdealSessionSuspend() else errorMessage = Product.PORTRAIT_MISSING
+        }
+    }
+
+    fun saveIdealEdits() {
+        val profile = ideal ?: return
+        launch {
+            val saved = withContext(Dispatchers.IO) {
+                api().saveIdeal(
+                    description = idealDescription,
+                    tags = profile.tags,
+                    personality = idealPersonality,
+                    photoUrl = profile.photoUrl,
+                    applyPortrait = false,
+                )
+            }
+            applyIdeal(saved)
+            idealEditing = false
+            if (saved.ready) loadIdealSessionSuspend()
+        }
+    }
+
+    fun uploadIdealPhoto(filename: String, mime: String, bytes: ByteArray) {
+        launch {
+            val saved = withContext(Dispatchers.IO) { api().uploadIdealPhoto(filename, mime, bytes) }
+            applyIdeal(saved)
+            banner = "形象照片已更新"
+        }
+    }
+
+    fun clearIdealPhoto() {
+        launch {
+            val saved = withContext(Dispatchers.IO) { api().deleteIdealPhoto() }
+            applyIdeal(saved)
+        }
+    }
+
+    fun sendIdeal() {
+        val text = draft.trim()
+        if (text.isEmpty() || busy || ideal?.ready != true) return
+        draft = ""
+        stream(
+            path = "ideal-girlfriend/chat",
+            body = chatBody(text, idealSessionId),
+            sink = StreamSink.Ideal,
+            userText = text,
+        )
+    }
+
+    fun draftPlan() {
+        val id = plan?.sessionId ?: return
+        launch {
+            plan = withContext(Dispatchers.IO) { api().draftPlan(id) }
+            syncPlanMessages()
+        }
+    }
+
+    fun confirmPlan() {
+        val id = plan?.sessionId ?: return
+        launch {
+            withContext(Dispatchers.IO) { api().confirmPlan(id) }
+            plan = withContext(Dispatchers.IO) { api().planSession() }
+            syncPlanMessages()
+            banner = "计划已确认"
+        }
+    }
+
+    fun updateTask(taskId: String, status: String) {
+        val id = plan?.sessionId ?: return
+        launch {
+            withContext(Dispatchers.IO) { api().updateTask(id, taskId, status) }
+            plan = withContext(Dispatchers.IO) { api().planSession() }
+        }
+    }
+
+    fun sendPlan() {
+        val text = planDraft.trim()
+        val id = plan?.sessionId
+        if (text.isEmpty() || busy || id.isNullOrBlank()) return
+        planDraft = ""
+        stream(
+            path = "improvement/chat",
+            body = chatBody(text, id),
+            sink = StreamSink.Plan,
+            userText = text,
+        )
+    }
+
+    fun loadMatches() {
+        launch { loadMatchesSuspend() }
+    }
+
+    fun confirmInterest(matchId: Int) {
+        launch {
+            withContext(Dispatchers.IO) { api().confirmMatch(matchId) }
+            banner = "已表达感兴趣"
+            loadMatchesSuspend()
+        }
+    }
+
+    fun declineInterest(matchId: Int) {
+        launch {
+            withContext(Dispatchers.IO) { api().declineMatch(matchId) }
+            loadMatchesSuspend()
+        }
+    }
+
+    fun submitFeedback(matchId: Int, text: String) {
+        launch {
+            withContext(Dispatchers.IO) { api().feedback(matchId, text) }
+            banner = "反馈已提交"
+        }
+    }
+
+    fun unlock(candidateUserId: Int) {
+        launch {
+            withContext(Dispatchers.IO) { api().unlockPhoto(candidateUserId) }
+            banner = "演示支付：照片解锁已提交"
+            loadMatchesSuspend()
+            billing = withContext(Dispatchers.IO) { api().billing() }
+        }
+    }
+
+    fun buyPlan(planCode: String) {
+        launch {
+            withContext(Dispatchers.IO) { api().purchasePlan(planCode) }
+            billing = withContext(Dispatchers.IO) { api().billing() }
+            banner = if (planCode == "lifetime") {
+                "演示支付成功：永久会员已生效（无退款承诺）。"
+            } else {
+                "演示支付成功：三年保障包已生效（退款待人工，不是自动退款）。"
+            }
+            loadMatchesSuspend()
+        }
+    }
+
+    fun enterHeartbeat(matchId: Int) {
+        launch {
+            val decision = withContext(Dispatchers.IO) { api().decision(matchId) }
+            if (decision.status != "heartbeat") {
+                if (!decision.eligible) {
+                    errorMessage = decision.why.ifBlank { "现在还不能进入心动" }
+                    return@launch
+                }
+                withContext(Dispatchers.IO) { api().heartbeat(matchId) }
+            }
+            tab = Product.MainTab.Heartbeat
+            loadHeartbeatSuspend()
+        }
+    }
+
+    fun sendHeartbeat() {
+        val text = heartbeatDraft.trim()
+        val matchId = peer?.matchId ?: return
+        if (text.isEmpty() || busy) return
+        heartbeatDraft = ""
+        launch {
+            withContext(Dispatchers.IO) { api().sendHeartbeat(matchId, text) }
+            heartbeatMessages = withContext(Dispatchers.IO) { api().heartbeatMessages(matchId) }
+        }
+    }
+
+    /** Fills the draft only. Never sends as the matched person. */
+    fun suggest(intent: String) {
+        val matchId = peer?.matchId ?: return
+        launch {
+            val text = withContext(Dispatchers.IO) { api().suggestHeartbeat(matchId, intent) }
+            if (text.isNotBlank()) heartbeatDraft = text
+        }
+    }
+
+    private fun bootstrap() {
+        launch {
+            val user = withContext(Dispatchers.IO) { api().me() }
+            applyUser(user)
+        }
+    }
+
+    private suspend fun applyUser(user: UserMe) {
+        me = user
+        aiMode = Product.defaultAiMode(Product.isArchiveComplete(user.onboardingStage))
+        when (aiMode) {
+            Product.AiMode.Archive -> loadArchiveSuspend()
+            Product.AiMode.Ideal -> loadIdealSuspend()
+            Product.AiMode.Plan -> loadPlanSuspend()
+            Product.AiMode.Companion -> Unit
+        }
+    }
+
+    private fun ensureAiLoaded() {
+        when (aiMode) {
+            Product.AiMode.Archive -> launch { loadArchiveSuspend() }
+            Product.AiMode.Ideal -> launch { loadIdealSuspend() }
+            Product.AiMode.Plan -> launch { loadPlanSuspend() }
+            Product.AiMode.Companion -> Unit
+        }
+    }
+
+    private suspend fun loadArchiveSuspend() {
+        val state = withContext(Dispatchers.IO) { api().onboardSession() }
+        onboardSessionId = state.sessionId
+        archiveCovered = state.covered
+        canExtract = state.canExtract
+        archiveMessages = visibleHistory(state.history, state.opening)
+    }
+
+    private suspend fun loadIdealSuspend() {
+        val profile = withContext(Dispatchers.IO) { api().idealProfile() }
+        applyIdeal(profile)
+        if (profile.ready) loadIdealSessionSuspend()
+    }
+
+    private fun applyIdeal(profile: IdealProfile) {
+        ideal = profile
+        if (idealDescription.isBlank() || !idealEditing) {
+            idealDescription = profile.description.ifBlank { profile.suggestedDescription }
+        }
+        if (idealPersonality.isBlank() || !idealEditing) {
+            idealPersonality = profile.personalityText.ifBlank { profile.suggestedPersonality }
+        }
+    }
+
+    private suspend fun loadIdealSessionSuspend() {
+        val session = withContext(Dispatchers.IO) { api().idealSession() }
+        idealSessionId = session.sessionId
+        idealMessages = visibleHistory(session.history, session.opening)
+    }
+
+    private suspend fun loadPlanSuspend() {
+        plan = withContext(Dispatchers.IO) { api().planSession() }
+        syncPlanMessages()
+    }
+
+    private fun syncPlanMessages() {
+        val current = plan ?: return
+        planMessages = visibleHistory(current.history, current.opening)
+    }
+
+    private suspend fun loadMatchesSuspend() {
+        val fresh = withContext(Dispatchers.IO) { api().matches() }
+        candidates = fresh.filter {
+            Product.isFreshCandidate(it.status, it.confirmedByMe, it.declinedByMe)
+        }
+        expressed = withContext(Dispatchers.IO) { api().expressed() }
+        received = withContext(Dispatchers.IO) { api().received() }
+        billing = withContext(Dispatchers.IO) { api().billing() }
+    }
+
+    private fun loadHeartbeat() {
+        launch { loadHeartbeatSuspend() }
+    }
+
+    private suspend fun loadHeartbeatSuspend() {
+        val one = Product.onlyHeartbeat(withContext(Dispatchers.IO) { api().heartbeatPeers() })
+        peer = one
+        heartbeatMessages = if (one == null) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.IO) { api().heartbeatMessages(one.matchId) }
+        }
+    }
+
+    private fun sendChat(text: String) {
+        when (aiMode) {
+            Product.AiMode.Archive -> stream(
+                path = "user/onboard-chat",
+                body = chatBody(text, onboardSessionId),
+                sink = StreamSink.Archive,
+                userText = text,
+            )
+            Product.AiMode.Companion -> stream(
+                path = "companion/chat",
+                body = chatBody(text, companionSessionId),
+                sink = StreamSink.Companion,
+                userText = text,
+            )
+            else -> Unit
+        }
+    }
+
+    private fun chatBody(text: String, sessionId: String?) = buildJsonObject {
+        put("message", text)
+        if (!sessionId.isNullOrBlank()) put("session_id", sessionId)
+    }
+
+    private fun stream(path: String, body: JsonObject, sink: StreamSink, userText: String) {
+        viewModelScope.launch {
+            busy = true
+            var lines = sink.read() + ChatTurn("user", userText) + ChatTurn("assistant", "")
+            sink.write(lines)
+            try {
+                withContext(Dispatchers.IO) {
+                    api().stream(path, body) { event ->
+                        main.post {
+                            when (event) {
+                                is SseEvent.Delta -> {
+                                    val last = lines.last()
+                                    lines = lines.dropLast(1) + last.copy(content = last.content + event.text)
+                                    sink.write(lines)
+                                }
+                                is SseEvent.Meta -> applyMeta(sink, event.raw)
+                                is SseEvent.Failure -> {
+                                    errorMessage = event.message
+                                    if (lines.last().content.isBlank()) {
+                                        lines = lines.dropLast(1) + ChatTurn("assistant", event.message)
+                                        sink.write(lines)
+                                    }
+                                }
+                                SseEvent.Done -> Unit
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                fail(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    private fun applyMeta(sink: StreamSink, raw: JsonObject) {
+        val sid = metaString(raw, "session_id")
+        when (sink) {
+            StreamSink.Archive -> {
+                if (!sid.isNullOrBlank()) onboardSessionId = sid
+                metaStringList(raw, "covered_topics")?.let { archiveCovered = it }
+                metaBool(raw, "can_extract")?.let { canExtract = it }
+            }
+            StreamSink.Companion -> if (!sid.isNullOrBlank()) companionSessionId = sid
+            StreamSink.Ideal -> if (!sid.isNullOrBlank()) idealSessionId = sid
+            StreamSink.Plan -> Unit
+        }
+    }
+
+    private fun resetChats() {
+        archiveMessages = emptyList()
+        archiveCovered = emptyList()
+        canExtract = false
+        companionMessages = listOf(ChatTurn("assistant", Product.COMPANION_OPENING))
+        ideal = null
+        idealMessages = emptyList()
+        idealDescription = ""
+        idealPersonality = ""
+        plan = null
+        planMessages = emptyList()
+        candidates = emptyList()
+        expressed = emptyList()
+        received = emptyList()
+        peer = null
+        heartbeatMessages = emptyList()
+        onboardSessionId = null
+        companionSessionId = null
+        idealSessionId = null
+        listeningSessionId = null
+        listeningBuffer = ""
+        draft = ""
+    }
+
+    private fun launch(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            busy = true
+            try {
+                block()
+            } catch (e: Exception) {
+                fail(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    private fun fail(e: Exception) {
+        if (e is ApiException && e.status == 401) {
+            prefs.clearAuth()
+            signedIn = false
+        }
+        errorMessage = e.message ?: "网络异常"
+    }
+
+    private enum class StreamSink { Archive, Companion, Ideal, Plan }
+
+    private fun StreamSink.read(): List<ChatTurn> = when (this) {
+        StreamSink.Archive -> archiveMessages
+        StreamSink.Companion -> companionMessages
+        StreamSink.Ideal -> idealMessages
+        StreamSink.Plan -> planMessages
+    }
+
+    private fun StreamSink.write(lines: List<ChatTurn>) {
+        when (this) {
+            StreamSink.Archive -> archiveMessages = lines
+            StreamSink.Companion -> companionMessages = lines
+            StreamSink.Ideal -> idealMessages = lines
+            StreamSink.Plan -> planMessages = lines
+        }
+    }
+
+    override fun onCleared() {
+        asr.stop()
+        super.onCleared()
+    }
+}

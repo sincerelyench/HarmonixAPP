@@ -91,18 +91,35 @@ object Product {
             .replace(Regex("[0-9]+"), " ")
             .replace(Regex("[·•|/\\\\_#*\\[\\]{}]+"), " ")
         return stripped
+            .replace(',', '、')
+            .replace(Regex("、\\s+"), "、")
             .replace(Regex("\\s+"), " ")
             .trim(' ', '，', ',', '。', '.', '、', '：', ':', '-', '—', '–', '（', '）', '(', ')')
             .toString()
     }
 
+    /** One readable reason. Drops empty template slots such as 对齐优先级. */
+    fun planReason(raw: String?): String {
+        val pieces = plainSentence(raw).split(Regex("[；;。]"))
+        val useful = pieces.mapNotNull { clause ->
+            val text = if (clause.contains("成长点")) {
+                clause.substringAfter("成长点").trim(' ', '：', ':', '、', '，')
+            } else {
+                clause.trim()
+            }
+            val kept = text.trim(' ', '：', ':', '、', '，', '.')
+            if (kept.length < 12 || kept.contains("对齐优先级") || kept.contains("画像短板")) null else kept
+        }
+        return useful.distinct().firstOrNull().orEmpty()
+    }
+
     /** At most three readable lines. Prefer today's tasks over the raw plan list. */
     fun planTalkingPoints(tasks: List<PlanTask>, items: List<String>): List<String> {
-        val fromTasks = tasks.map { plainSentence(it.title) }.filter { it.length >= 2 }
+        val fromTasks = tasks.map { plainSentence(it.title) }.filter { it.length >= 4 }
         val source = if (fromTasks.isNotEmpty()) {
             fromTasks
         } else {
-            items.map { plainSentence(it) }.filter { it.length >= 2 }
+            items.map { plainSentence(it) }.filter { it.length >= 4 }
         }
         return source.distinct().take(3)
     }

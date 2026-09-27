@@ -84,6 +84,10 @@ class ProductTest {
         assertEquals("吸引力提升", Product.aiModeLabel(Product.AiMode.Plan, null))
         assertEquals("每天练一次清晰表达", Product.plainSentence("Task 1: 每天练一次清晰表达"))
         assertEquals("", Product.plainSentence("pending"))
+        assertEquals(
+            "我们用可打卡练习把方向落成行动",
+            Product.planReason("来自自我画像短板 成长点：；对齐优先级：1.、；我们用可打卡练习把方向落成行动。"),
+        )
         val lines = Product.planTalkingPoints(
             tasks = listOf(PlanTask("a", "step_2 先把期待说清楚", null, "pending")),
             items = listOf("1. 不要用这一条"),

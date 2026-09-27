@@ -276,12 +276,12 @@ private fun PlanPane(model: HarmonixViewModel) {
                 Text(if (model.busy) "正在准备计划…" else "还没有计划")
                 return@Column
             }
-            val why = Product.plainSentence(plan.rationale)
+            val why = Product.planReason(plan.rationale)
             if (why.isNotBlank()) Text(why)
             val tasks = plan.todayTasks.ifEmpty { plan.tasks }
             val spoken = tasks.mapNotNull { task ->
                 val title = Product.plainSentence(task.title)
-                if (title.length < 2) null else task.id to title
+                if (title.length < 4) null else task.id to title
             }.distinctBy { it.second }.take(3)
             val lines = if (spoken.isNotEmpty()) spoken.map { it.second } else Product.planTalkingPoints(emptyList(), plan.planItems)
             if (plan.phase == "coaching" && spoken.isNotEmpty()) {

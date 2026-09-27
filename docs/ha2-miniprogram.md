@@ -52,7 +52,7 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 - Public URL：小程序默认 `https://yqchen.blog/ha2/api`；东京直连 `http://8.216.53.29/ha2/api`（nginx :80）；`:9000/ha2/api` 仍可用
 - nginx `:9000`：`/ha2` → ha2 `:15000`；`/` → Keel `127.0.0.1:19000`（Keel 不再直接绑 `0.0.0.0:9000`）
 - nginx `:80`：`/ha2` → ha2 `:15000`；`/ha/api/` → Harmonix FastAPI `:18000`；`/ha/` → 静态 `frontend/dist`；`/` → iPitch `127.0.0.1:8000`
-- Android 安装包：`location = /ha.apk` 必须写在 `location /` 之前，文件 `/opt/harmonix-ha/public/ha.apk`，公网 `https://yqchen.blog/ha.apk`。发布：`bash scripts/publish_ha_apk.sh`
+- Android 安装包：`location = /ha.apk` 必须写在 `location /` 之前，文件 `/var/www/apk/ha.apk`，公网 `https://yqchen.blog/ha.apk`。发布：`bash scripts/publish_ha_apk.sh`
 - Harmonix FastAPI：`/opt/harmonix-ha` · unit `harmonix-backend.service` · loopback `127.0.0.1:18000` · DB `harmonix` · Redis db `1`
 - Public `/ha`：`http://8.216.53.29/ha/` （Web）；`http://8.216.53.29/ha/api/v1` （API）；`:9000` 上同样挂了 `/ha` 与 `/ha/api/`
 - Mini 默认走 `https://yqchen.blog/ha2/api`。本机：设置页「使用本机」

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copy the debug APK to the Tokyo host as /opt/harmonix-ha/public/ha.apk
+# Copy the debug APK to the Tokyo host as /var/www/apk/ha.apk
 # so nginx can serve https://yqchen.blog/ha.apk
 # Requires SSH key access: ubuntu@8.216.53.29
 set -euo pipefail
@@ -7,7 +7,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APK="${1:-$ROOT/android/app/build/outputs/apk/debug/app-debug.apk}"
 HOST="${HARMONIX_SSH:-ubuntu@8.216.53.29}"
-REMOTE_DIR="/opt/harmonix-ha/public"
+REMOTE_DIR="/var/www/apk"
 REMOTE_FILE="$REMOTE_DIR/ha.apk"
 
 if [[ ! -f "$APK" ]]; then

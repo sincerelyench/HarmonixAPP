@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -54,7 +55,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -158,7 +161,7 @@ fun IntroScreen(
                     WindowInsets.ime.union(WindowInsets.navigationBars).only(WindowInsetsSides.Bottom),
                 )
                 .padding(horizontal = 28.dp)
-                .padding(top = 72.dp, bottom = 16.dp),
+                .padding(top = 72.dp, bottom = 72.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("合拍实验室", color = Cyan, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
@@ -169,11 +172,24 @@ fun IntroScreen(
                     fontSize = 12.sp,
                 )
             }
+            var viewportPx by remember { mutableIntStateOf(0) }
+            val minHeight = with(LocalDensity.current) { viewportPx.toDp() }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .onSizeChanged { viewportPx = it.height },
+            ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = minHeight),
+                verticalArrangement = Arrangement.Center,
+            ) {
             AnimatedContent(
                 targetState = step,
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth(),
                 transitionSpec = { fadeIn(tween(420)) togetherWith fadeOut(tween(220)) },
                 label = "scene",
             ) { current ->
@@ -201,6 +217,8 @@ fun IntroScreen(
                         },
                     )
                 }
+            }
+            }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(

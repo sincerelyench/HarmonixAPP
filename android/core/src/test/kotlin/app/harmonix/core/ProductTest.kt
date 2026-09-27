@@ -73,6 +73,25 @@ class ProductTest {
     }
 
     @Test
+    fun introButtonStartsTheJourneyOnlyOnTheLastPage() {
+        assertEquals("下一页", Product.introButtonLabel(lastStep = false, busy = false))
+        assertEquals("开始进入我的旅程", Product.introButtonLabel(lastStep = true, busy = false))
+        assertEquals("正在进入…", Product.introButtonLabel(lastStep = true, busy = true))
+    }
+
+    @Test
+    fun planLinesStayShortChinese() {
+        assertEquals("吸引力提升", Product.aiModeLabel(Product.AiMode.Plan, null))
+        assertEquals("每天练一次清晰表达", Product.plainSentence("Task 1: 每天练一次清晰表达"))
+        assertEquals("", Product.plainSentence("pending"))
+        val lines = Product.planTalkingPoints(
+            tasks = listOf(PlanTask("a", "step_2 先把期待说清楚", null, "pending")),
+            items = listOf("1. 不要用这一条"),
+        )
+        assertEquals(listOf("先把期待说清楚"), lines)
+    }
+
+    @Test
     fun portraitLineUsesIdealPartnerFirst() {
         val line = Product.portraitLine(listOf("温柔", "上海"), listOf("稳定"))
         assertTrue(line.startsWith("理想对象："))

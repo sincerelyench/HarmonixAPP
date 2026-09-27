@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,13 +15,13 @@ import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -84,7 +83,6 @@ fun Composer(
     Row(
         Modifier
             .fillMaxWidth()
-            .imePadding()
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -96,12 +94,17 @@ fun Composer(
             maxLines = 4,
         )
         if (onMic != null) {
-            IconButton(onClick = onMic, enabled = !busy) {
-                Icon(if (listening) Icons.Outlined.Stop else Icons.Outlined.Mic, contentDescription = "麦克风")
+            TextButton(onClick = onMic, enabled = !busy) {
+                Icon(
+                    if (listening) Icons.Outlined.Stop else Icons.Outlined.Mic,
+                    contentDescription = null,
+                )
+                Text(if (listening) "停止" else "语音")
             }
         }
-        IconButton(onClick = onSend, enabled = !busy && value.isNotBlank()) {
-            Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "发送")
+        TextButton(onClick = onSend, enabled = !busy && value.isNotBlank()) {
+            Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null)
+            Text("发送")
         }
     }
 }

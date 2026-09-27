@@ -202,7 +202,15 @@ fun HeartbeatPage(model: HarmonixViewModel) {
             }
         }
         LazyRowIntents(model)
-        Composer(model.heartbeatDraft, { model.heartbeatDraft = it }, model::sendHeartbeat, model.busy, "发给对方")
+        Composer(
+            model.heartbeatDraft,
+            { model.heartbeatDraft = it },
+            model::sendHeartbeat,
+            model.busy,
+            "发给对方",
+            listening = model.listening,
+            onMic = micAction(model, app.harmonix.android.MicField.Heartbeat),
+        )
     }
 }
 

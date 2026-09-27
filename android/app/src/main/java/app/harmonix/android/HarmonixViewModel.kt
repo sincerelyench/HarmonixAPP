@@ -96,6 +96,7 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var heartbeatDraft by mutableStateOf("")
 
+    private var micField = MicField.Chat
     private var onboardSessionId: String? = null
     private var companionSessionId: String? = null
     private var idealSessionId: String? = null
@@ -201,34 +202,31 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         draft = text
     }
 
-    fun startMic() {
+    fun speechReady(): Boolean = asr.available()
+
+    /** Speech only fills the field. The user still taps send. */
+    fun startMic(field: MicField = MicField.Chat) {
         if (busy) return
+        micField = field
         listening = true
         asr.start(
-            onPartial = { partial ->
-                draft = if (voiceKind == Product.VoiceKind.Listening) {
-                    listOf(listeningBuffer, partial).filter { it.isNotBlank() }.joinToString(" ")
-                } else {
-                    partial
-                }
-            },
+            onPartial = { placeDictation(it, partial = true) },
             onFinal = { text ->
                 listening = false
-                if (voiceKind == Product.VoiceKind.Listening &&
-                    (aiMode == Product.AiMode.Archive || aiMode == Product.AiMode.Companion)
-                ) {
-                    listeningBuffer = listOf(listeningBuffer, text).filter { it.isNotBlank() }.joinToString(" ")
-                    draft = listeningBuffer
-                } else {
-                    draft = ""
-                    sendChat(text)
-                }
+                placeDictation(text, partial = false)
             },
             onError = {
                 listening = false
                 errorMessage = it
             },
         )
+    }
+
+    fun applyDictation(field: MicField, text: String) {
+        if (text.isBlank()) return
+        micField = field
+        listening = false
+        placeDictation(text, partial = false)
     }
 
     fun stopMic() {
@@ -473,6 +471,25 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun placeDictation(text: String, partial: Boolean) {
+        when (micField) {
+            MicField.Plan -> planDraft = text
+            MicField.Heartbeat -> heartbeatDraft = text
+            MicField.Chat -> {
+                val listeningTurn = voiceKind == Product.VoiceKind.Listening &&
+                    (aiMode == Product.AiMode.Archive || aiMode == Product.AiMode.Companion)
+                if (listeningTurn) {
+                    if (!partial) {
+                        listeningBuffer = listOf(listeningBuffer, text).filter { it.isNotBlank() }.joinToString(" ")
+                    }
+                    draft = listOf(listeningBuffer, if (partial) text else "").filter { it.isNotBlank() }.joinToString(" ")
+                } else {
+                    draft = text
+                }
+            }
+        }
+    }
+
     private fun bootstrap() {
         launch {
             val user = withContext(Dispatchers.IO) { api().me() }
@@ -705,3 +722,5 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 }
+
+enum class MicField { Chat, Plan, Heartbeat }

@@ -4,7 +4,19 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.Person
@@ -15,8 +27,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.harmonix.android.ui.AiPage
 import app.harmonix.android.ui.DemoLoginScreen
@@ -57,9 +67,11 @@ private fun MainShell(model: HarmonixViewModel) {
         Product.MainTab.Heartbeat to "心动",
         Product.MainTab.Profile to "我的",
     )
+    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val layoutDirection = LocalLayoutDirection.current
     Scaffold(
         bottomBar = {
-            NavigationBar {
+            if (!imeOpen) NavigationBar {
                 tabs.forEach { (tab, label) ->
                     NavigationBarItem(
                         selected = model.tab == tab,
@@ -91,7 +103,17 @@ private fun MainShell(model: HarmonixViewModel) {
             )
         },
     ) { padding ->
-        androidx.compose.foundation.layout.Box(Modifier.padding(padding)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(
+                    start = padding.calculateStartPadding(layoutDirection),
+                    top = padding.calculateTopPadding(),
+                    end = padding.calculateEndPadding(layoutDirection),
+                    bottom = if (imeOpen) 0.dp else padding.calculateBottomPadding(),
+                )
+                .imePadding(),
+        ) {
             when (model.tab) {
                 Product.MainTab.Ai -> AiPage(model)
                 Product.MainTab.Matches -> MatchesPage(model)

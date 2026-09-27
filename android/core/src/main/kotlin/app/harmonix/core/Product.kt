@@ -67,11 +67,45 @@ object Product {
     fun aiModeLabel(mode: AiMode, gender: String?): String = when (mode) {
         AiMode.Archive -> "完善档案"
         AiMode.Companion -> "陪伴"
-        AiMode.Plan -> "提升计划"
+        AiMode.Plan -> "吸引力提升"
         AiMode.Ideal -> partnerCopy(gender).chip
     }
 
-    fun planPageTitle(): String = "吸引力和关系提升计划"
+    fun planPageTitle(): String = "吸引力提升"
+
+    /** Intro film: earlier pages only turn the page. The journey starts on the last step. */
+    fun introButtonLabel(lastStep: Boolean, busy: Boolean): String = when {
+        busy -> "正在进入…"
+        lastStep -> "开始进入我的旅程"
+        else -> "下一页"
+    }
+
+    /**
+     * User-facing plan copy: drop Latin words, digits, and bullet marks
+     * so a line can be read as a sentence.
+     */
+    fun plainSentence(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        val stripped = raw
+            .replace(Regex("[A-Za-z]+"), " ")
+            .replace(Regex("[0-9]+"), " ")
+            .replace(Regex("[·•|/\\\\_#*\\[\\]{}]+"), " ")
+        return stripped
+            .replace(Regex("\\s+"), " ")
+            .trim(' ', '，', ',', '。', '.', '、', '：', ':', '-', '—', '–', '（', '）', '(', ')')
+            .toString()
+    }
+
+    /** At most three readable lines. Prefer today's tasks over the raw plan list. */
+    fun planTalkingPoints(tasks: List<PlanTask>, items: List<String>): List<String> {
+        val fromTasks = tasks.map { plainSentence(it.title) }.filter { it.length >= 2 }
+        val source = if (fromTasks.isNotEmpty()) {
+            fromTasks
+        } else {
+            items.map { plainSentence(it) }.filter { it.length >= 2 }
+        }
+        return source.distinct().take(3)
+    }
 
     fun extractAffordance(canExtract: Boolean, coveredCount: Int): ExtractAffordance {
         val covered = coveredCount.coerceIn(0, ARCHIVE_TOPICS.size)

@@ -23,3 +23,15 @@ cd android
 `:core:test` does not need the Android SDK. `assembleDebug` needs Android SDK 35. Open the `android/` directory in Android Studio, or set `ANDROID_HOME` and `android/local.properties` (`sdk.dir=...`).
 
 Demo login codes remain `101`–`105`.
+
+## Install package
+
+Default public URL: `https://yqchen.blog/ha.apk`.
+
+Local debug build: `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+Publish to the Tokyo host (needs SSH as `ubuntu@8.216.53.29`, and the nginx exact location above `location /`):
+
+```bash
+bash scripts/publish_ha_apk.sh
+```

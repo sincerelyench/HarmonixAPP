@@ -12,4 +12,6 @@ cd android
 ./gradlew :app:assembleDebug
 ```
 
+默认下载地址：`https://yqchen.blog/ha.apk`。本机调试包在 `android/app/build/outputs/apk/debug/app-debug.apk`。发布到东京机：`bash scripts/publish_ha_apk.sh`。
+
 说明见 `docs/android-client.md`。

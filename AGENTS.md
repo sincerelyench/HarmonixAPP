@@ -59,3 +59,14 @@ Manual checklist (still required for product claims):
 - confirm + heartbeat transitions still work
 - quick user switch and demo docs are consistent
 - dual-track spot-check when touching clients (iOS + miniprogram appendix in `docs/verification.md`)
+
+## Cursor Cloud specific instructions
+
+Cloud Agents boot with Docker (fuse-overlayfs + iptables-legacy). Dependency install and per-boot services are split:
+
+- `bash scripts/cloud-agent-install.sh` — idempotent: root `.venv` + `backend/requirements.txt`, `npm ci` in `frontend/`, `pnpm install --frozen-lockfile` in `projects/`, and a local `.env` copied from `.env.example` with provider secrets left empty. Re-run is safe. Does not start servers.
+- `bash scripts/cloud-agent-start.sh` — every boot: `sudo service docker start`, `docker compose up -d postgres redis` (MinIO best-effort), wait until Postgres is healthy, then `python backend/scripts/seed_demo.py` (users `101~115`). Docker Hub currently denies `minio/minio:latest`; startup continues without it, so verification uploads are unavailable until that image is reachable.
+- Foreground servers: `bash scripts/cloud-agent-backend.sh` (uvicorn `:8000`) and `bash scripts/cloud-agent-frontend.sh` (Vite `:5173`, `VITE_API_BASE_URL=http://127.0.0.1:8000/ha/api/v1`). Vite’s default proxy targets production; the frontend script overrides that so the web client hits the local API. UI URL is `http://127.0.0.1:5173/ha/`.
+- API prefix is `/ha/api/v1`. Health is `GET /healthz` (no prefix). Demo login with empty WeChat credentials: `POST /ha/api/v1/auth/wx_login` body `{"code":"101"}`.
+- `make verify` does not need Docker or Doubao. Live onboarding extraction and voice need Doubao secrets; without them the API returns an explicit AI-unavailable error.
+- iOS needs Xcode and is not built in this Linux VM. WeChat DevTools is not available; mini program sources stay in `miniprogram/` and `projects/miniprogram/`. ha2 web: `pnpm --dir projects dev` (port 5000, same Postgres/Redis).

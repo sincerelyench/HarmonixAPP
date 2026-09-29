@@ -36,6 +36,7 @@ import app.harmonix.android.ui.IntroScreen
 import app.harmonix.android.ui.MatchesPage
 import app.harmonix.android.ui.NoticeHost
 import app.harmonix.android.ui.ProfilePage
+import app.harmonix.android.ui.VoiceStage
 import app.harmonix.core.Product
 
 class MainActivity : ComponentActivity() {
@@ -120,6 +121,12 @@ private fun MainShell(model: HarmonixViewModel) {
                 Product.MainTab.Heartbeat -> HeartbeatPage(model)
                 Product.MainTab.Profile -> ProfilePage(model)
             }
+            VoiceStage(
+                phase = model.voicePhase,
+                level = model.voiceLevel,
+                caption = model.voiceCaption,
+                onStop = model::stopMic,
+            )
         }
     }
 }

@@ -12,7 +12,7 @@ Bottom bar: 专属AI | 合拍 | 心动 | 我的.
 
 合拍 keeps three lists (候选 / 已表达 / 收到的心动). Photo unlock and plans A/C are labeled 演示支付. 心动 shows at most one partner. AI suggestion chips only fill the draft.
 
-Voice uses Android `SpeechRecognizer` (not Doubao realtime). Every composer has 「语音」 and 「发送」. The mic starts only when 「语音」 is tapped, and the words land in the input box; the user still taps 「发送」. 倾听 ends with 「我说完了」 and stays on `/voice/text-turn`. Opening the keyboard hides the bottom bar and lifts the input once, so the field sits above the keyboard.
+Voice does not use Doubao realtime. 「语音」records on the device and sends a wav to `POST /ai/speech-to-text`. A full-screen pulse stays up while listening, recognizing, and speaking. Heard text is written into the box and, except 倾听, sent as the next turn. 倾听 still ends with 「我说完了」 on `/voice/text-turn`. Assistant replies are spoken with the device text-to-speech engine when one is installed. Opening the keyboard hides the bottom bar and lifts the input once, so the field sits above the keyboard.
 
 ## Build
 

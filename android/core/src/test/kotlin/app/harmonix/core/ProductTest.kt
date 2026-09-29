@@ -103,6 +103,17 @@ class ProductTest {
     }
 }
 
+class WavTest {
+    @Test
+    fun wrapsPcmAsWav() {
+        val wav = pcm16ToWav(ByteArray(8) { it.toByte() }, sampleRate = 16_000)
+        assertEquals("RIFF", wav.decodeToString(0, 4))
+        assertEquals("WAVE", wav.decodeToString(8, 12))
+        assertEquals(52, wav.size)
+        assertEquals(8, wav[40].toInt() and 0xff)
+    }
+}
+
 class SseParseTest {
     @Test
     fun readsDeltaMetaAndDone() {

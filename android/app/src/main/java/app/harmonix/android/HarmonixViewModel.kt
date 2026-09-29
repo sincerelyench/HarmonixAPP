@@ -1,8 +1,12 @@
 package app.harmonix.android
 
 import android.app.Application
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,8 +38,10 @@ import kotlinx.serialization.json.put
 
 class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = SessionStore(app)
-    private val asr = SystemAsr(app)
+    private val mic = WavMic()
     private val main = Handler(Looper.getMainLooper())
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     var introSeen by mutableStateOf(prefs.introSeen)
         private set
@@ -51,6 +57,12 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(false)
         private set
     var listening by mutableStateOf(false)
+        private set
+    var voicePhase by mutableStateOf(VoicePhase.Idle)
+        private set
+    var voiceCaption by mutableStateOf("")
+        private set
+    var voiceLevel by mutableStateOf(0f)
         private set
     var errorMessage by mutableStateOf<String?>(null)
     var banner by mutableStateOf<String?>(null)
@@ -106,6 +118,29 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
     private fun api() = HarmonixApi({ prefs.baseUrl }, { prefs.token })
 
     init {
+        tts = TextToSpeech(app) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) {
+                tts?.language = Locale.CHINESE
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        main.post {
+                            voicePhase = VoicePhase.Speaking
+                            voiceCaption = "正在说"
+                        }
+                    }
+
+                    override fun onDone(utteranceId: String?) {
+                        main.post { finishSpeaking() }
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        main.post { finishSpeaking() }
+                    }
+                })
+            }
+        }
         if (signedIn && introSeen) bootstrap()
     }
 
@@ -149,8 +184,11 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun logout() {
-        asr.stop()
+        mic.stop()
+        tts?.stop()
         listening = false
+        voicePhase = VoicePhase.Idle
+        voiceCaption = ""
         prefs.clearAuth()
         signedIn = false
         me = null
@@ -202,24 +240,22 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         draft = text
     }
 
-    fun speechReady(): Boolean = asr.available()
-
-    /** Speech only fills the field. The user still taps send. */
+    /** Opens the voice dialog and records until [stopMic]. */
     fun startMic(field: MicField = MicField.Chat) {
-        if (busy) return
+        if (busy || listening) return
         micField = field
+        val problem = mic.start { level ->
+            main.post { voiceLevel = level }
+        }
+        if (problem != null) {
+            errorMessage = problem
+            voicePhase = VoicePhase.Idle
+            return
+        }
         listening = true
-        asr.start(
-            onPartial = { placeDictation(it, partial = true) },
-            onFinal = { text ->
-                listening = false
-                placeDictation(text, partial = false)
-            },
-            onError = {
-                listening = false
-                errorMessage = it
-            },
-        )
+        voicePhase = VoicePhase.Listening
+        voiceCaption = "正在听你说"
+        voiceLevel = 0.2f
     }
 
     fun applyDictation(field: MicField, text: String) {
@@ -230,8 +266,57 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun stopMic() {
+        if (!listening && voicePhase != VoicePhase.Speaking) {
+            finishSpeaking()
+            return
+        }
+        if (voicePhase == VoicePhase.Speaking) {
+            tts?.stop()
+            finishSpeaking()
+            return
+        }
         listening = false
-        asr.stop()
+        val wav = mic.stop()
+        voiceLevel = 0f
+        if (wav.isEmpty()) {
+            voicePhase = VoicePhase.Idle
+            voiceCaption = ""
+            errorMessage = "没有听清，请再试一次"
+            return
+        }
+        voicePhase = VoicePhase.Recognizing
+        voiceCaption = "正在把你的话写下来"
+        viewModelScope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) { api().transcribe(wav) }
+                if (text.isBlank()) {
+                    voicePhase = VoicePhase.Idle
+                    voiceCaption = ""
+                    errorMessage = "没有听清，请再试一次"
+                    return@launch
+                }
+                placeDictation(text, partial = false)
+                voiceCaption = text
+                val keepForLater = voiceKind == Product.VoiceKind.Listening &&
+                    micField == MicField.Chat &&
+                    (aiMode == Product.AiMode.Archive || aiMode == Product.AiMode.Companion)
+                if (keepForLater) {
+                    voicePhase = VoicePhase.Idle
+                } else {
+                    voicePhase = VoicePhase.Responding
+                    voiceCaption = "正在回应"
+                    when (micField) {
+                        MicField.Chat -> sendComposer()
+                        MicField.Plan -> sendPlan()
+                        MicField.Heartbeat -> sendHeartbeat()
+                    }
+                }
+            } catch (e: Exception) {
+                voicePhase = VoicePhase.Idle
+                voiceCaption = ""
+                fail(e)
+            }
+        }
     }
 
     fun finishListening(extra: String? = null) {
@@ -471,6 +556,25 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun finishSpeaking() {
+        if (voicePhase == VoicePhase.Speaking || voicePhase == VoicePhase.Responding) {
+            voicePhase = VoicePhase.Idle
+            voiceCaption = ""
+            voiceLevel = 0f
+        }
+    }
+
+    private fun speak(text: String) {
+        val engine = tts
+        if (!ttsReady || engine == null) {
+            finishSpeaking()
+            return
+        }
+        voicePhase = VoicePhase.Speaking
+        voiceCaption = "正在说"
+        engine.speak(text.take(300), TextToSpeech.QUEUE_FLUSH, Bundle(), "harmonix-reply")
+    }
+
     private fun placeDictation(text: String, partial: Boolean) {
         when (micField) {
             MicField.Plan -> planDraft = text
@@ -607,6 +711,7 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
     private fun stream(path: String, body: JsonObject, sink: StreamSink, userText: String) {
         viewModelScope.launch {
             busy = true
+            var speakReply = true
             var lines = sink.read() + ChatTurn("user", userText) + ChatTurn("assistant", "")
             sink.write(lines)
             try {
@@ -621,6 +726,7 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
                                 }
                                 is SseEvent.Meta -> applyMeta(sink, event.raw)
                                 is SseEvent.Failure -> {
+                                    speakReply = false
                                     errorMessage = event.message
                                     if (lines.last().content.isBlank()) {
                                         lines = lines.dropLast(1) + ChatTurn("assistant", event.message)
@@ -633,9 +739,12 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             } catch (e: Exception) {
+                speakReply = false
                 fail(e)
             } finally {
                 busy = false
+                val reply = lines.lastOrNull()?.takeIf { it.role == "assistant" }?.content.orEmpty()
+                if (speakReply && reply.isNotBlank()) speak(reply) else if (voicePhase == VoicePhase.Responding) finishSpeaking()
             }
         }
     }
@@ -718,9 +827,12 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        asr.stop()
+        mic.stop()
+        tts?.shutdown()
         super.onCleared()
     }
 }
 
 enum class MicField { Chat, Plan, Heartbeat }
+
+enum class VoicePhase { Idle, Listening, Recognizing, Responding, Speaking }

@@ -173,6 +173,11 @@ class HarmonixApi(
             },
         )
 
+    fun transcribe(wav: ByteArray): String {
+        val raw = upload("ai/speech-to-text", "speech.wav", "audio/wav", wav)
+        return parseJson(raw).asObject()?.text("text").orEmpty()
+    }
+
     fun openVoice(mode: String): String {
         val raw = json(
             "POST",

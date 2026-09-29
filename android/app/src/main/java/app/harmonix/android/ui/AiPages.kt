@@ -1,9 +1,5 @@
 package app.harmonix.android.ui
 
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -140,39 +136,15 @@ private fun VoiceRow(model: HarmonixViewModel) {
 
 @Composable
 fun micAction(model: HarmonixViewModel, field: MicField): () -> Unit {
-    val systemSpeech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val text = result.data
-            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            ?.firstOrNull()
-            .orEmpty()
-        if (text.isNotBlank()) {
-            model.applyDictation(field, text)
-        } else if (result.resultCode != Activity.RESULT_CANCELED) {
-            model.errorMessage = "没有听清，请再试一次"
-        }
-    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (!granted) {
-            model.errorMessage = "需要麦克风权限才能听你说话"
-            return@rememberLauncherForActivityResult
-        }
-        if (model.speechReady()) {
-            model.startMic(field)
-            return@rememberLauncherForActivityResult
-        }
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "请说")
-        }
-        try {
-            systemSpeech.launch(intent)
-        } catch (_: ActivityNotFoundException) {
-            model.errorMessage = "这台设备没有语音输入"
-        }
+        if (granted) model.startMic(field) else model.errorMessage = "需要麦克风权限才能听你说话"
     }
     return {
-        if (model.listening) model.stopMic() else permission.launch(android.Manifest.permission.RECORD_AUDIO)
+        if (model.listening || model.voicePhase == app.harmonix.android.VoicePhase.Speaking) {
+            model.stopMic()
+        } else {
+            permission.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
     }
 }
 

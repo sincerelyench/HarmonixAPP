@@ -80,6 +80,99 @@ object Product {
         else -> "下一页"
     }
 
+    data class TodayPractice(
+        val title: String,
+        val action: String,
+        val read: String,
+        val watch: String,
+        val upload: String,
+        val status: String,
+    )
+
+    private val planWords = listOf(
+        "secure" to "更有安全感",
+        "expressive" to "把感受说清楚",
+        "balanced" to "两边都照顾到",
+    )
+
+    /** Turn stored plan wording into one short Chinese line. */
+    fun speakPlan(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        val mapped = planWords.fold(raw) { acc, (english, chinese) ->
+            acc.replace(english, chinese, ignoreCase = true)
+        }
+        return plainSentence(mapped)
+            .removePrefix("提升")
+            .trim('：', ':', '、', ' ')
+    }
+
+    fun taskProgressLabel(status: String): String = when (status) {
+        "done" -> "已经做完"
+        "partial" -> "做了一部分"
+        "blocked" -> "今天做不动"
+        else -> "还没开始"
+    }
+
+    /** One day, one thing. Short Chinese lines: do, search, watch, upload. */
+    fun todayPractice(task: PlanTask): TodayPractice? {
+        val title = speakPlan(task.title).ifBlank { speakPlan(task.detail) }
+        if (title.length < 2) return null
+        val steps = practiceSteps(title)
+        return TodayPractice(
+            title = title,
+            action = steps.action,
+            read = steps.read,
+            watch = steps.watch,
+            upload = steps.upload,
+            status = taskProgressLabel(task.status),
+        )
+    }
+
+    private data class PracticeSteps(
+        val action: String,
+        val read: String,
+        val watch: String,
+        val upload: String,
+    )
+
+    private fun practiceSteps(title: String): PracticeSteps {
+        val word = searchWord(title)
+        return when {
+            title.contains("安全感") -> PracticeSteps(
+                action = "找一个信任的人，说一件你担心的小事。听完写一句感受。",
+                read = "搜索「怎样让关系更有安全感」。看一篇，只记一句。",
+                watch = "搜索「安全感」。看一条十分钟以内的。",
+                upload = "不用上传。把那句感受写在下面。",
+            )
+            title.contains("感受") || title.contains("表达") || title.contains("说清楚") -> PracticeSteps(
+                action = "写三句话：发生了什么、你的感受、你希望怎样。",
+                read = "搜索「怎样把感受说清楚」。看一篇，抄一句能用的话。",
+                watch = "搜索「表达感受」。看一条短的，跟着说一遍。",
+                upload = "不用上传。三句话写在下面就够了。",
+            )
+            title.contains("两边") || title.contains("照顾") -> PracticeSteps(
+                action = "先顾自己一件小事，再回对方一句。两件都写下来。",
+                read = "搜索「照顾自己也照顾对方」。看一篇，记一句。",
+                watch = "搜索「平衡关系」。看一条短的。",
+                upload = "不用上传。两件事写在下面。",
+            )
+            else -> PracticeSteps(
+                action = "今天只做一件和「$word」有关的小事，做完写一句。",
+                read = "搜索「$word」。看一篇短文，只记一句。",
+                watch = "搜索「$word」。看一条短视频。",
+                upload = "不用上传。那一句写在下面就够了。",
+            )
+        }
+    }
+
+    private fun searchWord(title: String): String {
+        val core = title
+            .removePrefix("靠近理想对象")
+            .trim('：', ':', '、', ' ')
+            .ifBlank { title }
+        return core.take(12).trim('、', '，', ' ')
+    }
+
     /**
      * User-facing plan copy: drop Latin words, digits, and bullet marks
      * so a line can be read as a sentence.
@@ -115,7 +208,7 @@ object Product {
 
     /** At most three readable lines. Prefer today's tasks over the raw plan list. */
     fun planTalkingPoints(tasks: List<PlanTask>, items: List<String>): List<String> {
-        val fromTasks = tasks.map { plainSentence(it.title) }.filter { it.length >= 4 }
+        val fromTasks = tasks.map { speakPlan(it.title) }.filter { it.length >= 4 }
         val source = if (fromTasks.isNotEmpty()) {
             fromTasks
         } else {

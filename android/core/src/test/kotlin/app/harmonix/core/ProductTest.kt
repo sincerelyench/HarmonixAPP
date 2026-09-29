@@ -93,6 +93,17 @@ class ProductTest {
             items = listOf("1. 不要用这一条"),
         )
         assertEquals(listOf("先把期待说清楚"), lines)
+        val today = Product.todayPractice(PlanTask("id", "提升：expressive", "secure detail", "pending"))
+        assertEquals("把感受说清楚", today?.title)
+        assertEquals("还没开始", today?.status)
+        assertEquals("写三句话：发生了什么、你的感受、你希望怎样。", today?.action)
+        assertEquals("搜索「怎样把感受说清楚」。看一篇，抄一句能用的话。", today?.read)
+        assertEquals("不用上传。三句话写在下面就够了。", today?.upload)
+        assertFalse(today?.read.orEmpty().any { it in 'A'..'Z' || it in 'a'..'z' })
+        val secure = Product.todayPractice(PlanTask("id", "提升：secure", null, "done"))
+        assertEquals("更有安全感", secure?.title)
+        assertEquals("已经做完", secure?.status)
+        assertTrue(secure?.read.orEmpty().startsWith("搜索「"))
     }
 
     @Test

@@ -233,6 +233,14 @@ private fun IdealPane(model: HarmonixViewModel) {
 }
 
 @Composable
+private fun PlanLine(label: String, body: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(body)
+    }
+}
+
+@Composable
 private fun PlanPane(model: HarmonixViewModel) {
     val plan = model.plan
     Column(Modifier.fillMaxSize()) {
@@ -248,38 +256,38 @@ private fun PlanPane(model: HarmonixViewModel) {
                 Text(if (model.busy) "正在准备计划…" else "还没有计划")
                 return@Column
             }
-            val why = Product.planReason(plan.rationale)
-            if (why.isNotBlank()) Text(why)
             val tasks = plan.todayTasks.ifEmpty { plan.tasks }
-            val spoken = tasks.mapNotNull { task ->
-                val title = Product.plainSentence(task.title)
-                if (title.length < 4) null else task.id to title
-            }.distinctBy { it.second }.take(3)
-            val lines = if (spoken.isNotEmpty()) spoken.map { it.second } else Product.planTalkingPoints(emptyList(), plan.planItems)
-            if (plan.phase == "coaching" && spoken.isNotEmpty()) {
-                Text("今天可以做", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                spoken.forEach { (id, title) ->
-                    Text(title)
-                    Row {
-                        TextButton(onClick = { model.updateTask(id, "done") }, enabled = !model.busy) { Text("做完了") }
-                        TextButton(onClick = { model.updateTask(id, "partial") }, enabled = !model.busy) { Text("还在做") }
-                        TextButton(onClick = { model.updateTask(id, "blocked") }, enabled = !model.busy) { Text("先停一下") }
-                    }
+            val today = tasks.firstNotNullOfOrNull { Product.todayPractice(it) }
+            if (plan.phase == "coaching" && today != null) {
+                val taskId = tasks.firstOrNull { Product.speakPlan(it.title) == today.title }?.id
+                    ?: tasks.first().id
+                Text("今天要做", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(today.title, style = MaterialTheme.typography.titleMedium)
+                Text(today.status, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                PlanLine("怎么做", today.action)
+                PlanLine("文章", today.read)
+                PlanLine("视频", today.watch)
+                PlanLine("上传", today.upload)
+                Text("你做了多少", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row {
+                    TextButton(onClick = { model.updateTask(taskId, "done") }, enabled = !model.busy) { Text("全部做完") }
+                    TextButton(onClick = { model.updateTask(taskId, "partial") }, enabled = !model.busy) { Text("做了一部分") }
+                    TextButton(onClick = { model.updateTask(taskId, "blocked") }, enabled = !model.busy) { Text("今天做不动") }
                 }
-            } else if (lines.isNotEmpty()) {
-                Text("今天可以做", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                lines.forEach { Text(it) }
+            } else {
+                val why = Product.planReason(plan.rationale)
+                if (why.isNotBlank()) Text(why)
+                val lines = Product.planTalkingPoints(tasks, plan.planItems)
+                if (lines.isNotEmpty()) {
+                    Text("确认后，每天只做一件", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    lines.forEach { Text(it) }
+                }
             }
             when {
                 plan.phase == "discover" && plan.planItems.isEmpty() ->
                     Button(onClick = model::draftPlan, enabled = !model.busy) { Text("生成预览") }
                 plan.phase != "coaching" ->
                     Button(onClick = model::confirmPlan, enabled = !model.busy) { Text("确认这份计划") }
-            }
-            if (plan.phase == "coaching" && model.planMessages.isNotEmpty()) {
-                model.planMessages.takeLast(6).forEach { msg ->
-                    Text(msg.content.ifBlank { "…" })
-                }
             }
         }
         if (plan?.phase == "coaching") {
@@ -288,7 +296,7 @@ private fun PlanPane(model: HarmonixViewModel) {
                 onValue = { model.planDraft = it },
                 onSend = model::sendPlan,
                 busy = model.busy,
-                placeholder = "跟教练说一句",
+                placeholder = "写下今天做了什么",
                 listening = model.listening,
                 onMic = micAction(model, MicField.Plan),
             )

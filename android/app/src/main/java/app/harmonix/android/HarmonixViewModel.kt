@@ -452,11 +452,21 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Keeps the task just updated on screen, so progress is visible. Cleared after 全部做完. */
+    var focusTaskId by mutableStateOf<String?>(null)
+
     fun updateTask(taskId: String, status: String) {
         val id = plan?.sessionId ?: return
         launch {
             withContext(Dispatchers.IO) { api().updateTask(id, taskId, status) }
             plan = withContext(Dispatchers.IO) { api().planSession() }
+            focusTaskId = if (status == "done") null else taskId
+            banner = when (status) {
+                "done" -> "已记下：全部做完"
+                "partial" -> "已记下：做了一部分"
+                "blocked" -> "已记下：今天做不动"
+                else -> "已记下"
+            }
         }
     }
 
@@ -774,6 +784,7 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         idealPersonality = ""
         plan = null
         planMessages = emptyList()
+        focusTaskId = null
         candidates = emptyList()
         expressed = emptyList()
         received = emptyList()

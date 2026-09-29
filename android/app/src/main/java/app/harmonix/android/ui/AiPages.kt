@@ -257,9 +257,11 @@ private fun PlanPane(model: HarmonixViewModel) {
                 return@Column
             }
             val tasks = plan.todayTasks.ifEmpty { plan.tasks }
-            val today = tasks.firstNotNullOfOrNull { Product.todayPractice(it) }
+            val focus = model.focusTaskId?.let { id -> plan.tasks.firstOrNull { it.id == id } }
+            val today = (focus ?: tasks.firstOrNull())?.let { Product.todayPractice(it) }
             if (plan.phase == "coaching" && today != null) {
-                val taskId = tasks.firstOrNull { Product.speakPlan(it.title) == today.title }?.id
+                val taskId = focus?.id
+                    ?: tasks.firstOrNull { Product.speakPlan(it.title) == today.title }?.id
                     ?: tasks.first().id
                 Text("今天要做", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(today.title, style = MaterialTheme.typography.titleMedium)

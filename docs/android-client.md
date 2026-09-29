@@ -8,7 +8,7 @@ First launch is a four-scene viewing sequence (letterbox, scan line). Pages 1–
 
 Bottom bar: 专属AI | 合拍 | 心动 | 我的.
 
-专属AI uses the same four modes: 完善档案 | 陪伴 | 吸引力提升 | 理想对象. After the plan is confirmed, 吸引力提升 shows one thing for today: a short Chinese title, how to do it, a search line for one article, a search line for one short video, and that nothing needs uploading. Feedback is 全部做完 / 做了一部分 / 今天做不动. Notes go in 「写下今天做了什么」. English words in stored task titles are shown in Chinese. The page does not list the coach chat. The ideal-partner title follows gender (女友 / 男友 / 对象). The page is intentionally short: portrait line, one description, then chat. Personality is filled from `ideal_partner_profile` via `apply_portrait`. A missing portrait returns the server error and does not invent a template persona.
+专属AI uses the same four modes: 完善档案 | 陪伴 | 吸引力提升 | 理想对象. After the plan is confirmed, 吸引力提升 shows one thing for today: a short Chinese title, how to do it, a search line for one article, a search line for one short video, and that nothing needs uploading. Feedback is 全部做完 / 做了一部分 / 今天做不动. A partial or blocked mark stays on that same task; finishing it moves to the next one. Notes go in 「写下今天做了什么」. English words in stored task titles are shown in Chinese. The page does not list the coach chat. The ideal-partner title follows gender (女友 / 男友 / 对象). The page is intentionally short: portrait line, one description, then chat. Personality is filled from `ideal_partner_profile` via `apply_portrait`. A missing portrait returns the server error and does not invent a template persona.
 
 合拍 keeps three lists (候选 / 已表达 / 收到的心动). Photo unlock and plans A/C are labeled 演示支付. 心动 shows at most one partner. AI suggestion chips only fill the draft.
 

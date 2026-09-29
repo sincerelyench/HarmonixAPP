@@ -245,6 +245,7 @@ class HarmonixApi(
             append("Content-Type: ").append(mime).append("\r\n\r\n")
         }.toByteArray(StandardCharsets.UTF_8)
         val footer = "\r\n--$boundary--\r\n".toByteArray(StandardCharsets.UTF_8)
+        conn.setFixedLengthStreamingMode(header.size + bytes.size + footer.size)
         conn.outputStream.use { out ->
             out.write(header)
             out.write(bytes)

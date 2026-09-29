@@ -107,6 +107,21 @@ class ProductTest {
     }
 
     @Test
+    fun voicePiecesJoinAndSpeakBeforeTheReplyEnds() {
+        assertEquals("今天天气不错", Product.joinHeard("今天", "天气不错"))
+        assertEquals("今天天气不错", Product.joinHeard("今天天气", "今天天气不错"))
+        assertEquals("今天天气", Product.joinHeard("今天天气", ""))
+        val early = Product.takeSpoken("我在，想先听你说。后面再说。", already = 0, flush = false)
+        assertEquals(listOf("我在，想先听你说。", "后面再说。"), early.phrases)
+        val rest = Product.takeSpoken("我在，想先听你说。后面再说。", already = early.spoken, flush = false)
+        assertTrue(rest.phrases.isEmpty())
+        val clause = Product.takeSpoken("我想先把这件事说清楚，再听你的想法", already = 0, flush = false)
+        assertEquals(listOf("我想先把这件事说清楚，"), clause.phrases)
+        val waiting = Product.takeSpoken("还没说完", already = 0, flush = false)
+        assertTrue(waiting.phrases.isEmpty())
+    }
+
+    @Test
     fun portraitLineUsesIdealPartnerFirst() {
         val line = Product.portraitLine(listOf("温柔", "上海"), listOf("稳定"))
         assertTrue(line.startsWith("理想对象："))

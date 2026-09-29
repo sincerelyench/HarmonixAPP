@@ -3,19 +3,19 @@ package app.harmonix.android
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import app.harmonix.core.pcm16ToWav
 import java.io.ByteArrayOutputStream
 import kotlin.math.abs
 
-/** Records mic audio until [stop]. Does not use the system speech recognizer. */
+/** Records mic audio until [stopPcm]. Does not use the system speech recognizer. */
 class WavMic {
     private var recorder: AudioRecord? = null
     private var thread: Thread? = null
     @Volatile private var running = false
     private val pcm = ByteArrayOutputStream()
+    private val pcmLock = Any()
 
     fun start(onLevel: (Float) -> Unit): String? {
-        stop()
+        stopPcm()
         val rate = 16_000
         val min = AudioRecord.getMinBufferSize(
             rate,
@@ -43,7 +43,7 @@ class WavMic {
             while (running) {
                 val n = rec.read(buf, 0, buf.size)
                 if (n <= 0) continue
-                pcm.write(buf, 0, n)
+                synchronized(pcmLock) { pcm.write(buf, 0, n) }
                 var peak = 0
                 var i = 0
                 while (i + 1 < n) {
@@ -58,26 +58,34 @@ class WavMic {
         return null
     }
 
-    fun stop(): ByteArray {
+    /** A copy of what has been recorded so far. Safe to call while still listening. */
+    fun copyPcm(): ByteArray = synchronized(pcmLock) { pcm.toByteArray() }
+
+    /** Stops the mic and returns raw PCM. Stops the recorder first so the read unblocks. */
+    fun stopPcm(): ByteArray {
         running = false
+        val rec = recorder
         try {
-            thread?.join(800)
+            rec?.stop()
+        } catch (_: IllegalStateException) {
+            // already stopped
+        }
+        try {
+            thread?.join(250)
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
         }
         thread = null
-        recorder?.run {
-            try {
-                stop()
-            } catch (_: IllegalStateException) {
-                // already stopped
-            }
-            release()
+        try {
+            rec?.release()
+        } catch (_: IllegalStateException) {
+            // already released
         }
         recorder = null
-        val bytes = pcm.toByteArray()
-        pcm.reset()
-        if (bytes.size < 1600) return ByteArray(0)
-        return pcm16ToWav(bytes)
+        return synchronized(pcmLock) {
+            val bytes = pcm.toByteArray()
+            pcm.reset()
+            bytes
+        }
     }
 }

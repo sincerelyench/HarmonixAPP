@@ -285,6 +285,56 @@ object Product {
 
     fun hasIdealPortrait(ideal: List<String>): Boolean = ideal.any { it.isNotBlank() }
 
+    /** Glue two ASR pieces. A later piece that already contains the earlier one replaces it. */
+    fun joinHeard(previous: String, next: String): String {
+        val earlier = previous.trim()
+        val later = next.trim()
+        if (later.isEmpty()) return earlier
+        if (earlier.isEmpty()) return later
+        if (later.startsWith(earlier)) return later
+        if (earlier.endsWith(later)) return earlier
+        return earlier + later
+    }
+
+    data class SpokenSlice(val phrases: List<String>, val spoken: Int)
+
+    /**
+     * Phrases that can be spoken now. Cuts at a clause so playback can start
+     * before the whole reply is finished. [already] is the number of characters consumed.
+     */
+    fun takeSpoken(full: String, already: Int, flush: Boolean): SpokenSlice {
+        val phrases = mutableListOf<String>()
+        var cursor = already.coerceIn(0, full.length)
+        while (cursor < full.length) {
+            val end = nextSpeakEnd(full, cursor)
+            if (end == null) {
+                if (flush) {
+                    val tail = full.substring(cursor).trim()
+                    if (tail.isNotEmpty()) phrases.add(tail)
+                    cursor = full.length
+                }
+                break
+            }
+            val phrase = full.substring(cursor, end).trim()
+            cursor = end
+            if (phrase.isNotEmpty()) phrases.add(phrase)
+        }
+        return SpokenSlice(phrases, cursor)
+    }
+
+    private fun nextSpeakEnd(full: String, from: Int): Int? {
+        var i = from
+        while (i < full.length) {
+            val mark = full[i]
+            val length = i - from + 1
+            val sentence = mark == '。' || mark == '！' || mark == '？' || mark == '!' || mark == '?' || mark == '\n' || mark == '；'
+            val clause = (mark == '，' || mark == '、' || mark == ',') && length >= 8
+            if (sentence || clause || length >= 36) return i + 1
+            i++
+        }
+        return null
+    }
+
     /** Clients may only move init → intro_seen. Later stages stay as they are. */
     fun shouldAdvanceIntroStage(stage: String?): Boolean {
         val current = stage?.trim().orEmpty()

@@ -173,6 +173,39 @@ class HarmonixApi(
             },
         )
 
+    fun transcribe(wav: ByteArray): String {
+        val raw = upload("ai/speech-to-text", "speech.wav", "audio/wav", wav)
+        return parseJson(raw).asObject()?.text("text").orEmpty()
+    }
+
+    data class SaucEndpoint(
+        val sessionId: String,
+        val wsUrl: String,
+        val apiKey: String,
+        val resourceId: String,
+    )
+
+    /** Streaming ASR credentials. `listening_record` selects SAUC, not realtime dialog. */
+    fun bootstrapSauc(sessionId: String?): SaucEndpoint {
+        val raw = json(
+            "POST",
+            "voice/session/bootstrap",
+            buildJsonObject {
+                if (!sessionId.isNullOrBlank()) put("session_id", sessionId)
+                put("mode", "listening_record")
+                put("provider", "doubao-realtime")
+            },
+        )
+        val root = parseJson(raw).asObject() ?: error("流式语音暂时不可用")
+        val provider = root.obj("provider_session") ?: error("流式语音暂时不可用")
+        return SaucEndpoint(
+            sessionId = root.text("session_id").orEmpty(),
+            wsUrl = provider.text("ws_url").orEmpty(),
+            apiKey = provider.text("api_key").orEmpty(),
+            resourceId = provider.text("resource_id").orEmpty(),
+        )
+    }
+
     fun openVoice(mode: String): String {
         val raw = json(
             "POST",
@@ -240,6 +273,7 @@ class HarmonixApi(
             append("Content-Type: ").append(mime).append("\r\n\r\n")
         }.toByteArray(StandardCharsets.UTF_8)
         val footer = "\r\n--$boundary--\r\n".toByteArray(StandardCharsets.UTF_8)
+        conn.setFixedLengthStreamingMode(header.size + bytes.size + footer.size)
         conn.outputStream.use { out ->
             out.write(header)
             out.write(bytes)

@@ -73,10 +73,70 @@ class ProductTest {
     }
 
     @Test
+    fun introButtonStartsTheJourneyOnlyOnTheLastPage() {
+        assertEquals("下一页", Product.introButtonLabel(lastStep = false, busy = false))
+        assertEquals("开始进入我的旅程", Product.introButtonLabel(lastStep = true, busy = false))
+        assertEquals("正在进入…", Product.introButtonLabel(lastStep = true, busy = true))
+    }
+
+    @Test
+    fun planLinesStayShortChinese() {
+        assertEquals("吸引力提升", Product.aiModeLabel(Product.AiMode.Plan, null))
+        assertEquals("每天练一次清晰表达", Product.plainSentence("Task 1: 每天练一次清晰表达"))
+        assertEquals("", Product.plainSentence("pending"))
+        assertEquals(
+            "我们用可打卡练习把方向落成行动",
+            Product.planReason("来自自我画像短板 成长点：；对齐优先级：1.、；我们用可打卡练习把方向落成行动。"),
+        )
+        val lines = Product.planTalkingPoints(
+            tasks = listOf(PlanTask("a", "step_2 先把期待说清楚", null, "pending")),
+            items = listOf("1. 不要用这一条"),
+        )
+        assertEquals(listOf("先把期待说清楚"), lines)
+        val today = Product.todayPractice(PlanTask("id", "提升：expressive", "secure detail", "pending"))
+        assertEquals("把感受说清楚", today?.title)
+        assertEquals("还没开始", today?.status)
+        assertEquals("写三句话：发生了什么、你的感受、你希望怎样。", today?.action)
+        assertEquals("搜索「怎样把感受说清楚」。看一篇，抄一句能用的话。", today?.read)
+        assertEquals("不用上传。三句话写在下面就够了。", today?.upload)
+        assertFalse(today?.read.orEmpty().any { it in 'A'..'Z' || it in 'a'..'z' })
+        val secure = Product.todayPractice(PlanTask("id", "提升：secure", null, "done"))
+        assertEquals("更有安全感", secure?.title)
+        assertEquals("已经做完", secure?.status)
+        assertTrue(secure?.read.orEmpty().startsWith("搜索「"))
+    }
+
+    @Test
+    fun voicePiecesJoinAndSpeakBeforeTheReplyEnds() {
+        assertEquals("今天天气不错", Product.joinHeard("今天", "天气不错"))
+        assertEquals("今天天气不错", Product.joinHeard("今天天气", "今天天气不错"))
+        assertEquals("今天天气", Product.joinHeard("今天天气", ""))
+        val early = Product.takeSpoken("我在，想先听你说。后面再说。", already = 0, flush = false)
+        assertEquals(listOf("我在，想先听你说。", "后面再说。"), early.phrases)
+        val rest = Product.takeSpoken("我在，想先听你说。后面再说。", already = early.spoken, flush = false)
+        assertTrue(rest.phrases.isEmpty())
+        val clause = Product.takeSpoken("我想先把这件事说清楚，再听你的想法", already = 0, flush = false)
+        assertEquals(listOf("我想先把这件事说清楚，"), clause.phrases)
+        val waiting = Product.takeSpoken("还没说完", already = 0, flush = false)
+        assertTrue(waiting.phrases.isEmpty())
+    }
+
+    @Test
     fun portraitLineUsesIdealPartnerFirst() {
         val line = Product.portraitLine(listOf("温柔", "上海"), listOf("稳定"))
         assertTrue(line.startsWith("理想对象："))
         assertFalse(Product.hasIdealPortrait(emptyList()))
+    }
+}
+
+class WavTest {
+    @Test
+    fun wrapsPcmAsWav() {
+        val wav = pcm16ToWav(ByteArray(8) { it.toByte() }, sampleRate = 16_000)
+        assertEquals("RIFF", wav.decodeToString(0, 4))
+        assertEquals("WAVE", wav.decodeToString(8, 12))
+        assertEquals(52, wav.size)
+        assertEquals(8, wav[40].toInt() and 0xff)
     }
 }
 

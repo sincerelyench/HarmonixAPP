@@ -1,8 +1,12 @@
 package app.harmonix.android
 
 import android.app.Application
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,23 +23,34 @@ import app.harmonix.core.InterestRow
 import app.harmonix.core.MatchRow
 import app.harmonix.core.PlanSession
 import app.harmonix.core.Product
+import app.harmonix.core.SaucWire
 import app.harmonix.core.SseEvent
 import app.harmonix.core.UserMe
 import app.harmonix.core.metaBool
 import app.harmonix.core.metaString
 import app.harmonix.core.metaStringList
+import app.harmonix.core.pcm16ToWav
 import app.harmonix.core.visibleHistory
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlin.coroutines.coroutineContext
 
 class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = SessionStore(app)
-    private val asr = SystemAsr(app)
+    private val mic = WavMic()
     private val main = Handler(Looper.getMainLooper())
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     var introSeen by mutableStateOf(prefs.introSeen)
         private set
@@ -51,6 +66,12 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(false)
         private set
     var listening by mutableStateOf(false)
+        private set
+    var voicePhase by mutableStateOf(VoicePhase.Idle)
+        private set
+    var voiceCaption by mutableStateOf("")
+        private set
+    var voiceLevel by mutableStateOf(0f)
         private set
     var errorMessage by mutableStateOf<String?>(null)
     var banner by mutableStateOf<String?>(null)
@@ -96,15 +117,58 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var heartbeatDraft by mutableStateOf("")
 
+    private var micField = MicField.Chat
     private var onboardSessionId: String? = null
     private var companionSessionId: String? = null
     private var idealSessionId: String? = null
     private var listeningSessionId: String? = null
     private var listeningBuffer = ""
+    private var asrJob: Job? = null
+    private var pumpJob: Job? = null
+    private var readJob: Job? = null
+    private var sauc: SaucClient? = null
+    private var streamMode = false
+    private var micGeneration = 0
+    private var sentBytes = 0
+    private var latestTranscript = ""
+    private var saucFinished = CompletableDeferred<Unit>()
+    private var heardText = ""
+    private var heardBytes = 0
+    private var voiceReply = false
+    private var voiceReplyDone = false
+    private var spokenChars = 0
+    private var speakSerial = 0
+    private var lastSpeakId = 0
 
     private fun api() = HarmonixApi({ prefs.baseUrl }, { prefs.token })
 
     init {
+        tts = TextToSpeech(app) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) {
+                tts?.language = Locale.CHINESE
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        main.post {
+                            if (voicePhase != VoicePhase.Idle) voicePhase = VoicePhase.Speaking
+                        }
+                    }
+
+                    override fun onDone(utteranceId: String?) {
+                        main.post {
+                            val id = utteranceId ?: return@post
+                            val finishedVoice = voiceReplyDone && id == "harmonix-$lastSpeakId"
+                            if (id == "harmonix-reply" || finishedVoice) finishSpeaking()
+                        }
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        main.post { finishSpeaking() }
+                    }
+                })
+            }
+        }
         if (signedIn && introSeen) bootstrap()
     }
 
@@ -148,8 +212,17 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun logout() {
-        asr.stop()
         listening = false
+        micGeneration += 1
+        asrJob?.cancel()
+        pumpJob?.cancel()
+        readJob?.cancel()
+        sauc?.close()
+        sauc = null
+        mic.stopPcm()
+        tts?.stop()
+        voicePhase = VoicePhase.Idle
+        voiceCaption = ""
         prefs.clearAuth()
         signedIn = false
         me = null
@@ -201,39 +274,115 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         draft = text
     }
 
-    fun startMic() {
-        if (busy) return
+    /** Opens the voice dialog and records until [stopMic]. */
+    fun startMic(field: MicField = MicField.Chat) {
+        if (busy || listening || voicePhase == VoicePhase.Recognizing || voicePhase == VoicePhase.Responding) return
+        micField = field
+        heardText = ""
+        heardBytes = 0
+        sentBytes = 0
+        latestTranscript = ""
+        streamMode = false
+        voiceReply = false
+        voiceReplyDone = false
+        saucFinished = CompletableDeferred()
+        val problem = mic.start { level ->
+            main.post { voiceLevel = level }
+        }
+        if (problem != null) {
+            errorMessage = problem
+            voicePhase = VoicePhase.Idle
+            return
+        }
         listening = true
-        asr.start(
-            onPartial = { partial ->
-                draft = if (voiceKind == Product.VoiceKind.Listening) {
-                    listOf(listeningBuffer, partial).filter { it.isNotBlank() }.joinToString(" ")
-                } else {
-                    partial
-                }
-            },
-            onFinal = { text ->
-                listening = false
-                if (voiceKind == Product.VoiceKind.Listening &&
-                    (aiMode == Product.AiMode.Archive || aiMode == Product.AiMode.Companion)
-                ) {
-                    listeningBuffer = listOf(listeningBuffer, text).filter { it.isNotBlank() }.joinToString(" ")
-                    draft = listeningBuffer
-                } else {
-                    draft = ""
-                    sendChat(text)
-                }
-            },
-            onError = {
-                listening = false
-                errorMessage = it
-            },
-        )
+        voicePhase = VoicePhase.Listening
+        voiceCaption = "正在听你说"
+        voiceLevel = 0.2f
+        val generation = ++micGeneration
+        viewModelScope.launch {
+            val session = openSauc()
+            if (generation != micGeneration || !listening) {
+                session?.close()
+                return@launch
+            }
+            if (session == null) {
+                asrJob = launch { transcribeWhileListening() }
+                return@launch
+            }
+            sauc = session
+            streamMode = true
+            readJob = launch { readSauc(session) }
+            pumpJob = launch { pumpSauc(session) }
+        }
+    }
+
+    fun applyDictation(field: MicField, text: String) {
+        if (text.isBlank()) return
+        micField = field
+        listening = false
+        placeDictation(text, partial = false)
     }
 
     fun stopMic() {
+        if (!listening && voicePhase != VoicePhase.Speaking) {
+            finishSpeaking()
+            return
+        }
+        if (voicePhase == VoicePhase.Speaking) {
+            tts?.stop()
+            finishSpeaking()
+            return
+        }
         listening = false
-        asr.stop()
+        micGeneration += 1
+        val pcm = mic.stopPcm()
+        voiceLevel = 0f
+        voicePhase = VoicePhase.Recognizing
+        voiceCaption = latestTranscript.ifBlank { heardText }.ifBlank { "正在把你的话写下来" }
+        viewModelScope.launch {
+            val text = try {
+                if (streamMode) finishStream(pcm) else {
+                    val pending = asrJob
+                    asrJob = null
+                    pending?.join()
+                    finishHeard(pcm)
+                }
+            } catch (e: Exception) {
+                voicePhase = VoicePhase.Idle
+                voiceCaption = ""
+                fail(e)
+                return@launch
+            }
+            try {
+                if (text.isBlank()) {
+                    voicePhase = VoicePhase.Idle
+                    voiceCaption = ""
+                    errorMessage = "没有听清，请再试一次"
+                    return@launch
+                }
+                placeDictation(text, partial = false)
+                voiceCaption = text
+                val keepForLater = voiceKind == Product.VoiceKind.Listening &&
+                    micField == MicField.Chat &&
+                    (aiMode == Product.AiMode.Archive || aiMode == Product.AiMode.Companion)
+                if (keepForLater || micField == MicField.Heartbeat) {
+                    voicePhase = VoicePhase.Idle
+                    voiceCaption = ""
+                    if (!keepForLater) sendHeartbeat()
+                } else {
+                    beginVoiceReply()
+                    when (micField) {
+                        MicField.Chat -> sendComposer()
+                        MicField.Plan -> sendPlan()
+                        MicField.Heartbeat -> Unit
+                    }
+                }
+            } catch (e: Exception) {
+                voicePhase = VoicePhase.Idle
+                voiceCaption = ""
+                fail(e)
+            }
+        }
     }
 
     fun finishListening(extra: String? = null) {
@@ -369,11 +518,21 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Keeps the task just updated on screen, so progress is visible. Cleared after 全部做完. */
+    var focusTaskId by mutableStateOf<String?>(null)
+
     fun updateTask(taskId: String, status: String) {
         val id = plan?.sessionId ?: return
         launch {
             withContext(Dispatchers.IO) { api().updateTask(id, taskId, status) }
             plan = withContext(Dispatchers.IO) { api().planSession() }
+            focusTaskId = if (status == "done") null else taskId
+            banner = when (status) {
+                "done" -> "已记下：全部做完"
+                "partial" -> "已记下：做了一部分"
+                "blocked" -> "已记下：今天做不动"
+                else -> "已记下"
+            }
         }
     }
 
@@ -470,6 +629,186 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         launch {
             val text = withContext(Dispatchers.IO) { api().suggestHeartbeat(matchId, intent) }
             if (text.isNotBlank()) heartbeatDraft = text
+        }
+    }
+
+    private fun finishSpeaking() {
+        if (voicePhase == VoicePhase.Speaking || voicePhase == VoicePhase.Responding) {
+            voicePhase = VoicePhase.Idle
+            voiceCaption = ""
+            voiceLevel = 0f
+        }
+        voiceReply = false
+        voiceReplyDone = false
+    }
+
+    /** No device voice: leave the overlay so the reply can stream on screen. */
+    private fun beginVoiceReply() {
+        spokenChars = 0
+        speakSerial = 0
+        lastSpeakId = 0
+        voiceReplyDone = false
+        if (!ttsReady || tts == null) {
+            voiceReply = false
+            voicePhase = VoicePhase.Idle
+            voiceCaption = ""
+            return
+        }
+        voiceReply = true
+        voicePhase = VoicePhase.Responding
+        voiceCaption = "正在回应"
+    }
+
+    private fun revealReply(full: String, flush: Boolean) {
+        if (!voiceReply) return
+        if (full.isNotBlank()) voiceCaption = full
+        val slice = Product.takeSpoken(full, spokenChars, flush)
+        spokenChars = slice.spoken
+        slice.phrases.forEach { enqueueSpeak(it) }
+        if (flush && speakSerial == 0) finishSpeaking()
+    }
+
+    private fun enqueueSpeak(phrase: String) {
+        val engine = tts ?: return
+        val words = phrase.trim()
+        if (words.isEmpty()) return
+        speakSerial += 1
+        val id = speakSerial
+        lastSpeakId = id
+        val mode = if (id == 1) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+        engine.speak(words.take(80), mode, Bundle(), "harmonix-$id")
+        voicePhase = VoicePhase.Speaking
+    }
+
+    private suspend fun openSauc(): SaucClient? {
+        return try {
+            val boot = withContext(Dispatchers.IO) { api().bootstrapSauc(listeningSessionId) }
+            if (boot.sessionId.isNotBlank()) listeningSessionId = boot.sessionId
+            if (boot.wsUrl.isBlank() || boot.apiKey.isBlank() || boot.resourceId.isBlank()) return null
+            SaucClient().also { client ->
+                withContext(Dispatchers.IO) {
+                    client.connect(boot.wsUrl, boot.apiKey, boot.resourceId, prefs.userId.toString())
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun pumpSauc(session: SaucClient) {
+        while (coroutineContext.isActive && listening) {
+            val pcm = mic.copyPcm()
+            val from = sentBytes
+            val ready = pcm.size - from
+            if (ready < STREAM_CHUNK) {
+                delay(40)
+                continue
+            }
+            val end = from + (ready / STREAM_CHUNK) * STREAM_CHUNK
+            session.sendAudio(pcm.copyOfRange(from, end), isLast = false)
+            sentBytes = end
+        }
+    }
+
+    private suspend fun readSauc(session: SaucClient) {
+        while (coroutineContext.isActive) {
+            val packet = session.nextPacket() ?: break
+            if (packet.code != 0) continue
+            val text = SaucWire.spokenText(packet.payload)
+            if (text.isNotBlank()) {
+                latestTranscript = text
+                if (voicePhase == VoicePhase.Listening || voicePhase == VoicePhase.Recognizing) {
+                    voiceCaption = text
+                }
+            }
+            if (packet.isLast && !saucFinished.isCompleted) saucFinished.complete(Unit)
+        }
+    }
+
+    private suspend fun finishStream(pcm: ByteArray): String {
+        pumpJob?.join()
+        pumpJob = null
+        val session = sauc
+        if (session != null) {
+            val from = sentBytes.coerceIn(0, pcm.size)
+            val tail = if (from < pcm.size) pcm.copyOfRange(from, pcm.size) else ByteArray(0)
+            session.sendAudio(tail, isLast = true)
+            withTimeoutOrNull(500) { saucFinished.await() }
+            session.close()
+        }
+        sauc = null
+        readJob?.cancel()
+        readJob = null
+        streamMode = false
+        val heard = latestTranscript.trim()
+        if (heard.isNotBlank()) return heard
+        return finishHeard(pcm)
+    }
+
+    private suspend fun transcribeWhileListening() {
+        while (coroutineContext.isActive && listening) {
+            val pcm = mic.copyPcm()
+            val from = heardBytes
+            if (pcm.size - from < CHUNK_BYTES) {
+                delay(250)
+                continue
+            }
+            val slice = pcm.copyOfRange(from, pcm.size)
+            try {
+                val text = withContext(Dispatchers.IO) { api().transcribe(pcm16ToWav(slice)) }
+                heardBytes = pcm.size
+                if (text.isNotBlank()) {
+                    heardText = Product.joinHeard(heardText, text)
+                    if (listening && voicePhase == VoicePhase.Listening) voiceCaption = heardText
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                delay(400)
+            }
+        }
+    }
+
+    private suspend fun finishHeard(pcm: ByteArray): String {
+        val from = heardBytes.coerceIn(0, pcm.size)
+        if (pcm.size - from < 1600) return heardText.trim()
+        val extra = try {
+            withContext(Dispatchers.IO) { api().transcribe(pcm16ToWav(pcm.copyOfRange(from, pcm.size))) }
+        } catch (_: Exception) {
+            ""
+        }
+        heardBytes = pcm.size
+        heardText = Product.joinHeard(heardText, extra)
+        return heardText.trim()
+    }
+
+    private fun speak(text: String) {
+        val engine = tts
+        if (!ttsReady || engine == null) {
+            finishSpeaking()
+            return
+        }
+        voicePhase = VoicePhase.Speaking
+        voiceCaption = text
+        engine.speak(text.take(300), TextToSpeech.QUEUE_FLUSH, Bundle(), "harmonix-reply")
+    }
+
+    private fun placeDictation(text: String, partial: Boolean) {
+        when (micField) {
+            MicField.Plan -> planDraft = text
+            MicField.Heartbeat -> heartbeatDraft = text
+            MicField.Chat -> {
+                val listeningTurn = voiceKind == Product.VoiceKind.Listening &&
+                    (aiMode == Product.AiMode.Archive || aiMode == Product.AiMode.Companion)
+                if (listeningTurn) {
+                    if (!partial) {
+                        listeningBuffer = listOf(listeningBuffer, text).filter { it.isNotBlank() }.joinToString(" ")
+                    }
+                    draft = listOf(listeningBuffer, if (partial) text else "").filter { it.isNotBlank() }.joinToString(" ")
+                } else {
+                    draft = text
+                }
+            }
         }
     }
 
@@ -590,6 +929,7 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
     private fun stream(path: String, body: JsonObject, sink: StreamSink, userText: String) {
         viewModelScope.launch {
             busy = true
+            var speakReply = true
             var lines = sink.read() + ChatTurn("user", userText) + ChatTurn("assistant", "")
             sink.write(lines)
             try {
@@ -601,9 +941,11 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
                                     val last = lines.last()
                                     lines = lines.dropLast(1) + last.copy(content = last.content + event.text)
                                     sink.write(lines)
+                                    if (voiceReply) revealReply(lines.last().content, flush = false)
                                 }
                                 is SseEvent.Meta -> applyMeta(sink, event.raw)
                                 is SseEvent.Failure -> {
+                                    speakReply = false
                                     errorMessage = event.message
                                     if (lines.last().content.isBlank()) {
                                         lines = lines.dropLast(1) + ChatTurn("assistant", event.message)
@@ -616,9 +958,20 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             } catch (e: Exception) {
+                speakReply = false
                 fail(e)
             } finally {
                 busy = false
+                val reply = lines.lastOrNull()?.takeIf { it.role == "assistant" }?.content.orEmpty()
+                if (voiceReply) {
+                    voiceReplyDone = true
+                    if (speakReply && reply.isNotBlank()) revealReply(reply, flush = true)
+                    else finishSpeaking()
+                } else if (speakReply && reply.isNotBlank()) {
+                    speak(reply)
+                } else if (voicePhase == VoicePhase.Responding) {
+                    finishSpeaking()
+                }
             }
         }
     }
@@ -648,6 +1001,7 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         idealPersonality = ""
         plan = null
         planMessages = emptyList()
+        focusTaskId = null
         candidates = emptyList()
         expressed = emptyList()
         received = emptyList()
@@ -701,7 +1055,22 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
-        asr.stop()
+        listening = false
+        micGeneration += 1
+        asrJob?.cancel()
+        pumpJob?.cancel()
+        readJob?.cancel()
+        sauc?.close()
+        sauc = null
+        mic.stopPcm()
+        tts?.shutdown()
         super.onCleared()
     }
 }
+
+enum class MicField { Chat, Plan, Heartbeat }
+
+enum class VoicePhase { Idle, Listening, Recognizing, Responding, Speaking }
+
+private const val CHUNK_BYTES = 16_000 * 2 * 3 / 2
+private const val STREAM_CHUNK = 16_000 * 2 * 200 / 1000

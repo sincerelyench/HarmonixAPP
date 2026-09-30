@@ -166,7 +166,7 @@ fun IntroScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("合拍实验室", color = Cyan, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
                 Text(
-                    "SCENE ${step + 1} / 4",
+                    "${step + 1} / 4",
                     color = Dim,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,
@@ -254,7 +254,7 @@ fun IntroScreen(
                     shape = RoundedCornerShape(4.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Night),
                 ) {
-                    Text(if (busy) "正在进入…" else "开始进入我的旅程", fontWeight = FontWeight.SemiBold)
+                    Text(Product.introButtonLabel(step >= scenes.size, busy), fontWeight = FontWeight.SemiBold)
                 }
             }
         }

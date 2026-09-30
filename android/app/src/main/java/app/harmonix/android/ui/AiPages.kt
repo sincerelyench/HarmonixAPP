@@ -3,29 +3,26 @@ package app.harmonix.android.ui
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
 import app.harmonix.android.HarmonixViewModel
+import app.harmonix.android.MicField
 import app.harmonix.core.Product
 import coil.compose.AsyncImage
 
@@ -52,11 +50,13 @@ fun AiPage(model: HarmonixViewModel) {
                 )
             }
         }
-        when (model.aiMode) {
-            Product.AiMode.Archive -> ArchivePane(model)
-            Product.AiMode.Companion -> CompanionPane(model)
-            Product.AiMode.Plan -> PlanPane(model)
-            Product.AiMode.Ideal -> IdealPane(model)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when (model.aiMode) {
+                Product.AiMode.Archive -> ArchivePane(model)
+                Product.AiMode.Companion -> CompanionPane(model)
+                Product.AiMode.Plan -> PlanPane(model)
+                Product.AiMode.Ideal -> IdealPane(model)
+            }
         }
     }
 }
@@ -89,7 +89,7 @@ private fun ArchivePane(model: HarmonixViewModel) {
             busy = model.busy,
             placeholder = "说说你的关系期待",
             listening = model.listening,
-            onMic = micAction(model),
+            onMic = micAction(model, MicField.Chat),
         )
     }
 }
@@ -107,7 +107,7 @@ private fun CompanionPane(model: HarmonixViewModel) {
             busy = model.busy,
             placeholder = "想说的话",
             listening = model.listening,
-            onMic = micAction(model),
+            onMic = micAction(model, MicField.Chat),
         )
     }
 }
@@ -135,12 +135,12 @@ private fun VoiceRow(model: HarmonixViewModel) {
 }
 
 @Composable
-private fun micAction(model: HarmonixViewModel): () -> Unit {
+fun micAction(model: HarmonixViewModel, field: MicField): () -> Unit {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) model.startMic() else model.errorMessage = "需要麦克风权限才能听你说话"
+        if (granted) model.startMic(field) else model.errorMessage = "需要麦克风权限才能听你说话"
     }
     return {
-        if (model.listening) {
+        if (model.listening || model.voicePhase == app.harmonix.android.VoicePhase.Speaking) {
             model.stopMic()
         } else {
             permission.launch(android.Manifest.permission.RECORD_AUDIO)
@@ -212,6 +212,8 @@ private fun IdealPane(model: HarmonixViewModel) {
             onSend = model::sendIdeal,
             busy = model.busy,
             placeholder = "和${copy.noun}说一句",
+            listening = model.listening,
+            onMic = micAction(model, MicField.Chat),
         )
     }
     if (model.idealEditing && profile != null) {
@@ -231,57 +233,75 @@ private fun IdealPane(model: HarmonixViewModel) {
 }
 
 @Composable
+private fun PlanLine(label: String, body: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(body)
+    }
+}
+
+@Composable
 private fun PlanPane(model: HarmonixViewModel) {
     val plan = model.plan
-    var guideOpen by rememberSaveable { mutableStateOf(true) }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Text(Product.planPageTitle(), style = MaterialTheme.typography.titleLarge)
-        if (plan == null) {
-            Text(if (model.busy) "正在准备计划…" else "还没有计划")
-            return
-        }
-        if (plan.progressTotal > 0) {
-            Text("进度 ${plan.progressDone}/${plan.progressTotal}", modifier = Modifier.padding(top = 4.dp))
-            LinearProgressIndicator(
-                progress = { plan.progressDone / plan.progressTotal.toFloat() },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            )
-        }
-        if (guideOpen && (plan.rationale != null || plan.howTo != null || plan.outcomes.isNotEmpty())) {
-            plan.rationale?.let { Text("为何是这份计划\n$it", modifier = Modifier.padding(top = 8.dp)) }
-            plan.howTo?.let { Text("怎么执行\n$it", modifier = Modifier.padding(top = 8.dp)) }
-            if (plan.outcomes.isNotEmpty()) {
-                Text("完成后\n${plan.outcomes.joinToString("\n") { "· $it" }}", modifier = Modifier.padding(top = 8.dp))
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(Product.planPageTitle(), style = MaterialTheme.typography.titleLarge)
+            if (plan == null) {
+                Text(if (model.busy) "正在准备计划…" else "还没有计划")
+                return@Column
             }
-            TextButton(onClick = { guideOpen = false }) { Text("知道了") }
-        } else if (!guideOpen) {
-            TextButton(onClick = { guideOpen = true }) { Text("查看计划说明") }
-        }
-        plan.dailyBrief?.let { Text(it, modifier = Modifier.padding(top = 8.dp)) }
-        plan.planItems.forEach { Text("· $it", modifier = Modifier.padding(top = 4.dp)) }
-        val tasks = plan.todayTasks.ifEmpty { plan.tasks }
-        tasks.forEach { task ->
-            Column(Modifier.padding(top = 10.dp)) {
-                Text(task.title)
-                task.detail?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                if (plan.phase == "coaching") {
-                    Row {
-                        TextButton(onClick = { model.updateTask(task.id, "done") }) { Text("完成") }
-                        TextButton(onClick = { model.updateTask(task.id, "partial") }) { Text("部分") }
-                        TextButton(onClick = { model.updateTask(task.id, "blocked") }) { Text("卡住了") }
-                    }
+            val tasks = plan.todayTasks.ifEmpty { plan.tasks }
+            val focus = model.focusTaskId?.let { id -> plan.tasks.firstOrNull { it.id == id } }
+            val today = (focus ?: tasks.firstOrNull())?.let { Product.todayPractice(it) }
+            if (plan.phase == "coaching" && today != null) {
+                val taskId = focus?.id
+                    ?: tasks.firstOrNull { Product.speakPlan(it.title) == today.title }?.id
+                    ?: tasks.first().id
+                Text("今天要做", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(today.title, style = MaterialTheme.typography.titleMedium)
+                Text(today.status, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                PlanLine("怎么做", today.action)
+                PlanLine("文章", today.read)
+                PlanLine("视频", today.watch)
+                PlanLine("上传", today.upload)
+                Text("你做了多少", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row {
+                    TextButton(onClick = { model.updateTask(taskId, "done") }, enabled = !model.busy) { Text("全部做完") }
+                    TextButton(onClick = { model.updateTask(taskId, "partial") }, enabled = !model.busy) { Text("做了一部分") }
+                    TextButton(onClick = { model.updateTask(taskId, "blocked") }, enabled = !model.busy) { Text("今天做不动") }
+                }
+            } else {
+                val why = Product.planReason(plan.rationale)
+                if (why.isNotBlank()) Text(why)
+                val lines = Product.planTalkingPoints(tasks, plan.planItems)
+                if (lines.isNotEmpty()) {
+                    Text("确认后，每天只做一件", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    lines.forEach { Text(it) }
                 }
             }
+            when {
+                plan.phase == "discover" && plan.planItems.isEmpty() ->
+                    Button(onClick = model::draftPlan, enabled = !model.busy) { Text("生成预览") }
+                plan.phase != "coaching" ->
+                    Button(onClick = model::confirmPlan, enabled = !model.busy) { Text("确认这份计划") }
+            }
         }
-        when {
-            plan.phase == "discover" && plan.planItems.isEmpty() ->
-                Button(onClick = model::draftPlan, enabled = !model.busy, modifier = Modifier.padding(top = 12.dp)) { Text("生成预览") }
-            plan.phase != "coaching" ->
-                Button(onClick = model::confirmPlan, enabled = !model.busy, modifier = Modifier.padding(top = 12.dp)) { Text("确认这份计划") }
-        }
-        if (plan.phase == "coaching") {
-            ChatList(model.planMessages, Modifier.weight(1f).padding(top = 8.dp))
-            Composer(model.planDraft, { model.planDraft = it }, model::sendPlan, model.busy, "跟教练说一句")
+        if (plan?.phase == "coaching") {
+            Composer(
+                value = model.planDraft,
+                onValue = { model.planDraft = it },
+                onSend = model::sendPlan,
+                busy = model.busy,
+                placeholder = "写下今天做了什么",
+                listening = model.listening,
+                onMic = micAction(model, MicField.Plan),
+            )
         }
     }
 }

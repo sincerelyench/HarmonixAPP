@@ -12,7 +12,7 @@ Bottom bar: 专属AI | 合拍 | 心动 | 我的.
 
 合拍 keeps three lists (候选 / 已表达 / 收到的心动). Photo unlock and plans A/C are labeled 演示支付. 心动 shows at most one partner. AI suggestion chips only fill the draft.
 
-Voice does not use Doubao realtime. 「语音」records on the device. While you are still talking, each short piece is sent to `POST /ai/speech-to-text`, so 「说完了」 only waits for the last piece. Heard text is written into the box and, except 倾听, sent as the next turn. 倾听 still ends with 「我说完了」 on `/voice/text-turn`. A reply is spoken from the first clause, not after the whole answer is written. If the device has no text-to-speech engine, the voice screen closes as soon as the words are sent so the answer can appear in the chat. Opening the keyboard hides the bottom bar and lifts the input once, so the field sits above the keyboard.
+Voice does not use Doubao realtime dialog. 「语音」opens SAUC streaming ASR from `POST /voice/session/bootstrap` (`mode=listening_record`): audio goes out in 200ms pieces and the words appear while you are still talking. 「说完了」 sends the last piece and uses that transcript immediately. If streaming is unavailable, it falls back to `POST /ai/speech-to-text`. Heard text is written into the box and, except 倾听, sent as the next turn. 倾听 still ends with 「我说完了」 on `/voice/text-turn`. A reply is spoken from the first clause, not after the whole answer is written. If the device has no text-to-speech engine, the voice screen closes as soon as the words are sent so the answer can appear in the chat. Opening the keyboard hides the bottom bar and lifts the input once, so the field sits above the keyboard.
 
 ## Build
 

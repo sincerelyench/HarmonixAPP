@@ -23,6 +23,7 @@ import app.harmonix.core.InterestRow
 import app.harmonix.core.MatchRow
 import app.harmonix.core.PlanSession
 import app.harmonix.core.Product
+import app.harmonix.core.SaucWire
 import app.harmonix.core.SseEvent
 import app.harmonix.core.UserMe
 import app.harmonix.core.metaBool
@@ -31,12 +32,14 @@ import app.harmonix.core.metaStringList
 import app.harmonix.core.pcm16ToWav
 import app.harmonix.core.visibleHistory
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -121,6 +124,14 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
     private var listeningSessionId: String? = null
     private var listeningBuffer = ""
     private var asrJob: Job? = null
+    private var pumpJob: Job? = null
+    private var readJob: Job? = null
+    private var sauc: SaucClient? = null
+    private var streamMode = false
+    private var micGeneration = 0
+    private var sentBytes = 0
+    private var latestTranscript = ""
+    private var saucFinished = CompletableDeferred<Unit>()
     private var heardText = ""
     private var heardBytes = 0
     private var voiceReply = false
@@ -202,7 +213,12 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
 
     fun logout() {
         listening = false
+        micGeneration += 1
         asrJob?.cancel()
+        pumpJob?.cancel()
+        readJob?.cancel()
+        sauc?.close()
+        sauc = null
         mic.stopPcm()
         tts?.stop()
         voicePhase = VoicePhase.Idle
@@ -264,8 +280,12 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         micField = field
         heardText = ""
         heardBytes = 0
+        sentBytes = 0
+        latestTranscript = ""
+        streamMode = false
         voiceReply = false
         voiceReplyDone = false
+        saucFinished = CompletableDeferred()
         val problem = mic.start { level ->
             main.post { voiceLevel = level }
         }
@@ -278,7 +298,22 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         voicePhase = VoicePhase.Listening
         voiceCaption = "正在听你说"
         voiceLevel = 0.2f
-        asrJob = viewModelScope.launch { transcribeWhileListening() }
+        val generation = ++micGeneration
+        viewModelScope.launch {
+            val session = openSauc()
+            if (generation != micGeneration || !listening) {
+                session?.close()
+                return@launch
+            }
+            if (session == null) {
+                asrJob = launch { transcribeWhileListening() }
+                return@launch
+            }
+            sauc = session
+            streamMode = true
+            readJob = launch { readSauc(session) }
+            pumpJob = launch { pumpSauc(session) }
+        }
     }
 
     fun applyDictation(field: MicField, text: String) {
@@ -299,16 +334,26 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         listening = false
+        micGeneration += 1
         val pcm = mic.stopPcm()
         voiceLevel = 0f
         voicePhase = VoicePhase.Recognizing
-        voiceCaption = heardText.ifBlank { "正在把你的话写下来" }
+        voiceCaption = latestTranscript.ifBlank { heardText }.ifBlank { "正在把你的话写下来" }
         viewModelScope.launch {
-            val pending = asrJob
-            asrJob = null
-            pending?.join()
+            val text = try {
+                if (streamMode) finishStream(pcm) else {
+                    val pending = asrJob
+                    asrJob = null
+                    pending?.join()
+                    finishHeard(pcm)
+                }
+            } catch (e: Exception) {
+                voicePhase = VoicePhase.Idle
+                voiceCaption = ""
+                fail(e)
+                return@launch
+            }
             try {
-                val text = finishHeard(pcm)
                 if (text.isBlank()) {
                     voicePhase = VoicePhase.Idle
                     voiceCaption = ""
@@ -635,6 +680,71 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
         voicePhase = VoicePhase.Speaking
     }
 
+    private suspend fun openSauc(): SaucClient? {
+        return try {
+            val boot = withContext(Dispatchers.IO) { api().bootstrapSauc(listeningSessionId) }
+            if (boot.sessionId.isNotBlank()) listeningSessionId = boot.sessionId
+            if (boot.wsUrl.isBlank() || boot.apiKey.isBlank() || boot.resourceId.isBlank()) return null
+            SaucClient().also { client ->
+                withContext(Dispatchers.IO) {
+                    client.connect(boot.wsUrl, boot.apiKey, boot.resourceId, prefs.userId.toString())
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun pumpSauc(session: SaucClient) {
+        while (coroutineContext.isActive && listening) {
+            val pcm = mic.copyPcm()
+            val from = sentBytes
+            val ready = pcm.size - from
+            if (ready < STREAM_CHUNK) {
+                delay(40)
+                continue
+            }
+            val end = from + (ready / STREAM_CHUNK) * STREAM_CHUNK
+            session.sendAudio(pcm.copyOfRange(from, end), isLast = false)
+            sentBytes = end
+        }
+    }
+
+    private suspend fun readSauc(session: SaucClient) {
+        while (coroutineContext.isActive) {
+            val packet = session.nextPacket() ?: break
+            if (packet.code != 0) continue
+            val text = SaucWire.spokenText(packet.payload)
+            if (text.isNotBlank()) {
+                latestTranscript = text
+                if (voicePhase == VoicePhase.Listening || voicePhase == VoicePhase.Recognizing) {
+                    voiceCaption = text
+                }
+            }
+            if (packet.isLast && !saucFinished.isCompleted) saucFinished.complete(Unit)
+        }
+    }
+
+    private suspend fun finishStream(pcm: ByteArray): String {
+        pumpJob?.join()
+        pumpJob = null
+        val session = sauc
+        if (session != null) {
+            val from = sentBytes.coerceIn(0, pcm.size)
+            val tail = if (from < pcm.size) pcm.copyOfRange(from, pcm.size) else ByteArray(0)
+            session.sendAudio(tail, isLast = true)
+            withTimeoutOrNull(500) { saucFinished.await() }
+            session.close()
+        }
+        sauc = null
+        readJob?.cancel()
+        readJob = null
+        streamMode = false
+        val heard = latestTranscript.trim()
+        if (heard.isNotBlank()) return heard
+        return finishHeard(pcm)
+    }
+
     private suspend fun transcribeWhileListening() {
         while (coroutineContext.isActive && listening) {
             val pcm = mic.copyPcm()
@@ -946,7 +1056,12 @@ class HarmonixViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         listening = false
+        micGeneration += 1
         asrJob?.cancel()
+        pumpJob?.cancel()
+        readJob?.cancel()
+        sauc?.close()
+        sauc = null
         mic.stopPcm()
         tts?.shutdown()
         super.onCleared()
@@ -958,3 +1073,4 @@ enum class MicField { Chat, Plan, Heartbeat }
 enum class VoicePhase { Idle, Listening, Recognizing, Responding, Speaking }
 
 private const val CHUNK_BYTES = 16_000 * 2 * 3 / 2
+private const val STREAM_CHUNK = 16_000 * 2 * 200 / 1000

@@ -290,7 +290,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - keep TypeScript plugin green: no missing required fields / wrong `logger` arity that fail compile
   - do not call `wx.onKeyboardHeightChange` / `wx.getWindowInfo` unless they exist on project `wx` typings (missing methods = 启动失败); wrap with a helper
   - do not put arithmetic / nested `a + b` in WXML `style` — preformat in TS; avoid `<page-meta>` on custom-nav chat pages unless required
-  - live caption may use WechatSI when authorized; without auth, code must fall back to RecorderManager + file ASR with honest「正在聆听…」, never fake interim text
+  - root mini input is text or 对话 (one take + `POST /ai/text-to-speech`). Do not put voice-to-text or WechatSI live captions back on the root composer. ha2 may still use WechatSI captions; never fake interim text
 
 ### 10b) Mistake: declaring WechatSI in `app.json` without MP plugin authorization
 
@@ -300,7 +300,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - **未授权前不要**声明 `plugins.WechatSI`；授权后必须写入才能 `requirePlugin` 做 interim 流式字幕
   - ha2（`projects/miniprogram/app.json`）在 AppID 已添加「微信同声传译」后应保留 `plugins.WechatSI`（`0.3.5` / `wx069ba97219f66d99`）；用 `project.private.config.json` 的真实 AppID 打开，不要用裸 `touristappid` 测插件
   - 语音路径：`requirePlugin('WechatSI')` + `getRecordRecognitionManager`（provider `wx069ba97219f66d99`）。**勿只靠 `onRecognize`**：0.3.5+ 社区反馈已失效；用短 chunk（~3s）`onStop` 累加并自动 restart 做渐进上屏，并写入对话气泡；`onStop` 无字时对该 chunk 文件 ASR
-  - **根包** `miniprogram/app.json` 与 ha2 一样声明 `plugins.WechatSI`（同一调试 AppID 已授权）；未声明时 `requirePlugin` 永失败，重启也只会「正在聆听…」无边说边出字
+  - **根包**对话不走 WechatSI 字幕。`miniprogram/` 用一次录音 + `/ai/speech-to-text`，回复走 `/ai/text-to-speech`（维维/云舟）。不要把「语音转文字填进输入框」加回去
   - 插件不可用时 `voice.ts` 回退 RecorderManager +「正在聆听…」（不造假字）；看控制台 `[liveSpeech] probe` / `[voice] fallback`
   - **不要**在创建 VoiceRecorder 时立刻 `getRecorderManager()`：与 WechatSI 共用录音单例会抢 `onStop`，导致实时识别无字幕；仅 fallback 时再懒创建
   - 通话 overlay 字幕区须放在底部 `overlay-ft` 内（`flex-shrink:0`），勿夹在 `flex:1` 消息区与 footer 之间否则会被挤出屏

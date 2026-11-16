@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,8 +26,10 @@ from app.schemas.ai import (
     DiscoverTopic,
     DiscoverTopicsResponse,
     SpeechToTextResponse,
+    TextToSpeechRequest,
 )
 from app.services.asr_service import ASRServiceError, asr_service
+from app.services.tts_service import TTSServiceError, speaker_for_gender, tts_service
 from app.utils.logging import get_logger
 
 router = APIRouter(prefix="/ai", tags=["ai"])
@@ -137,6 +140,30 @@ async def speech_to_text(
                 "message": "语音识别失败，请重试或改用文字输入",
             },
         ) from exc
+
+
+# ── Text-to-speech ─────────────────────────────────────────────────────────────
+
+
+@router.post("/text-to-speech")
+async def text_to_speech(
+    body: TextToSpeechRequest,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> Response:
+    """Synthesize a short reply with the Doubao timbre (mp3)."""
+    voice = (body.voice or "").strip()
+    if not voice:
+        result = await db.execute(select(User.gender).where(User.id == current_user_id))
+        voice = speaker_for_gender(result.scalar_one_or_none())
+    try:
+        audio = await tts_service.synthesize(text=body.text, voice=voice, user_id=current_user_id)
+    except TTSServiceError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
+    return Response(content=audio, media_type="audio/mpeg")
 
 
 # ── Daily question ─────────────────────────────────────────────────────────────

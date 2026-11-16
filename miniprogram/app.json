@@ -45,13 +45,7 @@
   },
   "permission": {
     "scope.record": {
-      "desc": "用于倾听模式与陪聊语音输入"
-    }
-  },
-  "plugins": {
-    "WechatSI": {
-      "version": "0.3.5",
-      "provider": "wx069ba97219f66d99"
+      "desc": "用于和助手直接对话"
     }
   },
   "usingComponents": {

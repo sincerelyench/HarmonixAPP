@@ -1007,8 +1007,27 @@
   justify-content: center;
   color: #475569;
 }
-.composer-mic-icon {
-  color: #475569;
+.composer-kind {
+  font-size: 22rpx;
+  color: #8B3A3A;
+  font-weight: 600;
+}
+.talk-hold {
+  flex: 1;
+  height: 80rpx;
+  border-radius: 24rpx;
+  background: #fff5f5;
+  border: 1rpx solid #f3d2cc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8B3A3A;
+  font-size: 28rpx;
+}
+.talk-hold--live {
+  background: linear-gradient(135deg, #C4786B, #8B3A3A);
+  color: #fff;
+  border-color: transparent;
 }
 .composer-send {
   width: 80rpx;

@@ -2,6 +2,7 @@
 import { apiRequest, API_BASE_URL } from './client'
 import { store } from '../store/store'
 import { normalizeAsrTranscript } from '../utils/asrText'
+import { spokenReply } from '../utils/ttsSpeaker'
 
 export interface DailyQuestion {
   question: string
@@ -85,6 +86,42 @@ export function speechToTextFromFile(filePath: string, format = 'mp3'): Promise<
       },
       fail(err: WechatMiniprogram.GeneralCallbackResult) {
         reject(new Error(err.errMsg || '上传失败'))
+      },
+    })
+  })
+}
+
+/** Download a Doubao mp3 for a short reply. Returns a local file path. */
+export function synthesizeSpeech(text: string, voice: string): Promise<string> {
+  const spoken = spokenReply(text)
+  if (!spoken) return Promise.reject(new Error('没有可朗读的内容'))
+  const token = store.get('token') as string | undefined
+  return new Promise((resolve, reject) => {
+    wx.request({
+      url: `${API_BASE_URL}/ai/text-to-speech`,
+      method: 'POST',
+      data: { text: spoken, voice },
+      header: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      responseType: 'arraybuffer',
+      timeout: 30000,
+      success(res: { statusCode: number; data?: ArrayBuffer }) {
+        if (res.statusCode < 200 || res.statusCode >= 300 || !res.data) {
+          reject(new Error('这次没能发出声音'))
+          return
+        }
+        const path = `${wx.env.USER_DATA_PATH}/ha-voice-${Date.now()}.mp3`
+        wx.getFileSystemManager().writeFile({
+          filePath: path,
+          data: res.data as ArrayBuffer,
+          success: () => resolve(path),
+          fail: () => reject(new Error('声音文件没有写下来')),
+        })
+      },
+      fail() {
+        reject(new Error('声音请求失败'))
       },
     })
   })

@@ -20,7 +20,7 @@
       <!-- Guidance banner — shown before first user message (welcome can explain facets) -->
       <view wx:if="{{!sessionLoading && messages.length <= 1}}" class="guidance-banner">
         <text class="guidance-icon">👂</text>
-        <text class="guidance-text">我们会了解六个方面，帮你看清真实需求；默认可从语音开始，像倾诉一样自然地说。每次只聊一点，不会催促、不会打分。</text>
+        <text class="guidance-text">我们会了解六个方面，帮你看清真实需求。可以直接打字，或切到「对话」按住说，我会用声音回答。每次只聊一点，不会催促、不会打分。</text>
         <view class="dim-row">
           <text
             wx:for="{{dimensions}}"
@@ -127,8 +127,8 @@
     >{{extracting ? '正在提取性格特质...' : '✨ 提炼我的特质，开始匹配'}}</button>
   </view>
 
-  <!-- Input bar -->
-  <view class="input-bar">
+  <!-- Input bar: type, or hold to talk and hear the reply -->
+  <view class="input-bar" wx:if="{{inputKind === 'text'}}">
     <input
       class="chat-input"
       placeholder="{{isStreaming ? '助手正在回复...' : '说点关于你的事…'}}"
@@ -139,21 +139,8 @@
       bindinput="onDraftInput"
       bindconfirm="onSend"
     />
-    <!-- Voice button (press-and-hold) -->
-    <view
-      class="voice-btn {{isRecording ? 'voice-btn--active' : ''}}"
-      bindtouchstart="onVoiceStart"
-      bindtouchend="onVoiceEnd"
-      bindtouchcancel="onVoiceCancel"
-      aria-role="button"
-      aria-label="按住说话"
-    >
-      <view class="icon-mic voice-btn-mic">
-        <view class="icon-mic-capsule"></view>
-        <view class="icon-mic-arc"></view>
-        <view class="icon-mic-stem"></view>
-        <view class="icon-mic-base"></view>
-      </view>
+    <view class="voice-btn" bindtap="onEnterTalk" aria-role="button" aria-label="对话">
+      <text class="kind-label">对话</text>
     </view>
     <view
       class="send-btn {{draft && !isStreaming && !extracting && !sessionLoading ? 'send-btn--active' : 'send-btn--inactive'}}"
@@ -162,18 +149,17 @@
       <text class="send-icon">➤</text>
     </view>
   </view>
-
-  <!-- Voice recording overlay -->
-  <view wx:if="{{isRecording || isTranscribing}}" class="voice-overlay">
-    <view class="voice-overlay-inner">
-      <view class="icon-mic voice-overlay-mic">
-        <view class="icon-mic-capsule"></view>
-        <view class="icon-mic-arc"></view>
-        <view class="icon-mic-stem"></view>
-        <view class="icon-mic-base"></view>
-      </view>
-      <text class="voice-overlay-text">{{isTranscribing ? '正在识别…' : '松开结束录音'}}</text>
-      <text class="voice-overlay-caption">{{voiceLiveCaption || '正在聆听…'}}</text>
+  <view class="input-bar" wx:else>
+    <view class="voice-btn" bindtap="onLeaveTalk" aria-role="button" aria-label="改用文字">
+      <text class="kind-label">文字</text>
+    </view>
+    <view
+      class="talk-hold {{talkPhase === 'listening' ? 'talk-hold--live' : ''}}"
+      bindtouchstart="onTalkStart"
+      bindtouchend="onTalkEnd"
+      bindtouchcancel="onTalkCancel"
+    >
+      <text>{{talkPhase === 'listening' ? '松开，我来回答' : talkPhase === 'thinking' ? '我在听你说完…' : talkPhase === 'speaking' ? '我在说…' : '按住，直接跟我说'}}</text>
     </view>
   </view>
 </view>

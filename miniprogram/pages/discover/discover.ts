@@ -1,8 +1,9 @@
-// pages/discover/discover.ts — AI Tab parity with iOS UnifiedChatView
-// Modes: 完善档案 | 陪伴 | 提升计划 | 理想对象(性别文案) + 倾听/陪聊 voice overlays
+// pages/discover/discover.ts — AI Tab
+// Modes: 完善档案 | 陪伴 | 提升计划 | 理想对象
+// Input: 文字, or 对话 (one spoken turn + Doubao voice reply). No voice-to-text composer.
 
 import { store } from '../../store/store'
-import { getDiscoverTopics } from '../../api/ai'
+import { getDiscoverTopics, speechToTextFromFile } from '../../api/ai'
 import { listCompanionSessions, getCompanionSession, streamCompanionChat } from '../../api/companion'
 import {
   getOnboardSession,
@@ -29,19 +30,15 @@ import {
   streamIdealGirlfriendChat,
   type IdealGirlfriendProfile,
 } from '../../api/idealGirlfriend'
-import {
-  openVoiceSession,
-  finalizeVoiceSession,
-  streamVoiceTextTurn,
-  type VoiceMode,
-} from '../../api/voice'
 import { logger } from '../../utils/logger'
 import { showError, showSuccess } from '../../utils/toast'
 import { getLlmHealth } from '../../api/system'
 import { INTRO_STORAGE_KEY } from '../../utils/constants'
 import { isPrivacyAccepted } from '../../utils/legalContent'
 import { normalizeAsrTranscript } from '../../utils/asrText'
-import { createVoiceRecorder, type VoiceRecorder } from '../../utils/voice'
+import { recordOneTake } from '../../utils/talkRecorder'
+import { playReply, stopSpeaking } from '../../utils/speak'
+import { speakerForUserGender } from '../../utils/ttsSpeaker'
 import {
   AI_TAB_MODES,
   ARCHIVE_ALL_TOPICS,
@@ -164,7 +161,6 @@ Page({
     archiveCanExtract: false,
     archiveDimensions: archiveDimensionsFromCovered([]),
     coverageTip: '',
-    voiceLiveCaption: '',
     planPhase: 'discover',
     planItems: [] as string[],
     proposedFocus: [] as ImprovementFocus[],
@@ -212,29 +208,18 @@ Page({
     chatScrollAnchor: '',
     composerPlaceholder: '把你现在最真实的想法发给我…',
     headerTitle: '合拍助手',
+    inputKind: 'text' as 'text' | 'talk',
+    talkPhase: 'idle' as 'idle' | 'listening' | 'thinking' | 'speaking',
 
     historyOpen: false,
     sessions: [] as SessionSummary[],
     sessionsLoaded: false,
-
-    // Voice overlay
-    voiceOpen: false,
-    voiceTitle: '',
-    voiceMode: 'companion' as VoiceMode,
-    voiceContinuous: true,
-    voiceHint: '正在连接…',
-    voiceMessages: [] as ChatMessage[],
-    voiceListening: false,
-    voiceBusy: false,
-    voiceHasInterim: false,
   },
 
   _streamAbortId: 0,
   _chatCancel: null as null | (() => void),
-  _voiceCancel: null as null | (() => void),
-  _voiceSessionId: null as string | null,
-  _voiceRecorder: null as VoiceRecorder | null,
-  _voiceBubbleId: null as number | null,
+  _talkTake: null as ReturnType<typeof recordOneTake> | null,
+  _speakReply: false,
   _didApplyDefault: false,
   _skipCoverageTip: true,
   _coveredTopics: [] as string[],
@@ -261,7 +246,7 @@ Page({
     tabBar?.init?.(0)
     tabBar?.setHeartbeat?.(store.get('hasHeartbeat'))
     // Refresh archive completeness after extract / review return
-    if (this._didApplyDefault && !this.data.voiceOpen) {
+    if (this._didApplyDefault) {
       void this._refreshArchiveGate()
     }
   },
@@ -270,11 +255,8 @@ Page({
     this._streamAbortId++
     this._chatCancel?.()
     this._chatCancel = null
-    this._voiceCancel?.()
-    try { this._voiceRecorder?.stop() } catch { /* ignore */ }
-    if (this._voiceSessionId) {
-      void finalizeVoiceSession(this._voiceSessionId).catch(() => undefined)
-    }
+    try { this._talkTake?.cancel() } catch { /* ignore */ }
+    stopSpeaking()
   },
 
   _presentCoverageTip(topicKey: string) {
@@ -628,7 +610,70 @@ Page({
   onChatSend() {
     const text = this.data.chatDraft.trim()
     if (!text || this.data.chatStreaming) return
+    this._speakReply = false
+    stopSpeaking()
     this._sendMessage(text)
+  },
+
+  onEnterTalk() {
+    if (this.data.chatStreaming) return
+    stopSpeaking()
+    this.setData({ inputKind: 'talk', talkPhase: 'idle', chatDraft: '' })
+  },
+
+  onLeaveTalk() {
+    try { this._talkTake?.cancel() } catch { /* ignore */ }
+    this._talkTake = null
+    stopSpeaking()
+    this._speakReply = false
+    this.setData({ inputKind: 'text', talkPhase: 'idle' })
+  },
+
+  onTalkStart() {
+    if (this.data.chatStreaming || this.data.talkPhase === 'thinking' || this.data.talkPhase === 'speaking') return
+    stopSpeaking()
+    this._speakReply = false
+    const take = recordOneTake()
+    this._talkTake = take
+    this.setData({ talkPhase: 'listening' })
+    try {
+      take.start()
+    } catch {
+      this._talkTake = null
+      this.setData({ talkPhase: 'idle' })
+      showError('需要麦克风才能对话')
+    }
+  },
+
+  onTalkEnd() {
+    const take = this._talkTake
+    if (!take || this.data.talkPhase !== 'listening') return
+    this._talkTake = null
+    this.setData({ talkPhase: 'thinking' })
+    void take.stop().then(async (path) => {
+      try {
+        const heard = normalizeAsrTranscript(await speechToTextFromFile(path))
+        if (!heard) {
+          showError('没有听清，再按住说一次')
+          this.setData({ talkPhase: 'idle' })
+          return
+        }
+        this._speakReply = true
+        this._sendMessage(heard)
+      } catch (err) {
+        showError(err instanceof Error ? err.message : '没有听清，再按住说一次')
+        this.setData({ talkPhase: 'idle' })
+      }
+    }).catch((err: Error) => {
+      showError(err.message || '没有录到声音')
+      this.setData({ talkPhase: 'idle' })
+    })
+  },
+
+  onTalkCancel() {
+    try { this._talkTake?.cancel() } catch { /* ignore */ }
+    this._talkTake = null
+    if (this.data.talkPhase === 'listening') this.setData({ talkPhase: 'idle' })
   },
 
   onTopicTap(e: WechatMiniprogram.TouchEvent) {
@@ -670,13 +715,21 @@ Page({
         m.id === aiMsgId ? { ...m, streaming: false } : m,
       )
       this.setData({ chatStreaming: false, chatMessages: msgs })
+      if (this._speakReply && this.data.inputKind === 'talk') {
+        const reply = msgs.find((m) => m.id === aiMsgId)?.text || ''
+        void this._playAssistant(reply)
+      }
     }
     const onError = (errMsg: string) => {
       if (this._streamAbortId !== myAbortId) return
       const msgs = this.data.chatMessages.map((m) =>
         m.id === aiMsgId ? { ...m, text: errMsg, streaming: false } : m,
       )
-      this.setData({ chatStreaming: false, chatMessages: msgs })
+      this.setData({
+        chatStreaming: false,
+        chatMessages: msgs,
+        talkPhase: this.data.inputKind === 'talk' ? 'idle' : this.data.talkPhase,
+      })
     }
 
     this._chatCancel?.()
@@ -1163,255 +1216,20 @@ Page({
     })
   },
 
-  // ── Voice overlay ──────────────────────────────────────────────────────────
-
-  onOpenVoiceCall() {
-    // Default「通话」= companion / 陪聊 (not onboarding listening).
-    if (this.data.aiMode === 'plan') return
-    void this._openVoice('companion', '陪聊模式')
-  },
-
-  onOpenListening() {
-    void this._openVoice('listening_record', '倾听记录')
-  },
-
-  async _openVoice(mode: VoiceMode, title: string) {
-    const continuous = mode === 'onboarding' || mode === 'listening_record'
-    this.setData({
-      voiceOpen: true,
-      voiceMode: mode,
-      voiceTitle: title,
-      voiceContinuous: continuous,
-      voiceHint: '正在连接…',
-      voiceMessages: [],
-      voiceListening: false,
-      voiceBusy: false,
-      voiceLiveCaption: '',
-      voiceHasInterim: false,
-    })
-    try {
-      const opened = await openVoiceSession(mode)
-      this._voiceSessionId = opened.session_id
-      const opening = opened.conversation_context?.opening_message?.trim()
-      const seed =
-        opening ||
-        (mode === 'companion'
-          ? '我在。想先听听你最近在感情或关系里，哪一件事最牵动情绪？'
-          : mode === 'onboarding'
-            ? '你好，我们开始建立你的档案吧'
-            : '我在听。你可以慢慢说，说完点「我说完了」。')
-      this.setData({
-        voiceMessages: [{ id: Date.now(), from: 'ai', text: seed, streaming: false }],
-        voiceHint: continuous
-          ? '点麦克风开始倾听，说完后点「我说完了」'
-          : '点麦克风开始说话',
-      })
-      // 不默认开麦：仅用户点麦克风才开始聆听。
-    } catch (err) {
-      showError(err instanceof Error ? err.message : '语音会话启动失败')
-      this.setData({ voiceHint: '启动失败', voiceOpen: false })
+  async _playAssistant(text: string) {
+    if (!text.trim()) {
+      this.setData({ talkPhase: 'idle' })
+      return
     }
-  },
-
-  _ensureVoiceRecorder() {
-    if (this._voiceRecorder) return this._voiceRecorder
-    this._voiceRecorder = createVoiceRecorder({
-      onStart: () => {
-        this._upsertVoiceBubble('正在聆听…', { streaming: true })
-        this.setData({
-          voiceListening: true,
-          voiceLiveCaption: '正在聆听…',
-          voiceHasInterim: false,
-          voiceHint: this.data.voiceContinuous ? '正在倾听…说完后点「我说完了」' : '正在录音…',
-        })
-      },
-      onInterim: (text) => {
-        if (!this.data.voiceOpen || this.data.voiceBusy) return
-        const show = (text || '').trim() || '正在聆听…'
-        this._upsertVoiceBubble(show, { streaming: true })
-        this.setData({
-          voiceLiveCaption: show,
-          voiceHasInterim: show !== '正在聆听…',
-          voiceListening: true,
-        })
-      },
-      onTranscript: (text) => {
-        void this._finishSpeakingWithText(text)
-      },
-      onError: (msg) => {
-        logger.warn('discover', `voice error: ${msg}`)
-        this._dropEmptyVoiceBubble()
-        this.setData({
-          voiceListening: false,
-          voiceBusy: false,
-          voiceLiveCaption: '',
-          voiceHasInterim: false,
-          voiceHint: msg || '语音识别失败',
-        })
-      },
-    })
-    return this._voiceRecorder
-  },
-
-  _upsertVoiceBubble(text: string, opts?: { streaming?: boolean }) {
-    const show = (text || '').trim() || '正在聆听…'
-    const streaming = opts?.streaming !== false
-    const list = [...this.data.voiceMessages]
-    const id = this._voiceBubbleId
-    if (id != null) {
-      const idx = list.findIndex((m) => m.id === id)
-      if (idx >= 0) {
-        list[idx] = { ...list[idx], text: show, streaming }
-        this.setData({ voiceMessages: list })
-        return
+    this.setData({ talkPhase: 'speaking' })
+    try {
+      await playReply(text, speakerForUserGender(this.data.viewerGender))
+    } catch (err) {
+      showError(err instanceof Error ? err.message : '这次没能发出声音，文字已经在上面')
+    } finally {
+      if (this.data.inputKind === 'talk' && this.data.talkPhase === 'speaking') {
+        this.setData({ talkPhase: 'idle' })
       }
     }
-    const newId = Date.now()
-    this._voiceBubbleId = newId
-    list.push({ id: newId, from: 'user', text: show, streaming })
-    this.setData({ voiceMessages: list })
-  },
-
-  _dropEmptyVoiceBubble() {
-    const id = this._voiceBubbleId
-    if (id == null) return
-    const list = [...this.data.voiceMessages]
-    const idx = list.findIndex((m) => m.id === id)
-    if (idx < 0) return
-    const cur = list[idx]
-    if (
-      cur.from === 'user' &&
-      cur.streaming &&
-      (!cur.text.trim() || cur.text === '正在聆听…')
-    ) {
-      list.splice(idx, 1)
-      this._voiceBubbleId = null
-      this.setData({ voiceMessages: list })
-    }
-  },
-
-  _startRecording() {
-    this.setData({
-      voiceListening: true,
-      voiceLiveCaption: '正在聆听…',
-      voiceHasInterim: false,
-      voiceHint: this.data.voiceContinuous ? '正在倾听…说完后点「我说完了」' : '正在录音…',
-    })
-    this._upsertVoiceBubble('正在聆听…', { streaming: true })
-    this._ensureVoiceRecorder().start()
-  },
-
-  onVoiceMicTap() {
-    if (this.data.voiceBusy) return
-    if (this.data.voiceContinuous) {
-      if (this.data.voiceListening) return
-      this._startRecording()
-      return
-    }
-    if (this.data.voiceListening) {
-      this._ensureVoiceRecorder().stop()
-    } else {
-      this._startRecording()
-    }
-  },
-
-  onFinishedSpeaking() {
-    if (!this.data.voiceListening || this.data.voiceBusy) return
-    this._ensureVoiceRecorder().stop()
-  },
-
-  async _finishSpeakingWithText(raw: string) {
-    if (this.data.voiceBusy || !this._voiceSessionId) return
-    const text = normalizeAsrTranscript(raw || '')
-    this.setData({
-      voiceBusy: true,
-      voiceHint: '正在识别…',
-      voiceListening: false,
-      voiceLiveCaption: text || '正在识别…',
-    })
-    if (!text) {
-      showError('没有听清，请再说一次')
-      this._dropEmptyVoiceBubble()
-      this.setData({
-        voiceBusy: false,
-        voiceLiveCaption: '',
-        voiceHasInterim: false,
-        voiceHint: this.data.voiceContinuous
-          ? '点麦克风继续说，说完后点「我说完了」'
-          : '点麦克风再说一次',
-      })
-      return
-    }
-    const bubbleId = this._voiceBubbleId
-    this._voiceBubbleId = null
-    const userId = bubbleId ?? Date.now()
-    const aiId = userId + 1
-    const prior = this.data.voiceMessages.filter((m) => m.id !== userId)
-    this.setData({
-      voiceMessages: [
-        ...prior,
-        { id: userId, from: 'user', text, streaming: false },
-        { id: aiId, from: 'ai', text: '', streaming: true },
-      ],
-      voiceHint: '助手正在回应…',
-      voiceLiveCaption: '',
-      voiceHasInterim: false,
-    })
-    this._voiceCancel?.()
-    this._voiceCancel = streamVoiceTextTurn(
-      this._voiceSessionId,
-      text,
-      (chunk) => {
-        const msgs = this.data.voiceMessages.map((m) =>
-          m.id === aiId ? { ...m, text: m.text + chunk } : m,
-        )
-        this.setData({ voiceMessages: msgs })
-      },
-      () => {
-        const msgs = this.data.voiceMessages.map((m) =>
-          m.id === aiId ? { ...m, streaming: false } : m,
-        )
-        this.setData({
-          voiceMessages: msgs,
-          voiceBusy: false,
-          voiceHint: this.data.voiceContinuous
-            ? '点麦克风继续说，说完后点「我说完了」'
-            : '点麦克风继续说话',
-        })
-      },
-      (errMsg) => {
-        const msgs = this.data.voiceMessages.map((m) =>
-          m.id === aiId ? { ...m, text: errMsg, streaming: false } : m,
-        )
-        this.setData({
-          voiceMessages: msgs,
-          voiceBusy: false,
-          voiceHint: errMsg || '点麦克风再说一次',
-        })
-      },
-      (meta) => {
-        if (meta.covered_topics) this._applyCoveredTopics(meta.covered_topics)
-      },
-    )
-  },
-
-  onVoiceClose() {
-    this._voiceCancel?.()
-    this._voiceCancel = null
-    try { this._voiceRecorder?.cancel() } catch { /* ignore */ }
-    const sid = this._voiceSessionId
-    this._voiceSessionId = null
-    this._voiceBubbleId = null
-    this.setData({
-      voiceOpen: false,
-      voiceListening: false,
-      voiceBusy: false,
-      voiceLiveCaption: '',
-      voiceHasInterim: false,
-    })
-    if (sid) {
-      void finalizeVoiceSession(sid).catch(() => undefined)
-    }
-    void this._loadModeSurface(this.data.aiMode as AITabMode)
   },
 })

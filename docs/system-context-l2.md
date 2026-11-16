@@ -174,7 +174,7 @@ Canonical AI surface: `UnifiedChatView` inside `MainTabShellView` (tab “专属
 - **Mic start**: **all clients** — only the mic button starts listening. Mode enter / voice-kind switch / after-turn resume / overlay open stay silent (`autoStart={false}` on ha2 web VoiceInput). Full-screen「通话」overlay (ha web / root mini) also waits for an explicit mic tap.
 - 陪聊: text or one voice take → immediate `onboard-chat` / `companion/chat` reply on the same page.
 - 倾听: voice accumulates into a streaming user bubble; 「我说完了」 (or text send) → `listening_record` `open` + `/voice/text-turn` reflection streamed into the same transcript.
-- Live speech shows in the **conversation user bubble** (iOS AI Tab: SAUC streaming partials when configured, else honest「正在聆听…」until file ASR final; WeChat mini root+ha2: WechatSI ~3s chunks into the same bubble).
+- Live speech shows in the **conversation user bubble** (iOS AI Tab: SAUC streaming partials when configured, else honest「正在聆听…」until file ASR final; ha2 mini: WechatSI ~3s chunks into the same bubble). Root mini does not show live captions; 对话 sends one finished take, then plays Doubao TTS.
 - Doubao realtime handshake remains in `VoiceChatView` for Onboarding「进入语音」and related entry points — do not regress StartConnection sequence.
 
 **AI 倾听模式（onboarding `VoiceChatView`）UX:**
@@ -255,7 +255,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
   - After both-side confirm → `wx.switchTab` to 心动; do not auto-bounce between 合拍/心动 on show.
   - `pages/chat` must use real heartbeat APIs (not `/chat/send-demo` or localStorage fake partner replies). AI toolbox fills draft only via `/heartbeat/{id}/ai-suggestions`.
 - Streaming uses `wx.request({ enableChunked: true })`; cancel via `requestTask.abort()` + abort-id guards.
-- Voice recording: prefer WechatSI short-chunk progressive captions into the chat user bubble when plugin available; else `wx.getRecorderManager` → `POST /ai/speech-to-text` (root) or `/asr` (ha2) → chat / `/voice/text-turn`. Do not rely on `onRecognize` alone (broken on 0.3.5+).
+- Root mini (`miniprogram/`) composer is text **or** 对话. 对话 records one take, sends it through the current mode chat, then plays `POST /ai/text-to-speech` (Doubao; male→维维, female→云舟). It does **not** offer voice-to-text input or a listening overlay. ha2 mini still uses WechatSI short-chunk captions into the chat bubble, else file ASR.
 
 ### AI Tab parity matrix
 

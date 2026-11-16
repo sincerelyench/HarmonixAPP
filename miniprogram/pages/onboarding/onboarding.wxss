@@ -307,7 +307,26 @@
   background: linear-gradient(135deg, #C4786B, #8B3A3A);
   color: #ffffff;
 }
-.voice-btn-mic { color: inherit; }
+.kind-label {
+  font-size: 22rpx;
+  font-weight: 600;
+  color: inherit;
+}
+.talk-hold {
+  flex: 1;
+  height: 72rpx;
+  border-radius: 36rpx;
+  background: #fff5f5;
+  color: #8B3A3A;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28rpx;
+}
+.talk-hold--live {
+  background: linear-gradient(135deg, #C4786B, #8B3A3A);
+  color: #fff;
+}
 
 .voice-overlay {
   position: absolute;

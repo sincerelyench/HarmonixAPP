@@ -25,12 +25,10 @@
 
 `miniprogram/config.ts`:
 
-- **develop（DevTools）默认**：`http://127.0.0.1:8000/ha/api/v1`（本机 FastAPI，或 `ssh -N -L 8000:127.0.0.1:18000` 隧道到东京 CVM）
-- **trial / release**：`http://8.216.53.29/ha/api/v1`（东京 nginx :80 → FastAPI :18000）
-- 覆盖：`wx.setStorageSync('harmonix_api_base', '...')`，并勾选「不校验合法域名」
-- 顶栏状态：`助手可用` / `兼容模式` / `助手不可用`（LLM 探针失败）/ **`后端未接通`**（请求无响应，常见于公网 HTTPS 被 ICP 拦截或本机未起后端）
-
-若外网访问 `https://yqchen.blog` TLS 被重置、HTTP 出现阿里云「未备案」拦截页：属云厂商 ICP 限制，**不是**小程序代码问题。当前公网 Harmonix API 走东京 `http://8.216.53.29/ha/api/v1`；本地开发仍可用 `:8000` 隧道/本机后端。
+- **develop / trial / release 默认**：`https://yqchen.blog/ha/api/v1`
+- 本机覆盖：`wx.setStorageSync('harmonix_api_base', 'http://127.0.0.1:8000/ha/api/v1')`，并勾选「不校验合法域名」
+- 顶栏状态：`助手可用` / `兼容模式` / `助手不可用`（LLM 探针失败）/ **`后端未接通`**（请求无响应）
+- 真机必须在公众平台把 `yqchen.blog` 配进 request 合法域名。`http://8.216.53.29` 不能作为合法域名，体验版会直接失败。
 
 ## 隐私合规（微信审核）
 

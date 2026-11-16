@@ -246,7 +246,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 - User may explicitly request mini program work (overrides default “ignore miniprogram”).
 - Native Harmonix mini program lives under `miniprogram/` (TypeScript, custom tab bar). ha2 port: `projects/miniprogram/`.
 - AI Tab three modes + 倾听/陪聊 voice overlays are on `pages/discover/` (see `docs/miniprogram-ai-tab.md`).
-- API base (`miniprogram/config.ts`): **develop 默认** `http://127.0.0.1:8000/ha/api/v1`；trial/release 用东京 CVM `http://8.216.53.29/ha/api/v1`。可用 `wx.setStorageSync('harmonix_api_base', ...)` 覆盖。DevTools 须「不校验合法域名」。历史域名 `https://yqchen.blog` 若 ICP 未备案会被拦截。
+- API base (`miniprogram/config.ts`): develop / trial / release 默认 `https://yqchen.blog/ha/api/v1`（微信合法域名只能是 HTTPS 域名，不能是 `http://8.216.53.29`）。本机仅在 `wx.setStorageSync('harmonix_api_base', 'http://127.0.0.1:8000/ha/api/v1')` 时使用，并勾选「不校验合法域名」。
 - Open `miniprogram/` (root Harmonix) or `projects/` (ha2) in DevTools; public `appid` is `touristappid`, real AppID goes in `project.private.config.json` (do not use invalid `__LOCAL_WECHAT_APPID__`).
 - Root + ha2 `app.json` include `plugins.WechatSI` after MP authorization; open with real AppID in `project.private.config.json`. Do **not** declare the plugin on unauthorized / tourist AppIDs — DevTools will refuse to start.
 - Mini program tab mode (**temporary dual middle**, custom tab bar, 4 visible entries):

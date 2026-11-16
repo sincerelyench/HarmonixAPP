@@ -392,7 +392,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Root cause: domain/IP on Aliyun without completed ICP filing — **external** HTTPS is reset / HTTP intercepted. On-server `curl http://127.0.0.1:18000/healthz` and LLM health can still be ok. ha2 mini defaulting develop to production URL reproduces the same fetch failure.
 - Prevention:
   - Do not “fix” miniprogram API client code first; probe `curl -v https://yqchen.blog/healthz` vs `ssh … curl http://127.0.0.1:18000/healthz`.
-  - Root mini DevTools: develop 默认 `http://127.0.0.1:8000/ha/api/v1` +「不校验合法域名」; 公网 trial/release 用 `http://8.216.53.29/ha/api/v1`（nginx :80 → FastAPI :18000）。隧道：`ssh -N -L 8000:127.0.0.1:18000 root@8.216.53.29`。
+  - Root mini defaults to `https://yqchen.blog/ha/api/v1` for develop, trial, and release. Do not point trial/release at `http://8.216.53.29` — WeChat rejects raw-IP HTTP. Localhost is an explicit `harmonix_api_base` override only.
   - ha2 mini (`projects/miniprogram`): 默认 `https://yqchen.blog/ha2/api`。DevTools 走本机时不校验合法域名。本机仍用设置页「使用本机」→ `http://127.0.0.1:5001/api`（`cd projects && pnpm dev`，AirPlay 时常 :5001）
   - Web `/ha`：`http://8.216.53.29/ha/`；健康检查机内 `curl http://127.0.0.1:18000/healthz`。
   - Distinguish UI: network fail → `后端未接通` / `Failed to fetch`; `/system/health/llm` returns ok:false → `助手不可用`.

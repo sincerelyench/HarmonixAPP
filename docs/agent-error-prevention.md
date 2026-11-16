@@ -172,6 +172,18 @@ If a task conflicts with these docs, update docs first or document exception in 
   - mini program should surface `err.message` (status / SSE error), not only a generic bubble
   - 「我说完了 · 生成画像」uses `/llm/summary` (has FALLBACK) and does **not** require chat replies to succeed
 
+### 5g) Mistake: ha2 chat shows the user text and a blank assistant orb, so it looks offline
+
+- Symptom: onboarding chat (and the AI tab) keeps the user's sentences, the assistant avatar appears with no words, progress stays `0/6`. Probing `POST /ha2/api/llm/chat` from outside still streams `data: {"content":...}`.
+- Root cause:
+  1. The page did `let history = []; setMessages(() => { history = ... }); await reply(history)`. The updater runs later, so the request went out with an empty transcript.
+  2. SSE was split with `chunk.split("\\n")` per read. A `data:` line cut across two chunks is dropped, so the assistant bubble stays empty.
+  3. Tapping the mic called interrupt and aborted that in-flight reply before the first token.
+- Prevention:
+  - Build the next history from a ref synchronously, then send that array.
+  - Reassemble SSE in `readSseJson` before parsing. Do not parse each chunk on its own.
+  - An empty assistant turn must be removed or replaced with a visible sentence. Do not abort the reply just because the mic was tapped to listen.
+
 ### 6) Mistake: editing onboarding flow without updating the full P0 demo quad
 
 - Symptom: Welcome/Onboarding/OnboardingReview pages diverge from seed script, demo guide, and App.tsx quick users.

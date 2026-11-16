@@ -9,7 +9,9 @@ import { VoiceInput, type Status as VoiceStatus } from "@/components/voice-input
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { ConversationProgress } from "@/components/conversation-progress";
 import { playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
+import { readSseJson, sseEventError, sseEventText } from "@/lib/read-sse";
 import { speakerForUserGender } from "@/lib/tts-speaker";
+import { AIAura } from "@/components/aura";
 import {
   type CognitiveCard,
   type CognitiveDimension,
@@ -75,6 +77,8 @@ export function ChatStep({
   onUpdate,
 }: ChatStepProps) {
   const [messages, setMessages] = useState<Message[]>(initialMessages);
+  const messagesRef = useRef<Message[]>(initialMessages);
+  const [voiceStage, setVoiceStage] = useState(false);
   const [cards, setCards] = useState<CognitiveCard[]>(initialCognitiveCards);
   const [aiState, setAiState] = useState<AIState>("idle");
   const [inputMode, setInputMode] = useState<InputMode>("voice");
@@ -147,6 +151,10 @@ export function ChatStep({
     }, 250);
     return () => clearInterval(id);
   }, [voiceStatus]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   // 同步到父组件 (持久化)
   useEffect(() => {
@@ -221,51 +229,27 @@ export function ChatStep({
         if (!res.ok || !res.body) {
           throw new Error(`LLM 调用失败: ${res.status}`);
         }
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let done = false;
         setAiState("speaking");
-        while (!done) {
-          const { value, done: d } = await reader.read();
-          done = d;
-          if (value) {
-            const chunk = decoder.decode(value, { stream: true });
-            // 解析 SSE 格式：data: {"content": "文本"}
-            const lines = chunk.split("\n").filter((l) => l.trim());
-            for (const line of lines) {
-              if (line.startsWith("data: ")) {
-                const data = line.slice(6).trim();
-                if (data === "[DONE]") break;
-                try {
-                  const parsed = JSON.parse(data);
-                  if (parsed.content) {
-                    buffer += parsed.content;
-                    setMessages((ms) =>
-                      ms.map((m) =>
-                        m.id === id
-                          ? { ...m, content: m.content + parsed.content, streaming: true }
-                          : m
-                      )
-                    );
-                  }
-                } catch {
-                  buffer += data;
-                  setMessages((ms) =>
-                    ms.map((m) =>
-                      m.id === id
-                        ? { ...m, content: m.content + data, streaming: true }
-                        : m
-                    )
-                  );
-                }
-              }
-            }
-          }
+        await readSseJson(res.body, (event) => {
+          if (controller.signal.aborted) return;
+          const failure = sseEventError(event);
+          if (failure) throw new Error(failure);
+          const piece = sseEventText(event);
+          if (!piece) return;
+          buffer += piece;
+          setMessages((ms) =>
+            ms.map((m) =>
+              m.id === id ? { ...m, content: buffer, streaming: true } : m,
+            ),
+          );
+        });
+        if (!buffer.trim() && !controller.signal.aborted) {
+          buffer = "我这边没有生成出回复。服务是通的，你再发一次就好。";
         }
         setMessages((ms) =>
           ms.map((m) =>
-            m.id === id ? { ...m, streaming: false } : m
-          )
+            m.id === id ? { ...m, content: buffer || m.content, streaming: false } : m,
+          ),
         );
         // 播放 TTS：如果还没被打断（abortRef 还指向这次 controller）才播
         if (buffer.trim() && abortRef.current === controller) {
@@ -424,29 +408,33 @@ export function ChatStep({
 
   const upsertVoiceBubble = useCallback((text: string, streaming = true) => {
     const show = (text || "").trim() || "正在聆听…";
-    setMessages((ms) => {
-      const id = voiceBubbleIdRef.current;
-      if (id) {
-        const idx = ms.findIndex((m) => m.id === id);
-        if (idx >= 0) {
-          const next = [...ms];
-          next[idx] = { ...next[idx], content: show, streaming };
-          return next;
-        }
+    const ms = messagesRef.current;
+    const id = voiceBubbleIdRef.current;
+    let next: Message[];
+    if (id) {
+      const idx = ms.findIndex((m) => m.id === id);
+      if (idx >= 0) {
+        next = [...ms];
+        next[idx] = { ...next[idx], content: show, streaming };
+        messagesRef.current = next;
+        setMessages(next);
+        return;
       }
-      const newId = makeId("u");
-      voiceBubbleIdRef.current = newId;
-      return [
-        ...ms,
-        {
-          id: newId,
-          role: "user",
-          content: show,
-          streaming,
-          timestamp: Date.now(),
-        },
-      ];
-    });
+    }
+    const newId = makeId("u");
+    voiceBubbleIdRef.current = newId;
+    next = [
+      ...ms,
+      {
+        id: newId,
+        role: "user",
+        content: show,
+        streaming,
+        timestamp: Date.now(),
+      },
+    ];
+    messagesRef.current = next;
+    setMessages(next);
   }, []);
 
   const dropEmptyVoiceBubble = useCallback(() => {
@@ -474,22 +462,18 @@ export function ChatStep({
       if (!trimmed) return;
 
       const bubbleId = opts?.reuseVoiceBubble ? voiceBubbleIdRef.current : null;
-      if (opts?.reuseVoiceBubble) voiceBubbleIdRef.current = null;
-      else voiceBubbleIdRef.current = null;
+      voiceBubbleIdRef.current = null;
 
-      let nextHistory: Message[] = [];
-      setMessages((ms) => {
-        if (bubbleId) {
-          const idx = ms.findIndex((m) => m.id === bubbleId);
-          if (idx >= 0) {
-            nextHistory = ms.map((m) =>
-              m.id === bubbleId
-                ? { ...m, content: trimmed, streaming: false }
-                : m,
-            );
-            return nextHistory;
-          }
-        }
+      // Compute history now. setState updaters run later, so reading a variable
+      // assigned inside setMessages sent an empty transcript and the model never
+      // saw what the user just said.
+      const ms = messagesRef.current;
+      let nextHistory: Message[];
+      if (bubbleId && ms.some((m) => m.id === bubbleId)) {
+        nextHistory = ms.map((m) =>
+          m.id === bubbleId ? { ...m, content: trimmed, streaming: false } : m,
+        );
+      } else {
         const cleaned = ms.filter(
           (m) =>
             !(
@@ -498,15 +482,13 @@ export function ChatStep({
               (!m.content.trim() || m.content === "正在聆听…")
             ),
         );
-        const userMsg: Message = {
-          id: makeId("u"),
-          role: "user",
-          content: trimmed,
-          timestamp: Date.now(),
-        };
-        nextHistory = [...cleaned, userMsg];
-        return nextHistory;
-      });
+        nextHistory = [
+          ...cleaned,
+          { id: makeId("u"), role: "user", content: trimmed, timestamp: Date.now() },
+        ];
+      }
+      messagesRef.current = nextHistory;
+      setMessages(nextHistory);
 
       await streamAssistantReply(nextHistory);
       if (insightTimerRef.current) clearTimeout(insightTimerRef.current);
@@ -562,9 +544,11 @@ export function ChatStep({
     abortRef.current = null;
     streamingMsgIdRef.current = null;
     setIsStreaming(false);
-    setMessages((prev) =>
-      prev.map((m) => (m.streaming ? { ...m, streaming: false } : m)),
-    );
+    const kept = messagesRef.current
+      .map((m) => (m.streaming ? { ...m, streaming: false } : m))
+      .filter((m) => !(m.role === "assistant" && !m.content.trim()));
+    messagesRef.current = kept;
+    setMessages(kept);
     // 3) 立即把状态拉回 idle，避免后续连锁触发新的 TTS
     setAiState("idle");
   }, []);
@@ -718,40 +702,17 @@ export function ChatStep({
       >
         <div className="relative flex items-center justify-center gap-3">
           {inputMode === "voice" ? (
-            <div className="flex flex-col items-center gap-1.5">
-              <VoiceInput
-                variant="compact"
-                disabled={finishing}
-                autoStart={false}
-                onBeforeStart={() => {
-                  interruptAssistant();
-                  upsertVoiceBubble("正在聆听…", true);
-                }}
-                onInterimTranscript={(text) => {
-                  upsertVoiceBubble(text || "正在聆听…", true);
-                }}
-                onTranscript={(text) =>
-                  void handleUserMessage(text, { reuseVoiceBubble: true })
-                }
-                onStatusChange={(s) => {
-                  setVoiceStatus(s);
-                  if (s === "error" || s === "idle") {
-                    if (s === "error") dropEmptyVoiceBubble();
-                  }
-                }}
-                onError={() => {
-                  dropEmptyVoiceBubble();
-                  setInputMode("text");
-                }}
-              />
-              <p className="text-[11px] text-muted-foreground">
-                {voiceStatus === "recording"
-                  ? "点击结束说话"
-                  : voiceStatus === "transcribing" || voiceStatus === "requesting"
-                    ? "正在理解…"
-                    : "点击麦克风说话"}
-              </p>
-            </div>
+            <button
+              type="button"
+              disabled={finishing}
+              onClick={() => setVoiceStage(true)}
+              className="flex flex-col items-center gap-1.5"
+            >
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 text-primary">
+                <Mic className="h-5 w-5" />
+              </span>
+              <span className="text-[11px] text-muted-foreground">点击麦克风，进入对话</span>
+            </button>
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-2 pr-11">
               <input
@@ -790,7 +751,7 @@ export function ChatStep({
               }}
               className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground"
               aria-label="切换输入方式"
-              title={inputMode === "voice" ? "切换到文字" : "切换到语音"}
+              title={inputMode === "voice" ? "切换到文字" : "切换到语音对话"}
             >
               {inputMode === "voice" ? (
                 <Type className="h-3.5 w-3.5" />
@@ -830,6 +791,73 @@ export function ChatStep({
           <PrivacyBadge variant="inline" />
         </div>
       </div>
+
+      {voiceStage && (
+        <div className="absolute inset-0 z-40 flex flex-col bg-[#0E0B1A] px-6 pb-8">
+          <div
+            className="flex items-center justify-between"
+            style={{ paddingTop: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))" }}
+          >
+            <p className="text-sm text-[#F2EDE5]">语音对话</p>
+            <button
+              type="button"
+              onClick={() => {
+                stopAllPlayback(audioRef);
+                setVoiceStage(false);
+              }}
+              className="rounded-full px-3 py-1 text-sm text-[#F2EDE5]/80"
+            >
+              结束
+            </button>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5">
+            <AIAura
+              size={168}
+              state={
+                voiceStatus === "recording" || voiceStatus === "requesting"
+                  ? "listening"
+                  : aiState === "thinking"
+                    ? "thinking"
+                    : aiState === "speaking"
+                      ? "speaking"
+                      : "idle"
+              }
+            />
+            <p className="max-h-[30%] max-w-sm overflow-y-auto text-center text-lg leading-relaxed text-[#F2EDE5]">
+              {aiState === "thinking"
+                ? "我在想怎么接你这句话…"
+                : [...messages].reverse().find((m) => m.role === "assistant" && m.content.trim())
+                    ?.content || "点一下麦，直接跟我说。我会开口回答。"}
+            </p>
+            <VoiceInput
+              disabled={finishing}
+              autoStart={false}
+              onBeforeStart={() => {
+                stopAllPlayback(audioRef);
+                upsertVoiceBubble("正在聆听…", true);
+              }}
+              onInterimTranscript={(text) => {
+                upsertVoiceBubble(text || "正在聆听…", true);
+              }}
+              onTranscript={(text) =>
+                void handleUserMessage(text, { reuseVoiceBubble: true })
+              }
+              onStatusChange={(s) => {
+                setVoiceStatus(s);
+                if (s === "error") dropEmptyVoiceBubble();
+              }}
+              onError={() => {
+                dropEmptyVoiceBubble();
+              }}
+            />
+            <p className="text-center text-xs text-[#9C95A8]">
+              {voiceStatus === "recording"
+                ? "再说一次，这句就说完了"
+                : "说完一句，我会用声音接话。可以一直聊。"}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

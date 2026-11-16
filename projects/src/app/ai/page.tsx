@@ -8,6 +8,7 @@ import { BottomNav } from "@/components/bottom-nav";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
 import { playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
+import { readSseJson, sseEventError, sseEventText } from "@/lib/read-sse";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import {
   AI_TAB_MODES,
@@ -22,7 +23,6 @@ import {
   buildArchiveSystemPrompt,
   buildCompanionSystemPrompt,
   buildIdealGirlfriendSystemPrompt,
-  buildListeningReflectionPrompt,
   defaultAITabMode,
   derivePlanTasksFromLocalProfile,
   derivePlanIntroFromLocalProfile,
@@ -50,15 +50,6 @@ interface Message {
   role: "user" | "assistant";
   content: string;
   streaming?: boolean;
-}
-
-/** Global interaction style under the composer — aligned with ha2 mini. */
-type VoiceKind = "companion" | "listening";
-
-function hintForKind(kind: VoiceKind): string {
-  return kind === "listening"
-    ? "倾听：文字或语音都行；说完点「我说完了」再总结反馈"
-    : "陪聊：文字或语音都行；说完一轮会立刻回复";
 }
 
 export default function AITabPage() {
@@ -111,13 +102,12 @@ export default function AITabPage() {
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
   const [textDialogOpen, setTextDialogOpen] = useState(false);
-  const [voiceKind, setVoiceKind] = useState<VoiceKind>("companion");
-  const [pendingListenText, setPendingListenText] = useState("");
+  const [inputKind, setInputKind] = useState<"text" | "talk">("text");
   const [liveCaption, setLiveCaption] = useState("");
   const [coverageTip, setCoverageTip] = useState<string | null>(null);
   const [archiveDims, setArchiveDims] = useState<DimensionView[]>(() => dimensionsFromCovered([]));
   const [archiveProgress, setArchiveProgress] = useState(0);
-  const [voiceFinishSignal, setVoiceFinishSignal] = useState(0);
+  const [voiceFinishSignal] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
   const finishingUtteranceRef = useRef(false);
   const voiceBubbleIndexRef = useRef(-1);
@@ -127,15 +117,11 @@ export default function AITabPage() {
   const archiveOpeningAppliedRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const aiModeRef = useRef(aiMode);
-  const voiceKindRef = useRef(voiceKind);
   const messagesByModeRef = useRef(messagesByMode);
 
   useEffect(() => {
     aiModeRef.current = aiMode;
   }, [aiMode]);
-  useEffect(() => {
-    voiceKindRef.current = voiceKind;
-  }, [voiceKind]);
   useEffect(() => {
     messagesByModeRef.current = messagesByMode;
   }, [messagesByMode]);
@@ -322,7 +308,7 @@ export default function AITabPage() {
   );
 
   const sendMessage = useCallback(
-    async (text: string, mode: AITabMode = aiMode, opts?: { reuseVoiceBubble?: boolean }) => {
+    async (text: string, mode: AITabMode = aiMode, opts?: { reuseVoiceBubble?: boolean; speak?: boolean }) => {
       if (!text.trim() || loading) return;
       const prevList = messagesByModeRef.current[mode];
       const idx = voiceBubbleIndexRef.current;
@@ -408,39 +394,33 @@ export default function AITabPage() {
 
         if (!res.ok || !res.body) throw new Error("请求失败");
 
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
         let assistantText = "";
         setMessagesByMode((prev) => ({
           ...prev,
           [mode]: [...prev[mode], { role: "assistant", content: "" }],
         }));
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const chunk = decoder.decode(value, { stream: true });
-          const lines = chunk.split("\n");
-          for (const line of lines) {
-            if (!line.startsWith("data: ")) continue;
-            const data = line.slice(6).trim();
-            if (data === "[DONE]") continue;
-            try {
-              const parsed = JSON.parse(data);
-              if (parsed.content) {
-                assistantText += parsed.content;
-                setMessagesByMode((prev) => {
-                  const copy = [...prev[mode]];
-                  copy[copy.length - 1] = { role: "assistant", content: assistantText };
-                  return { ...prev, [mode]: copy };
-                });
-              }
-            } catch {
-              /* skip */
-            }
-          }
+        await readSseJson(res.body, (event) => {
+          const failure = sseEventError(event);
+          if (failure) throw new Error(failure);
+          const piece = sseEventText(event);
+          if (!piece) return;
+          assistantText += piece;
+          setMessagesByMode((prev) => {
+            const copy = [...prev[mode]];
+            copy[copy.length - 1] = { role: "assistant", content: assistantText };
+            return { ...prev, [mode]: copy };
+          });
+        });
+        if (!assistantText.trim()) {
+          assistantText = "我这边没有生成出回复。服务是通的，你再发一次就好。";
+          setMessagesByMode((prev) => {
+            const copy = [...prev[mode]];
+            copy[copy.length - 1] = { role: "assistant", content: assistantText };
+            return { ...prev, [mode]: copy };
+          });
         }
-        if (assistantText.trim()) {
+        if (opts?.speak && assistantText.trim()) {
           void playHa2Tts(assistantText, {
             apiPath,
             audioRef,
@@ -476,192 +456,15 @@ export default function AITabPage() {
     ],
   );
 
-  /** 倾听模式：总结反馈，写入当前 AI Tab 主对话。 */
-  const sendListening = useCallback(
-    async (text: string) => {
-      if (voiceKindRef.current !== "listening" || !text.trim() || loading) return;
-      const mode = aiModeRef.current;
-      setPendingListenText("");
-      setLiveCaption("");
-
-      const prevList = messagesByModeRef.current[mode];
-      const idx = voiceBubbleIndexRef.current;
-      let historyMsgs: Message[];
-      if (idx >= 0 && idx < prevList.length && prevList[idx].role === "user") {
-        const list = [...prevList];
-        list[idx] = { role: "user", content: text };
-        historyMsgs = list.slice(0, idx + 1);
-        voiceBubbleIndexRef.current = -1;
-      } else {
-        historyMsgs = [...prevList, { role: "user", content: text }];
-        voiceBubbleIndexRef.current = -1;
-      }
-      messagesByModeRef.current = { ...messagesByModeRef.current, [mode]: historyMsgs };
-      setMessagesByMode((prev) => ({ ...prev, [mode]: historyMsgs }));
-      noteCoverage(historyMsgs, mode);
-      setLoading(true);
-
-      try {
-        const system = buildListeningReflectionPrompt({
-          archiveComplete,
-          coveredKeys:
-            mode === "archive" ? inferCoveredFromMessages(historyMsgs) : coveredKeysRef.current,
-        });
-        const res = await fetch(apiPath("/api/llm/chat"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            system,
-            messages: historyMsgs.map((m) => ({ role: m.role, content: m.content })),
-          }),
-        });
-        if (!res.ok || !res.body) throw new Error("fail");
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let assistantText = "";
-        setMessagesByMode((prev) => ({
-          ...prev,
-          [mode]: [...prev[mode], { role: "assistant", content: "" }],
-        }));
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const chunk = decoder.decode(value, { stream: true });
-          for (const line of chunk.split("\n")) {
-            if (!line.startsWith("data: ")) continue;
-            const data = line.slice(6).trim();
-            if (!data || data === "[DONE]") continue;
-            try {
-              const parsed = JSON.parse(data);
-              if (parsed.content) {
-                assistantText += parsed.content;
-                setMessagesByMode((prev) => {
-                  const copy = [...prev[mode]];
-                  copy[copy.length - 1] = { role: "assistant", content: assistantText };
-                  return { ...prev, [mode]: copy };
-                });
-              }
-            } catch {
-              /* skip */
-            }
-          }
-        }
-        if (!assistantText) {
-          setMessagesByMode((prev) => {
-            const copy = [...prev[mode]];
-            copy[copy.length - 1] = { role: "assistant", content: "我在。可以继续说。" };
-            return { ...prev, [mode]: copy };
-          });
-        } else {
-          void playHa2Tts(assistantText, {
-            apiPath,
-            audioRef,
-            voice: speakerForUserGender(user?.gender),
-          });
-        }
-        if (mode === "archive") refreshArchiveProgress(historyMsgs);
-      } catch {
-        setMessagesByMode((prev) => ({
-          ...prev,
-          [mode]: [
-            ...prev[mode],
-            { role: "assistant", content: "这一轮没听清，可以再说一次。" },
-          ],
-        }));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [
-      loading,
-      archiveComplete,
-      noteCoverage,
-      refreshArchiveProgress,
-      user?.gender,
-    ],
-  );
-
-  const flushListeningUtterance = useCallback(() => {
-    const pending = pendingListenText.trim();
-    if (pending) {
-      void sendListening(pending);
-      return;
-    }
-    const caption = liveCaption.trim();
-    if (caption && caption !== "正在聆听…") {
-      void sendListening(caption);
-      return;
-    }
-  }, [pendingListenText, liveCaption, sendListening]);
-
-  const finishUtterance = useCallback(() => {
-    if (voiceKind !== "listening") return;
-    if (isRecording) {
-      finishingUtteranceRef.current = true;
-      setVoiceFinishSignal((n) => n + 1);
-      return;
-    }
-    flushListeningUtterance();
-  }, [voiceKind, isRecording, flushListeningUtterance]);
-
   const handleVoiceTranscript = useCallback(
     (text: string) => {
       setIsRecording(false);
       const mode = aiModeRef.current;
-      const kind = voiceKindRef.current;
-      if (kind === "listening") {
-        setPendingListenText((prev) => {
-          const merged = prev.trim() ? `${prev.trim()}${text}` : text;
-          setLiveCaption(merged);
-          upsertVoiceBubble(mode, merged, true);
-          if (finishingUtteranceRef.current) {
-            finishingUtteranceRef.current = false;
-            queueMicrotask(() => void sendListening(merged));
-          }
-          return merged;
-        });
-        return;
-      }
-      setPendingListenText("");
-      setLiveCaption(text);
-      upsertVoiceBubble(mode, text, false);
-      void sendMessage(text, mode, { reuseVoiceBubble: true });
-    },
-    [upsertVoiceBubble, sendListening, sendMessage],
-  );
-
-  const handleInterim = useCallback(
-    (text: string) => {
-      const mode = aiModeRef.current;
-      const kind = voiceKindRef.current;
-      let show = (text || "").trim() || "正在聆听…";
-      if (kind === "listening") {
-        const prev = pendingListenText.trim();
-        if (show !== "正在聆听…" && prev && !show.startsWith(prev)) {
-          show = `${prev}${show}`;
-        } else if (show === "正在聆听…" && prev) {
-          show = prev;
-        }
-      }
-      setLiveCaption(show);
-      upsertVoiceBubble(mode, show);
-    },
-    [pendingListenText, upsertVoiceBubble],
-  );
-
-  const switchVoiceKind = useCallback(
-    (kind: VoiceKind) => {
-      // 切 陪聊|倾听 只换模式，不自动开麦；需用户再点麦克风。
-      if (kind === voiceKind) return;
-      finishingUtteranceRef.current = false;
-      dropEmptyVoiceBubble(aiMode);
-      voiceBubbleIndexRef.current = -1;
-      setVoiceKind(kind);
-      setPendingListenText("");
       setLiveCaption("");
-      setIsRecording(false);
+      upsertVoiceBubble(mode, text, false);
+      void sendMessage(text, mode, { reuseVoiceBubble: true, speak: true });
     },
-    [voiceKind, dropEmptyVoiceBubble, aiMode],
+    [upsertVoiceBubble, sendMessage],
   );
 
   const switchMode = useCallback(
@@ -670,7 +473,6 @@ export default function AITabPage() {
       finishingUtteranceRef.current = false;
       dropEmptyVoiceBubble(aiMode);
       voiceBubbleIndexRef.current = -1;
-      setPendingListenText("");
       setLiveCaption("");
       setIsRecording(false);
       setAiMode(mode);
@@ -682,17 +484,9 @@ export default function AITabPage() {
     (text: string) => {
       const trimmed = text.trim();
       if (!trimmed) return;
-      if (voiceKind === "listening") {
-        const prev = pendingListenText.trim();
-        const merged = prev ? `${prev}\n${trimmed}` : trimmed;
-        setPendingListenText(merged);
-        setLiveCaption(merged);
-        void sendListening(merged);
-        return;
-      }
       void sendMessage(trimmed);
     },
-    [voiceKind, pendingListenText, sendListening, sendMessage],
+    [sendMessage],
   );
 
   if (authLoading || !user) {
@@ -719,14 +513,6 @@ export default function AITabPage() {
         : aiMode === "ideal_girlfriend"
           ? idealCopy.pageTitle
           : "助手陪伴";
-
-  const showLiveCaption = false; // interim text lives in the chat user bubble
-  const showFinishBtn =
-    showComposer &&
-    voiceKind === "listening" &&
-    (isRecording ||
-      !!pendingListenText.trim() ||
-      (!!liveCaption.trim() && liveCaption !== "正在聆听…"));
 
   return (
     <div
@@ -1206,101 +992,78 @@ export default function AITabPage() {
                   : "calc(5.5rem + var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)))",
             }}
           >
-            {showLiveCaption && (
-              <div className="mb-2 rounded-2xl border border-[#F5C9A8]/35 bg-[#F5C9A8]/10 px-4 py-3">
-                <p className="mb-1 text-[11px] font-semibold text-[#F5C9A8]">
-                  {isRecording ? "实时识别" : "你刚刚说"}
-                </p>
-                <p className="text-sm leading-relaxed text-[#F2EDE5]">
-                  {liveCaption || pendingListenText || "正在聆听…"}
-                </p>
-              </div>
-            )}
-
             <div className="flex items-end gap-3">
-              <button
-                type="button"
-                onClick={() => setTextDialogOpen(true)}
-                className="flex h-10 flex-1 items-center gap-2 rounded-full bg-white/[0.06] px-4 text-sm text-[#9C95A8]"
-              >
-                <MessageCircle className="h-4 w-4" />
-                {aiMode === "archive"
-                  ? "说说真实想法…"
-                  : aiMode === "ideal_girlfriend"
-                    ? "和你的理想对象聊聊…"
-                    : "输入消息..."}
-              </button>
-              <VoiceInput
-                variant="compact"
-                className="shrink-0"
-                autoStart={false}
-                finishSignal={voiceFinishSignal}
-                disabled={loading}
-                onTranscript={handleVoiceTranscript}
-                onInterimTranscript={handleInterim}
-                onBeforeStart={() => {
-                  setIsRecording(true);
-                  const seed =
-                    voiceKind === "listening"
-                      ? pendingListenText.trim() || "正在聆听…"
-                      : "正在聆听…";
-                  setLiveCaption(seed);
-                  upsertVoiceBubble(aiMode, seed);
-                }}
-                onStatusChange={(s) => {
-                  setIsRecording(s === "recording");
-                  if (s === "idle" || s === "error") {
-                    if (s === "error") dropEmptyVoiceBubble(aiMode);
-                  }
-                }}
-                onError={(err) => {
-                  console.error("Voice error:", err);
-                  setIsRecording(false);
-                  dropEmptyVoiceBubble(aiMode);
-                  if (finishingUtteranceRef.current) {
-                    finishingUtteranceRef.current = false;
-                    flushListeningUtterance();
-                  }
-                }}
-              />
+              {inputKind === "text" ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setTextDialogOpen(true)}
+                    className="flex h-10 flex-1 items-center gap-2 rounded-full bg-white/[0.06] px-4 text-sm text-[#9C95A8]"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                    {aiMode === "archive"
+                      ? "说说真实想法…"
+                      : aiMode === "ideal_girlfriend"
+                        ? "和你的理想对象聊聊…"
+                        : "输入消息..."}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setInputKind("talk")}
+                    className="h-10 shrink-0 rounded-full bg-[#F5C9A8] px-4 text-sm font-semibold text-[#0E0B1A]"
+                  >
+                    对话
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsRecording(false);
+                      dropEmptyVoiceBubble(aiMode);
+                      setInputKind("text");
+                    }}
+                    className="h-10 shrink-0 rounded-full bg-white/10 px-4 text-sm text-[#F2EDE5]"
+                  >
+                    文字
+                  </button>
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <VoiceInput
+                      variant="compact"
+                      className="shrink-0"
+                      autoStart={false}
+                      finishSignal={voiceFinishSignal}
+                      disabled={loading}
+                      onTranscript={handleVoiceTranscript}
+                      onInterimTranscript={() => {}}
+                      onBeforeStart={() => {
+                        setIsRecording(true);
+                        setLiveCaption("正在聆听…");
+                        upsertVoiceBubble(aiMode, "正在聆听…");
+                      }}
+                      onStatusChange={(s) => {
+                        setIsRecording(s === "recording");
+                        if (s === "error") dropEmptyVoiceBubble(aiMode);
+                      }}
+                      onError={(err) => {
+                        console.error("Voice error:", err);
+                        setIsRecording(false);
+                        dropEmptyVoiceBubble(aiMode);
+                      }}
+                    />
+                    <p className="min-w-0 text-sm text-[#F2EDE5]">
+                      {isRecording ? "正在听你说…" : "点一下说话，我会用声音回答"}
+                    </p>
+                  </div>
+                </>
+              )}
             </div>
-
-            <div className="mt-2 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => switchVoiceKind("companion")}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                  voiceKind === "companion"
-                    ? "bg-[#F5C9A8] text-[#0E0B1A]"
-                    : "bg-white/10 text-[#9C95A8]"
-                }`}
-              >
-                陪聊
-              </button>
-              <button
-                type="button"
-                onClick={() => switchVoiceKind("listening")}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                  voiceKind === "listening"
-                    ? "bg-[#F5C9A8] text-[#0E0B1A]"
-                    : "bg-white/10 text-[#9C95A8]"
-                }`}
-              >
-                倾听
-              </button>
-            </div>
-            <p className="mt-1 text-[10px] text-[#6B6578]">{hintForKind(voiceKind)}</p>
-
-            {showFinishBtn && (
-              <button
-                type="button"
-                disabled={loading}
-                onClick={finishUtterance}
-                className="mt-3 w-full rounded-2xl bg-[#F5C9A8] py-3 text-sm font-semibold text-[#0E0B1A] disabled:opacity-40"
-              >
-                我说完了
-              </button>
-            )}
+            <p className="mt-2 text-[10px] text-[#6B6578]">
+              {inputKind === "talk"
+                ? "说完一句，我会用声音接话。打字请切回「文字」。"
+                : "打字发送。想听声音，切到「对话」。"}
+            </p>
           </div>
         </>
       )}

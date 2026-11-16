@@ -200,10 +200,18 @@ export function ChatStep({
   const streamAssistantReply = useCallback(
     async (history: Message[]) => {
       const id = makeId("a");
-      setMessages((ms) => [
-        ...ms,
-        { id, role: "assistant", content: "", streaming: true, timestamp: Date.now() },
-      ]);
+      setMessages((ms) => {
+        const created: Message = {
+          id,
+          role: "assistant",
+          content: "",
+          streaming: true,
+          timestamp: Date.now(),
+        };
+        const next: Message[] = [...ms, created];
+        messagesRef.current = next;
+        return next;
+      });
       setAiState("thinking");
 
       const covered = inferCoveredFromMessages(history);
@@ -237,20 +245,25 @@ export function ChatStep({
           const piece = sseEventText(event);
           if (!piece) return;
           buffer += piece;
-          setMessages((ms) =>
-            ms.map((m) =>
-              m.id === id ? { ...m, content: buffer, streaming: true } : m,
-            ),
-          );
+          const spoken = buffer;
+          setMessages((ms) => {
+            const next = ms.map((m) =>
+              m.id === id ? { ...m, content: spoken, streaming: true } : m,
+            );
+            messagesRef.current = next;
+            return next;
+          });
         });
         if (!buffer.trim() && !controller.signal.aborted) {
           buffer = "我这边没有生成出回复。服务是通的，你再发一次就好。";
         }
-        setMessages((ms) =>
-          ms.map((m) =>
+        setMessages((ms) => {
+          const next = ms.map((m) =>
             m.id === id ? { ...m, content: buffer || m.content, streaming: false } : m,
-          ),
-        );
+          );
+          messagesRef.current = next;
+          return next;
+        });
         // 播放 TTS：如果还没被打断（abortRef 还指向这次 controller）才播
         if (buffer.trim() && abortRef.current === controller) {
           try {

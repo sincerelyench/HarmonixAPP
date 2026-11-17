@@ -15,6 +15,10 @@ If a task conflicts with these docs, update docs first or document exception in 
 ## Current client platforms (mandatory)
 
 - Active clients run in **parallel**: native **iOS** (real device) + **miniprogram**, shared backend.
+- **One backend:** Harmonix FastAPI `http://8.216.53.29/ha/api/v1`. iOS defaults, root miniprogram (develop/trial/release), and ha web dev proxy (`frontend/vite.config.ts`) use that origin. Do not point new defaults at `yqchen.blog` or ha2 Next `/ha2/api`.
+- ha2 miniprogram base URL is set on PR https://github.com/sincerelyench/HarmonixAPP/pull/11 (`projects/miniprogram/config.ts`). Leave that file to that PR; do not revert it to `/ha2/api`.
+- ha2 web pages (`projects/src`) still call same-origin Next `/api/llm/chat`, `/api/asr`, `/api/tts` (FastAPI has no those paths). TTS playback stays there. `getBackendApiBase()` default origin is `http://8.216.53.29`.
+- **Conversation entry** follows ha2 AI chat states on root `miniprogram/pages/discover` and iOS `UnifiedChatView`: icon above shows **正在听** while the mic is open and **AI 正在说** while the assistant reply streams. Reuse existing ASR / chat / `/voice/text-turn`. Do not add a new TTS pipeline. iOS realtime playback stays in `VoiceChatView`. ha2 web TTS stays on `/api/tts`.
 - Do not assume local backend `127.0.0.1` is reachable from iPhone.
 - Do **not** ignore `miniprogram/` by default; scope to the track(s) in the task.
 - For iOS network failures, check base URL/domain reachability before changing business logic.
@@ -392,9 +396,11 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Root cause: domain/IP on Aliyun without completed ICP filing — **external** HTTPS is reset / HTTP intercepted. On-server `curl http://127.0.0.1:18000/healthz` and LLM health can still be ok. ha2 mini defaulting develop to production URL reproduces the same fetch failure.
 - Prevention:
   - Do not “fix” miniprogram API client code first; probe `curl -v https://yqchen.blog/healthz` vs `ssh … curl http://127.0.0.1:18000/healthz`.
-  - Root mini DevTools: develop 默认 `http://127.0.0.1:8000/ha/api/v1` +「不校验合法域名」; 公网 trial/release 用 `http://8.216.53.29/ha/api/v1`（nginx :80 → FastAPI :18000）。隧道：`ssh -N -L 8000:127.0.0.1:18000 root@8.216.53.29`。
-  - ha2 mini (`projects/miniprogram`): 默认 `https://yqchen.blog/ha2/api`。DevTools 走本机时不校验合法域名。本机仍用设置页「使用本机」→ `http://127.0.0.1:5001/api`（`cd projects && pnpm dev`，AirPlay 时常 :5001）
-  - Web `/ha`：`http://8.216.53.29/ha/`；健康检查机内 `curl http://127.0.0.1:18000/healthz`。
+  - Root mini (develop / trial / release) default `http://8.216.53.29/ha/api/v1` +「不校验合法域名」. 本机隧道覆盖：`wx.setStorageSync('harmonix_api_base', 'http://127.0.0.1:8000/ha/api/v1')`（`ssh -N -L 8000:127.0.0.1:18000 root@8.216.53.29`）。已存的 `yqchen.blog/ha/api/v1` 会改写成 FastAPI 默认。
+  - ha2 mini (`projects/miniprogram/config.ts`): PR https://github.com/sincerelyench/HarmonixAPP/pull/11 sets default `http://8.216.53.29/ha/api/v1`. Do not point it back at `https://yqchen.blog/ha2/api`. 本机仍用设置页「使用本机」→ `http://127.0.0.1:5001/api`（`cd projects && pnpm dev`，AirPlay 时常 :5001）
+  - iOS `BuildConfig` default is the same FastAPI URL (device localhost and `yqchen.blog` rewrite to it). `Info.plist` already allows the HTTP host.
+  - ha web dev proxy targets `http://8.216.53.29` for `/ha/api`. Production `/ha/` is same-origin `/ha/api/v1`.
+  - ha2 web conversation still uses Next `/api/*` on its own origin. That is the remaining old path until those route names exist on FastAPI.
   - Distinguish UI: network fail → `后端未接通` / `Failed to fetch`; `/system/health/llm` returns ok:false → `助手不可用`.
   - Long-term: complete ICP 备案 or use a filed domain / tunnel (ngrok/Cloudflare) for real-device HTTPS.
 

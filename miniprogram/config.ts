@@ -5,16 +5,16 @@
 //   'trial'    — uploaded trial version
 //   'release'  — production release
 //
-// Canonical Harmonix API (Tokyo CVM nginx :80 → FastAPI :18000):
+// Canonical Harmonix API for develop / trial / release
+// (Tokyo CVM nginx :80 → FastAPI :18000):
 //   http://8.216.53.29/ha/api/v1
-// 历史域名（ICP 未备案时外网 HTTPS 可能被拦截）:
+// 历史域名会改写成上面的地址（ICP 未备案时外网 HTTPS 会被拦截）:
 //   https://yqchen.blog/ha/api/v1
-// Local backend / SSH tunnel (must include /ha prefix):
+// Local backend / SSH tunnel (explicit override only):
 //   http://127.0.0.1:8000/ha/api/v1
 //   例：ssh -N -L 8000:127.0.0.1:18000 root@8.216.53.29
 //
 // Override in DevTools console / code:
-//   wx.setStorageSync('harmonix_api_base', 'http://8.216.53.29/ha/api/v1')
 //   wx.setStorageSync('harmonix_api_base', 'http://127.0.0.1:8000/ha/api/v1')
 
 const ENV = (
@@ -29,12 +29,28 @@ export const LOCAL_API_BASE = 'http://127.0.0.1:8000/ha/api/v1'
 
 const STORAGE_OVERRIDE_KEY = 'harmonix_api_base'
 
+/** Stored yqchen HTTPS rewrites to the one FastAPI origin. */
+function preferCanonicalFastApi(url: string): string {
+  return url.replace(
+    /^https?:\/\/(?:www\.)?yqchen\.blog\/ha\/api\/v1$/,
+    PRODUCTION_API_BASE,
+  )
+}
+
 function readStorageOverride(): string | null {
   try {
     if (typeof wx === 'undefined' || typeof wx.getStorageSync !== 'function') return null
     const raw = wx.getStorageSync(STORAGE_OVERRIDE_KEY)
     if (typeof raw === 'string' && raw.trim().startsWith('http')) {
-      return raw.trim().replace(/\/+$/, '')
+      const normalized = preferCanonicalFastApi(raw.trim().replace(/\/+$/, ''))
+      if (normalized !== raw.trim().replace(/\/+$/, '')) {
+        try {
+          wx.setStorageSync(STORAGE_OVERRIDE_KEY, normalized)
+        } catch {
+          // ignore persist failure; still use rewritten URL this session
+        }
+      }
+      return normalized
     }
   } catch {
     // Ignore storage errors during module init.
@@ -45,11 +61,10 @@ function readStorageOverride(): string | null {
 function resolveDevelopBase(): string {
   const override = readStorageOverride()
   if (override) return override
-  // DevTools：默认走本机 FastAPI（或 ssh -L 8000:127.0.0.1:18000 隧道）。
-  // 生产域名 https://yqchen.blog 若未完成 ICP 备案，外网 HTTPS 会被云厂商拦截，
-  // 小程序会表现为「助手不可用/后端未接通」。需要公网时再 storage 覆盖为 PRODUCTION。
+  // develop / trial / release 默认同一 FastAPI。本机隧道：
+  // wx.setStorageSync('harmonix_api_base', LOCAL_API_BASE)
   // DevTools 需勾选「不校验合法域名」。
-  return LOCAL_API_BASE
+  return PRODUCTION_API_BASE
 }
 
 const API_BASE_BY_ENV: Record<'develop' | 'trial' | 'release', string> = {

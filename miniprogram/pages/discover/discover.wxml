@@ -5,23 +5,21 @@
 
     <view class="top-nav" style="padding-top: {{statusBarHeight}}px">
       <view class="top-nav-inner">
-        <view class="top-nav-titles">
-          <text class="top-nav-title">{{headerTitle}}</text>
-          <text class="top-nav-subtitle">{{greeting}} · {{llmStatus}}</text>
+        <view class="top-nav-lead">
+          <view
+            class="presence-icon {{(chatListening || (voiceOpen && voiceListening)) ? 'presence-icon--listening' : ((chatStreaming || (voiceOpen && voiceBusy)) ? 'presence-icon--speaking' : 'presence-icon--idle')}}"
+            aria-label="{{(chatListening || (voiceOpen && voiceListening)) ? '正在听' : ((chatStreaming || (voiceOpen && voiceBusy)) ? 'AI 正在说' : '空闲')}}"
+          >
+            <text class="presence-spark">✨</text>
+          </view>
+          <view class="top-nav-titles">
+            <text class="top-nav-title">{{headerTitle}}</text>
+            <text wx:if="{{chatListening || (voiceOpen && voiceListening)}}" class="top-nav-subtitle presence-label">正在听</text>
+            <text wx:elif="{{chatStreaming || (voiceOpen && voiceBusy)}}" class="top-nav-subtitle presence-label">AI 正在说</text>
+            <text wx:else class="top-nav-subtitle">{{greeting}} · {{llmStatus}}</text>
+          </view>
         </view>
         <view class="top-nav-actions">
-          <view
-            wx:if="{{aiMode !== 'plan' && aiMode !== 'ideal_girlfriend'}}"
-            class="call-btn"
-            bindtap="onOpenVoiceCall"
-            aria-role="button"
-            aria-label="通话"
-          >
-            <view class="icon-phone call-btn-icon">
-              <view class="icon-phone-body"></view>
-              <view class="icon-phone-ear"></view>
-            </view>
-          </view>
           <view wx:if="{{aiMode === 'companion'}}" class="top-icon-btn" bindtap="onHistoryOpen" aria-role="button" aria-label="历史对话">
             <text class="top-icon-label">历史</text>
           </view>
@@ -304,7 +302,7 @@
         <!-- Companion empty topics -->
         <view wx:if="{{aiMode === 'companion' && chatMessages.length === 0}}" class="empty-block">
           <text class="empty-title">把今天真实的状态说出来</text>
-          <text class="empty-sub">可以直接打字，或点右上角「通话」进入陪聊模式；需要倾听记录时点输入栏旁入口。</text>
+          <text class="empty-sub">可以直接打字，或点麦克风说话。下方可切换陪聊和倾听；图标会在「正在听」和「AI 正在说」之间切换。</text>
           <view wx:if="{{topicsLoading}}" class="topics-skeleton">
             <view class="skeleton-row"></view>
             <view class="skeleton-row"></view>
@@ -354,38 +352,62 @@
         <view id="chat-bottom" style="height: 1rpx;"></view>
       </scroll-view>
 
-      <!-- Composer -->
+      <!-- Composer: ha2 conversation entry (陪聊 | 倾听). Mic uses existing ASR; no new TTS. -->
       <view class="composer">
-        <input
-          class="composer-input"
-          type="text"
-          value="{{chatDraft}}"
-          placeholder="{{composerPlaceholder}}"
-          bindinput="onChatDraftInput"
-          bindconfirm="onChatSend"
-          confirm-type="send"
-          disabled="{{chatStreaming}}"
-        />
-        <view
-          wx:if="{{aiMode === 'companion'}}"
-          class="composer-icon-btn"
-          bindtap="onOpenListening"
-          aria-role="button"
-          aria-label="倾听记录"
-        >
-          <view class="icon-mic composer-mic-icon">
-            <view class="icon-mic-capsule"></view>
-            <view class="icon-mic-arc"></view>
-            <view class="icon-mic-stem"></view>
-            <view class="icon-mic-base"></view>
+        <view class="composer-row">
+          <input
+            class="composer-input"
+            type="text"
+            value="{{chatDraft}}"
+            placeholder="{{voiceKind === 'listening' ? '慢慢说，说完点「我说完了」…' : composerPlaceholder}}"
+            bindinput="onChatDraftInput"
+            bindconfirm="onChatSend"
+            confirm-type="send"
+            disabled="{{chatStreaming}}"
+          />
+          <view
+            class="composer-icon-btn {{chatListening ? 'composer-icon-btn--live' : ''}} {{chatStreaming ? 'composer-icon-btn--disabled' : ''}}"
+            bindtap="onToggleChatMic"
+            aria-role="button"
+            aria-label="{{chatListening ? '结束说话' : '语音输入'}}"
+          >
+            <view wx:if="{{chatListening}}" class="icon-stop"></view>
+            <view wx:else class="icon-mic composer-mic-icon">
+              <view class="icon-mic-capsule"></view>
+              <view class="icon-mic-arc"></view>
+              <view class="icon-mic-stem"></view>
+              <view class="icon-mic-base"></view>
+            </view>
+          </view>
+          <view
+            class="composer-send {{(!chatDraft || chatStreaming) ? 'composer-send--disabled' : ''}}"
+            bindtap="onChatSend"
+          >
+            <text>➤</text>
           </view>
         </view>
-        <view
-          class="composer-send {{(!chatDraft || chatStreaming) ? 'composer-send--disabled' : ''}}"
-          bindtap="onChatSend"
-        >
-          <text>➤</text>
+        <view class="voice-kind-row">
+          <view
+            class="voice-kind {{voiceKind === 'companion' ? 'voice-kind--on' : ''}}"
+            data-kind="companion"
+            bindtap="onSwitchChatVoiceKind"
+            aria-role="button"
+            aria-label="陪聊"
+          >陪聊</view>
+          <view
+            class="voice-kind {{voiceKind === 'listening' ? 'voice-kind--on' : ''}}"
+            data-kind="listening"
+            bindtap="onSwitchChatVoiceKind"
+            aria-role="button"
+            aria-label="倾听"
+          >倾听</view>
         </view>
+        <text class="voice-kind-hint">{{voiceKind === 'listening' ? '倾听：说完点「我说完了」，助手再总结' : '陪聊：说完一轮会立刻回复'}}</text>
+        <view
+          wx:if="{{voiceKind === 'listening' && (chatListening || pendingListenText)}}"
+          class="finish-speak {{chatStreaming ? 'finish-speak--disabled' : ''}}"
+          bindtap="onFinishChatUtterance"
+        >我说完了</view>
       </view>
     </block>
   </view>

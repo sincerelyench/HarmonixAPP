@@ -19,20 +19,20 @@ For a concise Xcode integration checklist, see `ios/SETUP.md`.
 2. Set deployment target to iOS 17.0+.
 3. Select your team and bundle identifier under **Signing & Capabilities**.
 4. Add `NSMicrophoneUsageDescription` in `Info.plist` if not already present.
-5. For iOS real device, use a reachable HTTPS backend domain. Localhost works only in Simulator.
+5. For iOS real device, the default API is `http://8.216.53.29/ha/api/v1` (`Info.plist` allows this HTTP host). Localhost works only in Simulator.
 6. Voice mode uses native `URLSessionWebSocketTask` and `AVFoundation` — no third-party pods or packages required.
 
 > **No CocoaPods or Swift Package Manager dependencies.** The project is pure native Swift using only Apple system frameworks.
 
 Default API base URL (in `Config.swift`):
 
-- Device + Simulator fallback: `https://yqchen.blog/ha/api/v1`（ATS 需要 HTTPS；东京机当前公网是 HTTP `http://8.216.53.29/ha/api/v1`，真机需 ATS 例外或走已备案 HTTPS）
+- Device + Simulator fallback: `http://8.216.53.29/ha/api/v1`（`Info.plist` 已允许 HTTP；`yqchen.blog` 与真机上的 localhost 会改写成这个地址）
 - Web：`http://8.216.53.29/ha/`（浏览器录音在纯 HTTP IP 上会被拦；HTTPS 域名另配）
 
 You can override it with an environment variable in the Xcode scheme:
 
 - Name: `HARMONIX_API_BASE_URL`
-- Value (device): `https://yqchen.blog/ha/api/v1`
+- Value (device): `http://8.216.53.29/ha/api/v1`
 - Value (local backend / Simulator): `http://127.0.0.1:8000/ha/api/v1`
 
 Provider direct-connect prerequisites:

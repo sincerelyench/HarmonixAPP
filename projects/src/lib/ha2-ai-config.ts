@@ -110,7 +110,8 @@ export function getDoubaoRealtimeTtsConfig() {
 
 export function getBackendApiBase() {
   loadProjectEnv();
-  const origin = (process.env.HA2_BACKEND_ORIGIN || "http://127.0.0.1:8000").replace(/\/+$/, "");
+  // One backend: Harmonix FastAPI on the Tokyo host. Override with HA2_BACKEND_ORIGIN for a tunnel.
+  const origin = (process.env.HA2_BACKEND_ORIGIN || "http://8.216.53.29").replace(/\/+$/, "");
   const prefix = (process.env.API_PREFIX || "/ha/api/v1").replace(/\/+$/, "");
   return `${origin}${prefix}`;
 }

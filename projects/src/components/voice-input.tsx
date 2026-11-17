@@ -79,6 +79,21 @@ const PHRASES: Record<Status, string> = {
   "coming-soon": "点击开始说话",
 };
 
+let primedAudioContext: AudioContext | null = null;
+
+/** Call from the tap that enters a voice session so iOS will resume audio. */
+export function primeMicAudio() {
+  if (typeof window === "undefined") return;
+  const Ctor =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return;
+  if (!primedAudioContext || primedAudioContext.state === "closed") {
+    primedAudioContext = new Ctor();
+  }
+  void primedAudioContext.resume();
+}
+
 export function VoiceInput({
   onTranscript,
   onInterimTranscript,
@@ -111,6 +126,7 @@ export function VoiceInput({
   const stopRef = useRef<() => void>(() => {});
   const vadRef = useRef<VadState | null>(null);
   const discardStopRef = useRef(false);
+  const analyserReadyRef = useRef(false);
   const continuousRef = useRef(continuous);
   const disabledRef = useRef(disabled);
   const onNoSpeechRef = useRef(onNoSpeech);
@@ -131,7 +147,7 @@ export function VoiceInput({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const cleanup = () => {
+  const stopRecognition = () => {
     if (browserRecognitionRef.current) {
       browserRecognitionRef.current.onresult = null;
       browserRecognitionRef.current.onerror = null;
@@ -140,6 +156,10 @@ export function VoiceInput({
       browserRecognitionRef.current = null;
     }
     resolveBrowserTranscript();
+  };
+
+  const releaseHardware = () => {
+    analyserReadyRef.current = false;
     if (animFrameRef.current) {
       cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = null;
@@ -149,10 +169,17 @@ export function VoiceInput({
       streamRef.current = null;
     }
     if (audioContextRef.current) {
-      audioContextRef.current.close().catch(() => {});
+      const ctx = audioContextRef.current;
       audioContextRef.current = null;
+      if (primedAudioContext === ctx) primedAudioContext = null;
+      ctx.close().catch(() => {});
     }
     mediaRecorderRef.current = null;
+  };
+
+  const cleanup = () => {
+    stopRecognition();
+    releaseHardware();
   };
 
   const resolveBrowserTranscript = () => {
@@ -237,41 +264,36 @@ export function VoiceInput({
     ]);
   };
 
-  const visualize = (stream: MediaStream) => {
-    try {
-      const AudioContextCtor =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext })
-          .webkitAudioContext;
-      const ctx = new AudioContextCtor();
-      audioContextRef.current = ctx;
-      const source = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      source.connect(analyser);
-      const data = new Uint8Array(analyser.frequencyBinCount);
-      const tick = () => {
-        analyser.getByteFrequencyData(data);
-        let sum = 0;
-        for (let i = 0; i < data.length; i++) sum += data[i];
-        const avg = sum / data.length / 255;
-        setAnalyserLevel(avg);
-        if (continuousRef.current && vadRef.current && statusRef.current === "recording") {
-          const stepped = stepVad(vadRef.current, avg, performance.now());
-          vadRef.current = stepped.state;
-          if (stepped.decision === "commit") {
-            stopRef.current();
-          } else if (stepped.decision === "restart") {
-            discardStopRef.current = true;
-            stopRef.current();
-          }
+  const ensureAnalyser = (stream: MediaStream, ctx: AudioContext) => {
+    if (analyserReadyRef.current) return;
+    const source = ctx.createMediaStreamSource(stream);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    source.connect(analyser);
+    const data = new Uint8Array(analyser.fftSize);
+    const tick = () => {
+      analyser.getByteTimeDomainData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) {
+        const sample = (data[i] - 128) / 128;
+        sum += sample * sample;
+      }
+      const rms = Math.sqrt(sum / data.length);
+      setAnalyserLevel(Math.min(1, rms * 4));
+      if (continuousRef.current && vadRef.current && statusRef.current === "recording") {
+        const stepped = stepVad(vadRef.current, rms, performance.now());
+        vadRef.current = stepped.state;
+        if (stepped.decision === "commit") {
+          stopRef.current();
+        } else if (stepped.decision === "restart") {
+          discardStopRef.current = true;
+          stopRef.current();
         }
-        animFrameRef.current = requestAnimationFrame(tick);
-      };
-      tick();
-    } catch {
-      // 可视化失败不影响录音
-    }
+      }
+      animFrameRef.current = requestAnimationFrame(tick);
+    };
+    analyserReadyRef.current = true;
+    tick();
   };
 
   const start = async () => {
@@ -285,14 +307,34 @@ export function VoiceInput({
     setErrorMsg(null);
     setAndNotifyStatus("requesting");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          sampleRate: 16000,
-        },
-      });
-      streamRef.current = stream;
+      let stream = streamRef.current;
+      const liveTrack = stream?.getAudioTracks().some((t) => t.readyState === "live");
+      if (!stream || !liveTrack) {
+        if (animFrameRef.current) {
+          cancelAnimationFrame(animFrameRef.current);
+          animFrameRef.current = null;
+        }
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+        streamRef.current = stream;
+        analyserReadyRef.current = false;
+      }
+      const AudioContextCtor =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      let ctx = audioContextRef.current ?? primedAudioContext;
+      if (!ctx || ctx.state === "closed") {
+        ctx = new AudioContextCtor();
+        primedAudioContext = ctx;
+      }
+      audioContextRef.current = ctx;
+      if (ctx.state === "suspended") await ctx.resume();
+      ensureAnalyser(stream, ctx);
       chunksRef.current = [];
       startBrowserRecognition();
       const recorder = new MediaRecorder(stream, {
@@ -308,7 +350,9 @@ export function VoiceInput({
         });
         const discard = discardStopRef.current;
         discardStopRef.current = false;
-        cleanup();
+        stopRecognition();
+        mediaRecorderRef.current = null;
+        if (!continuousRef.current) releaseHardware();
         if (discard) {
           setAndNotifyStatus("idle");
           if (continuousRef.current && !disabledRef.current) {
@@ -320,7 +364,6 @@ export function VoiceInput({
       };
       recorder.start();
       vadRef.current = continuousRef.current ? createVad(performance.now()) : null;
-      visualize(stream);
       setAndNotifyStatus("recording");
     } catch (err) {
       cleanup();
@@ -382,7 +425,7 @@ export function VoiceInput({
         return;
       }
       void startRef.current();
-    }, 450);
+    }, 400);
     return () => window.clearTimeout(timer);
   }, [continuous, listenToken, disabled]);
 
@@ -519,8 +562,16 @@ export function VoiceInput({
                   ? "bg-destructive/20 text-destructive"
                   : "bg-primary/15 text-primary hover:bg-primary/25"
           )}
-          aria-label={PHRASES[status]}
-          title={PHRASES[status]}
+          aria-label={
+            continuous
+              ? status === "recording"
+                ? "正在听"
+                : status === "transcribing" || status === "requesting"
+                  ? "正在理解"
+                  : "麦克风"
+              : PHRASES[status]
+          }
+          title={continuous ? undefined : PHRASES[status]}
         >
           {status === "transcribing" || status === "requesting" ? (
             <Loader2 className="h-8 w-8 animate-spin" />
@@ -531,17 +582,14 @@ export function VoiceInput({
           )}
         </button>
       </div>
-      {variant !== "compact" ? (
+      {variant !== "compact" && !continuous ? (
         <div className="text-center">
           <p className="text-sm text-muted-foreground">
-            {errorMsg ??
-              (continuous && status === "recording"
-                ? "说完停一下，我就接"
-                : continuous && status === "idle"
-                  ? "接着听你说"
-                  : PHRASES[status])}
+            {errorMsg ?? PHRASES[status]}
           </p>
         </div>
+      ) : errorMsg ? (
+        <p className="text-center text-sm text-destructive">{errorMsg}</p>
       ) : null}
     </div>
   );

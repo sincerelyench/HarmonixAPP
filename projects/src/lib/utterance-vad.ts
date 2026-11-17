@@ -19,7 +19,9 @@ export interface VadConfig {
 }
 
 export const DEFAULT_VAD: VadConfig = {
-  speechLevel: 0.055,
+  // Time-domain RMS, not a frequency-bin average. A full-spectrum average
+  // stays under 0.03 while someone is talking, so the turn never ends.
+  speechLevel: 0.02,
   minSpeechMs: 280,
   silenceEndMs: 900,
   maxUtteranceMs: 22000,

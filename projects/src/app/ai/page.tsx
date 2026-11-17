@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { VoiceInput } from "@/components/voice-input";
+import { VoiceInput, primeMicAudio } from "@/components/voice-input";
 import { TextInputDialog } from "@/components/text-input-dialog";
 import { BottomNav } from "@/components/bottom-nav";
 import { useAuth } from "@/lib/auth-context";
@@ -110,7 +110,6 @@ export default function AITabPage() {
   const [archiveDims, setArchiveDims] = useState<DimensionView[]>(() => dimensionsFromCovered([]));
   const [archiveProgress, setArchiveProgress] = useState(0);
   const [voiceFinishSignal] = useState(0);
-  const [isRecording, setIsRecording] = useState(false);
   const finishingUtteranceRef = useRef(false);
   const voiceBubbleIndexRef = useRef(-1);
   const coveredKeysRef = useRef<string[]>([]);
@@ -470,7 +469,6 @@ export default function AITabPage() {
 
   const handleVoiceTranscript = useCallback(
     (text: string) => {
-      setIsRecording(false);
       const mode = aiModeRef.current;
       setLiveCaption("");
       upsertVoiceBubble(mode, text, false);
@@ -486,7 +484,6 @@ export default function AITabPage() {
       dropEmptyVoiceBubble(aiMode);
       voiceBubbleIndexRef.current = -1;
       setLiveCaption("");
-      setIsRecording(false);
       setAiMode(mode);
     },
     [aiMode, dropEmptyVoiceBubble],
@@ -1022,6 +1019,7 @@ export default function AITabPage() {
                   <button
                     type="button"
                     onClick={() => {
+                      primeMicAudio();
                       stopAllPlayback(audioRef);
                       inputKindRef.current = "talk";
                       setInputKind("talk");
@@ -1039,7 +1037,6 @@ export default function AITabPage() {
                     onClick={() => {
                       inputKindRef.current = "text";
                       stopAllPlayback(audioRef);
-                      setIsRecording(false);
                       dropEmptyVoiceBubble(aiMode);
                       setInputKind("text");
                     }}
@@ -1060,37 +1057,28 @@ export default function AITabPage() {
                       onNoSpeech={() => {
                         dropEmptyVoiceBubble(aiMode);
                         setLiveCaption("");
-                        setIsRecording(false);
                         setListenToken((n) => n + 1);
                       }}
                       onInterimTranscript={() => {}}
                       onBeforeStart={() => {
-                        setIsRecording(true);
                         setLiveCaption("正在聆听…");
                         upsertVoiceBubble(aiMode, "正在聆听…");
                       }}
                       onStatusChange={(s) => {
-                        setIsRecording(s === "recording");
                         if (s === "error") dropEmptyVoiceBubble(aiMode);
                       }}
                       onError={(err) => {
                         console.error("Voice error:", err);
-                        setIsRecording(false);
                         dropEmptyVoiceBubble(aiMode);
                       }}
                     />
-                    <p className="min-w-0 text-sm text-[#F2EDE5]">
-                      {isRecording ? "正在听，说完停一下" : loading ? "我说完会继续听" : "直接说就行，我会接着听"}
-                    </p>
                   </div>
                 </>
               )}
             </div>
-            <p className="mt-2 text-[10px] text-[#6B6578]">
-              {inputKind === "talk"
-                ? "连续对话。说完停一下我就接，不用再点。打字请切回「文字」。"
-                : "打字发送。想连续语音，切到「对话」。"}
-            </p>
+            {inputKind === "text" ? (
+              <p className="mt-2 text-[10px] text-[#6B6578]">打字发送。语音请切到「对话」。</p>
+            ) : null}
           </div>
         </>
       )}

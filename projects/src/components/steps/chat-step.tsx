@@ -5,7 +5,7 @@ import { ArrowLeft, Mic, Type, Check, Loader2, AudioLines } from "lucide-react";
 import { apiPath } from "@/lib/base-path";
 import { MessageList } from "@/components/message-list";
 import { CognitiveTags } from "@/components/cognitive-tags";
-import { VoiceInput, type Status as VoiceStatus } from "@/components/voice-input";
+import { VoiceInput, primeMicAudio, type Status as VoiceStatus } from "@/components/voice-input";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { ConversationProgress } from "@/components/conversation-progress";
 import { playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
@@ -736,6 +736,7 @@ export function ChatStep({
               type="button"
               disabled={finishing}
               onClick={() => {
+                primeMicAudio();
                 voiceStageRef.current = true;
                 aiEpochRef.current += 1;
                 stopAllPlayback(audioRef);
@@ -860,12 +861,16 @@ export function ChatStep({
                       : "idle"
               }
             />
-            <p className="max-h-[30%] max-w-sm overflow-y-auto text-center text-lg leading-relaxed text-[#F2EDE5]">
-              {aiState === "thinking"
-                ? "我在想怎么接你这句话…"
-                : [...messages].reverse().find((m) => m.role === "assistant" && m.content.trim())
-                    ?.content || "直接说就行。我说完会接着听。"}
-            </p>
+            {(() => {
+              const spoken = [...messages]
+                .reverse()
+                .find((m) => m.role === "assistant" && m.content.trim())?.content;
+              return spoken ? (
+                <p className="max-h-[30%] max-w-sm overflow-y-auto text-center text-lg leading-relaxed text-[#F2EDE5]">
+                  {spoken}
+                </p>
+              ) : null;
+            })()}
             <VoiceInput
               disabled={finishing}
               autoStart={false}
@@ -893,13 +898,6 @@ export function ChatStep({
                 dropEmptyVoiceBubble();
               }}
             />
-            <p className="text-center text-xs text-[#9C95A8]">
-              {voiceStatus === "recording"
-                ? "说完停一下就行，不用再点"
-                : aiState === "speaking"
-                  ? "我说完会继续听你说"
-                  : "连续对话。想停，点右上角结束。"}
-            </p>
           </div>
         </div>
       )}

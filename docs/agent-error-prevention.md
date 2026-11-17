@@ -126,7 +126,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - In full-screen `VoiceChatView` continuous modes (`onboarding` / realtime `listening_record`), hide the secondary composer mic; exit only via close control
   - iOS AI Tab / ha2 mini: keep composer mic (输入+麦+发送) + global 陪聊|倾听; no header「通话」overlay; recognition text goes into the chat user bubble
   - **Mini / all-client mic**: **禁止**进 AI Tab / 切文字 / 页面打开时自动开麦。用户点麦克风或点「对话」才进入听。
-  - **ha2 web 连续对话**：用户点进全屏「语音对话」或 AI Tab「对话」之后，这一轮会话保持连续。静音约 0.9 秒结束本句，豆包 TTS 说完再自动开麦，直到「结束」或切回「文字」。不要在这句话中间要求再点一次麦。`playHa2Tts` 要等到播放结束（或被打断）再把麦交回去。
+  - **ha2 web 连续对话**：用户点进全屏「语音对话」或 AI Tab「对话」之后，这一轮会话保持连续。静音约 0.9 秒结束本句，豆包 TTS 说完再自动开麦，直到「结束」或切回「文字」。不要在这句话中间要求再点一次麦。`playHa2Tts` 要等到播放结束（或被打断）再把麦交回去。进入那一下要 `primeMicAudio()`，会话内复用同一条麦克风流和已 resume 的 AudioContext；VAD 用电平 RMS（约 0.02），不要用全频段平均值，否则听不到人声，只能再点中间按钮。语音页不放「说完再点」一类提示。
   - Web：未进入上述会话时保持 idle；ha2 web 普通入口仍 `autoStart={false}`；do not use Doubao realtime WS on ha2 web composer
   - Web / mini program inline voice do not use Doubao realtime WS; use ASR + chat or `/voice/session/open` + `/voice/text-turn`, and still keep the session open after 「我说完了」
   - iOS AI Tab inline mic: prefer SAUC streaming ASR (live partials in chat bubble; bootstrap via `listening_record`); do not attach Doubao realtime duplex WS to the composer. On SAUC failure, fall back to file ASR with honest「正在聆听…」

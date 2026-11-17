@@ -294,7 +294,7 @@ make backend-test
 PYTHONPATH=backend .venv/bin/pytest backend/tests
 ```
 
-The `.venv` is at the repo root (created by `make backend-install`). Tests do **not** need any running service — they import the app module directly via `PYTHONPATH=backend`.
+The `.venv` is at the repo root (created by `make backend-install`). Tests do **not** need any running service. `backend/pyproject.toml` sets `pythonpath = ["."]` so `cd backend && pytest tests` (CI) can import `app`. From the repo root, `PYTHONPATH=backend` still works.
 
 ### Test file: `backend/tests/test_scoring.py`
 

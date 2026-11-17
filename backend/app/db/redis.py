@@ -2,7 +2,7 @@ import json
 import logging
 from collections.abc import Awaitable, Callable
 from functools import wraps
-from typing import Any, ParamSpec, TypeVar
+from typing import Any, cast, ParamSpec, TypeVar
 
 import redis.asyncio as redis
 
@@ -58,7 +58,7 @@ def cached(
             try:
                 cached_payload = await client.get(cache_key)
                 if cached_payload is not None:
-                    return json.loads(cached_payload)
+                    return cast(R, json.loads(cached_payload))
             except Exception as exc:
                 logger.warning("redis.cache_get_failed key=%s error=%s", cache_key, exc)
 
@@ -107,7 +107,7 @@ async def cache_delete(*keys: str) -> int:
     if client is None:
         return 0
     try:
-        return await client.delete(*keys)
+        return cast(int, await client.delete(*keys))
     except Exception as exc:
         logger.warning("redis.cache_delete_failed keys=%s error=%s", keys, exc)
         return 0

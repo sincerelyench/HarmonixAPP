@@ -30,10 +30,10 @@ class VoiceSession(Base):
         BigInteger, ForeignKey("matches.id", ondelete="CASCADE"), nullable=True, index=True
     )
     provider: Mapped[str] = mapped_column(String(64), nullable=False)
-    provider_session_id: Mapped[str] = mapped_column(String(128), nullable=True)
+    provider_session_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default=VOICE_SESSION_STATUS_ACTIVE)
     started_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=False)
-    finalized_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+    finalized_at: Mapped[datetime | None] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     last_turn_seq: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_ingested_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
 

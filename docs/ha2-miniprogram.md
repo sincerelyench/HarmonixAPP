@@ -56,6 +56,7 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 - Public `/ha`：`http://8.216.53.29/ha/` （Web）；`http://8.216.53.29/ha/api/v1` （API）；`:9000` 上同样挂了 `/ha` 与 `/ha/api/`
 - Mini 默认走 `https://yqchen.blog/ha2/api`。本机：设置页「使用本机」
 - Do not bind ha2 / Harmonix FastAPI to host `:8000` / `:9001` (iPitch / Caddy).
+- **Default deploy:** after a ha2 web change, build with `NEXT_PUBLIC_BASE_PATH=/ha2` and publish `.next` + `dist` to this host, then `systemctl restart harmonix-ha2`. SSH as root; the unit runs as `ha2`. Do not commit host passwords or database URLs.
 
 ## TTS timbre
 

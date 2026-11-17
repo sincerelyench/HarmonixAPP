@@ -1127,10 +1127,18 @@ class OnboardChatService:
         session.insights = _merge_insights(session.insights, insights)
 
         if session.message_count <= 12 and assistant_message.strip():
-            insights = await _detect_insights(user_message, assistant_message, session)
-            for insight in insights:
-                if insight not in session.insights:
-                    session.insights.append(insight)
+            detected = await _detect_insights(user_message, assistant_message, session)
+            topic = session.covered_topics[-1] if session.covered_topics else "self_awareness"
+            incoming = [
+                {
+                    "topic": topic,
+                    "dimension": TOPIC_LABELS_ZH.get(topic, topic),
+                    "text": line,
+                }
+                for line in detected
+                if line.strip()
+            ]
+            session.insights = _merge_insights(session.insights, incoming)
             if len(session.insights) > INSIGHTS_MAX:
                 session.insights = session.insights[-INSIGHTS_MAX:]
 

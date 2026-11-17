@@ -185,6 +185,15 @@ If a task conflicts with these docs, update docs first or document exception in 
   - Reassemble SSE in `readSseJson` before parsing. Do not parse each chunk on its own.
   - An empty assistant turn must be removed or replaced with a visible sentence. Do not abort the reply just because the mic was tapped to listen.
 
+### 5h) Mistake: backend CI stays red on mypy while the web change is unrelated
+
+- Symptom: every push fails the `backend` job at `mypy app` (about 60 errors) even when the commit only touched ha2.
+- Root cause: `warn_return_any` plus keyword-only `raise_http_error` returning `None` instead of `NoReturn`, nullable SQLAlchemy columns typed without `| None`, and a few `Any` returns.
+- Prevention:
+  - `raise_http_error` stays keyword-only and returns `NoReturn`
+  - nullable columns are `Mapped[T | None]`
+  - run `mypy app` in `backend/` before pushing backend or when CI is already red
+
 ### 6) Mistake: editing onboarding flow without updating the full P0 demo quad
 
 - Symptom: Welcome/Onboarding/OnboardingReview pages diverge from seed script, demo guide, and App.tsx quick users.

@@ -110,6 +110,7 @@ export function ChatStep({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
+  const [userTalking, setUserTalking] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [highlightedDims, setHighlightedDims] = useState<Set<CognitiveDimension>>(
     new Set()
@@ -735,6 +736,7 @@ export function ChatStep({
             <button
               type="button"
               disabled={finishing}
+              aria-label="进入语音对话"
               onClick={() => {
                 primeMicAudio();
                 voiceStageRef.current = true;
@@ -743,12 +745,9 @@ export function ChatStep({
                 markAi("idle", aiEpochRef.current);
                 setVoiceStage(true);
               }}
-              className="flex flex-col items-center gap-1.5"
+              className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-primary/15 text-primary"
             >
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 text-primary">
-                <Mic className="h-5 w-5" />
-              </span>
-              <span className="text-[11px] text-muted-foreground">点击麦克风，进入对话</span>
+              <Mic className="h-6 w-6" />
             </button>
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-2 pr-11">
@@ -850,23 +849,23 @@ export function ChatStep({
           </div>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5">
             <AIAura
-              size={168}
+              size={220}
               state={
-                voiceStatus === "recording" || voiceStatus === "requesting"
+                userTalking || voiceStatus === "requesting"
                   ? "listening"
                   : aiState === "thinking"
                     ? "thinking"
                     : aiState === "speaking"
                       ? "speaking"
-                      : "idle"
+                      : "listening"
               }
             />
             {(() => {
               const spoken = [...messages]
                 .reverse()
-                .find((m) => m.role === "assistant" && m.content.trim())?.content;
+                .find((m) => m.content.trim() && m.content !== "正在聆听…")?.content;
               return spoken ? (
-                <p className="max-h-[30%] max-w-sm overflow-y-auto text-center text-lg leading-relaxed text-[#F2EDE5]">
+                <p className="max-h-[24%] max-w-sm overflow-y-auto text-center text-lg leading-relaxed text-[#F2EDE5]">
                   {spoken}
                 </p>
               ) : null;
@@ -875,7 +874,13 @@ export function ChatStep({
               disabled={finishing}
               autoStart={false}
               continuous
+              chrome={false}
               listenToken={listenToken}
+              assistantSpeaking={aiState === "speaking"}
+              onSpeechStart={() => {
+                setUserTalking(true);
+                if (aiStateRef.current !== "idle") interruptAssistant();
+              }}
               onBeforeStart={() => {
                 stopAllPlayback(audioRef);
                 upsertVoiceBubble("正在聆听…", true);
@@ -883,9 +888,10 @@ export function ChatStep({
               onInterimTranscript={(text) => {
                 upsertVoiceBubble(text || "正在聆听…", true);
               }}
-              onTranscript={(text) =>
-                void handleUserMessage(text, { reuseVoiceBubble: true })
-              }
+              onTranscript={(text) => {
+                setUserTalking(false);
+                void handleUserMessage(text, { reuseVoiceBubble: true });
+              }}
               onNoSpeech={() => {
                 dropEmptyVoiceBubble();
                 setListenToken((n) => n + 1);

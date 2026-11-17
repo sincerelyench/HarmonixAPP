@@ -34,6 +34,12 @@ interface VoiceInputProps {
   listenToken?: number;
   /** Fired when a take had no words, so the session can listen again. */
   onNoSpeech?: () => void;
+  /** User started a phrase. Parent should stop assistant audio so they can talk over it. */
+  onSpeechStart?: () => void;
+  /** Assistant audio is playing. Barge-in then needs a louder voice than speaker echo. */
+  assistantSpeaking?: boolean;
+  /** Continuous sessions can hide the tap target. The mic stays open either way. */
+  chrome?: boolean;
 }
 
 type Status =
@@ -79,7 +85,65 @@ const PHRASES: Record<Status, string> = {
   "coming-soon": "点击开始说话",
 };
 
+interface DuplexSession {
+  processor: ScriptProcessorNode;
+  gain: GainNode;
+  source: MediaStreamAudioSourceNode;
+  ring: Float32Array;
+  write: number;
+  samples: number;
+  openedAt: number;
+  phase: "wait" | "talk";
+  speechMs: number;
+  silenceMs: number;
+  talkStart: number;
+  noise: number;
+  sampleRate: number;
+}
+
 let primedAudioContext: AudioContext | null = null;
+
+function copyRing(
+  ring: Float32Array,
+  total: number,
+  start: number,
+  end: number,
+): Float32Array {
+  const available = Math.max(total - ring.length, 0);
+  const from = Math.max(start, available);
+  const count = Math.max(0, end - from);
+  const out = new Float32Array(count);
+  for (let i = 0; i < count; i++) out[i] = ring[(from + i) % ring.length];
+  return out;
+}
+
+function encodeWav(samples: Float32Array, sampleRate: number): Blob {
+  const buffer = new ArrayBuffer(44 + samples.length * 2);
+  const view = new DataView(buffer);
+  const write = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+  write(0, "RIFF");
+  view.setUint32(4, 36 + samples.length * 2, true);
+  write(8, "WAVE");
+  write(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  write(36, "data");
+  view.setUint32(40, samples.length * 2, true);
+  let offset = 44;
+  for (let i = 0; i < samples.length; i++) {
+    const s = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    offset += 2;
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
 
 /** Call from the tap that enters a voice session so iOS will resume audio. */
 export function primeMicAudio() {
@@ -109,6 +173,9 @@ export function VoiceInput({
   continuous = false,
   listenToken = 0,
   onNoSpeech,
+  onSpeechStart,
+  assistantSpeaking = false,
+  chrome = true,
 }: VoiceInputProps) {
   const [status, setStatus] = useState<Status>("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -130,9 +197,14 @@ export function VoiceInput({
   const continuousRef = useRef(continuous);
   const disabledRef = useRef(disabled);
   const onNoSpeechRef = useRef(onNoSpeech);
+  const onSpeechStartRef = useRef(onSpeechStart);
+  const assistantSpeakingRef = useRef(assistantSpeaking);
+  const duplexRef = useRef<DuplexSession | null>(null);
   continuousRef.current = continuous;
   disabledRef.current = disabled;
   onNoSpeechRef.current = onNoSpeech;
+  onSpeechStartRef.current = onSpeechStart;
+  assistantSpeakingRef.current = assistantSpeaking;
 
   const setAndNotifyStatus = (s: Status) => {
     statusRef.current = s;
@@ -159,6 +231,18 @@ export function VoiceInput({
   };
 
   const releaseHardware = () => {
+    const duplex = duplexRef.current;
+    duplexRef.current = null;
+    if (duplex) {
+      duplex.processor.onaudioprocess = null;
+      try {
+        duplex.processor.disconnect();
+        duplex.gain.disconnect();
+        duplex.source.disconnect();
+      } catch {
+        /* already torn down */
+      }
+    }
     analyserReadyRef.current = false;
     if (animFrameRef.current) {
       cancelAnimationFrame(animFrameRef.current);
@@ -296,8 +380,89 @@ export function VoiceInput({
     tick();
   };
 
+  const transcribeRef = useRef<(blob: Blob) => Promise<void>>(async () => {});
+
+  const beginDuplex = (stream: MediaStream, ctx: AudioContext) => {
+    if (duplexRef.current) return;
+    const sampleRate = ctx.sampleRate || 48000;
+    const ring = new Float32Array(sampleRate * 24);
+    const source = ctx.createMediaStreamSource(stream);
+    const processor = ctx.createScriptProcessor(4096, 1, 1);
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    const session: DuplexSession = {
+      processor,
+      gain,
+      source,
+      ring,
+      write: 0,
+      samples: 0,
+      openedAt: performance.now(),
+      phase: "wait",
+      speechMs: 0,
+      silenceMs: 0,
+      talkStart: 0,
+      noise: 0.008,
+      sampleRate,
+    };
+    processor.onaudioprocess = (event) => {
+      const live = duplexRef.current;
+      if (!live || live !== session) return;
+      const input = event.inputBuffer.getChannelData(0);
+      let sum = 0;
+      for (let i = 0; i < input.length; i++) {
+        const sample = input[i];
+        live.ring[live.write] = sample;
+        live.write = (live.write + 1) % live.ring.length;
+        live.samples += 1;
+        sum += sample * sample;
+      }
+      const rms = Math.sqrt(sum / Math.max(1, input.length));
+      const dt = (input.length / live.sampleRate) * 1000;
+      if (live.phase === "wait" && performance.now() - live.openedAt < 400) return;
+      const talking = live.phase === "talk";
+      if (!talking && !assistantSpeakingRef.current) {
+        live.noise = live.noise * 0.98 + rms * 0.02;
+      }
+      const floor = Math.max(0.018, live.noise * 3);
+      const loud = assistantSpeakingRef.current && !talking;
+      const level = loud ? Math.max(0.06, floor * 1.8) : floor;
+      const minSpeech = loud ? 420 : 260;
+      const silenceEnd = 680;
+      if (!talking) {
+        if (rms >= level) live.speechMs += dt;
+        else live.speechMs = 0;
+        if (live.speechMs >= minSpeech) {
+          live.phase = "talk";
+          live.silenceMs = 0;
+          live.talkStart = live.samples - Math.floor((live.speechMs / 1000) * live.sampleRate);
+          onSpeechStartRef.current?.();
+        }
+        return;
+      }
+      if (rms >= floor) live.silenceMs = 0;
+      else live.silenceMs += dt;
+      const elapsed = ((live.samples - live.talkStart) / live.sampleRate) * 1000;
+      if (live.silenceMs < silenceEnd && elapsed < 22000) return;
+      const end = live.samples - Math.floor((Math.max(0, live.silenceMs - 120) / 1000) * live.sampleRate);
+      const preroll = Math.floor(0.24 * live.sampleRate);
+      const audio = copyRing(live.ring, live.samples, live.talkStart - preroll, end);
+      live.phase = "wait";
+      live.speechMs = 0;
+      live.silenceMs = 0;
+      if (audio.length < live.sampleRate * 0.2) return;
+      void transcribeRef.current(encodeWav(audio, live.sampleRate));
+    };
+    source.connect(processor);
+    processor.connect(gain);
+    gain.connect(ctx.destination);
+    duplexRef.current = session;
+    setAndNotifyStatus("recording");
+  };
+
   const start = async () => {
     if (disabledRef.current) return;
+    if (duplexRef.current) return;
     if (statusRef.current === "requesting" || statusRef.current === "recording") return;
     try {
       onBeforeStart?.();
@@ -334,6 +499,10 @@ export function VoiceInput({
       }
       audioContextRef.current = ctx;
       if (ctx.state === "suspended") await ctx.resume();
+      if (continuousRef.current && typeof ctx.createScriptProcessor === "function") {
+        beginDuplex(stream, ctx);
+        return;
+      }
       ensureAnalyser(stream, ctx);
       chunksRef.current = [];
       startBrowserRecognition();
@@ -455,12 +624,12 @@ export function VoiceInput({
               data.error.includes("权限")));
         const browserText = await waitForBrowserTranscript();
         if (browserText) {
-          setAndNotifyStatus("idle");
+          setAndNotifyStatus(duplexRef.current ? "recording" : "idle");
           onTranscript(browserText);
           return;
         }
         setErrorMsg(null);
-        setAndNotifyStatus("idle");
+        setAndNotifyStatus(duplexRef.current ? "recording" : "idle");
         if (continuousRef.current && isSilent) onNoSpeechRef.current?.();
         // Only surface true network / server-fault errors (e.g. timeouts > 500).
         // Everything that can be "ASR not ready / not logged in" is silent.
@@ -476,13 +645,13 @@ export function VoiceInput({
       const text = (data.text ?? "").trim();
       const browserText = text ? "" : await waitForBrowserTranscript();
       const spoken = text || browserText;
-      setAndNotifyStatus("idle");
+      setAndNotifyStatus(duplexRef.current ? "recording" : "idle");
       if (spoken) onTranscript(spoken);
       else if (continuousRef.current) onNoSpeechRef.current?.();
     } catch (err) {
       const browserText = await waitForBrowserTranscript();
       if (browserText) {
-        setAndNotifyStatus("idle");
+        setAndNotifyStatus(duplexRef.current ? "recording" : "idle");
         onTranscript(browserText);
         return;
       }
@@ -493,10 +662,11 @@ export function VoiceInput({
         ? err.message
         : "语音识别失败，请重试或改用文字输入";
       setErrorMsg(null);
-      setAndNotifyStatus("idle");
+      setAndNotifyStatus(duplexRef.current ? "recording" : "idle");
       if (!isSilent) onError?.(msg);
     }
   };
+  transcribeRef.current = transcribe;
 
   const onPress = () => {
     if (status === "recording") {
@@ -519,6 +689,10 @@ export function VoiceInput({
         className,
       )}
     >
+      {continuous && !chrome ? (
+        errorMsg ? <p className="text-center text-sm text-destructive">{errorMsg}</p> : null
+      ) : (
+      <>
       {/* 波形 / 按钮 */}
       <div
         className={cn(
@@ -591,6 +765,8 @@ export function VoiceInput({
       ) : errorMsg ? (
         <p className="text-center text-sm text-destructive">{errorMsg}</p>
       ) : null}
+      </>
+      )}
     </div>
   );
 }

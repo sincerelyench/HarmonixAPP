@@ -104,6 +104,8 @@ export default function AITabPage() {
   const [textDialogOpen, setTextDialogOpen] = useState(false);
   const [inputKind, setInputKind] = useState<"text" | "talk">("text");
   const [listenToken, setListenToken] = useState(0);
+  const [assistantSpeaking, setAssistantSpeaking] = useState(false);
+  const talkEpochRef = useRef(0);
   const inputKindRef = useRef<"text" | "talk">("text");
   const [liveCaption, setLiveCaption] = useState("");
   const [coverageTip, setCoverageTip] = useState<string | null>(null);
@@ -424,15 +426,20 @@ export default function AITabPage() {
             return { ...prev, [mode]: copy };
           });
         }
+        const talkEpoch = talkEpochRef.current;
         if (opts?.speak && assistantText.trim()) {
+          setAssistantSpeaking(true);
           try {
             await playHa2Tts(assistantText, {
               apiPath,
               audioRef,
               voice: speakerForUserGender(user?.gender),
+              shouldContinue: () => talkEpochRef.current === talkEpoch,
             });
           } catch {
             // 声音失败时文字已经在对话里
+          } finally {
+            if (talkEpochRef.current === talkEpoch) setAssistantSpeaking(false);
           }
         }
       } catch {
@@ -1051,6 +1058,12 @@ export default function AITabPage() {
                       autoStart={false}
                       continuous
                       listenToken={listenToken}
+                      assistantSpeaking={assistantSpeaking}
+                      onSpeechStart={() => {
+                        talkEpochRef.current += 1;
+                        setAssistantSpeaking(false);
+                        stopAllPlayback(audioRef);
+                      }}
                       finishSignal={voiceFinishSignal}
                       disabled={loading}
                       onTranscript={handleVoiceTranscript}

@@ -963,33 +963,33 @@ class ImprovementCoachService:
         yield f"data: {json.dumps({'type': 'done'})}\n\n"
 
     async def _stream_with_messages(self, messages: list[dict[str, str]]) -> AsyncGenerator[str, None]:
+        yielded = False
         try:
-            stream_response = await llm_service._client.chat.completions.create(
-                model=llm_service._require_model(),
-                messages=messages,  # type: ignore[arg-type]
+            async for piece in llm_service.stream_messages(
+                messages=messages,
                 max_tokens=500,
                 temperature=0.75,
                 top_p=0.9,
-                stream=True,
-            )
-            async for chunk in stream_response:
-                delta = chunk.choices[0].delta if chunk.choices else None
-                if delta and delta.content:
-                    yield delta.content
-        except Exception as exc:
-            logger.warning("improvement.stream_chat_failed error=%s — falling back", exc)
-            system_content = next((m["content"] for m in messages if m["role"] == "system"), "")
-            history_str = "\n".join(
-                f"{'教练' if m['role'] == 'assistant' else '用户'}：{m['content']}"
-                for m in messages
-                if m["role"] != "system"
-            )
-            text = await llm_service.generate(
-                prompt=f"{system_content}\n\n对话历史：\n{history_str}\n\n教练：",
-                max_tokens=500,
-            )
-            for piece in llm_service._chunk_text(text, size=8):
+            ):
+                yielded = True
                 yield piece
+            return
+        except Exception as exc:
+            logger.warning(
+                "improvement.stream_chat_failed yielded=%s error=%s",
+                yielded,
+                exc,
+            )
+            if yielded:
+                return
+        text = await llm_service.complete_messages(
+            messages=messages,
+            max_tokens=500,
+            temperature=0.75,
+            top_p=0.9,
+        )
+        for piece in llm_service.chunk_text(text, size=8):
+            yield piece
 
     async def _mirror_turn(
         self,
@@ -1196,13 +1196,21 @@ class ImprovementCoachService:
         if not isinstance(data, dict):
             raise ValueError("IMPROVEMENT_AI_UNAVAILABLE")
 
-        growth_plan = [str(x).strip() for x in (data.get("growth_plan") or []) if str(x).strip()]
-        modules = data.get("modules") if isinstance(data.get("modules"), list) else []
-        raw_tasks = data.get("tasks") if isinstance(data.get("tasks"), list) else []
+        growth_raw = data.get("growth_plan")
+        growth_plan = [
+            str(x).strip()
+            for x in (growth_raw if isinstance(growth_raw, list) else [])
+            if str(x).strip()
+        ]
+        modules_raw = data.get("modules")
+        modules = modules_raw if isinstance(modules_raw, list) else []
+        tasks_raw = data.get("tasks")
+        raw_tasks = tasks_raw if isinstance(tasks_raw, list) else []
         opening = str(data.get("opening_coach_message") or "").strip()
         rationale = str(data.get("rationale") or "").strip()
         how_to_execute = str(data.get("how_to_execute") or "").strip()
-        raw_outcomes = data.get("expected_outcomes") if isinstance(data.get("expected_outcomes"), list) else []
+        outcomes_raw = data.get("expected_outcomes")
+        raw_outcomes = outcomes_raw if isinstance(outcomes_raw, list) else []
         expected_outcomes = [str(x).strip() for x in raw_outcomes if str(x).strip()][:5]
 
         if not growth_plan:

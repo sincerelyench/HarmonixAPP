@@ -111,7 +111,7 @@ async def _exchange_code_for_openid(code: str) -> str:
             f"(errcode={data.get('errcode')})"
         )
 
-    openid: str = data["openid"]
+    openid = str(data["openid"])
     logger.info("auth.wechat_openid_received openid_prefix=%s", openid[:6])
     return openid
 

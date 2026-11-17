@@ -9,6 +9,7 @@ import { VoiceInput, type Status as VoiceStatus } from "@/components/voice-input
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { ConversationProgress } from "@/components/conversation-progress";
 import { playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
+import { primeSpeechPlayback, streamChatAndSpeak } from "@/lib/streaming-speech";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import {
   type CognitiveCard,
@@ -84,6 +85,7 @@ export function ChatStep({
 
   const insightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const speakTurnRef = useRef(0);
   const streamingMsgIdRef = useRef<number | string | null>(null);
   /** In-progress user bubble while ASR interim/partial text arrives. */
   const voiceBubbleIdRef = useRef<string | null>(null);
@@ -208,73 +210,38 @@ export function ChatStep({
 
       let buffer = "";
       const controller = new AbortController();
+      const turn = ++speakTurnRef.current;
       abortRef.current = controller;
       streamingMsgIdRef.current = id;
       setIsStreaming(true);
+      primeSpeechPlayback();
       try {
-        const res = await fetch(apiPath("/api/llm/chat"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+        buffer = await streamChatAndSpeak({
+          url: apiPath("/api/llm/chat"),
+          body: payload,
+          voice: speakerForUserGender(profile.gender),
           signal: controller.signal,
+          onDelta: (full) => {
+            buffer = full;
+            setMessages((ms) =>
+              ms.map((m) =>
+                m.id === id ? { ...m, content: full, streaming: true } : m,
+              ),
+            );
+          },
+          onTextDone: () => {
+            setMessages((ms) =>
+              ms.map((m) => (m.id === id ? { ...m, streaming: false } : m)),
+            );
+            if (abortRef.current === controller) setIsStreaming(false);
+          },
+          onAudible: () => {
+            if (speakTurnRef.current === turn) setAiState("speaking");
+          },
+          onQuiet: () => {
+            if (speakTurnRef.current === turn) setAiState("idle");
+          },
         });
-        if (!res.ok || !res.body) {
-          throw new Error(`LLM 调用失败: ${res.status}`);
-        }
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let done = false;
-        setAiState("speaking");
-        while (!done) {
-          const { value, done: d } = await reader.read();
-          done = d;
-          if (value) {
-            const chunk = decoder.decode(value, { stream: true });
-            // 解析 SSE 格式：data: {"content": "文本"}
-            const lines = chunk.split("\n").filter((l) => l.trim());
-            for (const line of lines) {
-              if (line.startsWith("data: ")) {
-                const data = line.slice(6).trim();
-                if (data === "[DONE]") break;
-                try {
-                  const parsed = JSON.parse(data);
-                  if (parsed.content) {
-                    buffer += parsed.content;
-                    setMessages((ms) =>
-                      ms.map((m) =>
-                        m.id === id
-                          ? { ...m, content: m.content + parsed.content, streaming: true }
-                          : m
-                      )
-                    );
-                  }
-                } catch {
-                  buffer += data;
-                  setMessages((ms) =>
-                    ms.map((m) =>
-                      m.id === id
-                        ? { ...m, content: m.content + data, streaming: true }
-                        : m
-                    )
-                  );
-                }
-              }
-            }
-          }
-        }
-        setMessages((ms) =>
-          ms.map((m) =>
-            m.id === id ? { ...m, streaming: false } : m
-          )
-        );
-        // 播放 TTS：如果还没被打断（abortRef 还指向这次 controller）才播
-        if (buffer.trim() && abortRef.current === controller) {
-          try {
-            await playTTS(buffer.trim());
-          } catch {
-            // TTS 失败不阻塞
-          }
-        }
       } catch (e) {
         const aborted =
           (e instanceof DOMException && e.name === "AbortError") ||
@@ -298,11 +265,11 @@ export function ChatStep({
           streamingMsgIdRef.current = null;
           setIsStreaming(false);
         }
-        setAiState("idle");
+        if (speakTurnRef.current === turn && !buffer) setAiState("idle");
       }
       return buffer;
     },
-    [profile.nickname]
+    [profile.nickname, profile.gender]
   );
 
   const scheduleHideHighlight = useCallback(
@@ -555,6 +522,7 @@ export function ChatStep({
 
   // ===== 打断 AI：停止流式回复 + 停止 TTS 播放 + 重置状态 =====
   const interruptAssistant = useCallback(() => {
+    speakTurnRef.current += 1;
     // 1) 停止正在播放的 TTS 音频
     stopAllPlayback(audioRef);
     // 2) 中断 LLM 流式请求（如果有）

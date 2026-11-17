@@ -1054,28 +1054,36 @@ class OnboardChatService:
     async def _stream_with_messages(
         self, messages: list[dict[str, str]]
     ) -> AsyncGenerator[str, None]:
-        """Stream from LLM using the full messages list (system + history)."""
+        """Stream visible tokens. Do not regenerate a reply that already started."""
+        from app.ai.policies import get_ai_policy
+
+        policy = get_ai_policy("onboard.chat")
+        yielded = False
         try:
             async for chunk in ai_gateway.stream_chat(
                 purpose="onboard.chat",
                 messages=messages,  # type: ignore[arg-type]
             ):
+                yielded = True
                 yield chunk
+            return
         except Exception as exc:
-            logger.warning("onboard_chat.stream_chat_failed error=%s — falling back", exc)
-            # Fallback: non-streaming via generate
-            system_content = next(
-                (m["content"] for m in messages if m["role"] == "system"), ""
+            logger.warning(
+                "onboard_chat.stream_chat_failed yielded=%s error=%s",
+                yielded,
+                exc,
             )
-            history_str = "\n".join(
-                f"{'AI' if m['role'] == 'assistant' else '用户'}：{m['content']}"
-                for m in messages
-                if m["role"] != "system"
-            )
-            combined_prompt = f"{system_content}\n\n对话历史：\n{history_str}"
-            text = await llm_service.generate(prompt=combined_prompt, max_tokens=400)
-            for chunk in llm_service.chunk_text(text, size=8):
-                yield chunk
+            if yielded:
+                return
+        text = await llm_service.complete_messages(
+            messages=messages,
+            max_tokens=policy.max_tokens,
+            temperature=policy.temperature,
+            top_p=policy.top_p,
+            model=policy.model,
+        )
+        for chunk in llm_service.chunk_text(text, size=8):
+            yield chunk
 
     async def generate_reply_from_history(
         self,
@@ -1127,10 +1135,11 @@ class OnboardChatService:
         session.insights = _merge_insights(session.insights, insights)
 
         if session.message_count <= 12 and assistant_message.strip():
-            insights = await _detect_insights(user_message, assistant_message, session)
-            for insight in insights:
-                if insight not in session.insights:
-                    session.insights.append(insight)
+            detected = await _detect_insights(user_message, assistant_message, session)
+            stored: list[Any] = session.insights
+            for insight in detected:
+                if insight not in stored:
+                    stored.append(insight)
             if len(session.insights) > INSIGHTS_MAX:
                 session.insights = session.insights[-INSIGHTS_MAX:]
 

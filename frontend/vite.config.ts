@@ -9,9 +9,9 @@ export default defineConfig({
     host: true,
     proxy: {
       "/ha/api": {
-        target: "https://yqchen.blog",
+        target: "http://8.216.53.29",
         changeOrigin: true,
-        secure: true,
+        secure: false,
       },
     },
   },

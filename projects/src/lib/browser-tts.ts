@@ -1,5 +1,6 @@
 "use client";
 
+import { stopActivePlayback } from "@/lib/playback-session";
 import { IOS_DEFAULT_TTS_SPEAKER } from "@/lib/tts-speaker";
 
 interface SpeakOptions {
@@ -34,6 +35,7 @@ export function stopAllPlayback(audioRef?: { current: HTMLAudioElement | null } 
   } catch {
     /* ignore */
   }
+  stopActivePlayback();
 }
 
 function pickChineseVoice(hint?: string): SpeechSynthesisVoice | null {

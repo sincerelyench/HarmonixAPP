@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { Config, LLMClient, type Message } from "coze-coding-dev-sdk";
-import { getDoubaoSdkConfig } from "@/lib/ha2-ai-config";
+import { getDoubaoChatModel, getDoubaoSdkConfig } from "@/lib/ha2-ai-config";
 
 export const runtime = "nodejs";
 
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
     async start(controller) {
       try {
         const gen = client.stream(messages, {
-          model: "doubao-seed-2-0-lite-260215",
+          model: getDoubaoChatModel(),
           temperature: 0.7,
           streaming: true,
         });
@@ -62,6 +62,7 @@ export async function POST(req: NextRequest) {
         controller.close();
       } catch (e) {
         const msg = e instanceof Error ? e.message : "Stream error";
+        console.error("[llm/chat] stream failed", msg);
         try {
           const errorData = `data: ${JSON.stringify({ error: msg })}\n\n`;
           controller.enqueue(encoder.encode(errorData));

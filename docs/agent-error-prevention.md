@@ -60,6 +60,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Prevention:
   - use `DOUBAO_BASE_URL` + `DOUBAO_API_KEY` for chat/embedding only
   - use `DOUBAO_LLM_MODEL` and `DOUBAO_EMBEDDING_MODEL` with `DOUBAO_EMBEDDING_DIM=2048`
+  - ha2 `/api/llm/chat|insight|summary` must call `getDoubaoChatModel()` (`DOUBAO_LLM_MODEL`, default `doubao-seed-2-0-pro-260215`). Do not hardcode `doubao-seed-2-0-lite-260215` or `doubao-seed-2-0-mini-260215`: Ark returns `InvalidEndpoint.ClosedEndpoint` and the chat bubble stays empty /「暂时无法回复」
   - use `DOUBAO_SPEECH_*` for `/ai/speech-to-text`
   - use `DOUBAO_REALTIME_*` for `/voice/*` `companion` / `onboarding`
   - use `DOUBAO_SAUC_ASR_*` for `/voice/*` `listening_record`

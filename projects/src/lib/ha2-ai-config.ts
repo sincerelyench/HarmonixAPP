@@ -35,6 +35,12 @@ export function getDoubaoSdkConfig() {
   };
 }
 
+/** Same chat model as the Harmonix backend (`DOUBAO_LLM_MODEL`). */
+export function getDoubaoChatModel() {
+  loadProjectEnv();
+  return (process.env.DOUBAO_LLM_MODEL || "doubao-seed-2-0-pro-260215").trim();
+}
+
 export function getDoubaoSpeechAsrConfig() {
   loadProjectEnv();
   const apiKey = process.env.DOUBAO_SPEECH_API_KEY;

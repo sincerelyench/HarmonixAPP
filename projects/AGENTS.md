@@ -82,7 +82,7 @@ src/
 RLS 已启用，service_role_key 绕过。无需在代码里写 RLS policy。
 
 ## LLM 调用约定
-- 模型：`doubao-seed-2-0-mini-260215`（稳）；流式用 lite
+- 模型：`DOUBAO_LLM_MODEL`（默认 `doubao-seed-2-0-pro-260215`）。不要写死已关闭的 lite / mini 接入点
 - 超时/失败：路由用 try/catch 兜底，summary 失败时返回固定 FALLBACK profile + `_fallback: true`
 - 流式：chat 路由用 `ReadableStream` + `text/event-stream`
 - 总结 prompt：见 `src/app/api/llm/summary/route.ts` 的 `SUMMARY_SYSTEM`

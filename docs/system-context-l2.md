@@ -233,7 +233,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 ### ha2 mini program (`projects/miniprogram/`)
 
 - Separate package from root `miniprogram/`; open `projects/` in 微信开发者工具 (`miniprogramRoot: miniprogram/`).
-- Calls **ha2 Next APIs** (not Harmonix FastAPI): 默认 `https://yqchen.blog/ha2/api`；本机 `http://127.0.0.1:5001/api`（设置页 / `ha2_api_base`）。东京 HTTP `http://8.216.53.29/ha2/api` 仍可用。
+- Default API base is Harmonix FastAPI `http://8.216.53.29/ha/api/v1` (develop / trial / release). Local override stays `http://127.0.0.1:5001/api`（设置页「使用本机」 / `ha2_api_base`）。Stored `http://8.216.53.29/ha2/api` and `:9000/ha2/api` rewrite to the FastAPI default. Client path names are still the ha2 set (`/llm/chat`, `/auth/login`, …), which are not FastAPI routes.
 - Auth: email/login password → `token` in JSON + `Authorization: Bearer` / `X-Ha2-Session` (web keeps httpOnly cookie).
 - **Privacy / WeChat review:** login + register require勾选《用户服务协议》《隐私政策》 before email/account submit; pages at `pages/legal/legal?doc=terms|privacy`; flag `harmonix_privacy_accepted`. Root Harmonix mini: same docs + Intro consent checkboxes; `wx.login` deferred until accepted.
 - Tabs (**temporary dual middle**): 专属AI | 合拍 | 心动 | 我的 — both middle tabs always visible. Details: `docs/ha2-miniprogram.md`.
@@ -269,7 +269,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 | 理想对象建档+对话 | ✅ `/ideal-girlfriend` | ✅ | localStorage + `/llm/chat` | ✅ `/ideal-girlfriend` |
 | 倾听/陪聊 realtime Doubao | ✅ | text-turn approx | VoiceInput approx | text-turn approx |
 
-ha2 小程序包：`projects/miniprogram/`（调 ha2 `/ha2/api`，三模式 + RecorderManager ASR；见 `docs/ha2-miniprogram.md`）。
+ha2 小程序包：`projects/miniprogram/`（默认基址 `http://8.216.53.29/ha/api/v1`；本机覆盖 `http://127.0.0.1:5001/api`；见 `docs/ha2-miniprogram.md`）。
 ## 7. Scripts and demo operations
 
 - Seed personas and initial matches: `make backend-seed`

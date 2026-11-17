@@ -17,16 +17,16 @@
 
 | 环境 | 默认 Base |
 |------|-----------|
-| develop / trial / release | `https://yqchen.blog/ha2/api` |
+| develop / trial / release | `http://8.216.53.29/ha/api/v1`（Harmonix FastAPI） |
 | 本机（设置页「使用本机」） | `http://127.0.0.1:5001/api`（`cd projects && pnpm dev`；AirPlay 占 5000 时脚本回退 5001） |
 
 覆盖方式（开发者工具 Console / 设置页）：
 
 ```js
-wx.setStorageSync('ha2_api_base', 'https://yqchen.blog/ha2/api')
+wx.setStorageSync('ha2_api_base', 'http://8.216.53.29/ha/api/v1')
 ```
 
-正式发布须在公众平台配置 request 合法域名 `yqchen.blog`。若 storage 里仍是旧的东京 HTTP 或本机地址，点设置「使用已部署」或「恢复默认」（旧 `8.216.53.29` 会自动改写到 HTTPS）。本机 `/api/llm/chat` 若 webpack 下 500（`__webpack_require__.add`），用 `HA2_USE_TURBOPACK=1 pnpm dev`。
+若 storage 里仍是旧的 `http://8.216.53.29/ha2/api` 或 `:9000/ha2/api`，会自动改写成 FastAPI 默认。本机覆盖仍走设置页「使用本机」。本机 `/api/llm/chat` 若 webpack 下 500（`__webpack_require__.add`），用 `HA2_USE_TURBOPACK=1 pnpm dev`。请求路径仍是 ha2 名称，FastAPI 上没有 `/llm/chat`。
 
 请求路径示例：`{API_BASE}/auth/login`、`/llm/chat`、`/match/candidates`、`/crush`、`/asr`。
 
@@ -75,6 +75,6 @@ projects/
 
 | | 根 `miniprogram/` | `projects/miniprogram/` |
 |--|--|--|
-| 后端 | Harmonix FastAPI `/ha/api/v1` | ha2 Next `/ha2/api` |
+| 后端 | Harmonix FastAPI `/ha/api/v1` | 默认同一 FastAPI `http://8.216.53.29/ha/api/v1`；路径仍是 ha2 的 `/llm/chat` 等。本机可改回 `http://127.0.0.1:5001/api` |
 | 产品 | 主合拍实验室 | ha2 Onboarding Demo 移植 |
 | 状态 | 遗留主包（除非明确要求） | 本任务新建包 |

@@ -51,8 +51,8 @@ class Match(Base):
         TIMESTAMP(timezone=True), nullable=True
     )
     # M5: User feedback on a match (stored here; not a separate table)
-    feedback_text: Mapped[str] = mapped_column(Text, nullable=True)
-    feedback_tags: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=True)
+    feedback_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    feedback_tags: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )

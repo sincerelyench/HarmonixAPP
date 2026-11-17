@@ -107,6 +107,12 @@ If a task conflicts with these docs, update docs first or document exception in 
   - ha2 speaks the first clause (punctuation, or 40 characters) while the rest is still streaming, and `/api/tts` with `stream: true` + `format: pcm` flushes PCM as Doubao emits it
   - SSE clients keep a trailing partial line; a chunk split mid-line must not be dropped
 
+### 5a6) Mistake: `raise_http_error` called with positional arguments
+
+- Symptom: demo purchase without confirm returns HTTP 500 instead of the 400 the UI expects.
+- Root cause: `raise_http_error` is keyword-only. `raise_http_error(400, "CONFIRM_REQUIRED", "...")` raises `TypeError` before the HTTP error is built.
+- Prevention: always pass `status_code=`, `code=`, and `message=`.
+
 ### 5a4) Mistake: iOS realtime TTS plays as noise/static
 
 - Symptom: Doubao realtime assistant speech is white noise / static instead of clear Chinese speech; ASR / listening_record may still work.

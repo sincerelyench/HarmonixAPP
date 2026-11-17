@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.onboard_chat_service import (
+    ONBOARDING_SESSION_VERSION,
     OnboardSession,
     _analyze_turn,
     _build_opening_prompt,
@@ -39,7 +40,7 @@ async def test_generate_opening_fallback_uses_product_style_opening(monkeypatch)
 
     assert opening.startswith("你好，小雨，我是合拍语音助手")
     assert "更准确地了解你" in opening
-    assert "最近的状态开始聊" in opening
+    assert "最近的生活节奏、状态和感情期待开始聊" in opening
 
 
 @pytest.mark.asyncio
@@ -330,6 +331,7 @@ async def test_get_or_create_session_restores_from_canonical_when_redis_missing(
         match_id=None,
         metadata_json={
             "source": "onboard_session",
+            "prompt_version": ONBOARDING_SESSION_VERSION,
             "phase": "deepening",
             "covered_topics": ["self_awareness", "relationship_vision"],
             "insights": [

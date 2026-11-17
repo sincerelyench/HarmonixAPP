@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { VoiceInput } from "@/components/voice-input";
+import { VoiceInput, primeMicAudio } from "@/components/voice-input";
 import { TextInputDialog } from "@/components/text-input-dialog";
 import { BottomNav } from "@/components/bottom-nav";
 import { useAuth } from "@/lib/auth-context";
@@ -103,12 +103,15 @@ export default function AITabPage() {
   const [loading, setLoading] = useState(false);
   const [textDialogOpen, setTextDialogOpen] = useState(false);
   const [inputKind, setInputKind] = useState<"text" | "talk">("text");
+  const [listenToken, setListenToken] = useState(0);
+  const [assistantSpeaking, setAssistantSpeaking] = useState(false);
+  const talkEpochRef = useRef(0);
+  const inputKindRef = useRef<"text" | "talk">("text");
   const [liveCaption, setLiveCaption] = useState("");
   const [coverageTip, setCoverageTip] = useState<string | null>(null);
   const [archiveDims, setArchiveDims] = useState<DimensionView[]>(() => dimensionsFromCovered([]));
   const [archiveProgress, setArchiveProgress] = useState(0);
   const [voiceFinishSignal] = useState(0);
-  const [isRecording, setIsRecording] = useState(false);
   const finishingUtteranceRef = useRef(false);
   const voiceBubbleIndexRef = useRef(-1);
   const coveredKeysRef = useRef<string[]>([]);
@@ -347,6 +350,9 @@ export default function AITabPage() {
             { role: "assistant", content: "请先完善理想对象档案（描述 + 性格）后再开始对话。" },
           ],
         }));
+        if (opts?.speak && inputKindRef.current === "talk") {
+          setListenToken((n) => n + 1);
+        }
         return;
       }
 
@@ -420,12 +426,21 @@ export default function AITabPage() {
             return { ...prev, [mode]: copy };
           });
         }
+        const talkEpoch = talkEpochRef.current;
         if (opts?.speak && assistantText.trim()) {
-          void playHa2Tts(assistantText, {
-            apiPath,
-            audioRef,
-            voice: speakerForUserGender(user?.gender),
-          });
+          setAssistantSpeaking(true);
+          try {
+            await playHa2Tts(assistantText, {
+              apiPath,
+              audioRef,
+              voice: speakerForUserGender(user?.gender),
+              shouldContinue: () => talkEpochRef.current === talkEpoch,
+            });
+          } catch {
+            // 声音失败时文字已经在对话里
+          } finally {
+            if (talkEpochRef.current === talkEpoch) setAssistantSpeaking(false);
+          }
         }
       } catch {
         setMessagesByMode((prev) => ({
@@ -437,6 +452,9 @@ export default function AITabPage() {
         }));
       } finally {
         setLoading(false);
+        if (opts?.speak && inputKindRef.current === "talk") {
+          setListenToken((n) => n + 1);
+        }
       }
     },
     [
@@ -458,7 +476,6 @@ export default function AITabPage() {
 
   const handleVoiceTranscript = useCallback(
     (text: string) => {
-      setIsRecording(false);
       const mode = aiModeRef.current;
       setLiveCaption("");
       upsertVoiceBubble(mode, text, false);
@@ -474,7 +491,6 @@ export default function AITabPage() {
       dropEmptyVoiceBubble(aiMode);
       voiceBubbleIndexRef.current = -1;
       setLiveCaption("");
-      setIsRecording(false);
       setAiMode(mode);
     },
     [aiMode, dropEmptyVoiceBubble],
@@ -1009,7 +1025,13 @@ export default function AITabPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setInputKind("talk")}
+                    onClick={() => {
+                      primeMicAudio();
+                      stopAllPlayback(audioRef);
+                      inputKindRef.current = "talk";
+                      setInputKind("talk");
+                      setListenToken((n) => n + 1);
+                    }}
                     className="h-10 shrink-0 rounded-full bg-[#F5C9A8] px-4 text-sm font-semibold text-[#0E0B1A]"
                   >
                     对话
@@ -1020,7 +1042,8 @@ export default function AITabPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      setIsRecording(false);
+                      inputKindRef.current = "text";
+                      stopAllPlayback(audioRef);
                       dropEmptyVoiceBubble(aiMode);
                       setInputKind("text");
                     }}
@@ -1033,37 +1056,42 @@ export default function AITabPage() {
                       variant="compact"
                       className="shrink-0"
                       autoStart={false}
+                      continuous
+                      listenToken={listenToken}
+                      assistantSpeaking={assistantSpeaking}
+                      onSpeechStart={() => {
+                        talkEpochRef.current += 1;
+                        setAssistantSpeaking(false);
+                        stopAllPlayback(audioRef);
+                      }}
                       finishSignal={voiceFinishSignal}
                       disabled={loading}
                       onTranscript={handleVoiceTranscript}
+                      onNoSpeech={() => {
+                        dropEmptyVoiceBubble(aiMode);
+                        setLiveCaption("");
+                        setListenToken((n) => n + 1);
+                      }}
                       onInterimTranscript={() => {}}
                       onBeforeStart={() => {
-                        setIsRecording(true);
                         setLiveCaption("正在聆听…");
                         upsertVoiceBubble(aiMode, "正在聆听…");
                       }}
                       onStatusChange={(s) => {
-                        setIsRecording(s === "recording");
                         if (s === "error") dropEmptyVoiceBubble(aiMode);
                       }}
                       onError={(err) => {
                         console.error("Voice error:", err);
-                        setIsRecording(false);
                         dropEmptyVoiceBubble(aiMode);
                       }}
                     />
-                    <p className="min-w-0 text-sm text-[#F2EDE5]">
-                      {isRecording ? "正在听你说…" : "点一下说话，我会用声音回答"}
-                    </p>
                   </div>
                 </>
               )}
             </div>
-            <p className="mt-2 text-[10px] text-[#6B6578]">
-              {inputKind === "talk"
-                ? "说完一句，我会用声音接话。打字请切回「文字」。"
-                : "打字发送。想听声音，切到「对话」。"}
-            </p>
+            {inputKind === "text" ? (
+              <p className="mt-2 text-[10px] text-[#6B6578]">打字发送。语音请切到「对话」。</p>
+            ) : null}
           </div>
         </>
       )}

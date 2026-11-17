@@ -33,7 +33,7 @@ Purpose: ultra-compact context for agents before coding.
     - **初始人设血缘**：必须来自档案 `ideal_partner_profile`（可补描述/照片）；禁止无关模板人设；no match scoring
     - **v1 根据照片**：上传照片 → COS/MinIO 公开 URL 存 `photo_url` → UI 作虚拟人头像 + system prompt 注明外貌参考（非真人/非换脸视频）；SSE 对话复用 `/ideal-girlfriend/chat`
   - iOS AI Tab / ha2 mini: 无右上角「通话」全屏入口；composer = 输入 + 麦 + 发送；下方全局 陪聊|倾听（均可文字+语音）；识别过程写入对话区用户气泡
-  - **开麦策略**：**所有客户端**（iOS / ha web / ha2 web / root+ha2 小程序）= 仅用户点麦克风才开始听（进 AI Tab / 切 陪聊|倾听 / 回合结束 / overlay 打开均不自动开麦）。全屏「通话」overlay 亦同：打开后 idle，点麦才收音。
+  - **开麦策略**：进页面、切文字、未进入语音会话时不开麦。用户点进 ha2「语音对话」或 AI Tab「对话」后麦克风一直开着：停一下就送出，用户开口会打断助手，直到结束。其它客户端的单次点麦不变。
   - Root mini: 文字，或「对话」（一次录音 → 当前模式聊天 → `POST /ai/text-to-speech` 豆包音色）。不要语音转文字输入。iOS AI Tab inline：优先 SAUC 流式 ASR，失败再回退文件 ASR
   - ha2 mini (`projects/miniprogram`): WechatSI 短 chunk 渐进字幕进用户气泡；用已授权真实 AppID
 - **ha2 web TTS**: Doubao speakers + gender-opposite (`speakerForUserGender`: 男→维维 / 女→云舟); client keeps iOS `*_jupiter_bigtts` ids, `/api/tts` maps to HTTP `*_uranus_bigtts`; browser TTS opt-in only (`allowBrowserFallback`)

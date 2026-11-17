@@ -5,7 +5,7 @@ import { ArrowLeft, Mic, Type, Check, Loader2, AudioLines } from "lucide-react";
 import { apiPath } from "@/lib/base-path";
 import { MessageList } from "@/components/message-list";
 import { CognitiveTags } from "@/components/cognitive-tags";
-import { VoiceInput, type Status as VoiceStatus } from "@/components/voice-input";
+import { VoiceInput, primeMicAudio, type Status as VoiceStatus } from "@/components/voice-input";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { ConversationProgress } from "@/components/conversation-progress";
 import { playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
@@ -79,8 +79,19 @@ export function ChatStep({
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const messagesRef = useRef<Message[]>(initialMessages);
   const [voiceStage, setVoiceStage] = useState(false);
+  const [listenToken, setListenToken] = useState(0);
   const [cards, setCards] = useState<CognitiveCard[]>(initialCognitiveCards);
   const [aiState, setAiState] = useState<AIState>("idle");
+  const voiceStageRef = useRef(false);
+  const aiStateRef = useRef<AIState>("idle");
+  const aiEpochRef = useRef(0);
+  const markAi = useCallback((next: AIState, epoch: number) => {
+    if (epoch !== aiEpochRef.current) return;
+    aiStateRef.current = next;
+    setAiState(next);
+    if (next !== "idle" || !voiceStageRef.current) return;
+    setListenToken((n) => n + 1);
+  }, []);
   const [inputMode, setInputMode] = useState<InputMode>("voice");
   const [draft, setDraft] = useState("");
   const [finishing, setFinishing] = useState(false);
@@ -99,6 +110,7 @@ export function ChatStep({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
+  const [userTalking, setUserTalking] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [highlightedDims, setHighlightedDims] = useState<Set<CognitiveDimension>>(
     new Set()
@@ -188,17 +200,19 @@ export function ChatStep({
       ...ms,
       { id, role: "assistant", content: greeting, timestamp: Date.now() },
     ]);
-    setAiState("speaking");
+    const epoch = ++aiEpochRef.current;
+    markAi("speaking", epoch);
     try {
       await playTTS(greeting);
     } finally {
-      setAiState("idle");
+      markAi("idle", epoch);
     }
-  }, [profile.nickname]);
+  }, [profile.nickname, markAi]);
 
   // ===== LLM 流式对话 =====
   const streamAssistantReply = useCallback(
     async (history: Message[]) => {
+      const epoch = ++aiEpochRef.current;
       const id = makeId("a");
       setMessages((ms) => {
         const created: Message = {
@@ -212,7 +226,7 @@ export function ChatStep({
         messagesRef.current = next;
         return next;
       });
-      setAiState("thinking");
+      markAi("thinking", epoch);
 
       const covered = inferCoveredFromMessages(history);
       const payload = {
@@ -237,7 +251,7 @@ export function ChatStep({
         if (!res.ok || !res.body) {
           throw new Error(`LLM 调用失败: ${res.status}`);
         }
-        setAiState("speaking");
+        markAi("speaking", epoch);
         await readSseJson(res.body, (event) => {
           if (controller.signal.aborted) return;
           const failure = sseEventError(event);
@@ -295,11 +309,11 @@ export function ChatStep({
           streamingMsgIdRef.current = null;
           setIsStreaming(false);
         }
-        setAiState("idle");
+        markAi("idle", epoch);
       }
       return buffer;
     },
-    [profile.nickname]
+    [profile.nickname, markAi]
   );
 
   const scheduleHideHighlight = useCallback(
@@ -515,11 +529,14 @@ export function ChatStep({
   // ===== TTS 播放（豆包 iOS 音色；性别对调） =====
   const playTTS = useCallback(
     async (text: string) => {
+      const epoch = aiEpochRef.current;
       await playHa2Tts(text, {
         apiPath,
         audioRef,
         voice: speakerForUserGender(profile.gender),
+        shouldContinue: () => epoch === aiEpochRef.current,
       });
+      if (epoch !== aiEpochRef.current) stopAllPlayback(audioRef);
     },
     [profile.gender],
   );
@@ -553,6 +570,7 @@ export function ChatStep({
     // 1) 停止正在播放的 TTS 音频
     stopAllPlayback(audioRef);
     // 2) 中断 LLM 流式请求（如果有）
+    aiEpochRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
     streamingMsgIdRef.current = null;
@@ -563,8 +581,8 @@ export function ChatStep({
     messagesRef.current = kept;
     setMessages(kept);
     // 3) 立即把状态拉回 idle，避免后续连锁触发新的 TTS
-    setAiState("idle");
-  }, []);
+    markAi("idle", aiEpochRef.current);
+  }, [markAi]);
 
   const sendDraft = useCallback(() => {
     const text = draft.trim();
@@ -718,13 +736,18 @@ export function ChatStep({
             <button
               type="button"
               disabled={finishing}
-              onClick={() => setVoiceStage(true)}
-              className="flex flex-col items-center gap-1.5"
+              aria-label="进入语音对话"
+              onClick={() => {
+                primeMicAudio();
+                voiceStageRef.current = true;
+                aiEpochRef.current += 1;
+                stopAllPlayback(audioRef);
+                markAi("idle", aiEpochRef.current);
+                setVoiceStage(true);
+              }}
+              className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-primary/15 text-primary"
             >
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 text-primary">
-                <Mic className="h-5 w-5" />
-              </span>
-              <span className="text-[11px] text-muted-foreground">点击麦克风，进入对话</span>
+              <Mic className="h-6 w-6" />
             </button>
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-2 pr-11">
@@ -815,6 +838,7 @@ export function ChatStep({
             <button
               type="button"
               onClick={() => {
+                voiceStageRef.current = false;
                 stopAllPlayback(audioRef);
                 setVoiceStage(false);
               }}
@@ -825,26 +849,38 @@ export function ChatStep({
           </div>
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5">
             <AIAura
-              size={168}
+              size={220}
               state={
-                voiceStatus === "recording" || voiceStatus === "requesting"
+                userTalking || voiceStatus === "requesting"
                   ? "listening"
                   : aiState === "thinking"
                     ? "thinking"
                     : aiState === "speaking"
                       ? "speaking"
-                      : "idle"
+                      : "listening"
               }
             />
-            <p className="max-h-[30%] max-w-sm overflow-y-auto text-center text-lg leading-relaxed text-[#F2EDE5]">
-              {aiState === "thinking"
-                ? "我在想怎么接你这句话…"
-                : [...messages].reverse().find((m) => m.role === "assistant" && m.content.trim())
-                    ?.content || "点一下麦，直接跟我说。我会开口回答。"}
-            </p>
+            {(() => {
+              const spoken = [...messages]
+                .reverse()
+                .find((m) => m.content.trim() && m.content !== "正在聆听…")?.content;
+              return spoken ? (
+                <p className="max-h-[24%] max-w-sm overflow-y-auto text-center text-lg leading-relaxed text-[#F2EDE5]">
+                  {spoken}
+                </p>
+              ) : null;
+            })()}
             <VoiceInput
               disabled={finishing}
               autoStart={false}
+              continuous
+              chrome={false}
+              listenToken={listenToken}
+              assistantSpeaking={aiState === "speaking"}
+              onSpeechStart={() => {
+                setUserTalking(true);
+                if (aiStateRef.current !== "idle") interruptAssistant();
+              }}
               onBeforeStart={() => {
                 stopAllPlayback(audioRef);
                 upsertVoiceBubble("正在聆听…", true);
@@ -852,9 +888,14 @@ export function ChatStep({
               onInterimTranscript={(text) => {
                 upsertVoiceBubble(text || "正在聆听…", true);
               }}
-              onTranscript={(text) =>
-                void handleUserMessage(text, { reuseVoiceBubble: true })
-              }
+              onTranscript={(text) => {
+                setUserTalking(false);
+                void handleUserMessage(text, { reuseVoiceBubble: true });
+              }}
+              onNoSpeech={() => {
+                dropEmptyVoiceBubble();
+                setListenToken((n) => n + 1);
+              }}
               onStatusChange={(s) => {
                 setVoiceStatus(s);
                 if (s === "error") dropEmptyVoiceBubble();
@@ -863,11 +904,6 @@ export function ChatStep({
                 dropEmptyVoiceBubble();
               }}
             />
-            <p className="text-center text-xs text-[#9C95A8]">
-              {voiceStatus === "recording"
-                ? "再说一次，这句就说完了"
-                : "说完一句，我会用声音接话。可以一直聊。"}
-            </p>
           </div>
         </div>
       )}

@@ -16,7 +16,7 @@
 | UI 库 | React 19 + TypeScript 5 | 组件化、类型安全 |
 | 样式 | Tailwind CSS 4 + 自定义 design tokens | 主题化、暗色优先 |
 | 组件 | shadcn/ui（Radix UI 内核） | Button、Card、Dialog 等基础组件 |
-| LLM | `coze-coding-dev-sdk` / `doubao-seed-2-0-lite-260215` | 对话流、洞察提取、结构化总结 |
+| LLM | `coze-coding-dev-sdk` / `DOUBAO_LLM_MODEL`（默认 `doubao-seed-2-0-pro-260215`） | 对话流、洞察提取、结构化总结 |
 | 语音 | 同上 SDK（TTS / ASR） | 文字→语音、语音→文字 |
 | 数据库 | Supabase + Drizzle ORM | 持久化会话、消息、画像 |
 | 包管理 | pnpm（必须） | 沙箱强制 |
@@ -119,7 +119,7 @@ pnpm start   # 或 coze start
 ### 1. `POST /api/llm/chat` — 流式对话
 - 请求：`{ system?: string, messages: ChatMessage[] }`
 - 响应：`text/event-stream` (SSE)，逐步吐出 LLM 输出
-- 模型：`doubao-seed-2-0-lite-260215`
+- 模型：`DOUBAO_LLM_MODEL`（默认 `doubao-seed-2-0-pro-260215`）
 - 用途：Chat 步骤中 AI 回应用户的追问
 
 ### 2. `POST /api/llm/insight` — 实时认知标签提取

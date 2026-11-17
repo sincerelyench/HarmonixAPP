@@ -60,6 +60,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Prevention:
   - use `DOUBAO_BASE_URL` + `DOUBAO_API_KEY` for chat/embedding only
   - use `DOUBAO_LLM_MODEL` and `DOUBAO_EMBEDDING_MODEL` with `DOUBAO_EMBEDDING_DIM=2048`
+  - ha2 `/api/llm/chat|insight|summary` must call `getDoubaoChatModel()` (`DOUBAO_LLM_MODEL`, default `doubao-seed-2-0-pro-260215`). Do not hardcode `doubao-seed-2-0-lite-260215` or `doubao-seed-2-0-mini-260215`: Ark returns `InvalidEndpoint.ClosedEndpoint` and the chat bubble stays empty /「暂时无法回复」
   - use `DOUBAO_SPEECH_*` for `/ai/speech-to-text`
   - use `DOUBAO_REALTIME_*` for `/voice/*` `companion` / `onboarding`
   - use `DOUBAO_SAUC_ASR_*` for `/voice/*` `listening_record`
@@ -125,8 +126,9 @@ If a task conflicts with these docs, update docs first or document exception in 
   - 「我说完了」 must keep the session open for AI-led turns (onboarding realtime: Doubao `EndASR`; listening_record: accumulate → `/voice/text-turn` reflection)
   - In full-screen `VoiceChatView` continuous modes (`onboarding` / realtime `listening_record`), hide the secondary composer mic; exit only via close control
   - iOS AI Tab / ha2 mini: keep composer mic (输入+麦+发送) + global 陪聊|倾听; no header「通话」overlay; recognition text goes into the chat user bubble
-  - **Mini / all-client mic**: **禁止**进 AI Tab / 切 陪聊|倾听 / 回合后 / overlay 打开自动开麦；仅点麦克风才听（iOS、ha web、ha2 web、root+ha2 mini 一致）
-  - Web：通话 / 倾听 overlay 打开后保持 idle，点麦才收音；ha2 web inline VoiceInput 必须 `autoStart={false}`；do not use Doubao realtime WS on ha2 web composer
+  - **Mini / all-client mic**: **禁止**进 AI Tab / 切文字 / 页面打开时自动开麦。用户点麦克风或点「对话」才进入听。
+  - **ha2 web 连续对话**：点麦克风进入全屏语音后，麦克风一直开着，直到「结束」。停顿约 0.7 秒就送出这一句；助手正在说时，用户开口要打断播放再听。不是我说一句、你说一句、再点一次。进入那一下要 `primeMicAudio()`，会话内复用同一条麦克风流和已 resume 的 AudioContext；VAD 用电平 RMS，助手出声时抬高打断门槛，避免扬声器回声把自己掐掉。语音页不放「说完再点」一类提示。
+  - Web：未进入上述会话时保持 idle；ha2 web 普通入口仍 `autoStart={false}`；do not use Doubao realtime WS on ha2 web composer
   - Web / mini program inline voice do not use Doubao realtime WS; use ASR + chat or `/voice/session/open` + `/voice/text-turn`, and still keep the session open after 「我说完了」
   - iOS AI Tab inline mic: prefer SAUC streaming ASR (live partials in chat bubble; bootstrap via `listening_record`); do not attach Doubao realtime duplex WS to the composer. On SAUC failure, fall back to file ASR with honest「正在聆听…」
   - `listening_record` text-turn must stream summarize + deepened-understanding + feedback (not empty / no-reply)

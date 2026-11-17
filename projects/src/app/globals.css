@@ -207,6 +207,37 @@ body {
   animation: hp-waveform 0.9s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
+/* Conversation icon: speaking bounces; listening spins a ring around a still mark. */
+@keyframes hp-icon-speak {
+  0%, 100% { transform: translateY(0) scale(1); }
+  38% { transform: translateY(-4px) scale(1.07); }
+  68% { transform: translateY(1px) scale(0.98); }
+}
+
+@keyframes hp-icon-listen-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.hp-icon-speak {
+  animation: hp-icon-speak 0.85s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.hp-icon-listen-ring {
+  border: 1.5px solid transparent;
+  border-top-color: rgba(245, 201, 168, 0.95);
+  border-right-color: rgba(155, 127, 232, 0.55);
+  animation: hp-icon-listen-spin 2.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hp-icon-speak,
+  .hp-icon-listen-ring {
+    animation: none;
+  }
+}
+
 /* 隐藏滚动条但保留功能（触控仍可滑） */
 .hp-no-scrollbar::-webkit-scrollbar { display: none; }
 .hp-no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }

@@ -21,7 +21,7 @@ import uuid
 from collections.abc import AsyncGenerator
 from datetime import datetime, timedelta, timezone
 from time import perf_counter, time
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -964,13 +964,16 @@ class ImprovementCoachService:
 
     async def _stream_with_messages(self, messages: list[dict[str, str]]) -> AsyncGenerator[str, None]:
         try:
-            stream_response = await llm_service._client.chat.completions.create(
-                model=llm_service._require_model(),
-                messages=messages,  # type: ignore[arg-type]
-                max_tokens=500,
-                temperature=0.75,
-                top_p=0.9,
-                stream=True,
+            stream_response = cast(
+                AsyncGenerator[Any, None],
+                await llm_service._client.chat.completions.create(
+                    model=llm_service._require_model(),
+                    messages=messages,  # type: ignore[arg-type]
+                    max_tokens=500,
+                    temperature=0.75,
+                    top_p=0.9,
+                    stream=True,
+                ),
             )
             async for chunk in stream_response:
                 delta = chunk.choices[0].delta if chunk.choices else None
@@ -1197,12 +1200,15 @@ class ImprovementCoachService:
             raise ValueError("IMPROVEMENT_AI_UNAVAILABLE")
 
         growth_plan = [str(x).strip() for x in (data.get("growth_plan") or []) if str(x).strip()]
-        modules = data.get("modules") if isinstance(data.get("modules"), list) else []
-        raw_tasks = data.get("tasks") if isinstance(data.get("tasks"), list) else []
+        modules_value = data.get("modules")
+        tasks_value = data.get("tasks")
+        outcomes_value = data.get("expected_outcomes")
+        modules = modules_value if isinstance(modules_value, list) else []
+        raw_tasks = tasks_value if isinstance(tasks_value, list) else []
         opening = str(data.get("opening_coach_message") or "").strip()
         rationale = str(data.get("rationale") or "").strip()
         how_to_execute = str(data.get("how_to_execute") or "").strip()
-        raw_outcomes = data.get("expected_outcomes") if isinstance(data.get("expected_outcomes"), list) else []
+        raw_outcomes = outcomes_value if isinstance(outcomes_value, list) else []
         expected_outcomes = [str(x).strip() for x in raw_outcomes if str(x).strip()][:5]
 
         if not growth_plan:

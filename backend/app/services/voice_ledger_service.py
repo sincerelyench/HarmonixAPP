@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import cast
 from uuid import uuid4
 
 from sqlalchemy import desc, select
@@ -87,7 +88,7 @@ class VoiceLedgerService:
             desc(VoiceSession.last_ingested_at),
             desc(VoiceSession.started_at),
         )
-        return await db.scalar(stmt.limit(1))
+        return cast(VoiceSession | None, await db.scalar(stmt.limit(1)))
 
     async def reactivate_session(
         self,

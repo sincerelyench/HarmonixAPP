@@ -1,6 +1,7 @@
 import json
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
+from typing import Literal, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -156,10 +157,16 @@ class ChatService:
             .order_by(Conversation.created_at.desc(), Conversation.id.desc())
             .limit(20)
         )
-        messages = [
-            ChatMessageItem(role=row.role, content=row.content)
-            for row in reversed(list(rows))
-        ]
+        messages: list[ChatMessageItem] = []
+        for row in reversed(list(rows)):
+            if row.role not in ("user", "assistant", "system"):
+                continue
+            messages.append(
+                ChatMessageItem(
+                    role=cast(Literal["user", "assistant", "system"], row.role),
+                    content=row.content,
+                )
+            )
         await cache_set_json(
             cache_key,
             [item.model_dump() for item in messages],

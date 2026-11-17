@@ -3,6 +3,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from urllib.parse import urlparse
+from typing import cast
 from uuid import uuid4
 
 from minio import Minio
@@ -265,7 +266,10 @@ class VerificationService:
     async def get_document(
         self, db: AsyncSession, doc_id: int
     ) -> UserDocument | None:
-        return await db.scalar(select(UserDocument).where(UserDocument.id == doc_id))
+        return cast(
+            UserDocument | None,
+            await db.scalar(select(UserDocument).where(UserDocument.id == doc_id)),
+        )
 
     async def get_presigned_url(
         self,

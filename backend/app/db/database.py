@@ -33,7 +33,10 @@ async def init_db() -> None:
     async with engine.begin() as conn:
         await conn.execute(text("SELECT 1"))
         raw_conn = await conn.get_raw_connection()
-        await raw_conn.driver_connection.execute(_SCHEMA_SQL)
+        driver = raw_conn.driver_connection
+        if driver is None:
+            raise RuntimeError("database driver connection unavailable")
+        await driver.execute(_SCHEMA_SQL)
 
 
 async def close_db() -> None:

@@ -12,7 +12,6 @@ import {
   purchaseBillingAction,
   purchaseBillingPlan,
 } from "../api/match";
-import type { MatchItem } from "../api/match";
 import { MatchCard } from "../components/MatchCard";
 import { ReceivedInterestsPage } from "./ReceivedInterests";
 import { useAppStore } from "../store/app";
@@ -102,7 +101,10 @@ export function MatchesPage() {
     onError: (error) => pushToast("error", (error as Error).message),
   });
 
-  const rawMatches: MatchItem[] = result.data?.matches ?? [];
+  const rawMatches = useMemo(
+    () => result.data?.matches ?? [],
+    [result.data?.matches],
+  );
   const fresh = useMemo(
     () => rawMatches.filter((m) => !m.confirmed_by_me && !m.declined_by_me),
     [rawMatches],

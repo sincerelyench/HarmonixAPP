@@ -6,11 +6,12 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 - Public `project.config.json` uses `touristappid`；真实 AppID 写在 `project.private.config.json`（与根包约定一致）。
 - `app.json` 已声明 `plugins.WechatSI`（`wx069ba97219f66d99` @ `0.3.5`）供陪聊/倾听 **interim 流式字幕**。须用已在公众平台授权该插件的真实 AppID（`project.private.config.json`）打开；`touristappid` 未授权时会启动失败，可临时去掉 plugins 调试。
 - API base (`projects/miniprogram/config.ts`):
-  - **develop / trial / release 默认** `https://yqchen.blog/ha2/api`
+  - **develop / trial / release 默认** Harmonix FastAPI `http://8.216.53.29/ha/api/v1`
   - **本机** `http://127.0.0.1:5001/api`（设置页「使用本机」或 `ha2_api_base`）
   - override: `wx.setStorageSync('ha2_api_base', ...)` 或「我的 → 设置」
-  - 正式发布须在公众平台配置 request 合法域名 `yqchen.blog`。DevTools 走本机 HTTP 时勾选「不校验合法域名」。
+  - 已存的 `http://8.216.53.29/ha2/api` 与 `:9000/ha2/api` 会改写成上述 FastAPI 默认。DevTools 走本机 HTTP 时勾选「不校验合法域名」。
   - 本机 `/api/llm/chat` 若 webpack 下 500（`__webpack_require__.add`）：`HA2_USE_TURBOPACK=1 pnpm dev`。
+  - 小程序请求路径仍是 ha2 名称（`/llm/chat`、`/auth/login` 等），不是 FastAPI 的 `/companion/chat`。FastAPI 探活：`GET /ha/api/v1/system/health/llm`。
 - Auth uses login/register `token` + Bearer / `X-Ha2-Session` (cookie still used by web).
 - See `projects/miniprogram/README.md` for pages, gaps (no Doubao duplex), and demo login `111@111` / `111111`.
 
@@ -49,12 +50,12 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 - App dir: `/opt/harmonix-ha2` · unit: `harmonix-ha2.service` · loopback `127.0.0.1:15000`
 - nginx `location /ha2` in `/etc/nginx/conf.d/ipitch.conf` (must stay **before** iPitch `location /`)
 - Postgres DB `ha2` (native, not Docker) · Redis `127.0.0.1:6379`
-- Public URL：小程序默认 `https://yqchen.blog/ha2/api`；东京直连 `http://8.216.53.29/ha2/api`（nginx :80）；`:9000/ha2/api` 仍可用
+- Public URL：小程序默认 `http://8.216.53.29/ha/api/v1`（FastAPI）。ha2 Next 仍在 `http://8.216.53.29/ha2/api`（nginx :80）与 `:9000/ha2/api`；`https://yqchen.blog/ha2/api` 不再是小程序默认。
 - nginx `:9000`：`/ha2` → ha2 `:15000`；`/` → Keel `127.0.0.1:19000`（Keel 不再直接绑 `0.0.0.0:9000`）
 - nginx `:80`：`/ha2` → ha2 `:15000`；`/ha/api/` → Harmonix FastAPI `:18000`；`/ha/` → 静态 `frontend/dist`；`/` → iPitch `127.0.0.1:8000`
 - Harmonix FastAPI：`/opt/harmonix-ha` · unit `harmonix-backend.service` · loopback `127.0.0.1:18000` · DB `harmonix` · Redis db `1`
 - Public `/ha`：`http://8.216.53.29/ha/` （Web）；`http://8.216.53.29/ha/api/v1` （API）；`:9000` 上同样挂了 `/ha` 与 `/ha/api/`
-- Mini 默认走 `https://yqchen.blog/ha2/api`。本机：设置页「使用本机」
+- Mini 默认走 `http://8.216.53.29/ha/api/v1`。本机：设置页「使用本机」
 - Do not bind ha2 / Harmonix FastAPI to host `:8000` / `:9001` (iPitch / Caddy).
 
 ## TTS timbre
@@ -121,4 +122,4 @@ Demo：用非 `111@111` 进合拍 → 确认感兴趣看「已表达」；「收
 - 心动对话：`pages/crush-chat` / web `/crush/[id]` 读写 `/crush/conversation`；AI 工具箱经 `/llm/chat` 只写入草稿，不自动发送、不冒充对方。
 - **Gap vs Harmonix root**：ha2 crush 用本地 `interested|mutual` + `/api/crush*`，不是 FastAPI `matches.status=heartbeat` / `/heartbeat/*`。根小程序 `miniprogram/pages/chat` 才是正式 heartbeat 客户端。
 
-This package is **separate** from the Harmonix root `miniprogram/` (which talks to FastAPI `/ha/api/v1`).
+This package is **separate** from the Harmonix root `miniprogram/`. Its default base is the same FastAPI origin `http://8.216.53.29/ha/api/v1`, but request paths stay the ha2 names (`/llm/chat`, `/crush`, …), not the root mini's `/companion/chat` and `/heartbeat/*`.

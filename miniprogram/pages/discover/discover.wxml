@@ -1,7 +1,7 @@
 <view class="page-root">
 
   <!-- Main AI Tab surface -->
-  <view class="main-bg" wx:if="{{!voiceOpen}}">
+  <view class="main-bg">
 
     <view class="top-nav" style="padding-top: {{statusBarHeight}}px">
       <view class="top-nav-inner">
@@ -10,18 +10,6 @@
           <text class="top-nav-subtitle">{{greeting}} · {{llmStatus}}</text>
         </view>
         <view class="top-nav-actions">
-          <view
-            wx:if="{{aiMode !== 'plan' && aiMode !== 'ideal_girlfriend'}}"
-            class="call-btn"
-            bindtap="onOpenVoiceCall"
-            aria-role="button"
-            aria-label="通话"
-          >
-            <view class="icon-phone call-btn-icon">
-              <view class="icon-phone-body"></view>
-              <view class="icon-phone-ear"></view>
-            </view>
-          </view>
           <view wx:if="{{aiMode === 'companion'}}" class="top-icon-btn" bindtap="onHistoryOpen" aria-role="button" aria-label="历史对话">
             <text class="top-icon-label">历史</text>
           </view>
@@ -304,7 +292,7 @@
         <!-- Companion empty topics -->
         <view wx:if="{{aiMode === 'companion' && chatMessages.length === 0}}" class="empty-block">
           <text class="empty-title">把今天真实的状态说出来</text>
-          <text class="empty-sub">可以直接打字，或点右上角「通话」进入陪聊模式；需要倾听记录时点输入栏旁入口。</text>
+          <text class="empty-sub">可以直接打字，或切到「对话」，按住跟我说，我会用声音回答。</text>
           <view wx:if="{{topicsLoading}}" class="topics-skeleton">
             <view class="skeleton-row"></view>
             <view class="skeleton-row"></view>
@@ -354,8 +342,8 @@
         <view id="chat-bottom" style="height: 1rpx;"></view>
       </scroll-view>
 
-      <!-- Composer -->
-      <view class="composer">
+      <!-- Composer: text, or a spoken turn that the assistant answers aloud -->
+      <view class="composer" wx:if="{{inputKind === 'text'}}">
         <input
           class="composer-input"
           type="text"
@@ -367,24 +355,31 @@
           disabled="{{chatStreaming}}"
         />
         <view
-          wx:if="{{aiMode === 'companion'}}"
           class="composer-icon-btn"
-          bindtap="onOpenListening"
+          bindtap="onEnterTalk"
           aria-role="button"
-          aria-label="倾听记录"
+          aria-label="对话"
         >
-          <view class="icon-mic composer-mic-icon">
-            <view class="icon-mic-capsule"></view>
-            <view class="icon-mic-arc"></view>
-            <view class="icon-mic-stem"></view>
-            <view class="icon-mic-base"></view>
-          </view>
+          <text class="composer-kind">对话</text>
         </view>
         <view
           class="composer-send {{(!chatDraft || chatStreaming) ? 'composer-send--disabled' : ''}}"
           bindtap="onChatSend"
         >
           <text>➤</text>
+        </view>
+      </view>
+      <view class="composer" wx:else>
+        <view class="composer-icon-btn" bindtap="onLeaveTalk" aria-role="button" aria-label="改用文字">
+          <text class="composer-kind">文字</text>
+        </view>
+        <view
+          class="talk-hold {{talkPhase === 'listening' ? 'talk-hold--live' : ''}}"
+          bindtouchstart="onTalkStart"
+          bindtouchend="onTalkEnd"
+          bindtouchcancel="onTalkCancel"
+        >
+          <text>{{talkPhase === 'listening' ? '松开，我来回答' : talkPhase === 'thinking' ? '我在听你说完…' : talkPhase === 'speaking' ? '我在说…' : '按住，直接跟我说'}}</text>
         </view>
       </view>
     </block>
@@ -413,70 +408,6 @@
       <view class="new-session-btn" bindtap="onNewSession">
         <text>+ 开始新对话</text>
       </view>
-    </view>
-  </view>
-
-  <!-- Voice overlay -->
-  <view wx:if="{{voiceOpen}}" class="voice-overlay-page">
-    <view class="voice-top" style="padding-top: {{statusBarHeight}}px">
-      <view class="voice-close" bindtap="onVoiceClose"><text>关闭</text></view>
-      <view class="voice-titles">
-        <text class="voice-title">{{voiceTitle}}</text>
-        <text class="voice-hint">{{voiceHint}}</text>
-      </view>
-      <view style="width: 96rpx;"></view>
-    </view>
-    <scroll-view class="voice-messages" scroll-y>
-      <view
-        wx:for="{{voiceMessages}}"
-        wx:key="id"
-        class="msg-row {{item.from === 'user' ? 'msg-row--user' : 'msg-row--ai'}} {{item.streaming ? 'msg-row--streaming' : ''}}"
-      >
-        <view class="msg-bubble {{item.from === 'user' ? 'msg-bubble--user' : 'msg-bubble--voice-ai'}} {{item.streaming ? 'msg-bubble--streaming' : ''}}">
-          <text>{{item.text || (item.from === 'user' ? '正在聆听…' : '…')}}</text>
-        </view>
-      </view>
-    </scroll-view>
-    <view wx:if="{{coverageTip}}" class="coverage-tip coverage-tip--voice">
-      <text>✧ {{coverageTip}}</text>
-    </view>
-    <view class="voice-controls">
-      <view
-        wx:if="{{voiceContinuous}}"
-        class="voice-orb {{voiceListening ? 'voice-orb--live' : ''}}"
-        bindtap="onVoiceMicTap"
-        aria-role="button"
-        aria-label="{{voiceListening ? '正在聆听' : '开始语音输入'}}"
-      >
-        <view class="icon-mic voice-orb-mic">
-          <view class="icon-mic-capsule"></view>
-          <view class="icon-mic-arc"></view>
-          <view class="icon-mic-stem"></view>
-          <view class="icon-mic-base"></view>
-        </view>
-      </view>
-      <view
-        wx:if="{{voiceContinuous}}"
-        class="finished-btn {{voiceBusy || !voiceListening ? 'finished-btn--disabled' : ''}}"
-        bindtap="onFinishedSpeaking"
-      >
-        <text>我说完了</text>
-      </view>
-      <view
-        wx:if="{{!voiceContinuous}}"
-        class="voice-orb {{voiceListening ? 'voice-orb--live' : ''}}"
-        bindtap="onVoiceMicTap"
-        aria-role="button"
-        aria-label="{{voiceListening ? '结束语音输入' : '开始语音输入'}}"
-      >
-        <view class="icon-mic voice-orb-mic">
-          <view class="icon-mic-capsule"></view>
-          <view class="icon-mic-arc"></view>
-          <view class="icon-mic-stem"></view>
-          <view class="icon-mic-base"></view>
-        </view>
-      </view>
-      <text wx:if="{{voiceContinuous}}" class="voice-note">点麦克风开始；「我说完了」后助手会总结反馈，不会退出</text>
     </view>
   </view>
 

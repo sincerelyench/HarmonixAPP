@@ -174,7 +174,7 @@ Canonical AI surface: `UnifiedChatView` inside `MainTabShellView` (tab “专属
 - **Mic start**: **all clients** — only the mic button starts listening. Mode enter / voice-kind switch / after-turn resume / overlay open stay silent (`autoStart={false}` on ha2 web VoiceInput). Full-screen「通话」overlay (ha web / root mini) also waits for an explicit mic tap.
 - 陪聊: text or one voice take → immediate `onboard-chat` / `companion/chat` reply on the same page.
 - 倾听: voice accumulates into a streaming user bubble; 「我说完了」 (or text send) → `listening_record` `open` + `/voice/text-turn` reflection streamed into the same transcript.
-- Live speech shows in the **conversation user bubble** (iOS AI Tab: SAUC streaming partials when configured, else honest「正在聆听…」until file ASR final; WeChat mini root+ha2: WechatSI ~3s chunks into the same bubble).
+- Live speech shows in the **conversation user bubble** (iOS AI Tab: SAUC streaming partials when configured, else honest「正在聆听…」until file ASR final; ha2 mini: WechatSI ~3s chunks into the same bubble). Root mini does not show live captions; 对话 sends one finished take, then plays Doubao TTS.
 - Doubao realtime handshake remains in `VoiceChatView` for Onboarding「进入语音」and related entry points — do not regress StartConnection sequence.
 
 **AI 倾听模式（onboarding `VoiceChatView`）UX:**
@@ -246,7 +246,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 - User may explicitly request mini program work (overrides default “ignore miniprogram”).
 - Native Harmonix mini program lives under `miniprogram/` (TypeScript, custom tab bar). ha2 port: `projects/miniprogram/`.
 - AI Tab three modes + 倾听/陪聊 voice overlays are on `pages/discover/` (see `docs/miniprogram-ai-tab.md`).
-- API base (`miniprogram/config.ts`): **develop 默认** `http://127.0.0.1:8000/ha/api/v1`；trial/release 用东京 CVM `http://8.216.53.29/ha/api/v1`。可用 `wx.setStorageSync('harmonix_api_base', ...)` 覆盖。DevTools 须「不校验合法域名」。历史域名 `https://yqchen.blog` 若 ICP 未备案会被拦截。
+- API base (`miniprogram/config.ts`): develop / trial / release 默认 `https://yqchen.blog/ha/api/v1`（微信合法域名只能是 HTTPS 域名，不能是 `http://8.216.53.29`）。本机仅在 `wx.setStorageSync('harmonix_api_base', 'http://127.0.0.1:8000/ha/api/v1')` 时使用，并勾选「不校验合法域名」。
 - Open `miniprogram/` (root Harmonix) or `projects/` (ha2) in DevTools; public `appid` is `touristappid`, real AppID goes in `project.private.config.json` (do not use invalid `__LOCAL_WECHAT_APPID__`).
 - Root + ha2 `app.json` include `plugins.WechatSI` after MP authorization; open with real AppID in `project.private.config.json`. Do **not** declare the plugin on unauthorized / tourist AppIDs — DevTools will refuse to start.
 - Mini program tab mode (**temporary dual middle**, custom tab bar, 4 visible entries):
@@ -255,7 +255,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
   - After both-side confirm → `wx.switchTab` to 心动; do not auto-bounce between 合拍/心动 on show.
   - `pages/chat` must use real heartbeat APIs (not `/chat/send-demo` or localStorage fake partner replies). AI toolbox fills draft only via `/heartbeat/{id}/ai-suggestions`.
 - Streaming uses `wx.request({ enableChunked: true })`; cancel via `requestTask.abort()` + abort-id guards.
-- Voice recording: prefer WechatSI short-chunk progressive captions into the chat user bubble when plugin available; else `wx.getRecorderManager` → `POST /ai/speech-to-text` (root) or `/asr` (ha2) → chat / `/voice/text-turn`. Do not rely on `onRecognize` alone (broken on 0.3.5+).
+- Root mini (`miniprogram/`) composer is text **or** 对话. 对话 records one take, sends it through the current mode chat, then plays `POST /ai/text-to-speech` (Doubao; male→维维, female→云舟). It does **not** offer voice-to-text input or a listening overlay. ha2 mini still uses WechatSI short-chunk captions into the chat bubble, else file ASR.
 
 ### AI Tab parity matrix
 
@@ -294,7 +294,7 @@ make backend-test
 PYTHONPATH=backend .venv/bin/pytest backend/tests
 ```
 
-The `.venv` is at the repo root (created by `make backend-install`). Tests do **not** need any running service — they import the app module directly via `PYTHONPATH=backend`.
+The `.venv` is at the repo root (created by `make backend-install`). Tests do **not** need any running service. `backend/pyproject.toml` sets `pythonpath = ["."]` so `cd backend && pytest tests` (CI) can import `app`. From the repo root, `PYTHONPATH=backend` still works.
 
 ### Test file: `backend/tests/test_scoring.py`
 

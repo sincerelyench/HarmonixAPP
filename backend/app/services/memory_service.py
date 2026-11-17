@@ -449,7 +449,7 @@ async def _should_run_extraction(
         chars_since = char_count - state.get("last_char_count", 0)
         last_run_at = state.get("last_run_at", 0.0)
         time_since = time() - last_run_at
-        return (
+        return bool(
             chars_since >= _LISTENING_MIN_CHARS
             and time_since >= _EXTRACT_MIN_INTERVAL_SECONDS
         )
@@ -462,7 +462,7 @@ async def _should_run_extraction(
     last_run_at = state.get("last_run_at", 0.0)
     time_since = time() - last_run_at
 
-    return (
+    return bool(
         msgs_since >= _EXTRACT_MIN_NEW_MESSAGES
         and time_since >= _EXTRACT_MIN_INTERVAL_SECONDS
     )

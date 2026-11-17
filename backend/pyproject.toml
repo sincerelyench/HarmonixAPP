@@ -18,6 +18,9 @@ module = ["tests.*"]
 disallow_untyped_defs = false
 
 [tool.pytest.ini_options]
+# CI runs `pytest tests` from backend/ and does not set PYTHONPATH.
+# "." is the backend rootdir, so `import app` works in prepend and importlib modes.
+pythonpath = ["."]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [

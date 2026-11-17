@@ -105,11 +105,26 @@ declare const wx: {
   getWindowInfo?: () => WechatMiniprogram.WindowInfo
   getSystemInfoSync: () => WechatMiniprogram.SystemInfo
   getRecorderManager: () => WechatMiniprogram.RecorderManager
+  env: { USER_DATA_PATH: string }
+  createInnerAudioContext: () => {
+    src: string
+    play: () => void
+    stop: () => void
+    onEnded: (cb: () => void) => void
+    onError: (cb: () => void) => void
+  }
   getFileSystemManager: () => {
     readFile: (opts: {
       filePath: string
       encoding?: string
       success?: (res: { data: string | ArrayBuffer }) => void
+      fail?: (err: { errMsg: string }) => void
+    }) => void
+    writeFile: (opts: {
+      filePath: string
+      data: string | ArrayBuffer
+      encoding?: string
+      success?: () => void
       fail?: (err: { errMsg: string }) => void
     }) => void
   }

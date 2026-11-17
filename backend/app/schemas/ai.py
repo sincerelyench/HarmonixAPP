@@ -8,6 +8,11 @@ class SpeechToTextResponse(BaseModel):
     text: str
 
 
+class TextToSpeechRequest(BaseModel):
+    text: str
+    voice: str | None = None
+
+
 # ── Daily question ─────────────────────────────────────────────────────────────
 
 

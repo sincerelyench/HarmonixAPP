@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import cast
 from uuid import uuid4
 
 from sqlalchemy import delete, desc, func, select, update
@@ -58,7 +59,10 @@ class ConversationService:
         return session
 
     async def get_session(self, *, db: AsyncSession, session_id: str) -> AISession | None:
-        return await db.scalar(select(AISession).where(AISession.session_id == session_id))
+        return cast(
+            AISession | None,
+            await db.scalar(select(AISession).where(AISession.session_id == session_id)),
+        )
 
     async def list_sessions(
         self,
@@ -161,11 +165,14 @@ class ConversationService:
         session_id: str,
         turn_id: str,
     ) -> AITurn | None:
-        return await db.scalar(
-            select(AITurn).where(
-                AITurn.session_id == session_id,
-                AITurn.turn_id == turn_id,
-            )
+        return cast(
+            AITurn | None,
+            await db.scalar(
+                select(AITurn).where(
+                    AITurn.session_id == session_id,
+                    AITurn.turn_id == turn_id,
+                )
+            ),
         )
 
     @staticmethod

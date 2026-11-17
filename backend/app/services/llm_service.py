@@ -238,20 +238,6 @@ class LLMService:
         prev_bad_text: str | None = None
 
         for attempt in range(2):
-            messages = list(base_messages)
-            if attempt == 1 and prev_bad_text is not None:
-                messages = [
-                    *base_messages,
-                    {"role": "assistant", "content": prev_bad_text},
-                    {
-                        "role": "user",
-                        "content": (
-                            "Your previous output was invalid JSON. "
-                            "Reply with strictly valid JSON object only."
-                        ),
-                    },
-                ]
-
             try:
                 response = await self._client.chat.completions.create(
                     model=self._require_model(),

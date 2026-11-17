@@ -95,6 +95,18 @@ If a task conflicts with these docs, update docs first or document exception in 
   - default `allowBrowserFallback: false` in `playHa2Tts`
   - accept residual delta: realtime dialog jupiter vs HTTP uranus; web gender-opposite vs iOS picker default 维维
 
+### 5a5) Mistake: chat waits for the whole reply, then a whole mp3
+
+- Symptom: companion / onboard bubbles stay empty for most of a minute, then the full sentence appears at once; ha2 voice stays silent until the reply is finished and `/api/tts` returns a complete mp3.
+- Root cause (measured on `http://8.216.53.29`):
+  1. Seed 2.0 thinks before `delta.content`. The 30s stream timeout cancels that stream, then companion/onboard/ideal/improvement call `llm_service.generate` (Responses API first) and only then fake-chunk the finished text at 8 characters. A live companion turn arrived as one burst at 87s and matched `chunk_text(size=8)` exactly.
+  2. ha2 web called `playHa2Tts` only after the SSE loop, and `/api/tts` buffered every Doubao audio chunk into one mp3.
+- Prevention:
+  - chat completions pass `extra_body.thinking = {type: disabled}` so visible tokens stream
+  - if any token was already yielded, do not regenerate the reply; a zero-token failure uses `complete_messages` (no Responses detour)
+  - ha2 speaks the first clause (punctuation, or 40 characters) while the rest is still streaming, and `/api/tts` with `stream: true` + `format: pcm` flushes PCM as Doubao emits it
+  - SSE clients keep a trailing partial line; a chunk split mid-line must not be dropped
+
 ### 5a4) Mistake: iOS realtime TTS plays as noise/static
 
 - Symptom: Doubao realtime assistant speech is white noise / static instead of clear Chinese speech; ASR / listening_record may still work.

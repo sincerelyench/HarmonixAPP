@@ -36,7 +36,8 @@ Purpose: ultra-compact context for agents before coding.
   - **开麦策略**：**所有客户端**（iOS / ha web / ha2 web / root+ha2 小程序）= 仅用户点麦克风才开始听（进 AI Tab / 切 陪聊|倾听 / 回合结束 / overlay 打开均不自动开麦）。全屏「通话」overlay 亦同：打开后 idle，点麦才收音。
   - Web/miniprogram: ASR（或 WechatSI）+ chat / `/voice/text-turn`；iOS AI Tab inline：优先 SAUC 流式 ASR（边说边出字进用户气泡），失败再回退文件 ASR；「我说完了」结束倾听本轮并保持会话
   - ha2 mini (`projects/miniprogram`) + root mini (`miniprogram/`): WechatSI 短 chunk 渐进字幕进用户气泡；用已授权真实 AppID
-- **ha2 web TTS**: Doubao speakers + gender-opposite (`speakerForUserGender`: 男→维维 / 女→云舟); client keeps iOS `*_jupiter_bigtts` ids, `/api/tts` maps to HTTP `*_uranus_bigtts`; browser TTS opt-in only (`allowBrowserFallback`)
+- **ha2 web TTS**: Doubao speakers + gender-opposite (`speakerForUserGender`: 男→维维 / 女→云舟); client keeps iOS `*_jupiter_bigtts` ids, `/api/tts` maps to HTTP `*_uranus_bigtts`; browser TTS opt-in only (`allowBrowserFallback`). Conversation replies speak the first clause while later tokens are still streaming (`stream: true`, PCM), and do not wait for a full mp3 of the whole utterance.
+- **Interactive chat latency**: Doubao Seed thinking is disabled on chat completions (`thinking.type=disabled`) so `delta.content` streams. A stream that already yielded tokens is not regenerated.
 - Welcome page: **deleted** (P3). Replaced by Intro Step 4 (profile form + ConsentModal).
 
 ## LLM Boundary

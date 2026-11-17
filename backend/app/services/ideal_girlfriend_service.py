@@ -766,33 +766,34 @@ class IdealGirlfriendService:
     async def _stream_with_messages(
         self, messages: list[dict[str, str]], *, role_label: str = "理想对象"
     ) -> AsyncGenerator[str, None]:
+        del role_label  # role is already inside the system message
+        yielded = False
         try:
-            stream_response = await llm_service._client.chat.completions.create(
-                model=llm_service._require_model(),
-                messages=messages,  # type: ignore[arg-type]
+            async for piece in llm_service.stream_messages(
+                messages=messages,
                 max_tokens=500,
                 temperature=0.8,
                 top_p=0.9,
-                stream=True,
-            )
-            async for chunk in stream_response:
-                delta = chunk.choices[0].delta if chunk.choices else None
-                if delta and delta.content:
-                    yield delta.content
-        except Exception as exc:
-            logger.warning("ideal_gf.stream_chat_failed error=%s — falling back", exc)
-            system_content = next((m["content"] for m in messages if m["role"] == "system"), "")
-            history_str = "\n".join(
-                f"{role_label if m['role'] == 'assistant' else '用户'}：{m['content']}"
-                for m in messages
-                if m["role"] != "system"
-            )
-            text = await llm_service.generate(
-                prompt=f"{system_content}\n\n对话历史：\n{history_str}\n\n{role_label}：",
-                max_tokens=500,
-            )
-            for piece in llm_service._chunk_text(text, size=8):
+            ):
+                yielded = True
                 yield piece
+            return
+        except Exception as exc:
+            logger.warning(
+                "ideal_gf.stream_chat_failed yielded=%s error=%s",
+                yielded,
+                exc,
+            )
+            if yielded:
+                return
+        text = await llm_service.complete_messages(
+            messages=messages,
+            max_tokens=500,
+            temperature=0.8,
+            top_p=0.9,
+        )
+        for piece in llm_service.chunk_text(text, size=8):
+            yield piece
 
     async def _mirror_turn(
         self,

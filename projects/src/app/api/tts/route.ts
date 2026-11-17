@@ -12,6 +12,8 @@ interface TTSRequestBody {
   speed?: number;
   format?: "mp3" | "wav" | "pcm" | "ogg_opus";
   sampleRate?: number;
+  /** When true, flush each decoded audio chunk instead of buffering a full file. */
+  stream?: boolean;
 }
 
 interface DoubaoTtsChunk {
@@ -83,6 +85,131 @@ function extractAudioBytesFromChunk(chunk: DoubaoTtsChunk, format: string): Uint
   return null;
 }
 
+function isOkTtsCode(code: number | undefined): boolean {
+  return code === undefined || code === 0 || code === 20000000;
+}
+
+/**
+ * Doubao unidirectional TTS already emits JSON lines with base64 audio.
+ * Forward those bytes as soon as the first chunk exists so playback can start
+ * before the utterance is fully synthesized.
+ */
+async function streamDoubaoAudio(
+  upstream: Response,
+  format: "mp3" | "wav" | "pcm" | "ogg_opus",
+  sampleRate: number,
+  timeoutId: ReturnType<typeof setTimeout>,
+): Promise<Response> {
+  const reader = upstream.body!.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let tail = "";
+  const parsed: DoubaoTtsChunk[] = [];
+
+  const consumeLines = (flushTail: boolean) => {
+    const lines = tail.split(/\r?\n/);
+    tail = flushTail ? "" : (lines.pop() ?? "");
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line) continue;
+      try {
+        parsed.push(JSON.parse(line) as DoubaoTtsChunk);
+      } catch {
+        // ignore non-json noise
+      }
+    }
+  };
+
+  const nextChunk = async (): Promise<DoubaoTtsChunk | null> => {
+    while (parsed.length === 0) {
+      const { done, value } = await reader.read();
+      if (value && value.byteLength > 0) {
+        tail += decoder.decode(value, { stream: !done });
+      }
+      if (done) {
+        tail += decoder.decode();
+        consumeLines(true);
+        break;
+      }
+      consumeLines(false);
+    }
+    return parsed.shift() ?? null;
+  };
+
+  const finish = () => clearTimeout(timeoutId);
+  let first: Uint8Array | null = null;
+  let failure: string | null = null;
+
+  while (!first && !failure) {
+    const chunk = await nextChunk();
+    if (!chunk) {
+      failure = "语音合成失败，未返回音频";
+      break;
+    }
+    if (typeof chunk.code === "number" && !isOkTtsCode(chunk.code)) {
+      failure = chunk.message
+        ? `语音合成失败：${chunk.message}`
+        : `语音合成失败：code=${chunk.code}`;
+      break;
+    }
+    const audio = extractAudioBytesFromChunk(chunk, format);
+    if (audio && audio.byteLength > 0) {
+      first = audio;
+      break;
+    }
+    if (chunk.code === 20000000) {
+      failure = "语音合成失败，未返回音频";
+      break;
+    }
+  }
+
+  if (!first) {
+    finish();
+    await reader.cancel().catch(() => undefined);
+    return NextResponse.json({ error: failure || "语音合成失败，未返回音频" }, { status: 502 });
+  }
+
+  const firstChunk = first;
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      try {
+        controller.enqueue(firstChunk);
+        while (true) {
+          const chunk = await nextChunk();
+          if (!chunk) break;
+          if (typeof chunk.code === "number" && !isOkTtsCode(chunk.code)) break;
+          const audio = extractAudioBytesFromChunk(chunk, format);
+          if (audio && audio.byteLength > 0) controller.enqueue(audio);
+          if (chunk.code === 20000000) break;
+        }
+        controller.close();
+      } catch {
+        try {
+          controller.close();
+        } catch {
+          // already closed
+        }
+      } finally {
+        finish();
+      }
+    },
+    cancel() {
+      finish();
+      void reader.cancel();
+    },
+  });
+
+  return new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Type": format === "pcm" ? "audio/pcm" : contentTypeForFormat(format),
+      "X-Audio-Format": format === "pcm" ? "pcm_s16le" : format,
+      "X-Audio-Sample-Rate": String(sampleRate),
+      "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}
+
 export async function POST(request: NextRequest) {
   const ttsConfig = getDoubaoRealtimeTtsConfig();
 
@@ -142,9 +269,8 @@ export async function POST(request: NextRequest) {
       signal: controller.signal,
     });
 
-    clearTimeout(timeoutId);
-
     if (!upstream.ok || !upstream.body) {
+      clearTimeout(timeoutId);
       const textBody = await upstream.text().catch(() => "");
       const upstreamMsg = (() => {
         try {
@@ -163,6 +289,12 @@ export async function POST(request: NextRequest) {
         { status: upstream.status >= 400 ? upstream.status : 502 },
       );
     }
+
+    if (body.stream === true) {
+      return await streamDoubaoAudio(upstream, format, sampleRate, timeoutId);
+    }
+
+    clearTimeout(timeoutId);
 
     const reader = upstream.body.getReader();
     const decoder = new TextDecoder("utf-8");

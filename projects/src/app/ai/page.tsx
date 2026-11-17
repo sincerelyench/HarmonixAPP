@@ -7,7 +7,8 @@ import { TextInputDialog } from "@/components/text-input-dialog";
 import { BottomNav } from "@/components/bottom-nav";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
-import { playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
+import { stopAllPlayback } from "@/lib/browser-tts";
+import { primeSpeechPlayback, streamChatAndSpeak } from "@/lib/streaming-speech";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import {
   AI_TAB_MODES,
@@ -366,6 +367,7 @@ export default function AITabPage() {
 
       setLoading(true);
       setLiveCaption("");
+      primeSpeechPlayback();
 
       try {
         let system = MODE_SYSTEM_PROMPTS[mode];
@@ -397,64 +399,38 @@ export default function AITabPage() {
           system = `${MODE_SYSTEM_PROMPTS.plan}\n\n【任务进度 ${done}/${planTasks.length}】\n${lines}`;
         }
 
-        const res = await fetch(apiPath("/api/llm/chat"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            system,
-            messages: history.map((m) => ({ role: m.role, content: m.content })),
-          }),
-        });
-
-        if (!res.ok || !res.body) throw new Error("请求失败");
-
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let assistantText = "";
         setMessagesByMode((prev) => ({
           ...prev,
           [mode]: [...prev[mode], { role: "assistant", content: "" }],
         }));
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const chunk = decoder.decode(value, { stream: true });
-          const lines = chunk.split("\n");
-          for (const line of lines) {
-            if (!line.startsWith("data: ")) continue;
-            const data = line.slice(6).trim();
-            if (data === "[DONE]") continue;
-            try {
-              const parsed = JSON.parse(data);
-              if (parsed.content) {
-                assistantText += parsed.content;
-                setMessagesByMode((prev) => {
-                  const copy = [...prev[mode]];
-                  copy[copy.length - 1] = { role: "assistant", content: assistantText };
-                  return { ...prev, [mode]: copy };
-                });
-              }
-            } catch {
-              /* skip */
-            }
-          }
-        }
-        if (assistantText.trim()) {
-          void playHa2Tts(assistantText, {
-            apiPath,
-            audioRef,
-            voice: speakerForUserGender(user?.gender),
-          });
-        }
+        await streamChatAndSpeak({
+          url: apiPath("/api/llm/chat"),
+          body: {
+            system,
+            messages: history.map((m) => ({ role: m.role, content: m.content })),
+          },
+          voice: speakerForUserGender(user?.gender),
+          onDelta: (full) => {
+            setMessagesByMode((prev) => {
+              const copy = [...prev[mode]];
+              copy[copy.length - 1] = { role: "assistant", content: full };
+              return { ...prev, [mode]: copy };
+            });
+          },
+          onTextDone: () => setLoading(false),
+        });
       } catch {
-        setMessagesByMode((prev) => ({
-          ...prev,
-          [mode]: [
-            ...prev[mode],
-            { role: "assistant", content: "抱歉，我暂时无法回复，请稍后再试。" },
-          ],
-        }));
+        setMessagesByMode((prev) => {
+          const copy = [...prev[mode]];
+          const last = copy[copy.length - 1];
+          const fallback = "抱歉，我暂时无法回复，请稍后再试。";
+          if (last?.role === "assistant" && !last.content.trim()) {
+            copy[copy.length - 1] = { role: "assistant", content: fallback };
+          } else if (last?.role !== "assistant") {
+            copy.push({ role: "assistant", content: fallback });
+          }
+          return { ...prev, [mode]: copy };
+        });
       } finally {
         setLoading(false);
       }
@@ -500,6 +476,7 @@ export default function AITabPage() {
       setMessagesByMode((prev) => ({ ...prev, [mode]: historyMsgs }));
       noteCoverage(historyMsgs, mode);
       setLoading(true);
+      primeSpeechPlayback();
 
       try {
         const system = buildListeningReflectionPrompt({
@@ -507,67 +484,46 @@ export default function AITabPage() {
           coveredKeys:
             mode === "archive" ? inferCoveredFromMessages(historyMsgs) : coveredKeysRef.current,
         });
-        const res = await fetch(apiPath("/api/llm/chat"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            system,
-            messages: historyMsgs.map((m) => ({ role: m.role, content: m.content })),
-          }),
-        });
-        if (!res.ok || !res.body) throw new Error("fail");
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let assistantText = "";
         setMessagesByMode((prev) => ({
           ...prev,
           [mode]: [...prev[mode], { role: "assistant", content: "" }],
         }));
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const chunk = decoder.decode(value, { stream: true });
-          for (const line of chunk.split("\n")) {
-            if (!line.startsWith("data: ")) continue;
-            const data = line.slice(6).trim();
-            if (!data || data === "[DONE]") continue;
-            try {
-              const parsed = JSON.parse(data);
-              if (parsed.content) {
-                assistantText += parsed.content;
-                setMessagesByMode((prev) => {
-                  const copy = [...prev[mode]];
-                  copy[copy.length - 1] = { role: "assistant", content: assistantText };
-                  return { ...prev, [mode]: copy };
-                });
-              }
-            } catch {
-              /* skip */
-            }
-          }
-        }
+        const assistantText = await streamChatAndSpeak({
+          url: apiPath("/api/llm/chat"),
+          body: {
+            system,
+            messages: historyMsgs.map((m) => ({ role: m.role, content: m.content })),
+          },
+          voice: speakerForUserGender(user?.gender),
+          onDelta: (full) => {
+            setMessagesByMode((prev) => {
+              const copy = [...prev[mode]];
+              copy[copy.length - 1] = { role: "assistant", content: full };
+              return { ...prev, [mode]: copy };
+            });
+          },
+          onTextDone: () => setLoading(false),
+        });
         if (!assistantText) {
           setMessagesByMode((prev) => {
             const copy = [...prev[mode]];
             copy[copy.length - 1] = { role: "assistant", content: "我在。可以继续说。" };
             return { ...prev, [mode]: copy };
           });
-        } else {
-          void playHa2Tts(assistantText, {
-            apiPath,
-            audioRef,
-            voice: speakerForUserGender(user?.gender),
-          });
         }
         if (mode === "archive") refreshArchiveProgress(historyMsgs);
       } catch {
-        setMessagesByMode((prev) => ({
-          ...prev,
-          [mode]: [
-            ...prev[mode],
-            { role: "assistant", content: "这一轮没听清，可以再说一次。" },
-          ],
-        }));
+        setMessagesByMode((prev) => {
+          const copy = [...prev[mode]];
+          const last = copy[copy.length - 1];
+          const fallback = "这一轮没听清，可以再说一次。";
+          if (last?.role === "assistant" && !last.content.trim()) {
+            copy[copy.length - 1] = { role: "assistant", content: fallback };
+          } else if (last?.role !== "assistant") {
+            copy.push({ role: "assistant", content: fallback });
+          }
+          return { ...prev, [mode]: copy };
+        });
       } finally {
         setLoading(false);
       }
@@ -1239,6 +1195,7 @@ export default function AITabPage() {
                 onTranscript={handleVoiceTranscript}
                 onInterimTranscript={handleInterim}
                 onBeforeStart={() => {
+                  stopAllPlayback(audioRef);
                   setIsRecording(true);
                   const seed =
                     voiceKind === "listening"

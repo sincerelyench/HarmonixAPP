@@ -39,6 +39,7 @@ import {
   type LocalIdealGfProfile,
 } from "@/lib/ai-tab";
 import { Sparkles, Loader2, MessageCircle } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
   useVisualViewportLock,
   visualViewportShellStyle,
@@ -119,6 +120,8 @@ export default function AITabPage() {
   const [archiveProgress, setArchiveProgress] = useState(0);
   const [voiceFinishSignal, setVoiceFinishSignal] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
+  const [assistantSpeaking, setAssistantSpeaking] = useState(false);
+  const ttsTokenRef = useRef(0);
   const finishingUtteranceRef = useRef(false);
   const voiceBubbleIndexRef = useRef(-1);
   const coveredKeysRef = useRef<string[]>([]);
@@ -294,6 +297,34 @@ export default function AITabPage() {
     };
   }, []);
 
+  const stopAssistantSpeech = useCallback(() => {
+    ttsTokenRef.current += 1;
+    stopAllPlayback(audioRef);
+    setAssistantSpeaking(false);
+  }, []);
+
+  const startAssistantSpeech = useCallback((text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const token = ++ttsTokenRef.current;
+    setAssistantSpeaking(false);
+    void playHa2Tts(trimmed, {
+      apiPath,
+      audioRef,
+      voice: speakerForUserGender(user?.gender),
+      isCancelled: () => ttsTokenRef.current !== token,
+      onPlay: () => {
+        if (ttsTokenRef.current === token) setAssistantSpeaking(true);
+      },
+      onEnd: () => {
+        if (ttsTokenRef.current === token) setAssistantSpeaking(false);
+      },
+      onError: () => {
+        if (ttsTokenRef.current === token) setAssistantSpeaking(false);
+      },
+    });
+  }, [user?.gender]);
+
   const messages = messagesByMode[aiMode];
   const archiveCoveredCount = archiveDims.filter((d) => d.covered).length;
   const showComposer = !(aiMode === "ideal_girlfriend" && idealEditing);
@@ -441,11 +472,7 @@ export default function AITabPage() {
           }
         }
         if (assistantText.trim()) {
-          void playHa2Tts(assistantText, {
-            apiPath,
-            audioRef,
-            voice: speakerForUserGender(user?.gender),
-          });
+          startAssistantSpeech(assistantText);
         }
       } catch {
         setMessagesByMode((prev) => ({
@@ -473,6 +500,7 @@ export default function AITabPage() {
       user?.nickname,
       portraitSuggestion,
       noteCoverage,
+      startAssistantSpeech,
     ],
   );
 
@@ -553,11 +581,7 @@ export default function AITabPage() {
             return { ...prev, [mode]: copy };
           });
         } else {
-          void playHa2Tts(assistantText, {
-            apiPath,
-            audioRef,
-            voice: speakerForUserGender(user?.gender),
-          });
+          startAssistantSpeech(assistantText);
         }
         if (mode === "archive") refreshArchiveProgress(historyMsgs);
       } catch {
@@ -577,7 +601,7 @@ export default function AITabPage() {
       archiveComplete,
       noteCoverage,
       refreshArchiveProgress,
-      user?.gender,
+      startAssistantSpeech,
     ],
   );
 
@@ -743,7 +767,19 @@ export default function AITabPage() {
         style={{ paddingTop: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))" }}
       >
         <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
+          <div
+            className={cn(
+              "relative flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8]",
+              !isRecording && assistantSpeaking && "hp-icon-speak",
+            )}
+            role="status"
+            aria-label={
+              isRecording ? "正在听你说" : assistantSpeaking ? "助手正在说" : "助手"
+            }
+          >
+            {isRecording && (
+              <span className="hp-icon-listen-ring pointer-events-none absolute -inset-1 rounded-full" aria-hidden />
+            )}
             <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
           </div>
           <div>
@@ -1239,6 +1275,7 @@ export default function AITabPage() {
                 onTranscript={handleVoiceTranscript}
                 onInterimTranscript={handleInterim}
                 onBeforeStart={() => {
+                  stopAssistantSpeech();
                   setIsRecording(true);
                   const seed =
                     voiceKind === "listening"

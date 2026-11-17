@@ -326,7 +326,8 @@ struct VoiceChatView: View {
                     VoiceParticleFieldView(
                         visualMode: orbMode,
                         playbackEnergy: playbackEnergy,
-                        inputEnergy: listeningEnergy
+                        inputEnergy: listeningEnergy,
+                        reduceMotion: reduceMotion
                     )
                 }
                     .offset(y: 10)
@@ -3515,7 +3516,7 @@ private struct VoiceAmbientAuraView: View {
                     )
                 )
                 .frame(width: 224, height: 224)
-                .scaleEffect(baseScale + CGFloat(breath) * 0.045)
+                .scaleEffect(baseScale + CGFloat(breath) * scaleBreath)
                 .blur(radius: 5)
         }
         .accessibilityHidden(true)
@@ -3548,8 +3549,17 @@ private struct VoiceAmbientAuraView: View {
         switch visualMode {
         case .idle: return 0.94
         case .userActive: return 1.00
-        case .assistantActive: return 1.04
+        case .assistantActive: return 1.00
         case .error: return 0.90
+        }
+    }
+
+    /// Listening stays still (rotation lives on the particle ring). Speaking bounce is vertical, not scale.
+    private var scaleBreath: CGFloat {
+        switch visualMode {
+        case .userActive, .assistantActive: return 0
+        case .idle: return 0.045
+        case .error: return 0.02
         }
     }
 
@@ -3565,16 +3575,14 @@ private struct VoiceAmbientAuraView: View {
 
 // MARK: - VoiceParticleFieldView
 
-/// 2D particle ring-field voice visualizer. Dots sit in concentric rings — a sparse,
-/// near-hollow center and a dense rim — colored by a slowly rotating conic gradient
-/// (restrained blue → soft cyan). assistantActive reacts to playbackEnergy and
-/// userActive (listening) reacts to mic inputEnergy: both ripple a wave outward and
-/// bloom the rim — motion-driven "fancy" rather than flashing color. userActive also
-/// keeps a gentle ambient breath so it never looks dead in silence.
+/// 2D particle ring. Listening (`userActive`) rotates the ring and does not bounce.
+/// Speaking (`assistantActive`) keeps the ring nearly still and bounces it vertically
+/// with playback energy. These are different motions, not two speeds of the same wave.
 private struct VoiceParticleFieldView: View {
     let visualMode: VoiceOrbMode
     let playbackEnergy: CGFloat
     let inputEnergy: CGFloat
+    var reduceMotion: Bool = false
 
     private let fieldSize: CGFloat = 170
 
@@ -3617,21 +3625,21 @@ private struct VoiceParticleFieldView: View {
         case .assistantActive:
             return FieldStyle(
                 stops: [(0.28, 0.34, 0.50), (0.40, 0.47, 0.62), (0.26, 0.32, 0.48), (0.28, 0.34, 0.50)],
-                spinSpeed: 0.16,
-                spinEnergyBoost: 0.20,
+                spinSpeed: 0.04,
+                spinEnergyBoost: 0.0,
                 ambientBreath: 0.0,
-                waveGain: 0.05,
-                bloomGain: 1.4,
+                waveGain: 0.0,
+                bloomGain: 0.7,
                 baseOpacity: 1.0
             )
         case .userActive:
             return FieldStyle(
                 stops: [(0.32, 0.36, 0.46), (0.44, 0.49, 0.58), (0.28, 0.33, 0.45), (0.32, 0.36, 0.46)],
-                spinSpeed: 0.13,
-                spinEnergyBoost: 0.12,
-                ambientBreath: 0.012,
-                waveGain: 0.04,
-                bloomGain: 0.9,
+                spinSpeed: 0.55,
+                spinEnergyBoost: 0.35,
+                ambientBreath: 0.0,
+                waveGain: 0.0,
+                bloomGain: 0.2,
                 baseOpacity: 0.96
             )
         case .error:
@@ -3677,18 +3685,24 @@ private struct VoiceParticleFieldView: View {
 
     var body: some View {
         let style = self.style
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 60.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             let energy = Double(min(max(activeEnergy, 0), 1))
+            let spinScale = reduceMotion ? 0.0 : 1.0
+            let bounce: CGFloat = {
+                guard visualMode == .assistantActive, !reduceMotion else { return 0 }
+                // Follow playback energy directly: louder lifts the ring, quiet settles.
+                return CGFloat(-energy * 18.0)
+            }()
             Canvas { context, size in
                 let center = CGPoint(x: size.width / 2, y: size.height / 2)
                 let maxRadius = Double(min(size.width, size.height)) * 0.5 * 0.88
                 // The whole ring physically rotates (faster with energy). Colour is locked to
                 // each dot and carried around, so the pattern spins rigidly instead of the
                 // gradient flickering over stationary dots — much calmer on the eyes.
-                let rotation = t * (style.spinSpeed + energy * style.spinEnergyBoost)
-                let breath = style.ambientBreath > 0 ? sin(t * 1.4) * style.ambientBreath : 0
-                let globalPulse = 1.0 + breath + energy * 0.05
+                let rotation = t * (style.spinSpeed + energy * style.spinEnergyBoost) * spinScale
+                let breath = (!reduceMotion && style.ambientBreath > 0) ? sin(t * 1.4) * style.ambientBreath : 0
+                let globalPulse = 1.0 + breath
 
                 for dot in VoiceParticleFieldView.dots {
                     // outward-traveling wave driven by voice energy (AI speaking or you talking)
@@ -3714,6 +3728,7 @@ private struct VoiceParticleFieldView: View {
                 }
             }
             .frame(width: fieldSize, height: fieldSize)
+            .offset(y: bounce)
         }
         .frame(width: fieldSize, height: fieldSize)
         .animation(.easeInOut(duration: 0.4), value: visualMode)

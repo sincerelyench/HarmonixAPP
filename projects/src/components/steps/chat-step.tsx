@@ -8,6 +8,7 @@ import { CognitiveTags } from "@/components/cognitive-tags";
 import { VoiceInput, type Status as VoiceStatus } from "@/components/voice-input";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { ConversationProgress } from "@/components/conversation-progress";
+import { AIAura } from "@/components/aura";
 import { playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import {
@@ -40,7 +41,7 @@ interface ChatStepProps {
   onUpdate: (messages: Message[], cards: CognitiveCard[]) => void;
 }
 
-type AIState = "idle" | "thinking" | "speaking";
+type AIState = "idle" | "thinking" | "speaking" | "listening";
 type InputMode = "voice" | "text";
 
 const INSIGHT_PROMPT = `你是"合拍实验室"中的认知提取助手。请阅读用户与 婚恋咨询师的对话历史，提取助手对用户的最新认知。
@@ -93,6 +94,7 @@ export function ChatStep({
   const prevCardsSnapshotRef = useRef<string>("");
   const initialGreetedRef = useRef(initialMessages.length > 0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsGenRef = useRef(0);
   const [isStreaming, setIsStreaming] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
   const [recordingSeconds, setRecordingSeconds] = useState(0);
@@ -148,6 +150,15 @@ export function ChatStep({
     return () => clearInterval(id);
   }, [voiceStatus]);
 
+  // Mic open = listening motion. Do not clobber speaking/thinking on other statuses.
+  useEffect(() => {
+    if (voiceStatus === "recording") {
+      setAiState("listening");
+      return;
+    }
+    setAiState((s) => (s === "listening" ? "idle" : s));
+  }, [voiceStatus]);
+
   // 同步到父组件 (持久化)
   useEffect(() => {
     onUpdate(messages, cards);
@@ -180,11 +191,11 @@ export function ChatStep({
       ...ms,
       { id, role: "assistant", content: greeting, timestamp: Date.now() },
     ]);
-    setAiState("speaking");
+    setAiState("thinking");
     try {
       await playTTS(greeting);
     } finally {
-      setAiState("idle");
+      setAiState((s) => (s === "listening" ? s : "idle"));
     }
   }, [profile.nickname]);
 
@@ -224,7 +235,6 @@ export function ChatStep({
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let done = false;
-        setAiState("speaking");
         while (!done) {
           const { value, done: d } = await reader.read();
           done = d;
@@ -298,7 +308,7 @@ export function ChatStep({
           streamingMsgIdRef.current = null;
           setIsStreaming(false);
         }
-        setAiState("idle");
+        setAiState((s) => (s === "listening" ? s : "idle"));
       }
       return buffer;
     },
@@ -520,10 +530,16 @@ export function ChatStep({
   // ===== TTS 播放（豆包 iOS 音色；性别对调） =====
   const playTTS = useCallback(
     async (text: string) => {
+      const gen = ttsGenRef.current;
       await playHa2Tts(text, {
         apiPath,
         audioRef,
         voice: speakerForUserGender(profile.gender),
+        isCancelled: () => ttsGenRef.current !== gen,
+        onPlay: () => {
+          if (ttsGenRef.current !== gen) return;
+          setAiState((s) => (s === "listening" ? s : "speaking"));
+        },
       });
     },
     [profile.gender],
@@ -555,7 +571,8 @@ export function ChatStep({
 
   // ===== 打断 AI：停止流式回复 + 停止 TTS 播放 + 重置状态 =====
   const interruptAssistant = useCallback(() => {
-    // 1) 停止正在播放的 TTS 音频
+    // 1) 停止正在播放的 TTS 音频，并作废还在请求中的那一条
+    ttsGenRef.current += 1;
     stopAllPlayback(audioRef);
     // 2) 中断 LLM 流式请求（如果有）
     abortRef.current?.abort();
@@ -596,7 +613,8 @@ export function ChatStep({
           >
             <ArrowLeft className="h-4 w-4" />
           </button>
-          <div className="text-center">
+          <div className="flex flex-col items-center text-center">
+            <AIAura size={44} state={aiState} className="mb-1" />
             <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground">
               倾听中
             </p>

@@ -37,6 +37,7 @@ Purpose: ultra-compact context for agents before coding.
   - Web/miniprogram: ASR（或 WechatSI）+ chat / `/voice/text-turn`；iOS AI Tab inline：优先 SAUC 流式 ASR（边说边出字进用户气泡），失败再回退文件 ASR；「我说完了」结束倾听本轮并保持会话
   - ha2 mini (`projects/miniprogram`) + root mini (`miniprogram/`): WechatSI 短 chunk 渐进字幕进用户气泡；用已授权真实 AppID
 - **ha2 web TTS**: Doubao speakers + gender-opposite (`speakerForUserGender`: 男→维维 / 女→云舟); client keeps iOS `*_jupiter_bigtts` ids, `/api/tts` maps to HTTP `*_uranus_bigtts`; browser TTS opt-in only (`allowBrowserFallback`)
+- **对话图标动效**（不新开语音通路）：ha2 网页对话上方的标记在 `playHa2Tts` 真正出声时上下弹（说），麦开启时环绕旋转（听）。iOS `VoiceChatView` 光球：听 = 只旋转，说 = 随播放能量上下弹。小程序没有 TTS，也没有对话上方的说话/聆听图标，不加。
 - Welcome page: **deleted** (P3). Replaced by Intro Step 4 (profile form + ConsentModal).
 
 ## LLM Boundary

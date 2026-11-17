@@ -103,6 +103,10 @@ export async function playHa2Tts(
     voice?: string;
     /** Default false: fail closed for iOS timbre parity. Pass true only for demos. */
     allowBrowserFallback?: boolean;
+    /** Fires when audible playback actually starts (not when the request is sent). */
+    onPlay?: () => void;
+    /** When true just before play(), drop the clip (mic interrupt / newer utterance). */
+    isCancelled?: () => boolean;
     onEnd?: () => void;
     onError?: () => void;
   },
@@ -117,7 +121,8 @@ export async function playHa2Tts(
         onEnd: opts.onEnd,
         onError: opts.onError,
       });
-      if (!started) opts.onError?.();
+      if (started) opts.onPlay?.();
+      else opts.onError?.();
       return;
     }
     opts.onError?.();
@@ -143,19 +148,46 @@ export async function playHa2Tts(
     const url = URL.createObjectURL(blob);
     const el = opts.audioRef?.current ?? new Audio();
     if (opts.audioRef) opts.audioRef.current = el;
-    el.onended = () => {
-      URL.revokeObjectURL(url);
-      opts.onEnd?.();
-    };
-    el.onerror = () => {
-      URL.revokeObjectURL(url);
-      failOrBrowser();
-    };
-    el.src = url;
-    await el.play().catch(() => {
-      URL.revokeObjectURL(url);
-      failOrBrowser();
+
+    // Resolve when playback actually finishes or is stopped, so callers can
+    // keep the speaking motion up for the whole utterance.
+    const outcome = await new Promise<"ended" | "stopped" | "error">((resolve) => {
+      let settled = false;
+      let started = false;
+      const finish = (reason: "ended" | "stopped" | "error") => {
+        if (settled) return;
+        settled = true;
+        el.onended = null;
+        el.onpause = null;
+        el.onerror = null;
+        URL.revokeObjectURL(url);
+        resolve(reason);
+      };
+      el.onended = () => finish("ended");
+      el.onerror = () => finish("error");
+      el.onpause = () => {
+        if (!started || settled || el.ended) return;
+        if (Number.isFinite(el.duration) && el.currentTime >= el.duration - 0.05) return;
+        finish("stopped");
+      };
+      el.src = url;
+      if (opts.isCancelled?.()) {
+        finish("stopped");
+        return;
+      }
+      void el.play().then(() => {
+        if (opts.isCancelled?.()) {
+          el.pause();
+          finish("stopped");
+          return;
+        }
+        started = true;
+        opts.onPlay?.();
+      }).catch(() => finish("error"));
     });
+
+    if (outcome === "ended") opts.onEnd?.();
+    else if (outcome === "error") failOrBrowser();
   } catch {
     failOrBrowser();
   }

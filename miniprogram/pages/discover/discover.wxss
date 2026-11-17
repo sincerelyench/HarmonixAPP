@@ -24,12 +24,38 @@
   background: #ffffff;
 }
 .top-nav-inner {
-  height: 88rpx;
-  padding: 0 36rpx;
+  min-height: 88rpx;
+  padding: 8rpx 36rpx;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16rpx;
 }
+.top-nav-lead {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  min-width: 0;
+  flex: 1;
+}
+.presence-icon {
+  width: 56rpx;
+  height: 56rpx;
+  border-radius: 28rpx;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #f5c9a8, #c4786b);
+}
+.presence-spark { font-size: 26rpx; line-height: 1; }
+.presence-icon--listening {
+  box-shadow: 0 0 0 6rpx rgba(245, 201, 168, 0.55);
+}
+.presence-icon--speaking {
+  box-shadow: 0 0 0 6rpx rgba(155, 127, 232, 0.45);
+}
+.presence-label { color: #8b3a3a; font-weight: 600; }
 .top-nav-titles {
   display: flex;
   flex-direction: column;
@@ -979,7 +1005,8 @@
 .composer {
   flex-shrink: 0;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 12rpx;
   padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));
   background: rgba(255,255,255,0.96);
@@ -987,6 +1014,55 @@
   /* leave room for custom tab bar */
   margin-bottom: 100rpx;
 }
+.composer-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  width: 100%;
+}
+.composer-icon-btn--live {
+  background: #8b3a3a;
+  border-color: #8b3a3a;
+}
+.composer-icon-btn--disabled { opacity: 0.45; }
+.icon-stop {
+  width: 22rpx;
+  height: 22rpx;
+  border-radius: 4rpx;
+  background: #ffffff;
+}
+.voice-kind-row {
+  display: flex;
+  gap: 12rpx;
+}
+.voice-kind {
+  flex: 1;
+  text-align: center;
+  padding: 10rpx 0;
+  border-radius: 999rpx;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 24rpx;
+}
+.voice-kind--on {
+  background: #fff5f5;
+  color: #8b3a3a;
+  font-weight: 600;
+}
+.voice-kind-hint {
+  font-size: 20rpx;
+  color: rgba(26,26,26,0.45);
+}
+.finish-speak {
+  text-align: center;
+  padding: 16rpx 0;
+  border-radius: 20rpx;
+  background: #8b3a3a;
+  color: #ffffff;
+  font-size: 28rpx;
+  font-weight: 600;
+}
+.finish-speak--disabled { opacity: 0.45; }
 .composer-input {
   flex: 1;
   height: 80rpx;

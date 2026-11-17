@@ -73,7 +73,7 @@ Add key:
 
 In Scheme -> Run -> Arguments -> Environment Variables, add:
 
-- `HARMONIX_API_BASE_URL` = `https://yqchen.blog/ha/api/v1` (default in `Config.swift`)
+- `HARMONIX_API_BASE_URL` = `http://8.216.53.29/ha/api/v1` (default in `Config.swift`; `yqchen.blog` is rewritten to this)
 
 Notes:
 

@@ -232,26 +232,89 @@ struct UnifiedChatView: View {
     }
 
     // MARK: - Header
+    // ha2 conversation presence: listening while the mic is open, speaking while
+    // the assistant reply streams. No extra TTS path — playback stays in VoiceChatView.
+
+    private enum ConversationPresence {
+        case idle
+        case listening
+        case speaking
+    }
+
+    private var conversationPresence: ConversationPresence {
+        if isRecording { return .listening }
+        if isStreaming { return .speaking }
+        return .idle
+    }
+
+    private var presenceLabel: String {
+        switch conversationPresence {
+        case .listening: return "正在听"
+        case .speaking: return "AI 正在说"
+        case .idle: return "文字 + 语音随时聊"
+        }
+    }
+
+    private var presenceIcon: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: conversationPresence == .speaking
+                            ? [Color(red: 0.61, green: 0.50, blue: 0.91), HXColor.accent]
+                            : [Color(red: 0.96, green: 0.79, blue: 0.66), HXColor.accent],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: 36, height: 36)
+                .overlay {
+                    Circle()
+                        .stroke(
+                            conversationPresence == .idle ? Color.clear : HXColor.accent.opacity(0.45),
+                            lineWidth: conversationPresence == .idle ? 0 : 3
+                        )
+                        .padding(-3)
+                }
+            Image(systemName: "sparkles")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(Color(red: 0.07, green: 0.05, blue: 0.12))
+        }
+        .accessibilityLabel(presenceLabel)
+    }
 
     private var headerBar: some View {
-        HXChatNavBar(headerTitle) {
-            HStack(spacing: HXSpacing.sm) {
-                if aiMode != .plan {
-                    Button {
-                        showHistory = true
-                    } label: {
-                        Image(systemName: "clock.arrow.circlepath")
-                            .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(HXColor.textPrimary)
-                            .frame(width: 36, height: 36)
-                            .background(HXColor.cardBackground, in: Circle())
-                            .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 6, x: 0, y: 3)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("会话历史")
+        HStack(alignment: .center, spacing: HXSpacing.sm) {
+            presenceIcon
+            VStack(alignment: .leading, spacing: 2) {
+                Text(headerTitle)
+                    .font(.system(size: 20, weight: .medium, design: .serif))
+                    .foregroundStyle(HXColor.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(presenceLabel)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(conversationPresence == .idle ? HXColor.textTertiary : HXColor.accent)
+            }
+            Spacer(minLength: HXSpacing.sm)
+            if aiMode != .plan {
+                Button {
+                    showHistory = true
+                } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(HXColor.textPrimary)
+                        .frame(width: 36, height: 36)
+                        .background(HXColor.cardBackground, in: Circle())
+                        .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 6, x: 0, y: 3)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("会话历史")
             }
         }
+        .padding(.horizontal, HXSpacing.lg)
+        .padding(.top, HXSpacing.sm)
+        .padding(.bottom, HXSpacing.xs)
     }
 
     private var headerTitle: String {

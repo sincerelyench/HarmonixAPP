@@ -212,6 +212,9 @@ Page({
     chatScrollAnchor: '',
     composerPlaceholder: '把你现在最真实的想法发给我…',
     headerTitle: '合拍助手',
+    voiceKind: 'companion' as 'companion' | 'listening',
+    chatListening: false,
+    pendingListenText: '',
 
     historyOpen: false,
     sessions: [] as SessionSummary[],
@@ -235,6 +238,10 @@ Page({
   _voiceSessionId: null as string | null,
   _voiceRecorder: null as VoiceRecorder | null,
   _voiceBubbleId: null as number | null,
+  _inlineRecorder: null as VoiceRecorder | null,
+  _inlineBubbleId: null as number | null,
+  _listenSessionId: null as string | null,
+  _finishingUtterance: false,
   _didApplyDefault: false,
   _skipCoverageTip: true,
   _coveredTopics: [] as string[],
@@ -272,8 +279,12 @@ Page({
     this._chatCancel = null
     this._voiceCancel?.()
     try { this._voiceRecorder?.stop() } catch { /* ignore */ }
+    try { this._inlineRecorder?.cancel() } catch { /* ignore */ }
     if (this._voiceSessionId) {
       void finalizeVoiceSession(this._voiceSessionId).catch(() => undefined)
+    }
+    if (this._listenSessionId) {
+      void finalizeVoiceSession(this._listenSessionId).catch(() => undefined)
     }
   },
 
@@ -392,9 +403,14 @@ Page({
     this._streamAbortId++
     this._chatCancel?.()
     this._chatCancel = null
+    try { this._inlineRecorder?.cancel() } catch { /* ignore */ }
+    this._inlineBubbleId = null
+    this._finishingUtterance = false
     this.setData({
       chatMessages: [],
       chatStreaming: false,
+      chatListening: false,
+      pendingListenText: '',
       chatDraft: '',
       planConfirming: false,
       headerTitle:
@@ -628,7 +644,225 @@ Page({
   onChatSend() {
     const text = this.data.chatDraft.trim()
     if (!text || this.data.chatStreaming) return
+    if (this.data.voiceKind === 'listening') {
+      const prev = (this.data.pendingListenText || '').trim()
+      const merged = prev ? `${prev}\n${text}` : text
+      this.setData({ chatDraft: '', pendingListenText: merged, chatListening: false })
+      void this._sendListeningTurn(merged)
+      return
+    }
     this._sendMessage(text)
+  },
+
+  onSwitchChatVoiceKind(e: WechatMiniprogram.TouchEvent) {
+    const kind = e.currentTarget.dataset['kind'] as string
+    if (kind !== 'companion' && kind !== 'listening') return
+    if (kind === this.data.voiceKind) return
+    try { this._inlineRecorder?.cancel() } catch { /* ignore */ }
+    this._inlineBubbleId = null
+    this._finishingUtterance = false
+    this.setData({
+      voiceKind: kind as 'companion' | 'listening',
+      chatListening: false,
+      pendingListenText: '',
+    })
+  },
+
+  onToggleChatMic() {
+    if (this.data.chatStreaming) return
+    const recorder = this._ensureInlineRecorder()
+    if (this.data.chatListening || recorder.isRecording()) {
+      recorder.stop()
+      return
+    }
+    const seed =
+      this.data.voiceKind === 'listening'
+        ? (this.data.pendingListenText || '').trim() || '正在聆听…'
+        : '正在聆听…'
+    this.setData({ chatListening: true })
+    this._upsertInlineBubble(seed, true)
+    recorder.start()
+  },
+
+  onFinishChatUtterance() {
+    if (this.data.voiceKind !== 'listening' || this.data.chatStreaming) return
+    if (this.data.chatListening || this._inlineRecorder?.isRecording()) {
+      this._finishingUtterance = true
+      this._inlineRecorder?.stop()
+      return
+    }
+    const pending = (this.data.pendingListenText || '').trim()
+    if (!pending) {
+      showError('请先说话或输入文字')
+      return
+    }
+    void this._sendListeningTurn(pending)
+  },
+
+  _ensureInlineRecorder() {
+    if (this._inlineRecorder) return this._inlineRecorder
+    this._inlineRecorder = createVoiceRecorder({
+      onStart: () => {
+        const seed =
+          this.data.voiceKind === 'listening'
+            ? (this.data.pendingListenText || '').trim() || '正在聆听…'
+            : '正在聆听…'
+        this.setData({ chatListening: true })
+        this._upsertInlineBubble(seed, true)
+      },
+      onInterim: (text) => {
+        let show = (text || '').trim() || '正在聆听…'
+        if (this.data.voiceKind === 'listening') {
+          const prev = (this.data.pendingListenText || '').trim()
+          if (show !== '正在聆听…' && prev && !show.startsWith(prev)) {
+            show = `${prev}${show}`
+          } else if (show === '正在聆听…' && prev) {
+            show = prev
+          }
+        }
+        this.setData({ chatListening: true })
+        this._upsertInlineBubble(show, true)
+      },
+      onTranscript: (text) => {
+        const spoken = (text || '').trim()
+        this.setData({ chatListening: false })
+        if (this.data.voiceKind === 'listening') {
+          const prev = (this.data.pendingListenText || '').trim()
+          const merged = prev ? `${prev}${spoken}` : spoken
+          this.setData({ pendingListenText: merged })
+          this._upsertInlineBubble(merged || '正在聆听…', true)
+          if (this._finishingUtterance) {
+            this._finishingUtterance = false
+            void this._sendListeningTurn(merged)
+          }
+          return
+        }
+        this._upsertInlineBubble(spoken, false)
+        const bubbleId = this._inlineBubbleId
+        this._sendMessage(spoken, { reuseBubbleId: bubbleId })
+      },
+      onError: () => {
+        this.setData({ chatListening: false })
+        this._dropInlineBubble()
+        if (this._finishingUtterance) {
+          this._finishingUtterance = false
+          const pending = (this.data.pendingListenText || '').trim()
+          if (pending) void this._sendListeningTurn(pending)
+        }
+      },
+    })
+    return this._inlineRecorder
+  },
+
+  _upsertInlineBubble(text: string, streaming: boolean) {
+    const show = (text || '').trim() || '正在聆听…'
+    const list = [...this.data.chatMessages]
+    const id = this._inlineBubbleId
+    if (id != null) {
+      const idx = list.findIndex((m) => m.id === id)
+      if (idx >= 0) {
+        list[idx] = { ...list[idx], text: show, streaming }
+        this.setData({ chatMessages: list })
+        this._scrollToBottom()
+        return
+      }
+    }
+    const newId = Date.now()
+    this._inlineBubbleId = newId
+    list.push({ id: newId, from: 'user', text: show, streaming })
+    this.setData({ chatMessages: list })
+    this._scrollToBottom()
+  },
+
+  _dropInlineBubble() {
+    const id = this._inlineBubbleId
+    if (id == null) return
+    const list = [...this.data.chatMessages]
+    const idx = list.findIndex((m) => m.id === id)
+    if (idx < 0) return
+    const cur = list[idx]
+    if (cur.from === 'user' && cur.streaming && (!cur.text.trim() || cur.text === '正在聆听…')) {
+      list.splice(idx, 1)
+      this._inlineBubbleId = null
+      this.setData({ chatMessages: list })
+    }
+  },
+
+  async _sendListeningTurn(raw: string) {
+    const text = (raw || '').trim()
+    if (!text || text === '正在聆听…' || this.data.chatStreaming) {
+      if (!text || text === '正在聆听…') showError('请先说话或输入文字')
+      return
+    }
+    const myAbortId = ++this._streamAbortId
+    const bubbleId = this._inlineBubbleId
+    this._inlineBubbleId = null
+    const userId = bubbleId ?? Date.now()
+    const aiId = userId + 1
+    const prior = this.data.chatMessages.filter((m) => m.id !== userId)
+    this.setData({
+      chatMessages: [
+        ...prior,
+        { id: userId, from: 'user', text, streaming: false },
+        { id: aiId, from: 'ai', text: '', streaming: true },
+      ],
+      chatDraft: '',
+      chatListening: false,
+      pendingListenText: '',
+      chatStreaming: true,
+    })
+    this._scrollToBottom()
+    try {
+      if (!this._listenSessionId) {
+        const opened = await openVoiceSession('listening_record')
+        this._listenSessionId = opened.session_id
+      }
+    } catch (err) {
+      if (this._streamAbortId !== myAbortId) return
+      const msg = err instanceof Error ? err.message : '倾听会话启动失败'
+      const msgs = this.data.chatMessages.map((m) =>
+        m.id === aiId ? { ...m, text: msg, streaming: false } : m,
+      )
+      this.setData({ chatMessages: msgs, chatStreaming: false })
+      return
+    }
+    if (this._streamAbortId !== myAbortId) return
+    const sessionId = this._listenSessionId
+    if (!sessionId) {
+      this.setData({ chatStreaming: false })
+      return
+    }
+    this._chatCancel?.()
+    this._chatCancel = streamVoiceTextTurn(
+      sessionId,
+      text,
+      (chunk) => {
+        if (this._streamAbortId !== myAbortId) return
+        const msgs = this.data.chatMessages.map((m) =>
+          m.id === aiId ? { ...m, text: m.text + chunk } : m,
+        )
+        this.setData({ chatMessages: msgs })
+        this._scrollToBottom()
+      },
+      () => {
+        if (this._streamAbortId !== myAbortId) return
+        const msgs = this.data.chatMessages.map((m) =>
+          m.id === aiId ? { ...m, streaming: false } : m,
+        )
+        this.setData({ chatMessages: msgs, chatStreaming: false })
+      },
+      (errMsg) => {
+        if (this._streamAbortId !== myAbortId) return
+        const msgs = this.data.chatMessages.map((m) =>
+          m.id === aiId ? { ...m, text: errMsg, streaming: false } : m,
+        )
+        this.setData({ chatMessages: msgs, chatStreaming: false })
+      },
+      (meta) => {
+        if (this._streamAbortId !== myAbortId) return
+        if (meta.covered_topics) this._applyCoveredTopics(meta.covered_topics)
+      },
+    )
   },
 
   onTopicTap(e: WechatMiniprogram.TouchEvent) {
@@ -639,20 +873,33 @@ Page({
     })
   },
 
-  _sendMessage(text: string) {
+  _sendMessage(text: string, opts?: { reuseBubbleId?: number | null }) {
     const userMsgId = Date.now()
     const aiMsgId = userMsgId + 1
     const myAbortId = ++this._streamAbortId
     const mode = this.data.aiMode as AITabMode
+    const reuseId = opts?.reuseBubbleId
+    const reused =
+      reuseId != null && this.data.chatMessages.some((m) => m.id === reuseId)
+    const chatMessages: ChatMessage[] = reused
+      ? [
+          ...this.data.chatMessages.map((m) =>
+            m.id === reuseId ? { ...m, text, streaming: false } : m,
+          ),
+          { id: aiMsgId, from: 'ai', text: '', streaming: true },
+        ]
+      : [
+          ...this.data.chatMessages,
+          { id: userMsgId, from: 'user', text, streaming: false },
+          { id: aiMsgId, from: 'ai', text: '', streaming: true },
+        ]
+    this._inlineBubbleId = null
 
     this.setData({
-      chatMessages: [
-        ...this.data.chatMessages,
-        { id: userMsgId, from: 'user', text, streaming: false },
-        { id: aiMsgId, from: 'ai', text: '', streaming: true },
-      ],
+      chatMessages,
       chatDraft: '',
       chatStreaming: true,
+      chatListening: false,
     })
     this._scrollToBottom()
 

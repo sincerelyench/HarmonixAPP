@@ -52,8 +52,10 @@ Purpose: ultra-compact context for agents before coding.
 - Backend: FastAPI async (`backend/app`)
 - Data: PostgreSQL + pgvector, Redis, MinIO (local/dev) or Tencent COS when `COS_SECRET_ID`/`COS_SECRET_KEY` set; presigned via `GET /verify/doc/{doc_id}/url`
 - Frontend: React + TypeScript (`frontend/src`)
-- iOS app: native iOS client (active client track)
-- Mini Program: native WeChat + TypeScript (`miniprogram/`, active client track in parallel with iOS); ha2 port at `projects/miniprogram/` (ha2 Next `/ha2/api`, see `docs/ha2-miniprogram.md`)
+- iOS app: native iOS client (active client track). Default API `http://8.216.53.29/ha/api/v1`.
+- Mini Program: native WeChat + TypeScript (`miniprogram/`, active client track in parallel with iOS). Root package default API is the same FastAPI URL (develop/trial/release). ha2 port at `projects/miniprogram/` — base URL change is PR https://github.com/sincerelyench/HarmonixAPP/pull/11; see `docs/ha2-miniprogram.md`.
+- **One backend:** Harmonix FastAPI at `http://8.216.53.29/ha/api/v1` for iOS, root mini, and ha web. ha2 web (`projects/src`) still calls same-origin Next `/api/*` for chat/ASR/TTS.
+- **Conversation entry:** ha2 AI chat states are canonical. Root mini `pages/discover` and iOS `UnifiedChatView` show the icon as **正在听** (mic open) or **AI 正在说** (assistant stream). No new TTS pipeline.
 - Tokyo CVM `8.216.53.29` (native, no Docker; shared with iPitch/Keel): FastAPI `127.0.0.1:18000` via `/ha/api/`; web `/ha/`; ha2 `/ha2` → `:15000`. Do not bind `:8000`.
 - Active debug: iOS real device + miniprogram (network assumptions must follow each client’s constraints)
 - AI providers: Doubao only (Ark for chat/embedding, Speech for ASR/realtime)

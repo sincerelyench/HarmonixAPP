@@ -103,6 +103,8 @@ export default function AITabPage() {
   const [loading, setLoading] = useState(false);
   const [textDialogOpen, setTextDialogOpen] = useState(false);
   const [inputKind, setInputKind] = useState<"text" | "talk">("text");
+  const [listenToken, setListenToken] = useState(0);
+  const inputKindRef = useRef<"text" | "talk">("text");
   const [liveCaption, setLiveCaption] = useState("");
   const [coverageTip, setCoverageTip] = useState<string | null>(null);
   const [archiveDims, setArchiveDims] = useState<DimensionView[]>(() => dimensionsFromCovered([]));
@@ -347,6 +349,9 @@ export default function AITabPage() {
             { role: "assistant", content: "请先完善理想对象档案（描述 + 性格）后再开始对话。" },
           ],
         }));
+        if (opts?.speak && inputKindRef.current === "talk") {
+          setListenToken((n) => n + 1);
+        }
         return;
       }
 
@@ -421,11 +426,15 @@ export default function AITabPage() {
           });
         }
         if (opts?.speak && assistantText.trim()) {
-          void playHa2Tts(assistantText, {
-            apiPath,
-            audioRef,
-            voice: speakerForUserGender(user?.gender),
-          });
+          try {
+            await playHa2Tts(assistantText, {
+              apiPath,
+              audioRef,
+              voice: speakerForUserGender(user?.gender),
+            });
+          } catch {
+            // 声音失败时文字已经在对话里
+          }
         }
       } catch {
         setMessagesByMode((prev) => ({
@@ -437,6 +446,9 @@ export default function AITabPage() {
         }));
       } finally {
         setLoading(false);
+        if (opts?.speak && inputKindRef.current === "talk") {
+          setListenToken((n) => n + 1);
+        }
       }
     },
     [
@@ -1009,7 +1021,12 @@ export default function AITabPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setInputKind("talk")}
+                    onClick={() => {
+                      stopAllPlayback(audioRef);
+                      inputKindRef.current = "talk";
+                      setInputKind("talk");
+                      setListenToken((n) => n + 1);
+                    }}
                     className="h-10 shrink-0 rounded-full bg-[#F5C9A8] px-4 text-sm font-semibold text-[#0E0B1A]"
                   >
                     对话
@@ -1020,6 +1037,8 @@ export default function AITabPage() {
                   <button
                     type="button"
                     onClick={() => {
+                      inputKindRef.current = "text";
+                      stopAllPlayback(audioRef);
                       setIsRecording(false);
                       dropEmptyVoiceBubble(aiMode);
                       setInputKind("text");
@@ -1033,9 +1052,17 @@ export default function AITabPage() {
                       variant="compact"
                       className="shrink-0"
                       autoStart={false}
+                      continuous
+                      listenToken={listenToken}
                       finishSignal={voiceFinishSignal}
                       disabled={loading}
                       onTranscript={handleVoiceTranscript}
+                      onNoSpeech={() => {
+                        dropEmptyVoiceBubble(aiMode);
+                        setLiveCaption("");
+                        setIsRecording(false);
+                        setListenToken((n) => n + 1);
+                      }}
                       onInterimTranscript={() => {}}
                       onBeforeStart={() => {
                         setIsRecording(true);
@@ -1053,7 +1080,7 @@ export default function AITabPage() {
                       }}
                     />
                     <p className="min-w-0 text-sm text-[#F2EDE5]">
-                      {isRecording ? "正在听你说…" : "点一下说话，我会用声音回答"}
+                      {isRecording ? "正在听，说完停一下" : loading ? "我说完会继续听" : "直接说就行，我会接着听"}
                     </p>
                   </div>
                 </>
@@ -1061,8 +1088,8 @@ export default function AITabPage() {
             </div>
             <p className="mt-2 text-[10px] text-[#6B6578]">
               {inputKind === "talk"
-                ? "说完一句，我会用声音接话。打字请切回「文字」。"
-                : "打字发送。想听声音，切到「对话」。"}
+                ? "连续对话。说完停一下我就接，不用再点。打字请切回「文字」。"
+                : "打字发送。想连续语音，切到「对话」。"}
             </p>
           </div>
         </>

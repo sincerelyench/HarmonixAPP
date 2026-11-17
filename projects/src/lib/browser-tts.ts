@@ -105,6 +105,8 @@ export async function playHa2Tts(
     allowBrowserFallback?: boolean;
     onEnd?: () => void;
     onError?: () => void;
+    /** Return false to drop playback (the user already left this turn). */
+    shouldContinue?: () => boolean;
   },
 ): Promise<void> {
   const content = text.trim();
@@ -139,22 +141,48 @@ export async function playHa2Tts(
       failOrBrowser();
       return;
     }
+    if (opts.shouldContinue && !opts.shouldContinue()) return;
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const el = opts.audioRef?.current ?? new Audio();
     if (opts.audioRef) opts.audioRef.current = el;
-    el.onended = () => {
-      URL.revokeObjectURL(url);
-      opts.onEnd?.();
-    };
-    el.onerror = () => {
-      URL.revokeObjectURL(url);
-      failOrBrowser();
-    };
     el.src = url;
-    await el.play().catch(() => {
-      URL.revokeObjectURL(url);
-      failOrBrowser();
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      let heard = false;
+      let timer = 0;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        URL.revokeObjectURL(url);
+        resolve();
+      };
+      timer = window.setTimeout(finish, Math.min(120_000, 4_000 + content.length * 200));
+      el.onended = () => {
+        opts.onEnd?.();
+        finish();
+      };
+      el.onerror = () => {
+        failOrBrowser();
+        finish();
+      };
+      el.onplaying = () => {
+        heard = true;
+      };
+      // Ignore a pause that fires before audible playback. A later pause is the user
+      // leaving, or playback ending.
+      el.onpause = () => {
+        if (heard) finish();
+      };
+      void el.play()
+        .then(() => {
+          if (el.paused) finish();
+        })
+        .catch(() => {
+          failOrBrowser();
+          finish();
+        });
     });
   } catch {
     failOrBrowser();

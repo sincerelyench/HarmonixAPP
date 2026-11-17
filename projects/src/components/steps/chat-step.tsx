@@ -79,8 +79,19 @@ export function ChatStep({
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const messagesRef = useRef<Message[]>(initialMessages);
   const [voiceStage, setVoiceStage] = useState(false);
+  const [listenToken, setListenToken] = useState(0);
   const [cards, setCards] = useState<CognitiveCard[]>(initialCognitiveCards);
   const [aiState, setAiState] = useState<AIState>("idle");
+  const voiceStageRef = useRef(false);
+  const aiStateRef = useRef<AIState>("idle");
+  const aiEpochRef = useRef(0);
+  const markAi = useCallback((next: AIState, epoch: number) => {
+    if (epoch !== aiEpochRef.current) return;
+    aiStateRef.current = next;
+    setAiState(next);
+    if (next !== "idle" || !voiceStageRef.current) return;
+    setListenToken((n) => n + 1);
+  }, []);
   const [inputMode, setInputMode] = useState<InputMode>("voice");
   const [draft, setDraft] = useState("");
   const [finishing, setFinishing] = useState(false);
@@ -188,17 +199,19 @@ export function ChatStep({
       ...ms,
       { id, role: "assistant", content: greeting, timestamp: Date.now() },
     ]);
-    setAiState("speaking");
+    const epoch = ++aiEpochRef.current;
+    markAi("speaking", epoch);
     try {
       await playTTS(greeting);
     } finally {
-      setAiState("idle");
+      markAi("idle", epoch);
     }
-  }, [profile.nickname]);
+  }, [profile.nickname, markAi]);
 
   // ===== LLM 流式对话 =====
   const streamAssistantReply = useCallback(
     async (history: Message[]) => {
+      const epoch = ++aiEpochRef.current;
       const id = makeId("a");
       setMessages((ms) => {
         const created: Message = {
@@ -212,7 +225,7 @@ export function ChatStep({
         messagesRef.current = next;
         return next;
       });
-      setAiState("thinking");
+      markAi("thinking", epoch);
 
       const covered = inferCoveredFromMessages(history);
       const payload = {
@@ -237,7 +250,7 @@ export function ChatStep({
         if (!res.ok || !res.body) {
           throw new Error(`LLM 调用失败: ${res.status}`);
         }
-        setAiState("speaking");
+        markAi("speaking", epoch);
         await readSseJson(res.body, (event) => {
           if (controller.signal.aborted) return;
           const failure = sseEventError(event);
@@ -295,11 +308,11 @@ export function ChatStep({
           streamingMsgIdRef.current = null;
           setIsStreaming(false);
         }
-        setAiState("idle");
+        markAi("idle", epoch);
       }
       return buffer;
     },
-    [profile.nickname]
+    [profile.nickname, markAi]
   );
 
   const scheduleHideHighlight = useCallback(
@@ -515,11 +528,14 @@ export function ChatStep({
   // ===== TTS 播放（豆包 iOS 音色；性别对调） =====
   const playTTS = useCallback(
     async (text: string) => {
+      const epoch = aiEpochRef.current;
       await playHa2Tts(text, {
         apiPath,
         audioRef,
         voice: speakerForUserGender(profile.gender),
+        shouldContinue: () => epoch === aiEpochRef.current,
       });
+      if (epoch !== aiEpochRef.current) stopAllPlayback(audioRef);
     },
     [profile.gender],
   );
@@ -553,6 +569,7 @@ export function ChatStep({
     // 1) 停止正在播放的 TTS 音频
     stopAllPlayback(audioRef);
     // 2) 中断 LLM 流式请求（如果有）
+    aiEpochRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
     streamingMsgIdRef.current = null;
@@ -563,8 +580,8 @@ export function ChatStep({
     messagesRef.current = kept;
     setMessages(kept);
     // 3) 立即把状态拉回 idle，避免后续连锁触发新的 TTS
-    setAiState("idle");
-  }, []);
+    markAi("idle", aiEpochRef.current);
+  }, [markAi]);
 
   const sendDraft = useCallback(() => {
     const text = draft.trim();
@@ -718,7 +735,13 @@ export function ChatStep({
             <button
               type="button"
               disabled={finishing}
-              onClick={() => setVoiceStage(true)}
+              onClick={() => {
+                voiceStageRef.current = true;
+                aiEpochRef.current += 1;
+                stopAllPlayback(audioRef);
+                markAi("idle", aiEpochRef.current);
+                setVoiceStage(true);
+              }}
               className="flex flex-col items-center gap-1.5"
             >
               <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 text-primary">
@@ -815,6 +838,7 @@ export function ChatStep({
             <button
               type="button"
               onClick={() => {
+                voiceStageRef.current = false;
                 stopAllPlayback(audioRef);
                 setVoiceStage(false);
               }}
@@ -840,11 +864,13 @@ export function ChatStep({
               {aiState === "thinking"
                 ? "我在想怎么接你这句话…"
                 : [...messages].reverse().find((m) => m.role === "assistant" && m.content.trim())
-                    ?.content || "点一下麦，直接跟我说。我会开口回答。"}
+                    ?.content || "直接说就行。我说完会接着听。"}
             </p>
             <VoiceInput
               disabled={finishing}
               autoStart={false}
+              continuous
+              listenToken={listenToken}
               onBeforeStart={() => {
                 stopAllPlayback(audioRef);
                 upsertVoiceBubble("正在聆听…", true);
@@ -855,6 +881,10 @@ export function ChatStep({
               onTranscript={(text) =>
                 void handleUserMessage(text, { reuseVoiceBubble: true })
               }
+              onNoSpeech={() => {
+                dropEmptyVoiceBubble();
+                setListenToken((n) => n + 1);
+              }}
               onStatusChange={(s) => {
                 setVoiceStatus(s);
                 if (s === "error") dropEmptyVoiceBubble();
@@ -865,8 +895,10 @@ export function ChatStep({
             />
             <p className="text-center text-xs text-[#9C95A8]">
               {voiceStatus === "recording"
-                ? "再说一次，这句就说完了"
-                : "说完一句，我会用声音接话。可以一直聊。"}
+                ? "说完停一下就行，不用再点"
+                : aiState === "speaking"
+                  ? "我说完会继续听你说"
+                  : "连续对话。想停，点右上角结束。"}
             </p>
           </div>
         </div>

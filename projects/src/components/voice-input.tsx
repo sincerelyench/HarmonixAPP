@@ -4,6 +4,7 @@ import { Mic, MicOff, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { apiPath } from "@/lib/base-path";
+import { createVad, stepVad, type VadState } from "@/lib/utterance-vad";
 
 const COMING_SOON_MESSAGE =
   "语音输入功能即将上线，请继续使用文字输入";
@@ -25,6 +26,14 @@ interface VoiceInputProps {
   finishSignal?: number;
   /** When true, start recording on mount (进入陪聊/倾听/通话默认输入态). */
   autoStart?: boolean;
+  /**
+   * Hands-free session. `listenToken` opens the mic; silence ends the turn.
+   * The caller bumps the token again after the spoken reply.
+   */
+  continuous?: boolean;
+  listenToken?: number;
+  /** Fired when a take had no words, so the session can listen again. */
+  onNoSpeech?: () => void;
 }
 
 type Status =
@@ -82,6 +91,9 @@ export function VoiceInput({
   className,
   finishSignal = 0,
   autoStart = false,
+  continuous = false,
+  listenToken = 0,
+  onNoSpeech,
 }: VoiceInputProps) {
   const [status, setStatus] = useState<Status>("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -97,6 +109,14 @@ export function VoiceInput({
   const browserTranscriptResolveRef = useRef<((text: string) => void) | null>(null);
   const statusRef = useRef<Status>("idle");
   const stopRef = useRef<() => void>(() => {});
+  const vadRef = useRef<VadState | null>(null);
+  const discardStopRef = useRef(false);
+  const continuousRef = useRef(continuous);
+  const disabledRef = useRef(disabled);
+  const onNoSpeechRef = useRef(onNoSpeech);
+  continuousRef.current = continuous;
+  disabledRef.current = disabled;
+  onNoSpeechRef.current = onNoSpeech;
 
   const setAndNotifyStatus = (s: Status) => {
     statusRef.current = s;
@@ -236,6 +256,16 @@ export function VoiceInput({
         for (let i = 0; i < data.length; i++) sum += data[i];
         const avg = sum / data.length / 255;
         setAnalyserLevel(avg);
+        if (continuousRef.current && vadRef.current && statusRef.current === "recording") {
+          const stepped = stepVad(vadRef.current, avg, performance.now());
+          vadRef.current = stepped.state;
+          if (stepped.decision === "commit") {
+            stopRef.current();
+          } else if (stepped.decision === "restart") {
+            discardStopRef.current = true;
+            stopRef.current();
+          }
+        }
         animFrameRef.current = requestAnimationFrame(tick);
       };
       tick();
@@ -245,7 +275,8 @@ export function VoiceInput({
   };
 
   const start = async () => {
-    if (disabled) return;
+    if (disabledRef.current) return;
+    if (statusRef.current === "requesting" || statusRef.current === "recording") return;
     try {
       onBeforeStart?.();
     } catch {
@@ -275,10 +306,20 @@ export function VoiceInput({
         const blob = new Blob(chunksRef.current, {
           type: recorder.mimeType || "audio/webm",
         });
+        const discard = discardStopRef.current;
+        discardStopRef.current = false;
         cleanup();
+        if (discard) {
+          setAndNotifyStatus("idle");
+          if (continuousRef.current && !disabledRef.current) {
+            void startRef.current();
+          }
+          return;
+        }
         await transcribe(blob);
       };
       recorder.start();
+      vadRef.current = continuousRef.current ? createVad(performance.now()) : null;
       visualize(stream);
       setAndNotifyStatus("recording");
     } catch (err) {
@@ -305,6 +346,8 @@ export function VoiceInput({
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       mediaRecorderRef.current.stop();
       setAndNotifyStatus("transcribing");
+    } else {
+      discardStopRef.current = false;
     }
   };
   stopRef.current = stop;
@@ -326,6 +369,22 @@ export function VoiceInput({
     // Prefer callers pass autoStart={false}; mic should start only on explicit tap.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoStart]);
+
+  useEffect(() => {
+    if (!continuous || !listenToken || disabled) return;
+    const timer = window.setTimeout(() => {
+      if (disabledRef.current) return;
+      if (
+        statusRef.current === "recording" ||
+        statusRef.current === "requesting" ||
+        statusRef.current === "transcribing"
+      ) {
+        return;
+      }
+      void startRef.current();
+    }, 450);
+    return () => window.clearTimeout(timer);
+  }, [continuous, listenToken, disabled]);
 
   const transcribe = async (blob: Blob) => {
     try {
@@ -353,12 +412,13 @@ export function VoiceInput({
               data.error.includes("权限")));
         const browserText = await waitForBrowserTranscript();
         if (browserText) {
-          onTranscript(browserText);
           setAndNotifyStatus("idle");
+          onTranscript(browserText);
           return;
         }
         setErrorMsg(null);
         setAndNotifyStatus("idle");
+        if (continuousRef.current && isSilent) onNoSpeechRef.current?.();
         // Only surface true network / server-fault errors (e.g. timeouts > 500).
         // Everything that can be "ASR not ready / not logged in" is silent.
         if (!isSilent) {
@@ -371,20 +431,16 @@ export function VoiceInput({
         return;
       }
       const text = (data.text ?? "").trim();
-      if (text) {
-        onTranscript(text);
-      } else {
-        const browserText = await waitForBrowserTranscript();
-        if (browserText) {
-          onTranscript(browserText);
-        }
-      }
+      const browserText = text ? "" : await waitForBrowserTranscript();
+      const spoken = text || browserText;
       setAndNotifyStatus("idle");
+      if (spoken) onTranscript(spoken);
+      else if (continuousRef.current) onNoSpeechRef.current?.();
     } catch (err) {
       const browserText = await waitForBrowserTranscript();
       if (browserText) {
-        onTranscript(browserText);
         setAndNotifyStatus("idle");
+        onTranscript(browserText);
         return;
       }
       const isSilent =
@@ -478,7 +534,12 @@ export function VoiceInput({
       {variant !== "compact" ? (
         <div className="text-center">
           <p className="text-sm text-muted-foreground">
-            {errorMsg ?? PHRASES[status]}
+            {errorMsg ??
+              (continuous && status === "recording"
+                ? "说完停一下，我就接"
+                : continuous && status === "idle"
+                  ? "接着听你说"
+                  : PHRASES[status])}
           </p>
         </div>
       ) : null}

@@ -69,7 +69,7 @@ def test_smoke_wx_login_demo_code_path(monkeypatch) -> None:
 
     async def _wx_login(*, code: str, db):
         assert code == "101"
-        return "demo.jwt.token", 101, False
+        return "demo.jwt.token", 101, False, "dev_openid"
 
     monkeypatch.setattr("app.api.auth.auth_service.wx_login", _wx_login)
 
@@ -82,6 +82,7 @@ def test_smoke_wx_login_demo_code_path(monkeypatch) -> None:
         assert data["user_id"] == 101
         assert data["access_token"] == "demo.jwt.token"
         assert data["is_new_user"] is False
+        assert data["identity_mode"] == "dev_openid"
     finally:
         _clear_overrides()
 

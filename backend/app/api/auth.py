@@ -33,13 +33,15 @@ async def wx_login(
     client should store and send as `Authorization: Bearer <token>` on all
     subsequent requests.
 
-    Dev / demo: when WECHAT_* is unset, `code` is treated as raw openid.
+    Dev / demo: when WECHAT_* is unset, `code` is the openid (`identity_mode=
+    dev_openid`). A different code is a different user — clients must reuse one
+    stable code (or an existing JWT) instead of a fresh wx.login() code.
     Allowlisted demo codes ``101``…``115`` (or ``demo_101``) also work when
     ``APP_ENV != production`` or ``ALLOW_DEMO_LOGIN=true``, even if WECHAT_*
     is configured — used by /ha web and iOS Debug quick-switch.
     """
     try:
-        access_token, user_id, is_new_user = await auth_service.wx_login(
+        access_token, user_id, is_new_user, identity_mode = await auth_service.wx_login(
             code=payload.code,
             db=db,
         )
@@ -54,6 +56,7 @@ async def wx_login(
         access_token=access_token,
         user_id=user_id,
         is_new_user=is_new_user,
+        identity_mode=identity_mode,
     )
 
 

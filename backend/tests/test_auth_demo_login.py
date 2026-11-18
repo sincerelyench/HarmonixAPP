@@ -64,8 +64,26 @@ async def test_wx_login_demo_bypass_skips_wechat_when_creds_set(monkeypatch) -> 
     db = AsyncMock()
     db.scalar = AsyncMock(return_value=demo_user)
 
-    token, user_id, is_new = await auth_service.wx_login(code="101", db=db)
+    token, user_id, is_new, identity_mode = await auth_service.wx_login(code="101", db=db)
     assert user_id == 101
     assert is_new is False
+    assert identity_mode == "dev_openid"
     assert auth_service.decode_jwt(token) == 101
     db.scalar.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_missing_wechat_creds_keeps_code_as_openid(monkeypatch) -> None:
+    """Without WECHAT_*, the code string is the user key and must be reused."""
+    monkeypatch.setenv("WECHAT_APP_ID", "")
+    monkeypatch.setenv("WECHAT_APP_SECRET", "")
+    get_settings.cache_clear()
+
+    openid, mode = await auth_service._exchange_code_for_openid("device-openid-keep")
+    assert openid == "device-openid-keep"
+    assert mode == "dev_openid"
+
+    other, other_mode = await auth_service._exchange_code_for_openid("another-code")
+    assert other == "another-code"
+    assert other != openid
+    assert other_mode == "dev_openid"

@@ -298,7 +298,7 @@ export default function ProfilePage() {
                     localStorage.removeItem(`hp:onboarding-state-v1:${user.id}`);
                   }
                   setShowRestartConfirm(false);
-                  router.push("/");
+                  router.push("/?redo=1");
                 }}
                 className="flex-1 rounded-xl bg-[#F5C9A8] py-3 text-sm font-medium text-[#0E0B1A] hover:bg-[#F5C9A8]/90"
               >

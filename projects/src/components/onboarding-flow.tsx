@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { useOnboardingState, type UserProfile } from "@/hooks/use-onboarding-state";
+import { useOnboardingState, makeId, type UserProfile } from "@/hooks/use-onboarding-state";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
 import { hasCompletedOnboarding } from "@/lib/onboarding-status";
+import type { Message } from "@/components/message-list";
 import { WelcomeStep } from "@/components/steps/welcome-step";
 import { BasicInfoStep } from "@/components/steps/basic-info-step";
 import { ChatStep } from "@/components/steps/chat-step";
@@ -15,19 +16,56 @@ import type { CognitiveCard } from "@/components/cognitive-tags";
 
 export function OnboardingFlow() {
   const router = useRouter();
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, isLoading: authLoading, refreshSession } = useAuth();
   const {
     state,
     hydrated,
     setStep,
     setProfile,
+    setMessages,
+    setSessionId,
     setCognitiveCards,
     setSummaryProfile,
+    replaceState,
     reset,
   } = useOnboardingState(user?.id);
 
   const [transitioning, setTransitioning] = useState(false);
   const serverCompleted = hasCompletedOnboarding(user);
+  const sessionIdRef = useRef<string | null>(state.sessionId);
+  const profileRef = useRef(state.profile);
+  const cardsRef = useRef(state.cognitiveCards);
+  const reviewingSummaryRef = useRef(false);
+  const restoredRef = useRef(false);
+  const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  sessionIdRef.current = state.sessionId;
+  profileRef.current = state.profile;
+  cardsRef.current = state.cognitiveCards;
+
+  const rememberSessionId = useCallback(
+    (id: string | null | undefined) => {
+      if (!id || id === sessionIdRef.current) return;
+      sessionIdRef.current = id;
+      setSessionId(id);
+    },
+    [setSessionId],
+  );
+
+  const postSession = useCallback(
+    async (body: Record<string, unknown>) => {
+      const res = await fetch(apiPath("/api/onboarding/save"), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { id?: string };
+      rememberSessionId(data.id);
+      return data.id ?? null;
+    },
+    [rememberSessionId],
+  );
 
   const handleSummaryConfirm = useCallback(() => {
     router.push("/ai");
@@ -45,27 +83,25 @@ export function OnboardingFlow() {
     async (profile: UserProfile) => {
       setTransitioning(true);
       setProfile(profile);
-      // 创建服务端 session
+      profileRef.current = profile;
       try {
-        await fetch(apiPath("/api/onboarding/save"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action: "create",
-            profile,
-            messages: [],
-            cognitiveCards: [],
-          }),
+        const existingId = sessionIdRef.current;
+        await postSession({
+          action: existingId ? "update" : "create",
+          id: existingId ?? undefined,
+          profile,
+          messages: state.messages,
+          cognitiveCards: state.cognitiveCards,
         });
       } catch {
-        // 失败不阻塞
+        // 失败不阻塞，本地 state 仍在
       }
       setTimeout(() => {
         setStep("chat");
         setTransitioning(false);
       }, 250);
     },
-    [setProfile, setStep]
+    [postSession, setProfile, setStep, state.cognitiveCards, state.messages]
   );
 
   const handleInfoBack = useCallback(() => {
@@ -77,39 +113,66 @@ export function OnboardingFlow() {
   }, [setStep]);
 
   const handleChatUpdate = useCallback(
-    (_messages: unknown[], cards: CognitiveCard[]) => {
-      // 将 ChatStep 内部的认知卡片状态同步到 hook 用于持久化
+    (messages: Message[], cards: CognitiveCard[]) => {
+      setMessages(messages);
       setCognitiveCards(cards);
+      cardsRef.current = cards;
+      if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
+      persistTimerRef.current = setTimeout(() => {
+        const profile = profileRef.current;
+        if (!profile?.nickname) return;
+        const settled = messages.filter(
+          (m) => !m.streaming && m.content.trim() && m.content !== "正在聆听…",
+        );
+        if (settled.length === 0) return;
+        const existingId = sessionIdRef.current;
+        void postSession({
+          action: existingId ? "update" : "create",
+          id: existingId ?? undefined,
+          profile,
+          messages: settled,
+          cognitiveCards: cards,
+        }).catch(() => {
+          // 本地 transcript 已写入 state；下次进入再补写
+        });
+      }, 800);
     },
-    [setCognitiveCards]
+    [postSession, setCognitiveCards, setMessages],
   );
 
   const handleChatFinish = useCallback(
-    async (summary: unknown) => {
+    async (summary: unknown, messages: Message[]) => {
       setTransitioning(true);
+      reviewingSummaryRef.current = true;
+      if (persistTimerRef.current) {
+        clearTimeout(persistTimerRef.current);
+        persistTimerRef.current = null;
+      }
+      setMessages(messages);
       setSummaryProfile(summary);
-      // 持久化
+      const profile = profileRef.current;
       try {
-        await fetch(apiPath("/api/onboarding/save"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        if (profile?.nickname) {
+          const existingId = sessionIdRef.current;
+          await postSession({
             action: "finish",
-            profile: state.profile,
-            messages: state.messages,
-            cognitiveCards: state.cognitiveCards,
+            id: existingId ?? undefined,
+            profile,
+            messages,
+            cognitiveCards: cardsRef.current,
             summary,
-          }),
-        });
+          });
+          await refreshSession();
+        }
       } catch {
-        // 失败不阻塞
+        // 本地 summary 保留，不要因为保存失败把用户打回欢迎页
       }
       setTimeout(() => {
         setStep("summary");
         setTransitioning(false);
       }, 300);
     },
-    [setSummaryProfile, setStep, state.profile, state.messages, state.cognitiveCards]
+    [postSession, refreshSession, setMessages, setSummaryProfile, setStep],
   );
 
   const handleRestart = useCallback(() => {
@@ -128,31 +191,104 @@ export function OnboardingFlow() {
     return () => document.removeEventListener("visibilitychange", handler);
   }, []);
 
-  // 初次加载时如果本地残留了 summary，但服务端用户并未真正完成引导，清掉本地残留
+  // 服务端已经有画像时，不要再把用户丢回填表。正在看本次总结时留在总结页。
+  // 「重新体验引导」带 ?redo=1，允许从欢迎页重走，不删库里的旧画像。
   useEffect(() => {
-    if (!hydrated || authLoading) return;
-    if (!serverCompleted && state.summaryProfile) {
-      reset();
+    if (!hydrated || authLoading || reviewingSummaryRef.current) return;
+    if (typeof window === "undefined") return;
+    const redo = new URLSearchParams(window.location.search).get("redo") === "1";
+    if (redo) return;
+    if (serverCompleted) {
+      router.replace("/ai");
     }
-  }, [hydrated, authLoading, serverCompleted, state.summaryProfile, reset]);
+  }, [hydrated, authLoading, serverCompleted, state.step, router]);
 
-  // 只有服务端确认已完成引导，才允许自动跳转到 AI
+  // 本地没有进度时，从该用户最近一条会话把资料和对话捞回来。
   useEffect(() => {
-    if (hydrated && serverCompleted && state.step !== "welcome" && state.summaryProfile) {
-      // 确保 localStorage 已写入后再跳转
-      const key = `hp:onboarding-state-v1:${user?.id}`;
+    if (!hydrated || authLoading || !user || serverCompleted || restoredRef.current) return;
+    if (state.profile || state.messages.length > 0 || state.summaryProfile) return;
+    restoredRef.current = true;
+    let cancelled = false;
+    void (async () => {
       try {
-        window.localStorage.setItem(key, JSON.stringify(state));
+        const res = await fetch(apiPath("/api/onboarding/save?latest=1"), {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          session?: {
+            id?: string;
+            nickname?: string | null;
+            age?: number | null;
+            gender?: string | null;
+            status?: string;
+            messages?: Array<{ role?: string; content?: string }>;
+            cognitive_cards?: CognitiveCard[];
+            profile?: unknown;
+          } | null;
+        };
+        const session = data.session;
+        if (!session || cancelled) return;
+        const gender =
+          session.gender === "male" || session.gender === "female" || session.gender === "other"
+            ? session.gender
+            : null;
+        const profile =
+          session.nickname && gender && session.age
+            ? {
+                nickname: session.nickname,
+                age: Number(session.age),
+                gender,
+              }
+            : null;
+        const messages: Message[] = Array.isArray(session.messages)
+          ? session.messages
+              .filter((m) => (m.role === "user" || m.role === "assistant") && m.content)
+              .map((m) => ({
+                id: makeId(m.role === "assistant" ? "a" : "u"),
+                role: m.role as "user" | "assistant",
+                content: String(m.content),
+                timestamp: Date.now(),
+              }))
+          : [];
+        const summary =
+          session.profile && typeof session.profile === "object" ? session.profile : null;
+        const step =
+          session.status === "completed" && summary
+            ? "summary"
+            : messages.length > 0 && profile
+              ? "chat"
+              : profile
+                ? "info"
+                : "welcome";
+        if (step === "welcome") return;
+        replaceState({
+          step,
+          profile,
+          messages,
+          cognitiveCards: Array.isArray(session.cognitive_cards) ? session.cognitive_cards : [],
+          summaryProfile: step === "summary" ? summary : null,
+          sessionId: session.id ?? null,
+        });
       } catch {
-        // ignore
+        // 保持欢迎页
       }
-      // 使用 setTimeout 确保写入完成
-      const timer = setTimeout(() => {
-        router.replace("/ai");
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-  }, [hydrated, serverCompleted, state.step, state.summaryProfile, router, user?.id, state]);
+    })();
+    return () => {
+      cancelled = true;
+      restoredRef.current = false;
+    };
+  }, [
+    hydrated,
+    authLoading,
+    user,
+    serverCompleted,
+    state.profile,
+    state.messages.length,
+    state.summaryProfile,
+    replaceState,
+  ]);
 
   // Only block when we truly have no user yet. Do not gate the welcome screen
   // on localStorage hydration — that produced a permanent dark empty frame.
@@ -161,16 +297,6 @@ export function OnboardingFlow() {
       <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-[#0E0B1A]">
         <Loader2 className="h-5 w-5 animate-spin text-[#F5C9A8]" />
         <p className="text-sm text-[#9C95A8]">正在准备…</p>
-      </div>
-    );
-  }
-
-  // 如果已完成引导，显示加载（等待跳转）
-  if (hydrated && serverCompleted && state.step !== "welcome" && state.summaryProfile) {
-    return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-[#0E0B1A]">
-        <Loader2 className="h-5 w-5 animate-spin text-[#F5C9A8]" />
-        <p className="text-sm text-[#9C95A8]">正在进入…</p>
       </div>
     );
   }

@@ -60,6 +60,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Prevention:
   - use `DOUBAO_BASE_URL` + `DOUBAO_API_KEY` for chat/embedding only
   - use `DOUBAO_LLM_MODEL` and `DOUBAO_EMBEDDING_MODEL` with `DOUBAO_EMBEDDING_DIM=2048`
+  - ha2 `/api/llm/chat|summary|insight` must call `getDoubaoChatModel()` (`DOUBAO_LLM_MODEL`). Do not hardcode `doubao-seed-2-0-lite-260215` / `mini` — those endpoints return `InvalidEndpoint.ClosedEndpoint` while `doubao-seed-2-0-pro-260215` still answers. Opening text is local, so only later turns look like “AI 不回复”.
   - use `DOUBAO_SPEECH_*` for `/ai/speech-to-text`
   - use `DOUBAO_REALTIME_*` for `/voice/*` `companion` / `onboarding`
   - use `DOUBAO_SAUC_ASR_*` for `/voice/*` `listening_record`

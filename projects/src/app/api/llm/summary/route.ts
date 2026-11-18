@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Config, LLMClient } from "coze-coding-dev-sdk";
-import { getDoubaoSdkConfig } from "@/lib/ha2-ai-config";
+import { getDoubaoChatModel, getDoubaoSdkConfig } from "@/lib/ha2-ai-config";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -146,7 +146,7 @@ export async function POST(req: NextRequest) {
           { role: "user", content: userPrompt },
         ],
         {
-          model: "doubao-seed-2-0-mini-260215",
+          model: getDoubaoChatModel(),
           temperature: 0.5,
         }
       );

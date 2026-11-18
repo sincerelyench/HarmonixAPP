@@ -138,7 +138,7 @@ export function dimensionsFromCovered(coveredKeys: string[]): DimensionView[] {
 }
 
 const PLACEHOLDER_USER_TEXT = new Set(["", "正在聆听…"]);
-/** Canned opening lists all six facet names — never treat it as user coverage. */
+/** Older canned openings explained the three pillars. Never treat that copy as user coverage. */
 export const ARCHIVE_OPENING_SIGNATURE = "完善档案我会帮你梳理三块";
 
 type ArchiveMessageLike = {
@@ -166,8 +166,8 @@ export function countUserArchiveMessages(
 
 /**
  * Heuristic coverage from **user** utterances only.
- * Assistant opening lists all six facet names and would otherwise mark ~5/6
- * covered (~69%) on first enter.
+ * Assistant text is ignored. Older openings named the facets; a user row that
+ * still contains that canned line is ignored too.
  */
 export function inferCoveredFromMessages(
   messages: Array<ArchiveMessageLike>,
@@ -269,11 +269,7 @@ export function buildArchiveSystemPrompt(nickname: string, coveredKeys: string[]
 
 export function archiveOpeningMessage(nickname: string): string {
   const name = nickname.trim() || "你";
-  return `你好 ${name}，很高兴认识你。
-
-完善档案我会帮你梳理三块：自我画像、理想对象画像、婚恋优先级。先从几件简单的事聊起。你也可以讲讲人生经历、你需要什么，以及你平时怎么说话；我也会直接问几个问题，把档案补齐。信息只用于帮你梳理需求，不会用来打分或改匹配状态。
-
-不用着急，先说一件轻松的：你最近过得怎么样？`;
+  return `你好 ${name}，最近过得怎么样？`;
 }
 
 export function isArchiveCompleteFromProfile(

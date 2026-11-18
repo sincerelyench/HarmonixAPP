@@ -18,7 +18,7 @@ Purpose: ultra-compact context for agents before coding.
     1. 自我画像 — 优缺点、大致感情经历、人生故事
     2. 理想对象画像 — 外貌/性格/学历/地域等
     3. 婚恋优先级排序
-  - 完善档案: onboard-chat (+ 同页麦/陪聊|倾听); Onboarding「进入语音」仍可开 Doubao realtime `VoiceChatView`
+  - 完善档案: onboard-chat (+ 同页麦/陪聊|倾听); Onboarding 对话页的麦克风进入沉浸式连续对话（听→答→继续听，说话可打断），不回到文字输入态。iOS 打开 Doubao realtime `VoiceChatView`；ha2 web 用 WAV ASR + 对话 + TTS；小程序用全屏连续语音页。进度条下不放额外介绍文案。
     - **六切面**（工作与日常 / 理想关系 / 处理矛盾 / 生活方式与价值观 / 家庭与婚姻期待 / 自我认识；= backend `TOPIC_LABELS_ZH`）映射三支柱；AI「完善档案」UI 在副标题下列出六切面进度芯片（covered ✓ / pending），由 `covered_topics` 驱动；覆盖增量 tip 仍保留
     - 建档对话：开场先问简单的事。之后两种问法都保留：邀请讲故事（人生经历 / 需要什么 / 怎么说话），或直接问一个未覆盖切面。每次只问一个。LLM 只提炼特质和解释，不打匹配分、不改状态
   - 陪伴: companion chat; soft archive steer while incomplete
@@ -34,7 +34,7 @@ Purpose: ultra-compact context for agents before coding.
     - **初始人设血缘**：必须来自档案 `ideal_partner_profile`（可补描述/照片）；禁止无关模板人设；no match scoring
     - **v1 根据照片**：上传照片 → COS/MinIO 公开 URL 存 `photo_url` → UI 作虚拟人头像 + system prompt 注明外貌参考（非真人/非换脸视频）；SSE 对话复用 `/ideal-girlfriend/chat`
   - iOS AI Tab / ha2 mini: 无右上角「通话」全屏入口；composer = 输入 + 麦 + 发送；下方全局 陪聊|倾听（均可文字+语音）；识别过程写入对话区用户气泡
-  - **开麦策略**：**所有客户端**（iOS / ha web / ha2 web / root+ha2 小程序）= 仅用户点麦克风才开始听（进 AI Tab / 切 陪聊|倾听 / 回合结束 / overlay 打开均不自动开麦）。全屏「通话」overlay 亦同：打开后 idle，点麦才收音。
+  - **开麦策略**：**所有客户端**（iOS / ha web / ha2 web / root+ha2 小程序）= 仅用户点麦克风才开始听（进 AI Tab / 切 陪聊|倾听 / 回合结束 / overlay 打开均不自动开麦）。全屏「通话」overlay 亦同：打开后 idle，点麦才收音。例外：Onboarding 对话页点麦克风会进入沉浸式连续会话，这场会话里回复结束后继续听，助手说话时可以打断。ha2 web 与小程序进入页面本身仍不开麦；iOS Onboarding 会话就绪后仍可进入 `VoiceChatView`。
   - Web/miniprogram: ASR（或 WechatSI）+ chat / `/voice/text-turn`；iOS AI Tab inline：优先 SAUC 流式 ASR（边说边出字进用户气泡），失败再回退文件 ASR；「我说完了」结束倾听本轮并保持会话
   - ha2 mini (`projects/miniprogram`) + root mini (`miniprogram/`): WechatSI 短 chunk 渐进字幕进用户气泡；用已授权真实 AppID
 - **ha2 web TTS**: Doubao speakers + gender-opposite (`speakerForUserGender`: 男→维维 / 女→云舟); client keeps iOS `*_jupiter_bigtts` ids, `/api/tts` maps to HTTP `*_uranus_bigtts`; browser TTS opt-in only (`allowBrowserFallback`)

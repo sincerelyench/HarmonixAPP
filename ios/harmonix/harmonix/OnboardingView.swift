@@ -194,10 +194,6 @@ struct OnboardingView: View {
                     if store.voiceSyncStatus == .syncing {
                         syncBanner
                     }
-                    // Welcome can still explain what we collect; no permanent dimension checklist.
-                    if messages.count <= 1 {
-                        coachCard
-                    }
                     topicProgressCard
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, msg in
                         let next = index + 1 < messages.count ? messages[index + 1] : nil
@@ -292,19 +288,25 @@ struct OnboardingView: View {
                 .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 7, x: 0, y: 3)
 
                 Button {
-                    Task { await toggleRecording() }
+                    if isRecording {
+                        store.speechService.cancelRecording()
+                        isRecording = false
+                        removeLiveUserBubbleIfNeeded()
+                    }
+                    showVoiceEntry = true
                 } label: {
-                    Image(systemName: isRecording ? "stop.fill" : "mic.fill")
+                    Image(systemName: "mic.fill")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(isRecording ? HXColor.inverseTextPrimary : HXColor.textPrimary)
+                        .foregroundStyle(HXColor.textPrimary)
                         .frame(width: 46, height: 46)
                         .background(
-                            isRecording ? HXColor.statusRed : HXColor.cardBackground,
+                            HXColor.cardBackground,
                             in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                         )
                         .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 7, x: 0, y: 3)
                 }
-                .disabled(isTranscribing || isExtracting)
+                .disabled(isExtracting)
+                .accessibilityLabel("进入连续语音对话")
 
                 Button {
                     send()
@@ -530,23 +532,6 @@ struct OnboardingView: View {
                 .stroke(insightJustUpdated ? HXColor.accent.opacity(0.55) : HXColor.accent.opacity(0.35), lineWidth: 1)
         )
         .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
-    }
-
-    private var coachCard: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "ear")
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(HXColor.accent)
-                .padding(.top, 2)
-            Text("默认从语音开始，像倾诉一样自然地说。你每多讲一点，我就更懂你的需求、故事和理想对象。")
-                .font(.subheadline)
-                .foregroundStyle(HXColor.textSecondary)
-                .lineSpacing(3)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 13)
-        .background(HXColor.accentSoftFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private var topicProgressCard: some View {

@@ -12,14 +12,12 @@ export interface Dimension {
 interface ConversationProgressProps {
   progress: number; // 0-100
   dimensions: Dimension[];
-  topicTags?: string[];
   className?: string;
 }
 
 export function ConversationProgress({
   progress,
   dimensions,
-  topicTags = [],
   className,
 }: ConversationProgressProps) {
   const coveredCount = dimensions.filter((d) => d.covered).length;
@@ -43,21 +41,7 @@ export function ConversationProgress({
         </div>
       </div>
 
-      {/* Topic Tags */}
-      {topicTags.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {topicTags.map((tag) => (
-            <span
-              key={tag}
-              className="rounded-full bg-[--accent-warm]/10 px-2 py-0.5 text-[10px] text-[--accent-warm] hp-fade-in"
-            >
-              {tag}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* Dimension Coverage */}
+      {/* Dimension coverage — the progress itself, no extra intro copy */}
       <div className="flex flex-wrap gap-x-3 gap-y-1">
         {dimensions.map((dim) => (
           <span

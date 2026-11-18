@@ -20,6 +20,8 @@ export type VoiceRecorder = {
   isRecording: () => boolean
   start: () => void
   stop: () => void
+  /** Drop the current capture without a transcript (leaving the voice screen). */
+  cancel: () => void
   usesLiveSpeech: () => boolean
 }
 
@@ -49,6 +51,7 @@ export function createVoiceRecorder(
   let recording = false
   let usingLive = false
   let wantRecording = false
+  let cancelled = false
   let busy = false
   let lastText = ''
   let lastAt = 0
@@ -158,6 +161,10 @@ export function createVoiceRecorder(
       if (usingLive) return
       recording = false
       wantRecording = false
+      if (cancelled) {
+        cancelled = false
+        return
+      }
       asrFromTempFile(res.tempFilePath)
     })
     recorder.onError((err) => {
@@ -200,6 +207,11 @@ export function createVoiceRecorder(
     usingLive = false
     wantRecording = false
     clearRestartTimer()
+    if (cancelled) {
+      cancelled = false
+      committed = ''
+      return
+    }
     const text = normalizeAsrTranscript(committed)
     if (text) {
       emitTranscript(text)
@@ -308,6 +320,7 @@ export function createVoiceRecorder(
     isRecording: () => recording || wantRecording,
     usesLiveSpeech: () => usingLive,
     start() {
+      cancelled = false
       wx.getSetting({
         success(setting) {
           const ok = setting.authSetting['scope.record']
@@ -337,6 +350,7 @@ export function createVoiceRecorder(
     },
     stop() {
       if (!recording && !wantRecording) return
+      cancelled = false
       wantRecording = false
       if (usingLive) {
         clearRestartTimer()
@@ -349,6 +363,29 @@ export function createVoiceRecorder(
       } catch {
         /* ignore */
       }
+    },
+    cancel() {
+      if (!recording && !wantRecording) return
+      cancelled = true
+      wantRecording = false
+      committed = ''
+      clearRestartTimer()
+      if (usingLive) {
+        try {
+          stopLiveSpeech()
+        } catch {
+          /* ignore */
+        }
+        recording = false
+        usingLive = false
+        return
+      }
+      try {
+        fileRecorder?.stop()
+      } catch {
+        /* ignore */
+      }
+      recording = false
     },
   }
 }

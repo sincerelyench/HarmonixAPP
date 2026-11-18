@@ -17,10 +17,8 @@
   <scroll-view class="msg-scroll" scroll-y scroll-into-view="{{scrollAnchor}}">
     <view class="msg-list">
 
-      <!-- Guidance banner — shown before first user message (welcome can explain facets) -->
-      <view wx:if="{{!sessionLoading && messages.length <= 1}}" class="guidance-banner">
-        <text class="guidance-icon">👂</text>
-        <text class="guidance-text">我们会了解六个方面，帮你看清真实需求；默认可从语音开始，像倾诉一样自然地说。每次只聊一点，不会催促、不会打分。</text>
+      <!-- Facet progress only — no extra intro copy under the coverage line -->
+      <view wx:if="{{!sessionLoading}}" class="dim-progress">
         <view class="dim-row">
           <text
             wx:for="{{dimensions}}"
@@ -139,14 +137,12 @@
       bindinput="onDraftInput"
       bindconfirm="onSend"
     />
-    <!-- Voice button (press-and-hold) -->
+    <!-- Voice button: immersive continuous conversation -->
     <view
       class="voice-btn {{isRecording ? 'voice-btn--active' : ''}}"
-      bindtouchstart="onVoiceStart"
-      bindtouchend="onVoiceEnd"
-      bindtouchcancel="onVoiceCancel"
+      bindtap="onVoiceTap"
       aria-role="button"
-      aria-label="按住说话"
+      aria-label="进入连续对话"
     >
       <view class="icon-mic voice-btn-mic">
         <view class="icon-mic-capsule"></view>
@@ -163,17 +159,15 @@
     </view>
   </view>
 
-  <!-- Voice recording overlay -->
-  <view wx:if="{{isRecording || isTranscribing}}" class="voice-overlay">
+  <!-- Immersive continuous voice — not the text composer -->
+  <view wx:if="{{immersive}}" class="voice-overlay">
     <view class="voice-overlay-inner">
-      <view class="icon-mic voice-overlay-mic">
-        <view class="icon-mic-capsule"></view>
-        <view class="icon-mic-arc"></view>
-        <view class="icon-mic-stem"></view>
-        <view class="icon-mic-base"></view>
-      </view>
-      <text class="voice-overlay-text">{{isTranscribing ? '正在识别…' : '松开结束录音'}}</text>
+      <text class="voice-overlay-text">{{voicePhase === 'replying' ? '回应中，点一下可以打断' : '连续对话 · 直接说就好'}}</text>
       <text class="voice-overlay-caption">{{voiceLiveCaption || '正在聆听…'}}</text>
+      <view class="voice-overlay-actions">
+        <view class="voice-overlay-btn" bindtap="onVoiceTap">{{isRecording ? '说完这句' : '继续说'}}</view>
+        <view class="voice-overlay-btn ghost" bindtap="closeImmersive">结束</view>
+      </view>
     </view>
   </view>
 </view>

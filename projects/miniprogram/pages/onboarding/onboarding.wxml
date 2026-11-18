@@ -104,7 +104,7 @@
         class="mic {{recording?'rec':''}}"
         bindtap="toggleMic"
         aria-role="button"
-        aria-label="{{recording ? '结束语音输入' : '开始语音输入'}}"
+        aria-label="{{immersive ? (recording ? '这句说完了' : '继续说') : '进入连续对话'}}"
       >
         <view wx:if="{{recording}}" class="icon-stop"></view>
         <view wx:else class="icon-mic">
@@ -193,6 +193,29 @@
 
     <view class="btn-primary {{confirming ? 'disabled' : ''}}" bindtap="confirmSummary">
       {{confirming ? '保存中…' : '确认并进入助手'}}
+    </view>
+  </view>
+
+  <view wx:if="{{immersive}}" class="immersive">
+    <view class="immersive-top">
+      <view class="immersive-progress">
+        <view class="progress-hd">
+          <text class="progress-label">对话进度</text>
+          <text class="progress-pct">{{progress}}% · {{coveredCount}}/{{totalDims}}</text>
+        </view>
+        <view class="progress-track">
+          <view class="progress-fill" style="width: {{progress}}%;"></view>
+        </view>
+      </view>
+      <view class="immersive-close" bindtap="closeImmersive">结束</view>
+    </view>
+    <view class="immersive-body">
+      <text class="immersive-status">{{voicePhase === 'replying' ? '回应中，点麦克风可以打断' : '连续对话 · 直接说就好'}}</text>
+      <text wx:if="{{liveCaption}}" class="immersive-user">{{liveCaption}}</text>
+      <text wx:if="{{voicePhase === 'replying' && assistantLine}}" class="immersive-ai">{{assistantLine}}</text>
+    </view>
+    <view class="immersive-mic {{recording ? 'rec' : ''}}" bindtap="toggleMic">
+      <text>{{recording ? '说完这句' : '继续说'}}</text>
     </view>
   </view>
 </view>

@@ -1159,10 +1159,11 @@ class OnboardChatService:
         session.insights = _merge_insights(session.insights, insights)
 
         if session.message_count <= 12 and assistant_message.strip():
-            insights = await _detect_insights(user_message, assistant_message, session)
-            for insight in insights:
-                if insight not in session.insights:
-                    session.insights.append(insight)
+            detected = await _detect_insights(user_message, assistant_message, session)
+            stored: list[Any] = session.insights
+            for insight in detected:
+                if insight not in stored:
+                    stored.append(insight)
             if len(session.insights) > INSIGHTS_MAX:
                 session.insights = session.insights[-INSIGHTS_MAX:]
 

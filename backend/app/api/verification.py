@@ -1,5 +1,5 @@
 import hmac
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, File, Header, UploadFile
 from pydantic import BaseModel, Field
@@ -9,6 +9,7 @@ from app.api.deps import get_current_user
 from app.config import get_settings
 from app.db.database import get_db_session
 from app.schemas.verification import (
+    DocStatus,
     DocType,
     VerificationReviewRequest,
     VerificationReviewResponse,
@@ -95,9 +96,9 @@ async def upload_document(
     return VerificationUploadResponse(
         doc_id=doc.id,
         user_id=doc.user_id,
-        doc_type=doc.doc_type,
+        doc_type=cast(DocType, doc.doc_type),
         file_url=doc.file_url,
-        status=doc.status,
+        status=cast(DocStatus, doc.status),
     )
 
 
@@ -214,6 +215,6 @@ async def review_document(
 
     return VerificationReviewResponse(
         doc_id=doc.id,
-        status=doc.status,
+        status=cast(DocStatus, doc.status),
         reviewer_note=doc.reviewer_note,
     )

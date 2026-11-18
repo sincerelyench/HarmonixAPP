@@ -114,7 +114,7 @@ function humanizeKey(key: string): string {
       .join("·");
   }
   // Unknown Latin-only keys: avoid leaking English chips
-  if (/^[a-z0-9_\-]+$/i.test(trimmed)) return "其他特质";
+  if (/^[a-z0-9_-]+$/i.test(trimmed)) return "其他特质";
   return trimmed;
 }
 

@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 from time import perf_counter
 
 from sqlalchemy import and_, select
@@ -822,8 +823,8 @@ class MatchEngineService:
         if user_id not in {match.user_low, match.user_high}:
             raise ValueError("User is not part of this match")
 
-        match.feedback_text = feedback_text
-        match.feedback_tags = feedback_tags
+        match.feedback_text = cast(Any, feedback_text)
+        match.feedback_tags = cast(Any, feedback_tags)
         match.updated_at = datetime.now(UTC)
         await db.flush()  # stage the matches update without committing yet
 

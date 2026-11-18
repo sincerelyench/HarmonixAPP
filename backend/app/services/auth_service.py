@@ -21,6 +21,7 @@ Development / demo fallbacks:
 import logging
 import re
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 import httpx
 import jwt
@@ -61,7 +62,9 @@ def _demo_login_enabled() -> bool:
     return bool(settings.allow_demo_login)
 
 
-async def _exchange_code_for_openid(code: str) -> tuple[str, str]:
+async def _exchange_code_for_openid(
+    code: str,
+) -> tuple[str, Literal["wechat", "dev_openid"]]:
     """Resolve `(openid, identity_mode)`.
 
     `identity_mode` is ``wechat`` only after jscode2session. Otherwise it is
@@ -117,7 +120,7 @@ async def _exchange_code_for_openid(code: str) -> tuple[str, str]:
             f"(errcode={data.get('errcode')})"
         )
 
-    openid: str = data["openid"]
+    openid = str(data["openid"])
     logger.info("auth.wechat_openid_received openid_prefix=%s", openid[:6])
     return openid, "wechat"
 
@@ -175,7 +178,9 @@ def decode_jwt(token: str) -> int:
     return int(payload["sub"])
 
 
-async def wx_login(code: str, db: AsyncSession) -> tuple[str, int, bool, str]:
+async def wx_login(
+    code: str, db: AsyncSession
+) -> tuple[str, int, bool, Literal["wechat", "dev_openid"]]:
     """Full WeChat login flow.
 
     Returns (access_token, user_id, is_new_user, identity_mode).

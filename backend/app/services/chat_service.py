@@ -1,6 +1,7 @@
 import json
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
+from typing import Literal, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -157,7 +158,10 @@ class ChatService:
             .limit(20)
         )
         messages = [
-            ChatMessageItem(role=row.role, content=row.content)
+            ChatMessageItem(
+                role=cast(Literal["user", "assistant", "system"], row.role),
+                content=row.content,
+            )
             for row in reversed(list(rows))
         ]
         await cache_set_json(

@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 from io import BytesIO
 from urllib.parse import urlparse
 from uuid import uuid4
@@ -265,7 +266,10 @@ class VerificationService:
     async def get_document(
         self, db: AsyncSession, doc_id: int
     ) -> UserDocument | None:
-        return await db.scalar(select(UserDocument).where(UserDocument.id == doc_id))
+        return cast(
+            UserDocument | None,
+            await db.scalar(select(UserDocument).where(UserDocument.id == doc_id)),
+        )
 
     async def get_presigned_url(
         self,
@@ -347,7 +351,7 @@ class VerificationService:
             raise ValueError("Document not found")
 
         doc.status = status
-        doc.reviewer_note = reviewer_note
+        doc.reviewer_note = cast(Any, reviewer_note)
         doc.updated_at = datetime.now(UTC)
 
         user = await db.scalar(select(User).where(User.id == doc.user_id))

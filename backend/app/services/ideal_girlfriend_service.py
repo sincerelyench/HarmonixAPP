@@ -13,10 +13,10 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, AsyncIterable
 from datetime import UTC, datetime
 from time import perf_counter, time
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -775,7 +775,7 @@ class IdealGirlfriendService:
                 top_p=0.9,
                 stream=True,
             )
-            async for chunk in stream_response:
+            async for chunk in cast(AsyncIterable[Any], stream_response):
                 delta = chunk.choices[0].delta if chunk.choices else None
                 if delta and delta.content:
                     yield delta.content

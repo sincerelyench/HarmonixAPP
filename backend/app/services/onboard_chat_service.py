@@ -26,7 +26,7 @@ import json
 import uuid
 from collections.abc import AsyncGenerator
 from time import perf_counter, time
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1127,10 +1127,13 @@ class OnboardChatService:
         session.insights = _merge_insights(session.insights, insights)
 
         if session.message_count <= 12 and assistant_message.strip():
-            insights = await _detect_insights(user_message, assistant_message, session)
-            for insight in insights:
-                if insight not in session.insights:
-                    session.insights.append(insight)
+            chip_insights = await _detect_insights(
+                user_message, assistant_message, session
+            )
+            stored_insights = cast(list[Any], session.insights)
+            for insight in chip_insights:
+                if insight not in stored_insights:
+                    stored_insights.append(insight)
             if len(session.insights) > INSIGHTS_MAX:
                 session.insights = session.insights[-INSIGHTS_MAX:]
 

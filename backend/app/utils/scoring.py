@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Literal, cast
 
 from app.schemas.user import UserTraitItem
 
@@ -124,54 +124,60 @@ def _trait_map(traits: list[UserTraitItem]) -> dict[str, UserTraitItem]:
     return {t.trait_key: t for t in traits}
 
 
+def _trait_text(traits: dict[str, UserTraitItem], key: str) -> str | None:
+    item = traits.get(key)
+    if item is None:
+        return None
+    return item.trait_text
+
+
+def _trait_value(traits: dict[str, UserTraitItem], key: str) -> float | None:
+    item = traits.get(key)
+    if item is None:
+        return None
+    return item.trait_value
+
+
 def compute_score(
     a_traits: list[UserTraitItem], b_traits: list[UserTraitItem]
 ) -> tuple[float, dict[str, float]]:
     a = _trait_map(a_traits)
     b = _trait_map(b_traits)
 
-    a_attach = (
-        a.get("attachment_style").trait_text if a.get("attachment_style") else None
-    ) or "secure"
-    b_attach = (
-        b.get("attachment_style").trait_text if b.get("attachment_style") else None
-    ) or "secure"
-    attachment = ATTACHMENT_MATRIX.get(a_attach, ATTACHMENT_MATRIX["secure"]).get(
-        b_attach, 0.6
-    )
+    a_attach = _trait_text(a, "attachment_style") or "secure"
+    b_attach = _trait_text(b, "attachment_style") or "secure"
+    attachment = ATTACHMENT_MATRIX.get(
+        cast(Attachment, a_attach), ATTACHMENT_MATRIX["secure"]
+    ).get(cast(Attachment, b_attach), 0.6)
 
     extroversion = _num_score(
-        a.get("extroversion").trait_value if a.get("extroversion") else None,
-        b.get("extroversion").trait_value if b.get("extroversion") else None,
+        _trait_value(a, "extroversion"),
+        _trait_value(b, "extroversion"),
     )
 
     communication = _style_score(
         "communication_style",
-        a.get("communication_style").trait_text
-        if a.get("communication_style")
-        else None,
-        b.get("communication_style").trait_text
-        if b.get("communication_style")
-        else None,
+        _trait_text(a, "communication_style"),
+        _trait_text(b, "communication_style"),
     )
     love_language = _style_score(
         "love_language",
-        a.get("love_language").trait_text if a.get("love_language") else None,
-        b.get("love_language").trait_text if b.get("love_language") else None,
+        _trait_text(a, "love_language"),
+        _trait_text(b, "love_language"),
     )
     conflict = _style_score(
         "conflict_style",
-        a.get("conflict_style").trait_text if a.get("conflict_style") else None,
-        b.get("conflict_style").trait_text if b.get("conflict_style") else None,
+        _trait_text(a, "conflict_style"),
+        _trait_text(b, "conflict_style"),
     )
     financial = _style_score(
         "financial_attitude",
-        a.get("financial_attitude").trait_text if a.get("financial_attitude") else None,
-        b.get("financial_attitude").trait_text if b.get("financial_attitude") else None,
+        _trait_text(a, "financial_attitude"),
+        _trait_text(b, "financial_attitude"),
     )
     marriage_priority = _num_score(
-        a.get("marriage_priority").trait_value if a.get("marriage_priority") else None,
-        b.get("marriage_priority").trait_value if b.get("marriage_priority") else None,
+        _trait_value(a, "marriage_priority"),
+        _trait_value(b, "marriage_priority"),
     )
 
     breakdown = {

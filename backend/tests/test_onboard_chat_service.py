@@ -45,25 +45,27 @@ async def test_generate_opening_fallback_uses_product_style_opening(monkeypatch)
     assert "你最近过得怎么样" in opening
 
 
-def test_rapport_prompt_asks_a_simple_question_not_a_personality_quiz() -> None:
+def test_rapport_prompt_keeps_stories_and_direct_questions() -> None:
     session = OnboardSession(session_id="s", user_id=101, phase="rapport", message_count=1)
     prompt = _build_system_prompt(session, None)
 
-    assert "只问一个简单" in prompt
-    assert "不要问性格" in prompt
-    assert "1. 人生经历" not in prompt
+    assert "两种问法都保留" in prompt
+    assert "人生经历" in prompt
+    assert "直接提问" in prompt
+    assert "不要问性格" not in prompt
     assert "不要打匹配分" in prompt
     assert "pending / mutual / heartbeat / closed" in prompt
 
 
-def test_later_prompt_invites_one_story_at_a_time() -> None:
+def test_later_prompt_keeps_stories_and_direct_questions() -> None:
     session = OnboardSession(session_id="s", user_id=101, phase="rapport", message_count=4)
     prompt = _build_system_prompt(session, None)
 
-    assert "1. 人生经历" in prompt
-    assert "2. 需要什么" in prompt
-    assert "3. 怎么说话" in prompt
-    assert "不要改回人格问卷" in prompt
+    assert "人生经历" in prompt
+    assert "需要什么" in prompt
+    assert "怎么说话" in prompt
+    assert "直接提问" in prompt
+    assert "不要改回人格问卷" not in prompt
     assert "不要打匹配分" in prompt
 
 

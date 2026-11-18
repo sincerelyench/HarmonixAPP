@@ -189,17 +189,18 @@ If a task conflicts with these docs, update docs first or document exception in 
   - extract /「生成画像」must only enable when `can_extract` (Harmonix: covered_topics ≥ 4 OR message_count ≥ 8; ha2 local: same, **user** messages only, **and at least 4 user turns** unless 6/6). Do not look fully enabled after 1–2 turns. Incomplete: **do not render a tappable CTA** — muted hint「再聊几轮后可生成画像（已覆盖 x/6）」. Ready: button「我说完了 · 生成画像」. Opening assistant text must never count as coverage (would show ~5/6 / ~69% on first enter).
   - nudge chips are suggestions only (max 2 per turn); user is never forced to use them
 
-### 7d) Mistake: onboarding opens as a personality quiz
+### 7d) Mistake: onboarding uses only one question style
 
-- Symptom: the first turns ask 性格 / 内向还是外向 / 依恋类型 / 爱的语言, and the user never gets to tell a story.
-- Root cause: the counsellor prompt treated every uncovered facet as a direct trait question.
+- Symptom: the counsellor either quizzes personality items from the first turn, or later refuses direct questions and only asks for stories.
+- Root cause: the prompt treated story invites and direct profile questions as mutually exclusive.
 - Prevention:
-  - `rapport` (about the first 3 user turns) asks one simple, concrete question (近况 / 普通的一天)
-  - after that, invite one story at a time: 人生经历, 需要什么, 怎么说话
-  - if the user only gives a label, ask for a concrete episode
-  - prompt version is `story_invite_v3` (`onboard_chat_service`); ha2 uses the same shape in `buildArchiveSystemPrompt` (web `projects/src/lib/ai-tab.ts` and mini `projects/miniprogram/utils/aiTab.ts`)
-  - extraction (`user_modeling._build_onboarding_prompt`, ha2 `/llm/summary`) may infer traits and explanations from those stories only; it must not emit match scores, rankings, or state transitions
-  - demo users stay `101~105`; their story-shaped paste answers in `docs/onboarding-demo.md` stay the personas
+  - opening still starts with one simple, concrete question (近况 / 普通的一天); do not dump a full personality questionnaire in the first turn
+  - both ways stay available: invite one story at a time (人生经历, 需要什么, 怎么说话) or ask one direct question that fills an uncovered facet (性格, 优缺点, 理想对象, 分歧处理, 家庭期待, 怎么看自己)
+  - one question per turn; do not drop direct questions
+  - if the user only gives a label, ask for a concrete episode or one follow-up direct question
+  - prompt version is `story_and_direct_v4` (`onboard_chat_service`); ha2 uses the same shape in `buildArchiveSystemPrompt` (web `projects/src/lib/ai-tab.ts` and mini `projects/miniprogram/utils/aiTab.ts`); iOS realtime uses `buildOnboardingSystemRole`
+  - extraction (`user_modeling._build_onboarding_prompt`, ha2 `/llm/summary`) may infer traits and explanations from stories and direct answers; it must not emit match scores, rankings, or state transitions
+  - demo users stay `101~105`; their paste answers in `docs/onboarding-demo.md` stay the personas
 
 ### 7b) Mistake: virtual ideal girlfriend as fixed persona / fake match data
 

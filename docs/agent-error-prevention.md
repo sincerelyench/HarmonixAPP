@@ -169,6 +169,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - 专属 AI 各模式对话写入 `ha2_ai_threads`（`/api/ai/history`）。画像保存后进入「陪伴」，开场说明会继续了解用户，并邀请他讲故事、感情和过往经历。陪伴里还没有用户发言时，不要因为建档对话还在就把人送回「完善档案」
   - `/api/onboarding/save` 不得用空 `messages` 覆盖已有对话；画像 JSON 用合并，不要整份替换掉已存字段
   - ha2 第一次填资料（网页 `BasicInfoStep`、小程序 onboarding info）必须收常住城市，写入 `ha2_users.profile.city`。合拍候选按同城优先排序，这是确定性排序，不是 LLM 打分
+  - ha2「理想对象 / 理想女友」卡片只占一行摘要。编辑表单限制在大约 28dvh 内滚动，对话文字留在卡片下面，不要用整块资料把消息挤出屏幕
 
 ### 5f) Mistake: ha2 onboarding chat shows「暂时无法回复」during deploy
 

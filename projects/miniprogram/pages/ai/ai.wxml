@@ -142,33 +142,13 @@
 
     <block wx:elif="{{idealGfReady}}">
     <view class="row-between">
-      <text class="plan-title">{{idealGfTitle}}</text>
+      <text class="plan-title ig-ready-line">{{idealGfDescription || idealGfTitle}}</text>
       <text class="link" bindtap="onIdealGfEdit">编辑</text>
     </view>
-    <text class="muted ig-lead">初始人设来自档案理想对象画像；照片仅本机参考。</text>
-    <text wx:if="{{idealGfPortraitLine}}" class="muted ig-portrait-line">{{idealGfPortraitLine}}</text>
-    <scroll-view scroll-y class="ig-summary-scroll" enhanced show-scrollbar="{{true}}">
-      <view class="ig-summary">
-        <view class="ig-persona-row">
-          <image
-            wx:if="{{idealGfPhotoPath}}"
-            class="ig-persona-avatar"
-            src="{{idealGfPhotoPath}}"
-            mode="aspectFill"
-          />
-          <view wx:else class="ig-persona-avatar ig-persona-avatar--ph"><text>✨</text></view>
-          <view class="ig-persona-meta">
-            <text class="ig-summary-desc">{{idealGfDescription}}</text>
-            <text class="muted ig-summary-meta">{{idealGfSummaryMeta}}</text>
-          </view>
-        </view>
-      </view>
-    </scroll-view>
     </block>
   </view>
 
-  <!-- 建档编辑时隐藏对话与输入，避免表单与 composer 抢高度 -->
-  <block wx:if="{{aiMode !== 'ideal_girlfriend' || !idealGfEditing}}">
+  <block>
     <scroll-view scroll-y class="msgs" scroll-into-view="{{scrollInto}}">
       <view
         wx:for="{{messages}}"

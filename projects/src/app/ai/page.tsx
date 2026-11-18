@@ -108,7 +108,7 @@ export default function AITabPage() {
     mergeIdealGfTagPool(portraitSuggestion.suggested_personality_tags),
   );
   const [idealPhotoDataUrl, setIdealPhotoDataUrl] = useState("");
-  const [idealSummaryMeta, setIdealSummaryMeta] = useState("无标签");
+  const [, setIdealSummaryMeta] = useState("无标签");
   const [idealSaveHint, setIdealSaveHint] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
@@ -386,7 +386,7 @@ export default function AITabPage() {
 
   const messages = messagesByMode[aiMode];
   const archiveCoveredCount = archiveDims.filter((d) => d.covered).length;
-  const showComposer = !(aiMode === "ideal_girlfriend" && idealEditing);
+  const showComposer = true;
 
   const noteCoverage = useCallback(
     (historyMsgs: Message[], mode: AITabMode) => {
@@ -1014,45 +1014,38 @@ export default function AITabPage() {
       )}
 
       {aiMode === "ideal_girlfriend" && (
-        <div
-          className={`mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3 ${
-            idealEditing ? "min-h-0 max-h-[min(50dvh,420px)] overflow-y-auto" : ""
-          }`}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-sm font-medium text-[#F2EDE5]">{idealCopy.pageTitle}</p>
-              <p className="mt-1 text-[11px] text-[#9C95A8]">
-                初始人设来自档案理想对象画像；照片仅本机参考。不做匹配打分。
-              </p>
-              {portraitLine ? (
-                <p className="mt-1 text-[11px] text-[#9C95A8]">{portraitLine}</p>
-              ) : idealEditing ? (
-                <p className="mt-1 text-[11px] text-[#f0b27a]">
-                  暂无足够画像来源，请先完成引导 总结。
-                </p>
-              ) : null}
-            </div>
-            {idealReady && !idealEditing && (
+        <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-3 py-2">
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 truncate text-xs text-[#F2EDE5]">
+              {idealReady && !idealEditing
+                ? idealDescription || idealCopy.pageTitle
+                : idealCopy.pageTitle}
+            </p>
+            {idealReady && (
               <button
                 type="button"
-                className="text-[11px] text-[#F5C9A8]"
+                className="shrink-0 text-[11px] text-[#F5C9A8]"
                 onClick={() => {
                   setIdealSaveHint(null);
-                  setIdealEditing(true);
+                  setIdealEditing((open) => !open);
                 }}
               >
-                编辑
+                {idealEditing ? "收起" : "编辑"}
               </button>
             )}
           </div>
           {idealEditing ? (
-            <div className="mt-3 space-y-2">
+            <div className="mt-2 max-h-[28dvh] space-y-2 overflow-y-auto overscroll-contain hp-scroll-touch">
               <label className="block text-[11px] text-[#9C95A8]">理想对象描述</label>
+              {portraitLine ? (
+                <p className="line-clamp-2 text-[11px] leading-snug text-[#9C95A8]">{portraitLine}</p>
+              ) : (
+                <p className="text-[11px] text-[#f0b27a]">暂无足够画像，请先完成引导总结。</p>
+              )}
               <textarea
                 value={idealDescription}
                 onChange={(e) => setIdealDescription(e.target.value)}
-                rows={3}
+                rows={2}
                 placeholder="外貌、气质、价值观、相处方式…"
                 maxLength={800}
                 className="w-full rounded-xl bg-white/5 px-3 py-2 text-sm text-[#F2EDE5]"
@@ -1153,10 +1146,10 @@ export default function AITabPage() {
                   <img
                     src={idealPhotoDataUrl}
                     alt="理想形象参考"
-                    className="h-14 w-14 rounded-lg object-cover"
+                    className="h-10 w-10 rounded-lg object-cover"
                   />
                 ) : (
-                  <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-white/10 text-[10px] text-[#9C95A8]">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 text-[10px] text-[#9C95A8]">
                     无照片
                   </div>
                 )}
@@ -1247,11 +1240,6 @@ export default function AITabPage() {
               >
                 保存并开始互动
               </button>
-            </div>
-          ) : idealReady ? (
-            <div className="mt-2 space-y-1">
-              <p className="line-clamp-3 text-xs text-[#F2EDE5]">{idealDescription}</p>
-              <p className="text-[11px] text-[#9C95A8]">{idealSummaryMeta}</p>
             </div>
           ) : null}
         </div>
@@ -1409,8 +1397,6 @@ export default function AITabPage() {
           </div>
         </>
       )}
-
-      {aiMode === "ideal_girlfriend" && idealEditing && <div className="flex-1" />}
 
       {coverageTip && showComposer && (
         <div className="pointer-events-none absolute left-5 right-5 bottom-36 z-40">

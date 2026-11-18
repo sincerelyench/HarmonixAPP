@@ -232,6 +232,9 @@ Page({
     draft: '',
     recording: false,
     liveCaption: '',
+    immersive: false,
+    voicePhase: 'idle' as 'idle' | 'listening' | 'replying',
+    assistantLine: '',
     scrollInto: '',
     summary: emptySummaryView(),
     confirming: false,
@@ -250,6 +253,10 @@ Page({
   },
 
   _voice: null as ReturnType<typeof createVoiceRecorder> | null,
+  _immersive: false,
+  _pauseTimer: null as ReturnType<typeof setTimeout> | null,
+  _replyGen: 0,
+  _chatAbort: null as null | (() => void),
   _summaryRaw: null as Record<string, unknown> | null,
   _sessionId: '' as string,
   _restored: false,
@@ -278,6 +285,7 @@ Page({
   onUnload() {
     this._offKeyboard?.()
     this._offKeyboard = null
+    this.closeImmersive()
   },
 
   onShow() {
@@ -298,21 +306,28 @@ Page({
     if (!this._voice) {
       this._voice = createVoiceRecorder({
         onStart: () => {
-          this.setData({ recording: true, liveCaption: '正在聆听…' })
-          this._upsertVoiceBubble('正在聆听…', { streaming: true })
+          this.setData({ recording: true, liveCaption: '正在聆听…', voicePhase: 'listening' })
+          if (!this._immersive) this._upsertVoiceBubble('正在聆听…', { streaming: true })
         },
         onInterim: (text) => {
           const show = text || '正在聆听…'
-          this.setData({ liveCaption: show, recording: true })
-          this._upsertVoiceBubble(show, { streaming: true })
+          this.setData({ liveCaption: show, recording: true, voicePhase: 'listening' })
+          if (!this._immersive) this._upsertVoiceBubble(show, { streaming: true })
+          this._armPauseSend(show)
         },
         onTranscript: (text) => {
-          this.setData({ recording: false, liveCaption: '' })
-          void this._send(text, { reuseVoiceBubble: true })
+          if (!this._immersive) return
+          this._clearPauseTimer()
+          this.setData({ recording: false, liveCaption: text, voicePhase: 'replying' })
+          void this._send(text, { reuseVoiceBubble: !this._immersive }).then(() => {
+            if (this._immersive) this._resumeImmersiveListen()
+          })
         },
         onError: () => {
+          this._clearPauseTimer()
           this._dropEmptyVoiceBubble()
           this.setData({ recording: false, liveCaption: '' })
+          if (this._immersive) this.setData({ voicePhase: 'listening' })
         },
       })
     }
@@ -393,15 +408,76 @@ Page({
     void this._send(text)
   },
 
+  _clearPauseTimer() {
+    if (this._pauseTimer) {
+      clearTimeout(this._pauseTimer)
+      this._pauseTimer = null
+    }
+  },
+
+  _armPauseSend(text: string) {
+    this._clearPauseTimer()
+    if (!this._immersive) return
+    const spoken = (text || '').trim()
+    if (!spoken || spoken === '正在聆听…') return
+    this._pauseTimer = setTimeout(() => {
+      this._pauseTimer = null
+      if (!this._immersive || !this._voice?.isRecording()) return
+      this.setData({ voicePhase: 'replying' })
+      this._voice.stop()
+    }, 1400)
+  },
+
+  _resumeImmersiveListen() {
+    if (!this._immersive || this.data.loading || !this._voice) return
+    if (this._voice.isRecording()) return
+    this.setData({ voicePhase: 'listening', recording: true, liveCaption: '正在聆听…' })
+    this._voice.start()
+  },
+
+  enterImmersive() {
+    if (!this._voice || this.data.loading) return
+    this._immersive = true
+    this.setData({ immersive: true, voicePhase: 'listening', liveCaption: '正在聆听…' })
+    if (!this._voice.isRecording()) this._voice.start()
+  },
+
+  closeImmersive() {
+    this._immersive = false
+    this._clearPauseTimer()
+    this._interruptReply()
+    try {
+      this._voice?.cancel()
+    } catch {
+      /* ignore */
+    }
+    this._dropEmptyVoiceBubble()
+    this.setData({
+      immersive: false,
+      recording: false,
+      liveCaption: '',
+      voicePhase: 'idle',
+    })
+  },
+
   toggleMic() {
     if (!this._voice) return
+    if (!this._immersive) {
+      this.enterImmersive()
+      return
+    }
+    if (this.data.loading) {
+      this._interruptReply()
+      this._resumeImmersiveListen()
+      return
+    }
     if (this.data.recording || this._voice.isRecording()) {
+      this._clearPauseTimer()
+      this.setData({ voicePhase: 'replying' })
       this._voice.stop()
       return
     }
-    this.setData({ recording: true, liveCaption: '正在聆听…' })
-    this._upsertVoiceBubble('正在聆听…', { streaming: true })
-    this._voice.start()
+    this._resumeImmersiveListen()
   },
 
   _upsertVoiceBubble(text: string, opts?: { streaming?: boolean }) {
@@ -437,10 +513,27 @@ Page({
     }
   },
 
+  _interruptReply() {
+    this._replyGen += 1
+    try {
+      this._chatAbort?.()
+    } catch {
+      /* ignore */
+    }
+    this._chatAbort = null
+    this.setData({ loading: false, voicePhase: 'listening' })
+  },
+
   async _send(text: string, opts?: { reuseVoiceBubble?: boolean }) {
     if (this.data.loading) return
     const trimmed = text.trim()
     if (!trimmed) return
+    const gen = ++this._replyGen
+    try {
+      this._chatAbort?.()
+    } catch {
+      /* ignore */
+    }
 
     let next: Msg[]
     if (opts?.reuseVoiceBubble && this._voiceBubbleIndex >= 0) {
@@ -470,6 +563,8 @@ Page({
     this.setData({
       messages: next,
       loading: true,
+      voicePhase: this._immersive ? 'replying' : this.data.voicePhase,
+      assistantLine: '',
       scrollInto: `m${next.length - 1}`,
       liveCaption: '',
     })
@@ -485,43 +580,56 @@ Page({
 
     let assistant = ''
     try {
-      const { promise } = streamLlmChat(
+      const { promise, abort } = streamLlmChat(
         'archive',
         historyForPrompt,
         (chunk) => {
+          if (gen !== this._replyGen) return
           assistant += chunk
           const copy = [...this.data.messages]
           copy[copy.length - 1] = { role: 'assistant', content: assistant, streaming: true }
-          this.setData({ messages: copy, scrollInto: `m${copy.length - 1}` })
+          this.setData({
+            messages: copy,
+            assistantLine: assistant,
+            scrollInto: `m${copy.length - 1}`,
+          })
         },
         system,
       )
+      this._chatAbort = abort
       await promise
+      if (gen !== this._replyGen) return
       const copy = [...this.data.messages]
+      const line = assistant || '我在听，你可以多说一点。'
       copy[copy.length - 1] = {
         role: 'assistant',
-        content: assistant || '我在听，你可以多说一点。',
+        content: line,
         streaming: false,
       }
-      this.setData({ messages: copy })
+      this.setData({ messages: copy, assistantLine: line })
       this._refreshProgress(copy)
       void this._persistDraft(copy)
     } catch (err) {
+      if (gen !== this._replyGen) return
       const detail =
         err instanceof Error && err.message
           ? err.message.slice(0, 80)
           : ''
       const copy = [...this.data.messages]
+      const line = detail
+        ? `暂时无法回复：${detail}`
+        : '暂时无法回复，请稍后再试。'
       copy[copy.length - 1] = {
         role: 'assistant',
-        content: detail
-          ? `暂时无法回复：${detail}`
-          : '暂时无法回复，请稍后再试。',
+        content: line,
         streaming: false,
       }
-      this.setData({ messages: copy })
+      this.setData({ messages: copy, assistantLine: line })
     } finally {
-      this.setData({ loading: false })
+      if (gen === this._replyGen) {
+        this._chatAbort = null
+        this.setData({ loading: false })
+      }
     }
   },
 

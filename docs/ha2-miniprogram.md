@@ -35,7 +35,8 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 - Server `projects/src/app/api/asr` prefers Doubao `result.text` and must **not** also concatenate `utterances[].text` (that caused duplicated transcripts).
 - Client `utils/asrText.ts` + `utils/voice.ts` also normalize exact 2× concatenations and ignore double `onStop` within 2s.
 - `utils/liveSpeech.ts` + `utils/voice.ts`: WechatSI **短 chunk（~3s）** 累加上屏（`onRecognize` 在 0.3.5+ 常失效，勿只靠它）；空 `onStop.result` 时对该 chunk 文件走 `/asr`。插件不可用时 `RecorderManager` → `/api/asr` +「正在聆听…」。识别写入**对话用户气泡**（非单独 caption 条）。
-- Applies to AI Tab mic（陪聊/倾听）and onboarding chat mic.
+- AI Tab mic（陪聊/倾听）still writes into the chat user bubble.
+- Onboarding chat mic opens an immersive continuous session (full-screen, listen → reply → listen again, tap to interrupt). It does not drop back into the text composer. Committed turns still land on the same transcript. No Doubao realtime WS.
 - Redeploy ha2 for the ASR route fix to take effect in production.
 
 ## Production ops note

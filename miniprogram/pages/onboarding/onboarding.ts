@@ -79,7 +79,7 @@ Page({
       {
         id: 0,
         from: 'ai' as const,
-        text: '你好，很高兴认识你。我们先从一件简单的事聊起。之后你可以讲讲经历、你需要什么、你平时怎么说话，我也会直接问几个问题把档案补齐。你最近过得怎么样？',
+        text: '你好，最近过得怎么样？',
       },
     ] as Message[],
     draft: '',
@@ -103,6 +103,8 @@ Page({
     isRecording: false,
     isTranscribing: false,
     voiceLiveCaption: '',
+    immersive: false,
+    voicePhase: 'idle' as 'idle' | 'listening' | 'replying',
     // scroll-into-view anchor (toggled to force re-scroll after each setData)
     scrollAnchor: '',
   },
@@ -116,6 +118,8 @@ Page({
   // Voice recorder (WechatSI chunked → bubble; RecorderManager fallback)
   _voiceRecorder: null as VoiceRecorder | null,
   _voiceBubbleId: null as number | null,
+  _immersive: false,
+  _pauseTimer: null as ReturnType<typeof setTimeout> | null,
   _extractionTimers: [] as ReturnType<typeof setTimeout>[],
   _coverageTipTimer: null as ReturnType<typeof setTimeout> | null,
   _skipCoverageTip: true,
@@ -135,10 +139,12 @@ Page({
   },
 
   onUnload() {
+    this._immersive = false
+    this._clearPauseTimer()
     this._abortStream()
     this._stopCursor()
     this._clearExtractionTimers()
-    try { this._voiceRecorder?.stop() } catch { /* ignore */ }
+    try { this._voiceRecorder?.cancel() } catch { /* ignore */ }
   },
 
   // ── Session initialisation ─────────────────────────────────────────────────
@@ -299,11 +305,12 @@ Page({
         const msgs = this.data.messages.map((m) =>
           m.id === aiMsgId ? { ...m, streaming: false } : m
         )
-        this.setData({ messages: msgs, isStreaming: false })
+        this.setData({ messages: msgs, isStreaming: false, voicePhase: this._immersive ? 'listening' : 'idle' })
         this._streamingMsgId = null
         this._streamCancel = null
         this._stopCursor()
         this._scrollToBottom()
+        if (this._immersive) this._resumeImmersiveListen()
       },
       // onError
       (errMsg) => {
@@ -312,11 +319,12 @@ Page({
             ? { ...m, text: errMsg || '助手暂时不可用，请稍后再试', streaming: false }
             : m
         )
-        this.setData({ messages: msgs, isStreaming: false })
+        this.setData({ messages: msgs, isStreaming: false, voicePhase: this._immersive ? 'listening' : 'idle' })
         this._streamingMsgId = null
         this._streamCancel = null
         this._stopCursor()
         this._scrollToBottom()
+        if (this._immersive) this._resumeImmersiveListen()
       },
     )
   },
@@ -366,42 +374,93 @@ Page({
     if (this._voiceRecorder) return this._voiceRecorder
     this._voiceRecorder = createVoiceRecorder({
       onStart: () => {
-        this.setData({ isRecording: true, voiceLiveCaption: '正在聆听…' })
-        this._upsertVoiceBubble('正在聆听…', { streaming: true })
+        this.setData({ isRecording: true, voiceLiveCaption: '正在聆听…', voicePhase: 'listening' })
+        if (!this._immersive) this._upsertVoiceBubble('正在聆听…', { streaming: true })
       },
       onInterim: (text) => {
-        if (!this.data.isRecording) return
-        this._upsertVoiceBubble(text || '正在聆听…', { streaming: true })
+        const show = text || '正在聆听…'
+        this.setData({ isRecording: true, voiceLiveCaption: show, voicePhase: 'listening' })
+        if (!this._immersive) this._upsertVoiceBubble(show, { streaming: true })
+        this._armPauseSend(show)
       },
       onTranscript: (text) => {
-        this.setData({ isRecording: false, isTranscribing: false, voiceLiveCaption: '' })
-        this._sendMessage(text, { reuseVoiceBubble: true })
+        if (!this._immersive) return
+        this._clearPauseTimer()
+        this.setData({ isRecording: false, isTranscribing: false, voiceLiveCaption: text, voicePhase: 'replying' })
+        this._sendMessage(text, { reuseVoiceBubble: !this._immersive })
       },
       onError: () => {
+        this._clearPauseTimer()
         this._dropEmptyVoiceBubble()
-        this.setData({ isRecording: false, isTranscribing: false, voiceLiveCaption: '' })
+        this.setData({ isRecording: false, isTranscribing: false, voiceLiveCaption: '', voicePhase: this._immersive ? 'listening' : 'idle' })
       },
     })
     return this._voiceRecorder
   },
 
-  onVoiceStart() {
-    if (this.data.isStreaming || this.data.extracting || this.data.sessionLoading) return
-    this.setData({ isRecording: true, voiceLiveCaption: '正在聆听…' })
-    this._upsertVoiceBubble('正在聆听…', { streaming: true })
-    this._ensureVoiceRecorder().start()
+  _clearPauseTimer() {
+    if (this._pauseTimer) {
+      clearTimeout(this._pauseTimer)
+      this._pauseTimer = null
+    }
   },
 
-  onVoiceEnd() {
-    if (!this.data.isRecording && !this._voiceRecorder?.isRecording()) return
-    this._ensureVoiceRecorder().stop()
+  _armPauseSend(text: string) {
+    this._clearPauseTimer()
+    if (!this._immersive) return
+    const spoken = (text || '').trim()
+    if (!spoken || spoken === '正在聆听…') return
+    this._pauseTimer = setTimeout(() => {
+      this._pauseTimer = null
+      if (!this._immersive || !this._voiceRecorder?.isRecording()) return
+      this.setData({ voicePhase: 'replying' })
+      this._voiceRecorder.stop()
+    }, 1400)
   },
 
-  onVoiceCancel() {
-    if (!this.data.isRecording && !this._voiceRecorder?.isRecording()) return
+  _resumeImmersiveListen() {
+    if (!this._immersive || this.data.isStreaming || this.data.extracting) return
+    const recorder = this._ensureVoiceRecorder()
+    if (recorder.isRecording()) return
+    this.setData({ voicePhase: 'listening', isRecording: true, voiceLiveCaption: '正在聆听…' })
+    recorder.start()
+  },
+
+  onVoiceTap() {
+    if (this.data.extracting || this.data.sessionLoading) return
+    if (!this._immersive) {
+      this._immersive = true
+      this.setData({ immersive: true, voicePhase: 'listening', voiceLiveCaption: '正在聆听…' })
+      this._ensureVoiceRecorder().start()
+      return
+    }
+    if (this.data.isStreaming) {
+      this._abortStream()
+      this.setData({ isStreaming: false, voicePhase: 'listening' })
+      this._resumeImmersiveListen()
+      return
+    }
+    const recorder = this._ensureVoiceRecorder()
+    if (this.data.isRecording || recorder.isRecording()) {
+      this._clearPauseTimer()
+      this.setData({ voicePhase: 'replying' })
+      recorder.stop()
+      return
+    }
+    this._resumeImmersiveListen()
+  },
+
+  closeImmersive() {
+    this._immersive = false
+    this._clearPauseTimer()
     try { this._voiceRecorder?.cancel() } catch { /* ignore */ }
     this._dropEmptyVoiceBubble()
-    this.setData({ isRecording: false, voiceLiveCaption: '' })
+    this.setData({
+      immersive: false,
+      isRecording: false,
+      voiceLiveCaption: '',
+      voicePhase: 'idle',
+    })
   },
 
   // ── Extraction ────────────────────────────────────────────────────────────

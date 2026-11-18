@@ -10,6 +10,7 @@ interface ProfileInput {
   nickname?: string;
   age?: number;
   gender?: string;
+  city?: string;
 }
 
 interface SaveSessionBody {
@@ -20,10 +21,20 @@ interface SaveSessionBody {
   nickname?: string;
   age?: number;
   gender?: string;
+  city?: string;
   status?: "in_progress" | "completed";
   messages?: unknown[];
   cognitiveCards?: unknown[];
   summary?: unknown;
+}
+
+function storedProfile(summary: unknown, cityName: string): string | null {
+  const base =
+    summary && typeof summary === "object" && !Array.isArray(summary)
+      ? { ...(summary as Record<string, unknown>) }
+      : {};
+  if (cityName) base.city = cityName;
+  return Object.keys(base).length > 0 ? JSON.stringify(base) : null;
 }
 
 export async function POST(request: NextRequest) {
@@ -56,6 +67,9 @@ export async function POST(request: NextRequest) {
     const nickname = profile.nickname ?? body.nickname;
     const age = profile.age ?? body.age;
     const gender = profile.gender ?? body.gender;
+    const city = String(profile.city ?? body.city ?? "")
+      .trim()
+      .slice(0, 20);
 
     if (!nickname || !age || !gender) {
       return NextResponse.json(
@@ -64,7 +78,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const incomingMessages = Array.isArray(body.messages) ? body.messages : [];
     const isFinish = body.action === "finish";
+    // 第一次填资料必须带常住城市。已经在对话中的旧会话不因缺城市而丢掉原文。
+    if (!city && incomingMessages.length === 0 && !isFinish) {
+      return NextResponse.json({ error: "请填写常住城市" }, { status: 400 });
+    }
+
     const isUpdate = !!body.id || body.action === "update" || isFinish;
 
     let userId = currentUser?.id ?? null;
@@ -74,7 +94,6 @@ export async function POST(request: NextRequest) {
     }
 
     const ageNum = Number(age);
-    const incomingMessages = Array.isArray(body.messages) ? body.messages : [];
     const updatePayload = {
       userId,
       nickname,
@@ -134,7 +153,7 @@ export async function POST(request: NextRequest) {
           updatePayload.nickname,
           updatePayload.age,
           updatePayload.gender,
-          updatePayload.profile ? JSON.stringify(updatePayload.profile) : null,
+          storedProfile(updatePayload.profile, city),
         ],
       );
     }
@@ -164,7 +183,7 @@ export async function POST(request: NextRequest) {
           updatePayload.status,
           JSON.stringify(updatePayload.messages),
           JSON.stringify(updatePayload.cognitiveCards),
-          updatePayload.profile ? JSON.stringify(updatePayload.profile) : null,
+          storedProfile(updatePayload.profile, city),
         ],
       );
       return NextResponse.json({ id: sessionId });
@@ -185,7 +204,7 @@ export async function POST(request: NextRequest) {
         updatePayload.status ?? "in_progress",
         JSON.stringify(updatePayload.messages),
         JSON.stringify(updatePayload.cognitiveCards),
-        updatePayload.profile ? JSON.stringify(updatePayload.profile) : null,
+        storedProfile(updatePayload.profile, city),
       ],
     );
     return NextResponse.json({ id: createdId });

@@ -228,6 +228,7 @@ Page({
     nickname: '',
     age: '',
     gender: 'female',
+    city: '',
     messages: [] as Msg[],
     draft: '',
     recording: false,
@@ -348,6 +349,9 @@ Page({
   onGender(e: WechatMiniprogram.TouchEvent) {
     this.setData({ gender: String(e.currentTarget.dataset['g'] || 'other') })
   },
+  onCity(e: { detail: { value: string } }) {
+    this.setData({ city: e.detail.value.slice(0, 20) })
+  },
   onDraft(e: { detail: { value: string } }) {
     this.setData({ draft: e.detail.value })
   },
@@ -370,12 +374,17 @@ Page({
 
   async nextInfo() {
     const nickname = this.data.nickname.trim()
+    const city = this.data.city.trim()
     if (!nickname) {
       toast('请填写昵称')
       return
     }
+    if (!city) {
+      toast('请填写常住城市')
+      return
+    }
     const age = Number(this.data.age) || 28
-    const profile = { nickname, age, gender: this.data.gender }
+    const profile = { nickname, age, gender: this.data.gender, city }
     try {
       const saved = await saveOnboarding({
         action: this._sessionId ? 'update' : 'create',
@@ -638,6 +647,7 @@ Page({
       nickname: this.data.nickname.trim(),
       age: Number(this.data.age) || 28,
       gender: this.data.gender,
+      city: this.data.city.trim(),
     }
   },
 
@@ -697,6 +707,7 @@ Page({
         nickname: session.nickname || '',
         age: session.age ? String(session.age) : this.data.age,
         gender: session.gender || this.data.gender,
+        city: typeof profileObj.city === 'string' ? profileObj.city : this.data.city,
         messages,
       })
       this._refreshProgress(messages)
@@ -719,6 +730,7 @@ Page({
           nickname: this.data.nickname,
           age: Number(this.data.age) || 28,
           gender: this.data.gender,
+          city: this.data.city.trim(),
         },
       })
       const { view, structured } = parseSummaryPayload(res)
@@ -756,6 +768,7 @@ Page({
       nickname: basic.nickname,
       age: basic.age,
       gender: basic.gender,
+      city: basic.city,
     }
     try {
       const saved = await saveOnboarding({
@@ -792,7 +805,8 @@ Page({
     const nickname = this.data.nickname.trim()
     const age = Number(this.data.age) || 28
     const gender = this.data.gender
-    const basicProfile = { nickname, age, gender }
+    const city = this.data.city.trim()
+    const basicProfile = { nickname, age, gender, city }
     const structured = this._summaryRaw || {
       self: {
         relationship: this.data.summary.relationship,
@@ -817,6 +831,7 @@ Page({
       nickname,
       age,
       gender,
+      city,
     }
 
     this.setData({ confirming: true })

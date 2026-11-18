@@ -231,15 +231,19 @@ export function OnboardingFlow() {
         const session = data.session;
         if (!session || cancelled) return;
         const gender =
-          session.gender === "male" || session.gender === "female" || session.gender === "other"
-            ? session.gender
+          (["female", "male", "other"] as const).find((g) => g === session.gender) ?? null;
+        const sessionProfile =
+          session.profile && typeof session.profile === "object"
+            ? (session.profile as { city?: unknown })
             : null;
+        const city = typeof sessionProfile?.city === "string" ? sessionProfile.city : "";
         const profile =
           session.nickname && gender && session.age
             ? {
                 nickname: session.nickname,
                 age: Number(session.age),
                 gender,
+                city,
               }
             : null;
         const messages: Message[] = Array.isArray(session.messages)

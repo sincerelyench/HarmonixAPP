@@ -41,11 +41,13 @@
   <view wx:elif="{{step === 'info'}}" class="step gate-step">
     <scroll-view scroll-y class="gate-scroll" enhanced show-scrollbar="{{false}}">
       <text class="h1">基础信息</text>
-      <text class="muted body">这些信息只用于称呼你和调整对话节奏。</text>
+      <text class="muted body">昵称用来称呼你。常住城市会写入账号，合拍时同城排在最前。</text>
       <text class="label">昵称</text>
       <input class="input" value="{{nickname}}" bindinput="onNick" placeholder="怎么称呼你" />
       <text class="label">年龄</text>
       <input class="input" type="number" value="{{age}}" bindinput="onAge" placeholder="例如 28" />
+      <text class="label">常住城市</text>
+      <input class="input" value="{{city}}" bindinput="onCity" placeholder="比如：上海" />
       <text class="label">性别</text>
       <view class="genders">
         <view class="chip {{gender==='female'?'on':''}}" data-g="female" bindtap="onGender">女</view>

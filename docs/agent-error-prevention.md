@@ -168,6 +168,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - ha2「我的 / 编辑档案 / 会话历史」必须读数据库（`/api/profile`、`/api/onboarding/save`），不要用 `onboarding-profile` 这类 localStorage 当档案来源
   - 专属 AI 各模式对话写入 `ha2_ai_threads`（`/api/ai/history`）。刷新前要等历史读完再决定落在「陪伴」还是「完善档案」；库里已有建档对话、陪伴还是空的，就打开档案对话，不要先画出本地缓存再跳进空白陪伴
   - `/api/onboarding/save` 不得用空 `messages` 覆盖已有对话；画像 JSON 用合并，不要整份替换掉已存字段
+  - ha2 第一次填资料（网页 `BasicInfoStep`、小程序 onboarding info）必须收常住城市，写入 `ha2_users.profile.city`。合拍候选按同城优先排序，这是确定性排序，不是 LLM 打分
 
 ### 5f) Mistake: ha2 onboarding chat shows「暂时无法回复」during deploy
 

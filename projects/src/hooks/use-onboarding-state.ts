@@ -14,6 +14,8 @@ export interface UserProfile {
   nickname: string;
   age: number;
   gender: "female" | "male" | "other";
+  /** 当前常住城市。合拍时按同城优先。 */
+  city: string;
 }
 
 export interface OnboardingState {

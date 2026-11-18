@@ -200,7 +200,7 @@ Canonical AI surface matches iOS `UnifiedChatView` mode switcher:
 | archive | 完善档案 | `POST /user/onboard-chat` + voice `onboarding` | local LLM + archive system prompt | same Harmonix APIs as ha |
 | companion | 陪伴 | `POST /companion/chat` + voice companion / listening_record | local LLM companion prompt + VoiceInput | same Harmonix APIs as ha |
 | plan | 提升计划 | `GET/POST /improvement/*` + `POST /draft` preview + tasks (`PATCH /improvement/tasks/{id}`)；session resume + `today_tasks` / `daily_brief` | local LLM coach + local task checklist after confirm | same Harmonix APIs as ha |
-| ideal_girlfriend | 理想对象* | `GET/PUT /ideal-girlfriend/profile`, `POST/DELETE /photo`, SSE `/chat` | localStorage `ha2_ideal_gf_profile` + local LLM prompt (gender-aware; web+mini same helpers in `ai-tab.ts`) | same Harmonix APIs as ha |
+| ideal_girlfriend | 理想对象* | `GET/PUT /ideal-girlfriend/profile`, `POST/DELETE /photo`, SSE `/chat` | `ha2_users.profile.ideal_girlfriend`（`POST /api/profile` 合并写入）；本机 `ha2_ideal_gf_profile` 只是照片过大时的副本 | same Harmonix APIs as ha |
 
 \* Chip/page/prompt: `users.gender` male→理想女友 / female→理想男友 / else→理想对象. Mode key stays `ideal_girlfriend`.
 
@@ -240,7 +240,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 - **Privacy / WeChat review:** login + register require勾选《用户服务协议》《隐私政策》 before email/account submit; pages at `pages/legal/legal?doc=terms|privacy`; flag `harmonix_privacy_accepted`. Root Harmonix mini: same docs + Intro consent checkboxes; `wx.login` deferred until accepted.
 - Tabs (**temporary dual middle**): 专属AI | 合拍 | 心动 | 我的 — both middle tabs always visible. Details: `docs/ha2-miniprogram.md`.
 - Demo `111@111`: auto-seeds mutual crush「林清」via `ensureDemoMutualCrush` (ha2 local, not FastAPI heartbeat). Crush UI follows PDF toolbox + status strip; AI drafts only.
-- Onboarding summary: structured cards (not JSON dump); generating the portrait persists `POST /onboarding/save` `action: finish` (messages + summary on `ha2_users.profile` and the same `ha2_onboarding_sessions` row). Confirm still calls `/onboarding/save` + `POST /profile`. Reopen restores `GET /onboarding/save?latest=1` or skips to AI when `profile` is non-empty. Explicit redo is `/?redo=1`. Do not wipe local onboarding state while the auth snapshot is still empty.
+- Onboarding summary: structured cards (not JSON dump); generating the portrait persists `POST /onboarding/save` `action: finish` (messages + summary on `ha2_users.profile` and the same `ha2_onboarding_sessions` row). Confirm still calls `/onboarding/save` + `POST /profile`. Reopen restores `GET /onboarding/save?latest=1` or skips to AI when `profile` is non-empty. Explicit redo is `/?redo=1`. Do not wipe local onboarding state while the auth snapshot is still empty. A completed profile must not paint the localStorage transcript before `router.replace("/ai")`. AI tab modes persist in `ha2_ai_threads` via `GET/PUT /api/ai/history` and must load before choosing 陪伴 vs 完善档案. Profile / edit / history pages read `GET /api/profile` and `GET /api/onboarding/save`, not `onboarding-profile` localStorage. Empty `messages: []` must not overwrite a stored transcript; profile JSON updates merge.
 - Host deploy: systemd ha2 must use `127.0.0.1` for DB/Redis (not docker DNS `postgres`).
 
 ## 6.1 WeChat Mini Program parity notes
@@ -269,7 +269,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 | 完善档案 onboard-chat | ✅ | ✅ | local LLM | ✅ |
 | 陪伴 companion chat | ✅ | ✅ | local LLM | ✅ |
 | 提升计划 coach API | profile view | ✅ improvement API | local LLM confirm | ✅ improvement API |
-| 理想对象建档+对话 | ✅ `/ideal-girlfriend` | ✅ | localStorage + `/llm/chat` | ✅ `/ideal-girlfriend` |
+| 理想对象建档+对话 | ✅ `/ideal-girlfriend` | ✅ | `ha2_users.profile` + `/llm/chat` | ✅ `/ideal-girlfriend` |
 | 倾听/陪聊 realtime Doubao | ✅ | text-turn approx | VoiceInput approx | text-turn approx |
 
 ha2 小程序包：`projects/miniprogram/`（调 ha2 `/ha2/api`，三模式 + RecorderManager ASR；见 `docs/ha2-miniprogram.md`）。

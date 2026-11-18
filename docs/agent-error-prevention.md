@@ -165,6 +165,9 @@ If a task conflicts with these docs, update docs first or document exception in 
   - summary UI: self/ideal/plan cards; confirm: `onboarding/save` finish + `POST /profile`
   - chat transcript must be written on the same `ha2_onboarding_sessions` row (keep the returned `id`). Do not POST `finish` with `messages: []`
   - do not `reset()` local onboarding state just because the in-memory auth user still has an empty `profile` — that races the save. A non-empty `ha2_users.profile` on the next visit goes to `/ai` (explicit redo uses `/?redo=1`)
+  - ha2「我的 / 编辑档案 / 会话历史」必须读数据库（`/api/profile`、`/api/onboarding/save`），不要用 `onboarding-profile` 这类 localStorage 当档案来源
+  - 专属 AI 各模式对话写入 `ha2_ai_threads`（`/api/ai/history`）。刷新前要等历史读完再决定落在「陪伴」还是「完善档案」；库里已有建档对话、陪伴还是空的，就打开档案对话，不要先画出本地缓存再跳进空白陪伴
+  - `/api/onboarding/save` 不得用空 `messages` 覆盖已有对话；画像 JSON 用合并，不要整份替换掉已存字段
 
 ### 5f) Mistake: ha2 onboarding chat shows「暂时无法回复」during deploy
 

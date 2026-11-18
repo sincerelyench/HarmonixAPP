@@ -143,6 +143,14 @@ export async function ensureHa2Schema(): Promise<void> {
 
         CREATE INDEX IF NOT EXISTS ha2_match_slot_purchases_user_idx
           ON ha2_match_slot_purchases(user_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS ha2_ai_threads (
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          mode TEXT NOT NULL,
+          messages JSONB NOT NULL DEFAULT '[]'::jsonb,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (user_id, mode)
+        );
       `);
     })();
   }

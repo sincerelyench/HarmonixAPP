@@ -80,7 +80,7 @@ async function updateUserProfile(request: NextRequest) {
      SET nickname = COALESCE($2, nickname),
          age = COALESCE($3, age),
          gender = COALESCE($4, gender),
-         profile = COALESCE($5::jsonb, profile),
+         profile = COALESCE(profile, '{}'::jsonb) || COALESCE($5::jsonb, '{}'::jsonb),
          updated_at = NOW()
      WHERE id = $1
      RETURNING id, email, nickname, age, gender, profile, created_at, updated_at`,

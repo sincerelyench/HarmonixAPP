@@ -126,7 +126,7 @@ export async function POST(request: NextRequest) {
          SET nickname = COALESCE($2, nickname),
              age = COALESCE($3, age),
              gender = COALESCE($4, gender),
-             profile = COALESCE($5::jsonb, profile),
+             profile = COALESCE(profile, '{}'::jsonb) || COALESCE($5::jsonb, '{}'::jsonb),
              updated_at = NOW()
          WHERE id = $1`,
         [
@@ -147,10 +147,12 @@ export async function POST(request: NextRequest) {
              age = $4,
              gender = $5,
              status = COALESCE($6, status),
-             messages = $7::jsonb,
+             messages = CASE
+               WHEN $7::jsonb = '[]'::jsonb AND jsonb_typeof(messages) = 'array' AND jsonb_array_length(messages) > 0
+               THEN messages ELSE $7::jsonb END,
              cognitive_cards = CASE WHEN $8::jsonb = '[]'::jsonb AND cognitive_cards <> '[]'::jsonb
                                     THEN cognitive_cards ELSE $8::jsonb END,
-             profile = COALESCE($9::jsonb, profile),
+             profile = COALESCE(profile, '{}'::jsonb) || COALESCE($9::jsonb, '{}'::jsonb),
              updated_at = NOW()
          WHERE id = $1`,
         [
@@ -216,7 +218,8 @@ export async function GET(request: NextRequest) {
     if (!id) {
       const result = currentUser
         ? await pool.query(
-            `SELECT id, nickname, age, gender, status, created_at, updated_at
+            `SELECT id, nickname, age, gender, status, created_at, updated_at,
+                    CASE WHEN jsonb_typeof(messages) = 'array' THEN jsonb_array_length(messages) ELSE 0 END AS message_count
              FROM ha2_onboarding_sessions
              WHERE user_id = $1
              ORDER BY created_at DESC

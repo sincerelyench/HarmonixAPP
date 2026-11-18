@@ -301,6 +301,25 @@ export function OnboardingFlow() {
     );
   }
 
+  const redoRequested =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("redo") === "1";
+  // 画像已经在库里时，不要先画出本地缓存里的旧对话再跳去陪伴页。
+  if (
+    hydrated &&
+    !authLoading &&
+    serverCompleted &&
+    !redoRequested &&
+    !reviewingSummaryRef.current
+  ) {
+    return (
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-[#0E0B1A]">
+        <Loader2 className="h-5 w-5 animate-spin text-[#F5C9A8]" />
+        <p className="text-sm text-[#9C95A8]">正在打开你的档案…</p>
+      </div>
+    );
+  }
+
   const step = hydrated ? state.step : "welcome";
 
   // Parent (home-client) is fixed visualViewport height + overflow-hidden.

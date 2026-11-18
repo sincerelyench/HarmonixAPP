@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { BottomNav } from "@/components/bottom-nav";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { useAuth } from "@/lib/auth-context";
+import { apiPath } from "@/lib/base-path";
 import { cn } from "@/lib/utils";
 
 interface UserProfile {
@@ -25,25 +26,51 @@ export default function ProfilePage() {
   const [showRestartConfirm, setShowRestartConfirm] = useState(false);
 
   useEffect(() => {
-    const stored = localStorage.getItem("onboarding-profile");
-    if (stored) {
-      const data = JSON.parse(stored);
-      setProfile({
-        nickname: data.nickname || "用户",
-        age: data.age || 0,
-        gender: data.gender || "unknown",
-        city: data.city,
-        occupation: data.occupation,
-        avatarColor: data.gender === "female"
-          ? "from-[#F5C9A8] to-[#9B7FE8]"
-          : "from-[#7DD3C0] to-[#9B7FE8]",
-      });
-    }
-
-    const sessions = localStorage.getItem("onboarding-sessions");
-    if (sessions) {
-      setSessionCount(JSON.parse(sessions).length || 0);
-    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const [profileRes, sessionRes] = await Promise.all([
+          fetch(apiPath("/api/profile"), { credentials: "include", cache: "no-store" }),
+          fetch(apiPath("/api/onboarding/save"), { credentials: "include", cache: "no-store" }),
+        ]);
+        if (cancelled) return;
+        if (profileRes.ok) {
+          const data = (await profileRes.json()) as {
+            user?: {
+              nickname?: string | null;
+              age?: number | null;
+              gender?: string | null;
+              profile?: { city?: string; occupation?: string } | null;
+            };
+          };
+          const account = data.user;
+          if (account) {
+            const extra = account.profile && typeof account.profile === "object" ? account.profile : {};
+            const gender = account.gender || "unknown";
+            setProfile({
+              nickname: account.nickname || "用户",
+              age: account.age || 0,
+              gender,
+              city: extra.city,
+              occupation: extra.occupation,
+              avatarColor:
+                gender === "female"
+                  ? "from-[#F5C9A8] to-[#9B7FE8]"
+                  : "from-[#7DD3C0] to-[#9B7FE8]",
+            });
+          }
+        }
+        if (sessionRes.ok) {
+          const data = (await sessionRes.json()) as { sessions?: unknown[] };
+          setSessionCount(Array.isArray(data.sessions) ? data.sessions.length : 0);
+        }
+      } catch {
+        // 账号资料以数据库为准；读失败就保持空态，不再改读本地缓存
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const menuItems = [

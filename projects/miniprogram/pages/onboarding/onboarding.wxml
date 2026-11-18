@@ -12,17 +12,6 @@
 你的故事 · 你的需求 · 你想找什么样的人
 然后，我们一起梳理清楚再出发。</text>
 
-      <view class="collect-card">
-        <text class="collect-title">我们会了解这六个方面</text>
-        <text class="collect-why">用来帮你看清真实需求，让后续匹配更贴近你；不会催促、不会打分排名。</text>
-        <view class="dim-grid">
-          <view class="dim-item" wx:for="{{dimensions}}" wx:key="key">
-            <text class="dim-dot">○</text>
-            <text class="dim-label">{{item.label}}</text>
-          </view>
-        </view>
-      </view>
-
       <view class="value-card">
         <text class="value-title">我会陪你做的事</text>
         <text class="value-line">梳理婚恋需求，帮你看清自己真正想要什么</text>

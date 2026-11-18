@@ -14,7 +14,6 @@ import {
   HA2_IDEAL_GF_STORAGE_KEY,
   MODE_SYSTEM_PROMPTS,
   OPENING_MESSAGES,
-  PLAN_PAGE_TITLE,
   aiTabLabel,
   archiveOpeningMessage,
   archiveProgressPercent,
@@ -92,7 +91,10 @@ export default function AITabPage() {
   });
   const [planConfirmed, setPlanConfirmed] = useState(false);
   const [planTasks, setPlanTasks] = useState<LocalPlanTask[]>([]);
-  const [planIntroCollapsed, setPlanIntroCollapsed] = useState(false);
+  const [planIntroCollapsed, setPlanIntroCollapsed] = useState(true);
+  const [planDetailsOpen, setPlanDetailsOpen] = useState(false);
+  const [planPanelCollapsed, setPlanPanelCollapsed] = useState(true);
+  const [planTasksCollapsed, setPlanTasksCollapsed] = useState(true);
   const planIntro = derivePlanIntroFromLocalProfile(
     (user?.profile as Record<string, unknown> | undefined) || null,
     planTasks.length || 3,
@@ -674,6 +676,10 @@ export default function AITabPage() {
       setLiveCaption("");
       setIsRecording(false);
       setAiMode(mode);
+      if (mode === "plan") {
+        setPlanPanelCollapsed(true);
+        setPlanDetailsOpen(false);
+      }
     },
     [aiMode, dropEmptyVoiceBubble],
   );
@@ -694,6 +700,26 @@ export default function AITabPage() {
     },
     [voiceKind, pendingListenText, sendListening, sendMessage],
   );
+
+  const confirmHa2Plan = useCallback(() => {
+    const tasks = derivePlanTasksFromLocalProfile(
+      (user?.profile as Record<string, unknown> | undefined) || null,
+    );
+    setPlanTasks(tasks);
+    setPlanConfirmed(true);
+    setPlanDetailsOpen(false);
+    setPlanPanelCollapsed(true);
+    setMessagesByMode((prev) => ({
+      ...prev,
+      plan: [
+        ...prev.plan,
+        {
+          role: "assistant",
+          content: `好，计划已确认。我按你的自我短板与理想对象画像安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
+        },
+      ],
+    }));
+  }, [user]);
 
   if (authLoading || !user) {
     return (
@@ -730,7 +756,7 @@ export default function AITabPage() {
 
   return (
     <div
-      className="flex flex-col overflow-hidden bg-gradient-to-b from-[#0E0B1A] to-[#1A1430]"
+      className="relative flex flex-col overflow-hidden bg-gradient-to-b from-[#0E0B1A] to-[#1A1430]"
       style={{
         ...visualViewportShellStyle(viewport),
         ["--ha2-safe-top" as string]: `${viewport.safeTop}px`,
@@ -739,24 +765,24 @@ export default function AITabPage() {
       }}
     >
       <header
-        className="relative z-10 flex shrink-0 items-center justify-between gap-3 px-5 pb-3"
+        className={`relative z-10 flex shrink-0 items-center justify-between gap-3 px-5 ${aiMode === "plan" ? "pb-1" : "pb-3"}`}
         style={{ paddingTop: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))" }}
       >
-        <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
-            <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
-          </div>
-          <div>
-            <h1 className="text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
-            <p className="text-[11px] text-[#9C95A8]">
-              {aiMode === "plan"
-                ? PLAN_PAGE_TITLE
-                : aiMode === "archive"
+        {aiMode !== "plan" ? (
+          <div className="flex items-center gap-3">
+            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
+              <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
+            </div>
+            <div>
+              <h1 className="text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
+              <p className="text-[11px] text-[#9C95A8]">
+                {aiMode === "archive"
                   ? "围绕六个方面慢慢了解你"
                   : "文字 + 语音随时聊"}
-            </p>
+              </p>
+            </div>
           </div>
-        </div>
+        ) : null}
       </header>
 
       {/* Mode switcher */}
@@ -808,118 +834,54 @@ export default function AITabPage() {
       )}
 
       {aiMode === "plan" && (
-        <div className="mx-5 mb-2 max-h-[28vh] shrink-0 overflow-y-auto rounded-2xl bg-white/5 px-4 py-3">
-          <p className="text-sm font-medium text-[#F2EDE5]">{PLAN_PAGE_TITLE}</p>
-          <p className="mt-1 text-[11px] text-[#9C95A8]">
-            先了解为何给你这份计划、怎么执行、完成后有什么好处，再确认并打卡。初始任务来自自我短板与理想对象画像。不会改匹配状态。
-          </p>
-          <div className="mt-3 rounded-xl bg-white/5 px-3 py-2">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold text-[#F2EDE5]">计划导读</p>
+        <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-3 py-1.5">
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 truncate text-xs font-semibold text-[#F2EDE5]">
+              {planPanelCollapsed
+                ? "提升计划"
+                : planConfirmed
+                  ? `进度 ${planTasks.filter((t) => t.status === "done").length}/${planTasks.length || "—"}`
+                  : "待确认"}
+            </p>
+            {!planPanelCollapsed ? (
+              <>
+            {!planConfirmed ? (
               <button
                 type="button"
-                className="text-[11px] font-semibold text-[#F5C9A8]"
-                onClick={() => setPlanIntroCollapsed((v) => !v)}
+                onClick={confirmHa2Plan}
+                className="shrink-0 rounded-full bg-[#F5C9A8] px-2.5 py-1 text-[11px] font-semibold text-[#0E0B1A]"
               >
-                {planIntroCollapsed ? "展开" : "收起"}
+                确认
               </button>
-            </div>
-            {planIntroCollapsed ? (
-              <p className="mt-1 text-[11px] text-[#9C95A8]">
-                为何选这份计划 · 怎么执行 · 完成后有什么好处
-              </p>
-            ) : (
-              <div className="mt-2 space-y-2">
-                <div>
-                  <p className="text-[11px] font-semibold text-[#F2EDE5]">为何给你这份计划</p>
-                  <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-[#9C95A8]">
-                    {planIntro.why}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-semibold text-[#F2EDE5]">怎么执行</p>
-                  <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-[#9C95A8]">
-                    {planIntro.how}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-semibold text-[#F2EDE5]">完成后有什么好处</p>
-                  <ul className="mt-1 space-y-1">
-                    {planIntro.benefits.map((item, i) => (
-                      <li key={i} className="text-[11px] text-[#9C95A8]">
-                        · {item}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <button
-                  type="button"
-                  className="w-full rounded-lg border border-white/10 py-1.5 text-[11px] font-semibold text-[#F5C9A8]"
-                  onClick={() => setPlanIntroCollapsed(true)}
-                >
-                  知道了
-                </button>
-              </div>
-            )}
-          </div>
-          {growthPlan.length > 0 && (
-            <ul className="mt-2 space-y-1">
-              {growthPlan.slice(0, 5).map((item, i) => (
-                <li key={i} className="text-xs text-[#F2EDE5]">{`${i + 1}. ${item}`}</li>
-              ))}
-            </ul>
-          )}
-          {!planConfirmed && (
+            ) : null}
             <button
               type="button"
+              className="shrink-0 text-[11px] font-semibold text-[#F5C9A8]"
               onClick={() => {
-                const tasks = derivePlanTasksFromLocalProfile(
-                  (user?.profile as Record<string, unknown> | undefined) || null,
-                );
-                setPlanTasks(tasks);
-                setPlanConfirmed(true);
-                setMessagesByMode((prev) => ({
-                  ...prev,
-                  plan: [
-                    ...prev.plan,
-                    {
-                      role: "assistant",
-                      content: `好，计划已确认。我按你的自我短板与理想对象画像安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
-                    },
-                  ],
-                }));
+                setPlanPanelCollapsed(false);
+                setPlanDetailsOpen(true);
               }}
-              className="mt-3 w-full rounded-xl bg-[#F5C9A8] py-2 text-xs font-semibold text-[#0E0B1A]"
             >
-              确认提升计划
+              详情
             </button>
-          )}
-          {planConfirmed && planTasks.length > 0 && (
-            <ul className="mt-3 space-y-2">
-              <li className="text-[11px] text-[#9C95A8]">
-                进度 {planTasks.filter((t) => t.status === "done").length}/{planTasks.length}
-              </li>
-              {planTasks.map((task) => (
-                <li key={task.id}>
-                  <button
-                    type="button"
-                    className="text-left text-xs text-[#F2EDE5]"
-                    onClick={() =>
-                      setPlanTasks((prev) =>
-                        prev.map((t) =>
-                          t.id === task.id
-                            ? { ...t, status: t.status === "done" ? "pending" : "done" }
-                            : t,
-                        ),
-                      )
-                    }
-                  >
-                    {task.status === "done" ? "✓" : "○"} {task.title}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+              </>
+            ) : null}
+            <button
+              type="button"
+              className="shrink-0 text-[11px] font-semibold text-[#F5C9A8]"
+              onClick={() => {
+                const next = !planPanelCollapsed;
+                setPlanPanelCollapsed(next);
+                if (next) {
+                  setPlanDetailsOpen(false);
+                  setPlanIntroCollapsed(true);
+                  setPlanTasksCollapsed(true);
+                }
+              }}
+            >
+              {planPanelCollapsed ? "展开介绍" : "收起介绍"}
+            </button>
+          </div>
         </div>
       )}
 
@@ -1314,6 +1276,143 @@ export default function AITabPage() {
           </div>
         </div>
       )}
+
+      {aiMode === "plan" && planDetailsOpen ? (
+        <div
+          className="absolute inset-0 z-30 flex flex-col justify-end bg-black/50"
+          onClick={() => setPlanDetailsOpen(false)}
+          role="presentation"
+        >
+          <div
+            className="max-h-[50vh] overflow-y-auto rounded-t-3xl bg-[#1A1430] px-5 py-4"
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label="计划详情"
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-[#F2EDE5]">计划详情</p>
+              <div className="flex shrink-0 items-center gap-3">
+                <button
+                  type="button"
+                  className="text-[11px] font-semibold text-[#F5C9A8]"
+                  onClick={() => {
+                    setPlanPanelCollapsed(true);
+                    setPlanDetailsOpen(false);
+                    setPlanIntroCollapsed(true);
+                    setPlanTasksCollapsed(true);
+                  }}
+                >
+                  收起介绍
+                </button>
+                <button
+                  type="button"
+                  className="text-[11px] font-semibold text-[#F5C9A8]"
+                  onClick={() => setPlanDetailsOpen(false)}
+                >
+                  关闭
+                </button>
+              </div>
+            </div>
+            <div className="rounded-xl bg-white/5 px-3 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold text-[#F2EDE5]">计划导读</p>
+                <button
+                  type="button"
+                  className="text-[11px] font-semibold text-[#F5C9A8]"
+                  onClick={() => setPlanIntroCollapsed((v) => !v)}
+                >
+                  {planIntroCollapsed ? "展开" : "收起"}
+                </button>
+              </div>
+              {planIntroCollapsed ? (
+                <p className="mt-1 text-[11px] text-[#9C95A8]">
+                  为何选这份计划 · 怎么执行 · 完成后有什么好处
+                </p>
+              ) : (
+                <div className="mt-2 space-y-2">
+                  <div>
+                    <p className="text-[11px] font-semibold text-[#F2EDE5]">为何给你这份计划</p>
+                    <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-[#9C95A8]">
+                      {planIntro.why}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-semibold text-[#F2EDE5]">怎么执行</p>
+                    <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-[#9C95A8]">
+                      {planIntro.how}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-semibold text-[#F2EDE5]">完成后有什么好处</p>
+                    <ul className="mt-1 space-y-1">
+                      {planIntro.benefits.map((item, i) => (
+                        <li key={i} className="text-[11px] text-[#9C95A8]">
+                          · {item}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              )}
+            </div>
+            {growthPlan.length > 0 && (
+              <ul className="mt-3 space-y-1">
+                {growthPlan.slice(0, 5).map((item, i) => (
+                  <li key={i} className="text-xs text-[#F2EDE5]">{`${i + 1}. ${item}`}</li>
+                ))}
+              </ul>
+            )}
+            {!planConfirmed ? (
+              <button
+                type="button"
+                onClick={confirmHa2Plan}
+                className="mt-3 w-full rounded-xl bg-[#F5C9A8] py-2 text-xs font-semibold text-[#0E0B1A]"
+              >
+                确认提升计划
+              </button>
+            ) : null}
+            {planConfirmed && planTasks.length > 0 ? (
+              <div className="mt-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-[11px] text-[#9C95A8]">
+                    进度 {planTasks.filter((t) => t.status === "done").length}/{planTasks.length}
+                  </p>
+                  <button
+                    type="button"
+                    className="text-[11px] font-semibold text-[#F5C9A8]"
+                    onClick={() => setPlanTasksCollapsed((v) => !v)}
+                  >
+                    {planTasksCollapsed ? "展开" : "收起"}
+                  </button>
+                </div>
+                {planTasksCollapsed ? null : (
+              <ul className="space-y-2">
+                {planTasks.map((task) => (
+                  <li key={task.id}>
+                    <button
+                      type="button"
+                      className="text-left text-xs text-[#F2EDE5]"
+                      onClick={() =>
+                        setPlanTasks((prev) =>
+                          prev.map((t) =>
+                            t.id === task.id
+                              ? { ...t, status: t.status === "done" ? "pending" : "done" }
+                              : t,
+                          ),
+                        )
+                      }
+                    >
+                      {task.status === "done" ? "✓" : "○"} {task.title}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+                )}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       <TextInputDialog
         open={textDialogOpen}

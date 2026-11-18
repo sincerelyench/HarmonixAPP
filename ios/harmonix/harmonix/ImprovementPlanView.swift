@@ -49,7 +49,9 @@ struct ImprovementPlanView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                headerCard
+                if !embedded || progress != nil || dayIndex > 0 {
+                    headerCard
+                }
 
                 if isLoading && profile == nil && session == nil {
                     ProgressView("正在加载吸引力和关系提升计划...")
@@ -104,28 +106,23 @@ struct ImprovementPlanView: View {
     }
 
     private var headerCard: some View {
-        VStack(alignment: .leading, spacing: HXSpacing.sm) {
-            Text("吸引力和关系提升计划")
-                .hxHeadline()
-
-            Text(
-                session?.phase == "coaching"
-                    ? "先了解为何给你这份计划、怎么执行、完成后有什么好处，再按今日任务推进。不会对合拍候选人打分或改匹配状态。"
-                    : "确认前请先看清计划导读（为何选 / 怎么执行 / 完成后好处）与计划内容；确认后才会进入今日任务。不会对合拍候选人打分或改匹配状态。"
-            )
-                .font(.subheadline)
-                .foregroundStyle(HXColor.textSecondary)
-                .lineSpacing(3)
-
-            if let progress, progress.total > 0, session?.phase == "coaching" {
-                Text("任务进度 \(progress.done)/\(progress.total)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(HXColor.accent)
+        VStack(alignment: .leading, spacing: 6) {
+            if !embedded {
+                Text("吸引力和关系提升计划")
+                    .hxHeadline()
             }
-            if dayIndex > 0 {
-                Text("提升计划第 \(dayIndex) 天")
-                    .font(.caption)
-                    .foregroundStyle(HXColor.textTertiary)
+
+            HStack(spacing: 8) {
+                if let progress, progress.total > 0, session?.phase == "coaching" {
+                    Text("进度 \(progress.done)/\(progress.total)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(HXColor.accent)
+                }
+                if dayIndex > 0 {
+                    Text("第 \(dayIndex) 天")
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textTertiary)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -218,8 +215,13 @@ struct ImprovementPlanView: View {
         "improvement_plan_intro_collapsed_\(sessionID)"
     }
 
-    private func restoreIntroCollapsed(for sessionID: String) {
-        planIntroCollapsed = UserDefaults.standard.bool(forKey: introStorageKey(for: sessionID))
+    private func restoreIntroCollapsed(for sessionID: String, coaching: Bool) {
+        let key = introStorageKey(for: sessionID)
+        if UserDefaults.standard.object(forKey: key) == nil {
+            planIntroCollapsed = coaching
+        } else {
+            planIntroCollapsed = UserDefaults.standard.bool(forKey: key)
+        }
     }
 
     private func persistIntroCollapsed() {
@@ -555,7 +557,7 @@ struct ImprovementPlanView: View {
         let previousID = session?.sessionId
         session = s
         if previousID != s.sessionId {
-            restoreIntroCollapsed(for: s.sessionId)
+            restoreIntroCollapsed(for: s.sessionId, coaching: s.phase == "coaching")
         }
         // Preview may already include drafted tasks; only show interactive list in coaching.
         if s.phase == "coaching" {

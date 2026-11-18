@@ -3,6 +3,7 @@
 Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at `projects/miniprogram/`.
 
 - Open **`projects/`** in 微信开发者工具 (`miniprogramRoot: miniprogram/`)。不要打开仓库根目录。
+- GitHub PR 不会自动更新微信正式版/体验版：须在开发者工具编译当前功能分支后再预览；把 `/ha2` 网页当成小程序会看到未部署的旧 UI。
 - Public `project.config.json` uses `touristappid`；真实 AppID 写在 `project.private.config.json`（与根包约定一致）。
 - `app.json` 已声明 `plugins.WechatSI`（`wx069ba97219f66d99` @ `0.3.5`）供陪聊/倾听 **interim 流式字幕**。须用已在公众平台授权该插件的真实 AppID（`project.private.config.json`）打开；`touristappid` 未授权时会启动失败，可临时去掉 plugins 调试。
 - API base (`projects/miniprogram/config.ts`):
@@ -70,7 +71,7 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 - 陪聊：停麦即写入主对话并回复；倾听：攒话 +「我说完了」再总结反馈（会话不关）；识别过程写入对话区用户气泡 + 实时字幕。
 - Mode chips「完善档案 / 陪伴 / 提升计划 / 理想对象*」；chip/标题随 `user.gender`（男→理想女友 / 女→理想男友 / 其他→理想对象）。
 - 「理想对象」建档表单在 `disableScroll` 页内用 **固定高度 `scroll-view`**（`height:0; flex:1`），可上下滑动看完描述/标签/照片；摘要描述不再 2 行截断。Web 编辑卡 `max-h + overflow-y-auto`。
-- 「提升计划」进入时展示本地计划导读（`derivePlanIntroFromLocalProfile`：why/how/benefits，档案短板模板）；确认后本地生成可打卡任务（`derivePlanTasksFromLocalProfile`，档案血缘）；「理想对象」`localStorage` key `ha2_ideal_gf_profile`（web+mini 同 helpers：`projects/src/lib/ai-tab.ts`）。
+- 「提升计划」介绍默认收起（「展开介绍」）；点开后吸顶一行（进度 + 确认/详情/收起介绍）；点「详情」用浮层展示本地计划导读（`derivePlanIntroFromLocalProfile`：why/how/benefits，档案短板模板）。确认后本地生成可打卡任务（`derivePlanTasksFromLocalProfile`，档案血缘）；「理想对象」`localStorage` key `ha2_ideal_gf_profile`（web+mini 同 helpers：`projects/src/lib/ai-tab.ts`）。
 - **ha2 web**（`projects/src/app/ai/page.tsx`）语音开麦策略与 mini 一致（点麦才听）；web 另接 `/api/tts`（`voice` = `speakerForUserGender`：男→维维 / 女→云舟；jupiter→uranus 服务端映射；浏览器 TTS 仅 `allowBrowserFallback`）。mini 尚未接线 TTS。
 
 ## 心动 tab（PDF「Matching/Heartbeat」+ 工具箱）

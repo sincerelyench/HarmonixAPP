@@ -176,7 +176,12 @@ Page({
     planRationale: '',
     planHowToExecute: '',
     planExpectedOutcomes: [] as string[],
-    planIntroCollapsed: false,
+    planIntroCollapsed: true,
+    planDetailsOpen: false,
+    planPanelCollapsed: true,
+    planTasksCollapsed: true,
+    planSummaryLine: '待确认',
+    planHintLine: '',
     planDrafting: false,
     showConfirmPlan: false,
     planConfirming: false,
@@ -397,6 +402,9 @@ Page({
       chatStreaming: false,
       chatDraft: '',
       planConfirming: false,
+      planDetailsOpen: false,
+      planPanelCollapsed: true,
+      planTasksCollapsed: true,
       headerTitle:
         mode === 'archive'
           ? '完善档案'
@@ -576,9 +584,20 @@ Page({
         planRationale: session.rationale ?? '',
         planHowToExecute: session.how_to_execute ?? '',
         planExpectedOutcomes: session.expected_outcomes ?? [],
-        planIntroCollapsed: !!wx.getStorageSync(`plan_intro_collapsed_${session.session_id}`),
+        planIntroCollapsed: true,
+        planDetailsOpen: false,
+        planPanelCollapsed: true,
+        planTasksCollapsed: true,
         showConfirmPlan: session.phase === 'awaiting_confirm' || (session.proposed_focus?.length ?? 0) > 0,
         chatMessages: msgs,
+        ...this._planChromePatch({
+          planPhase: session.phase,
+          planDayIndex: session.day_index ?? 0,
+          planTasks: session.tasks ?? [],
+          planTodayTasks: session.today_tasks ?? [],
+          planProgress: session.progress ?? null,
+          planDetailsOpen: false,
+        }),
       })
       this._scrollToBottom()
 
@@ -594,6 +613,32 @@ Page({
       this.setData({
         chatMessages: [{ id: Date.now(), from: 'ai', text: '提升教练暂时不可用，请稍后重试。', streaming: false }],
       })
+    }
+  },
+
+  _planChromePatch(overrides: Record<string, unknown> = {}) {
+    const phase = String(overrides.planPhase ?? this.data.planPhase)
+    const dayIndex = Number(overrides.planDayIndex ?? this.data.planDayIndex ?? 0)
+    const tasks = (overrides.planTasks as ImprovementTask[] | undefined) ?? this.data.planTasks
+    const today = (overrides.planTodayTasks as ImprovementTask[] | undefined) ?? this.data.planTodayTasks
+    const progress =
+      (overrides.planProgress as ImprovementProgress | null | undefined) ?? this.data.planProgress
+    const detailsOpen =
+      overrides.planDetailsOpen !== undefined ? !!overrides.planDetailsOpen : this.data.planDetailsOpen
+    const done = progress?.done ?? (tasks || []).filter((t) => t.status === 'done').length
+    const total = progress?.total ?? (tasks || []).length
+    return {
+      planSummaryLine:
+        phase === 'coaching'
+          ? dayIndex > 0
+            ? `第 ${dayIndex} 天 · 进度 ${done}/${total || '—'}`
+            : `进度 ${done}/${total || '—'}`
+          : '待确认',
+      planHintLine: !detailsOpen
+        ? phase === 'coaching' && today[0]
+          ? `今日：${today[0].title}`
+          : '导读与计划可展开查看'
+        : '',
     }
   },
 
@@ -787,6 +832,11 @@ Page({
         planProgress: drafted.progress ?? this.data.planProgress,
         showConfirmPlan: drafted.phase === 'awaiting_confirm' || (drafted.proposed_focus?.length ?? 0) > 0,
         planDrafting: false,
+        ...this._planChromePatch({
+          planPhase: drafted.phase,
+          planTasks: drafted.tasks ?? [],
+          planProgress: drafted.progress ?? this.data.planProgress,
+        }),
       })
     } catch (err) {
       this.setData({ planDrafting: false })
@@ -823,6 +873,17 @@ Page({
             : this.data.planExpectedOutcomes,
           showConfirmPlan: false,
           planConfirming: false,
+          planDetailsOpen: false,
+          ...this._planChromePatch({
+            planPhase: String(result.phase ?? 'coaching'),
+            planTasks: Array.isArray(result.tasks) ? (result.tasks as ImprovementTask[]) : this.data.planTasks,
+            planTodayTasks: Array.isArray(result.today_tasks)
+              ? (result.today_tasks as ImprovementTask[])
+              : this.data.planTodayTasks,
+            planDayIndex: typeof result.day_index === 'number' ? result.day_index : this.data.planDayIndex,
+            planProgress: (result.progress as ImprovementProgress) || this.data.planProgress,
+            planDetailsOpen: false,
+          }),
         })
         return this._loadModeSurface('plan')
       })
@@ -832,11 +893,52 @@ Page({
       })
   },
 
+  onOpenPlanDetails() {
+    this.setData({
+      planPanelCollapsed: false,
+      planDetailsOpen: true,
+      ...this._planChromePatch({ planDetailsOpen: true }),
+    })
+  },
+
+  onClosePlanDetails() {
+    this.setData({
+      planDetailsOpen: false,
+      ...this._planChromePatch({ planDetailsOpen: false }),
+    })
+  },
+
+  onTogglePlanPanel() {
+    const next = !this.data.planPanelCollapsed
+    this.setData({
+      planPanelCollapsed: next,
+      planDetailsOpen: next ? false : this.data.planDetailsOpen,
+      planIntroCollapsed: next ? true : this.data.planIntroCollapsed,
+      planTasksCollapsed: next ? true : this.data.planTasksCollapsed,
+    })
+  },
+
+  onCollapsePlanIntro() {
+    this.setData({
+      planPanelCollapsed: true,
+      planDetailsOpen: false,
+      planIntroCollapsed: true,
+      planTasksCollapsed: true,
+      ...this._planChromePatch({ planDetailsOpen: false }),
+    })
+  },
+
+  noop() {},
+
   onTogglePlanIntro() {
     const next = !this.data.planIntroCollapsed
     this.setData({ planIntroCollapsed: next })
     const sid = this.data.planSessionId
     if (sid) wx.setStorageSync(`plan_intro_collapsed_${sid}`, next)
+  },
+
+  onTogglePlanTasks() {
+    this.setData({ planTasksCollapsed: !this.data.planTasksCollapsed })
   },
 
   onDismissPlanIntro() {
@@ -861,6 +963,12 @@ Page({
           planTodayTasks: res.today_tasks ?? this.data.planTodayTasks,
           planDayIndex: res.day_index ?? this.data.planDayIndex,
           planDailyBrief: res.daily_brief ?? this.data.planDailyBrief,
+          ...this._planChromePatch({
+            planTasks: res.tasks,
+            planProgress: res.progress,
+            planTodayTasks: res.today_tasks ?? this.data.planTodayTasks,
+            planDayIndex: res.day_index ?? this.data.planDayIndex,
+          }),
         })
       })
       .catch((err) => showError(err instanceof Error ? err.message : '更新任务失败'))
@@ -892,6 +1000,12 @@ Page({
               planTodayTasks: res.today_tasks ?? this.data.planTodayTasks,
               planDayIndex: res.day_index ?? this.data.planDayIndex,
               planDailyBrief: res.daily_brief ?? this.data.planDailyBrief,
+              ...this._planChromePatch({
+                planTasks: res.tasks,
+                planProgress: res.progress,
+                planTodayTasks: res.today_tasks ?? this.data.planTodayTasks,
+                planDayIndex: res.day_index ?? this.data.planDayIndex,
+              }),
             })
             showSuccess('进展已记录')
           })

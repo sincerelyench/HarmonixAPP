@@ -323,6 +323,20 @@ If a task conflicts with these docs, update docs first or document exception in 
   - 插件版本号须与公众平台已启用版本一致；升级后台版本时同步改 `app.json`
   - 参考副本：`app.plugins.wechatSI.example.json`
 
+### 10c) Mistake: GitHub / Cursor PR 改了小程序，微信里却看不到
+
+- Symptom: 提升计划仍是大卡片（标题 + 免责声明 + 计划导读 + 进度 + 6 条任务占满屏），对话只剩一条缝；或点了「详情」后浮层把整页撑开。
+- Root cause:
+  1. 微信**正式版 / 体验版 / 真机预览缓存**不会自动吃 GitHub PR。未在开发者工具编译当前分支、未重新上传，打开的仍是旧包。
+  2. 打开了错误目录：仓库根目录、`main`、或另一套包（根包 `miniprogram/` 浅色 vs ha2 `projects/` 深色）。
+  3. 把 ha2 **网页**（`/ha2` AI Tab）当成小程序；网页要重新部署才会变。
+  4. 浮层用 `position:absolute` + `max-height`：微信真机常忽略 `max-height`，导读/任务仍占文档流。
+- Prevention:
+  - 根包：开发者工具导入 **`miniprogram/`**；ha2：导入 **`projects/`**（`miniprogramRoot: miniprogram/`）。不要开仓库根。
+  - 编译 **本功能分支**（当前为 `cursor/compact-plan-header-bf20`），清缓存后再预览；体验版必须重新上传才会变。
+  - 计划详情浮层：`position:fixed; z-index:1000` + 明确 `height`（如 `50vh`）；`scroll-view` 用 `height:0; flex:1`，不要只写 `max-height`。
+  - 吸顶默认收起（「展开介绍」）；展开后才出现待确认/进度 + 确认/详情。点「收起介绍」关掉浮层。导读与任务不得放进 flex 文档流，必须 `wx:if` 包在 `position:fixed` 浮层里。
+
 ### 11) Mistake: custom tab bar switched to page not present in `tabBar.list`
 
 - Symptom: `wx.switchTab` fails silently or cannot navigate to the intended tab page.

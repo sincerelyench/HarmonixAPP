@@ -23,6 +23,9 @@
   flex-shrink: 0;
   background: #ffffff;
 }
+.top-nav--plan {
+  background: transparent;
+}
 .top-nav-inner {
   height: 88rpx;
   padding: 0 36rpx;
@@ -638,11 +641,105 @@
 
 .plan-card {
   margin: 0 32rpx 16rpx;
-  padding: 24rpx;
+  padding: 12rpx 20rpx;
   border-radius: 24rpx;
   background: #ffffff;
   box-shadow: 0 4rpx 16rpx rgba(15,23,42,0.06);
   flex-shrink: 0;
+}
+.plan-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.plan-chrome-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #1e293b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-chrome-actions {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  flex-shrink: 0;
+}
+.plan-chrome-confirm {
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #C4786B, #8B3A3A);
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+}
+.plan-chrome-confirm--disabled { opacity: 0.4; }
+.plan-chrome-toggle {
+  flex-shrink: 0;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #8B3A3A;
+}
+.task-list--inline {
+  margin-top: 12rpx;
+}
+.task-list--inline .task-row {
+  padding: 8rpx 0;
+  align-items: flex-start;
+}
+.task-list--inline .task-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.plan-sheet-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 1000;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.plan-sheet {
+  height: 50vh;
+  background: #ffffff;
+  border-radius: 32rpx 32rpx 0 0;
+  padding: 24rpx 28rpx 24rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+.plan-sheet-scroll {
+  flex: 1;
+  height: 0;
+  min-height: 200rpx;
+}
+.plan-sheet-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16rpx;
+  gap: 16rpx;
+}
+.plan-sheet-hd-actions {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  flex-shrink: 0;
+}
+.plan-sheet-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #1e293b;
 }
 .plan-card--ig-edit {
   flex: 1;

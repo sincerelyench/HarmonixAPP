@@ -55,15 +55,17 @@ Shared backend smoke is the default gate. After client-facing changes, spot-chec
 2. Onboarding extract: success **or** clear AI-unavailable / retry UI (no silent fake traits)
 3. 合拍 list shows ranked cards; confirm both sides → mutual banner
 4. Heartbeat both sides → 心动 tab
-5. 提升计划：确认前可见计划导读（为何选 / 怎么执行 / 完成后好处）与计划内容，再点「确认计划」进入今日任务；导读可收起后仍可展开
+5. 提升计划：吸顶默认「展开介绍」；展开后一行摘要，点「详情」浮层可见计划导读（为何选 / 怎么执行 / 完成后好处）与计划内容；点「收起介绍」后对话区应占满剩余屏幕。再点「确认计划」进入今日任务
 
 **Miniprogram (`miniprogram/`)**
+
+先在微信开发者工具打开 `miniprogram/`（ha2 则打开 `projects/`）并编译**当前功能分支**；正式版/体验版不会自动同步 GitHub。
 
 1. Login + tab shell (专属AI | 合拍 | 心动 | 我的)
 2. Onboard-chat / companion SSE readable Chinese (no mojibake)
 3. 合拍 / 收到的心动 use correct endpoints
 4. Voice overlay: 「我说完了」 keeps session open
-5. 提升计划：确认前可见计划导读（为何选 / 怎么执行 / 完成后好处）后再确认；确认后导读与今日任务仍可恢复
+5. 提升计划：默认只有「展开介绍」一行；点开后才有摘要/详情；点「收起介绍」后对话区应明显变高。浮层内仍可见计划导读后再确认
 
 ## Related
 

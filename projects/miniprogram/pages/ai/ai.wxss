@@ -1,4 +1,5 @@
 .page {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -67,6 +68,84 @@
 .plan-box {
   margin: 0 32rpx 12rpx;
   flex-shrink: 0;
+  padding: 12rpx 20rpx;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1rpx solid var(--border-soft);
+  border-radius: 24rpx;
+}
+.plan-sheet-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.plan-sheet {
+  height: 50vh;
+  background: #1A1430;
+  border-radius: 32rpx 32rpx 0 0;
+  padding: 28rpx 32rpx 24rpx;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+.plan-sheet-scroll {
+  flex: 1;
+  height: 0;
+  min-height: 200rpx;
+}
+.plan-chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.plan-chrome-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #F2EDE5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-chrome-actions {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  flex-shrink: 0;
+}
+.plan-chrome-confirm {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: #0E0B1A;
+  background: #F5C9A8;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+}
+.plan-sheet-hd {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16rpx;
+  gap: 16rpx;
+}
+.plan-sheet-hd-actions {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  flex-shrink: 0;
+}
+.plan-sheet-title {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #F2EDE5;
 }
 .plan-title {
   display: block;
@@ -75,12 +154,14 @@
   margin-bottom: 8rpx;
 }
 .plan-btn { margin-top: 20rpx; }
+.plan-btn--compact { margin-top: 12rpx; }
 .plan-intro { margin-top: 16rpx; padding: 16rpx; background: rgba(255,255,255,0.04); border-radius: 16rpx; }
 .plan-intro-title { font-size: 24rpx; font-weight: 700; color: #F2EDE5; }
 .plan-intro-label { display: block; margin-top: 12rpx; font-size: 22rpx; font-weight: 600; color: #F2EDE5; }
 .plan-intro-body { display: block; margin-top: 6rpx; white-space: pre-wrap; line-height: 1.5; }
 .plan-intro-dismiss { margin-top: 16rpx; text-align: center; }
 .task-list { margin-top: 16rpx; }
+.task-list--inline { margin-top: 12rpx; }
 .task-row {
   margin-top: 10rpx;
   font-size: 24rpx;

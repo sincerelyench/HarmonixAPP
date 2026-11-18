@@ -227,11 +227,22 @@ export default function AITabPage() {
           messagesByModeRef.current = next;
           return next;
         });
-        const archiveHasUser = (saved.archive ?? []).some((m) => m.role === "user");
-        const companionHasUser = (saved.companion ?? []).some((m) => m.role === "user");
-        if (!companionHasUser && archiveHasUser) {
-          setAiMode("archive");
-          setDidDefault(true);
+        const companionSaved = (saved.companion ?? []).filter(
+          (m) =>
+            (m.role === "user" || m.role === "assistant") &&
+            typeof m.content === "string" &&
+            m.content.trim().length > 0,
+        );
+        const companionHasUser = companionSaved.some((m) => m.role === "user");
+        if (!companionHasUser) {
+          setMessagesByMode((prev) => {
+            const next = {
+              ...prev,
+              companion: [{ role: "assistant" as const, content: OPENING_MESSAGES.companion }],
+            };
+            messagesByModeRef.current = next;
+            return next;
+          });
         }
         if (!cancelled) allowPersistRef.current = true;
       } catch {

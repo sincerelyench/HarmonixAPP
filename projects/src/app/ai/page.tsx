@@ -203,7 +203,11 @@ export default function AITabPage() {
           credentials: "include",
           cache: "no-store",
         });
-        if (!res.ok || cancelled) return;
+        if (cancelled) return;
+        if (!res.ok) {
+          setHistoryReady(true);
+          return;
+        }
         const data = (await res.json()) as { threads?: Record<string, Message[]> };
         const saved = data.threads ?? {};
         setMessagesByMode((prev) => {
@@ -229,13 +233,11 @@ export default function AITabPage() {
           setAiMode("archive");
           setDidDefault(true);
         }
+        if (!cancelled) allowPersistRef.current = true;
       } catch {
         // 读不到历史时仍进入页面，但不要把空白开场白写回数据库
       } finally {
-        if (!cancelled) {
-          allowPersistRef.current = true;
-          setHistoryReady(true);
-        }
+        if (!cancelled) setHistoryReady(true);
       }
     })();
     return () => {

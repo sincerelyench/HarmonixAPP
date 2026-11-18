@@ -87,6 +87,7 @@ Purpose: compact but actionable architecture and implementation notes for agents
      - After consent confirm → writes `harmonix_intro_seen=1` to `localStorage` → navigates to `/onboarding`
    3. `Onboarding` (counsellor-paced, open-ended):
       - No fixed step count; nudge chips (max 2) appear after each user message
+      - 对话形状：开场先问一个简单问题。两种问法都保留，每次只用一种：邀请一个故事（人生经历 / 需要什么 / 怎么说话），或直接问一个未覆盖切面（性格、理想对象、分歧、家庭期待等）。不要只剩讲故事，也不要一次抛出整张问卷。`POST /user/onboard` 只提炼特质和解释；匹配分与 `pending → mutual → heartbeat → closed` 仍由确定性逻辑负责。提示词版本 `story_and_direct_v4`，旧 session 会失效并重开场。ha2 本地建档用同一形状（`buildArchiveSystemPrompt` / `archiveOpeningMessage`）。
       - **Privacy (WeChat):** Intro consent requires勾选《用户服务协议》《隐私政策》；storage `harmonix_privacy_accepted`; root mini defers `wx.login` until accepted. Legal pages: `miniprogram/pages/legal/legal?doc=terms|privacy`. Hosted mirror: `/ha/legal/*.html`.
       - 每轮话题检测在 2 秒软超时旁路中生成最多 2 条增量认知卡片；主 SSE 不等待分析，结果可能在下一轮 `meta` 或恢复接口出现
       - 认知卡片只用于展示，不参与 `can_extract`、匹配分或状态流转；失败不生成假卡片

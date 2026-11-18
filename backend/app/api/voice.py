@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 import json
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, cast
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -45,7 +45,10 @@ logger = get_logger(__name__)
 
 
 async def _load_onboarding_stage(db: AsyncSession, user_id: int) -> str | None:
-    return await db.scalar(select(User.onboarding_stage).where(User.id == user_id))
+    return cast(
+        str | None,
+        await db.scalar(select(User.onboarding_stage).where(User.id == user_id)),
+    )
 
 
 async def _listening_opening_message(*, db: AsyncSession, user_id: int) -> str:
@@ -1263,7 +1266,7 @@ async def finalize_session(
 async def get_latest_session(
     mode: str | None = None,
     current_user_id: Annotated[int, Depends(get_current_user)] = 0,
-    db: Annotated[AsyncSession, Depends(get_db_session)] = None,
+    db: AsyncSession = Depends(get_db_session),
 ) -> VoiceSessionDetailResponse:
     session = await voice_ledger_service.get_latest_session(db=db, user_id=current_user_id, mode=mode)
     if session is None:

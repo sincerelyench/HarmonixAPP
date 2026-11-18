@@ -11,12 +11,12 @@ private let allOnboardingTopics = [
 ]
 
 private let onboardingNudgeMap: [String: String] = [
-    "work_identity": "我最近的工作和生活节奏",
-    "relationship_vision": "我期待怎样的亲密关系",
-    "conflict_approach": "我遇到分歧时怎么处理",
-    "lifestyle_values": "我的生活方式和核心价值观",
-    "family_timeline": "我对婚姻和家庭的时间期待",
-    "self_awareness": "我对自己性格的认识",
+    "work_identity": "我想讲讲最近普通的一天",
+    "relationship_vision": "我想说说我需要怎样的相处",
+    "conflict_approach": "我想讲一次我怎么把话说开",
+    "lifestyle_values": "我想讲一段对我重要的经历",
+    "family_timeline": "我想说说我对家的期待",
+    "self_awareness": "我想用一件小事说说我平时怎么表达",
 ]
 
 private let onboardingScopeLabelMap: [String: String] = [

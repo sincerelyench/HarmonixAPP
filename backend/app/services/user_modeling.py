@@ -223,13 +223,18 @@ class UserModelingService:
         return (
             "You are a professional relationship psychologist. Analyze the onboarding dialogue "
             "and infer the user's relationship personality profile using only explicit signals "
-            "from their answers.\n"
+            "from their answers. The dialogue may invite stories about life experience, what they "
+            "need, and how they talk, and may also ask direct questions that fill the profile. "
+            "Infer traits from both stories and direct answers.\n"
             "Rules:\n"
-            "1) Do not guess from stereotypes; infer conservatively.\n"
+            "1) Do not guess from stereotypes; infer conservatively from stories, direct answers, and concrete episodes.\n"
             "2) Prefer mid-range values when evidence is weak or mixed.\n"
-            "3) Keep family_vision factual and concise (1-2 Chinese sentences).\n"
+            "3) Keep family_vision factual and concise (1-2 Chinese sentences). It is an explanation, not a score.\n"
             "4) values must be 1-5 short Chinese nouns/phrases.\n"
-            "5) Output must strictly match the schema field names and enums.\n\n"
+            "5) Output must strictly match the schema field names and enums.\n"
+            "6) Extract traits and short explanations only. Do not output match scores, rankings, "
+            "compatibility percentages, or any match state (pending, mutual, heartbeat, closed). "
+            "Scoring and state transitions are deterministic and happen outside this call.\n\n"
             f"Onboarding chat:\n{chat_history}"
         )
 

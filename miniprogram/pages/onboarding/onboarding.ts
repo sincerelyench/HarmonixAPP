@@ -56,12 +56,12 @@ const TOPIC_LABELS: Record<string, string> = {
 
 // Nudge chip text for each missing topic
 const NUDGE_CHIP_MAP: Record<string, string> = {
-  work_identity: '我最近的工作和生活节奏',
-  relationship_vision: '我期待怎样的亲密关系',
-  conflict_approach: '我遇到分歧时怎么处理',
-  lifestyle_values: '我的生活方式和核心价值观',
-  family_timeline: '我对婚姻和家庭的时间期待',
-  self_awareness: '我对自己性格的认识',
+  work_identity: '我想讲讲最近普通的一天',
+  relationship_vision: '我想说说我需要怎样的相处',
+  conflict_approach: '我想讲一次我怎么把话说开',
+  lifestyle_values: '我想讲一段对我重要的经历',
+  family_timeline: '我想说说我对家的期待',
+  self_awareness: '我想用一件小事说说我平时怎么表达',
 }
 
 function dimsFromCovered(covered: string[]) {
@@ -79,7 +79,7 @@ Page({
       {
         id: 0,
         from: 'ai' as const,
-        text: '你好！很高兴认识你。接下来我会围绕工作与日常、理想关系、处理矛盾、生活方式与价值观、家庭与婚姻期待、自我认识六个方面了解你——每次只聊一点，不用着急。',
+        text: '你好，很高兴认识你。我们先从一件简单的事聊起，之后再请你讲讲经历、你需要什么，以及你平时怎么说话。你最近过得怎么样？',
       },
     ] as Message[],
     draft: '',
@@ -148,7 +148,7 @@ Page({
     const fallbackMsg: Message = {
       id: 0,
       from: 'ai',
-      text: '你好！很高兴认识你。接下来我会围绕工作与日常、理想关系、处理矛盾、生活方式与价值观、家庭与婚姻期待、自我认识六个方面了解你——每次只聊一点，不用着急。',
+      text: '你好，很高兴认识你。我们先从一件简单的事聊起，之后再请你讲讲经历、你需要什么，以及你平时怎么说话。你最近过得怎么样？',
     }
     this.setData({
       messages: [fallbackMsg],

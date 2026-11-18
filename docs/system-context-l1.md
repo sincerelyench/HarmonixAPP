@@ -20,6 +20,7 @@ Purpose: ultra-compact context for agents before coding.
     3. 婚恋优先级排序
   - 完善档案: onboard-chat (+ 同页麦/陪聊|倾听); Onboarding「进入语音」仍可开 Doubao realtime `VoiceChatView`
     - **六切面**（工作与日常 / 理想关系 / 处理矛盾 / 生活方式与价值观 / 家庭与婚姻期待 / 自我认识；= backend `TOPIC_LABELS_ZH`）映射三支柱；AI「完善档案」UI 在副标题下列出六切面进度芯片（covered ✓ / pending），由 `covered_topics` 驱动；覆盖增量 tip 仍保留
+    - 建档对话：前几轮只问简单的事，再邀请讲故事（人生经历 / 需要什么 / 怎么说话），不从直接性格题开场。LLM 只提炼特质和解释，不打匹配分、不改状态
   - 陪伴: companion chat; soft archive steer while incomplete
     - Archive incomplete (`needs_archive_collection`): companion + listening stay 婚恋-focused (关系期待/择偶/情感/矛盾/家庭规划) and collect facets; no unrelated chitchat
     - Archive complete: free-form emotional support / 心理按摩 OK

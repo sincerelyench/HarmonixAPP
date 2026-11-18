@@ -3137,7 +3137,7 @@ struct VoiceChatView: View {
         case "family_timeline":
             nextFocusPurpose = "了解 TA 对婚姻、家庭与时间线的期待"
         case "self_awareness":
-            nextFocusPurpose = "了解 TA 对自己性格、优势与不足的认识"
+            nextFocusPurpose = "从一件具体的事里听出 TA 怎么看自己，不要直接问性格标签"
         default:
             nextFocusPurpose = "确认已有信息，温和收尾"
         }
@@ -3150,15 +3150,28 @@ struct VoiceChatView: View {
         let phaseDesc: String
         switch onboardingPhase {
         case "rapport":
-            phaseDesc = "破冰 — 先建立安全感，但仍要朝建档方向提问"
+            phaseDesc = "破冰 — 只问简单具体的问题，不问人格题"
         case "exploration":
-            phaseDesc = "探索 — 优先补齐未覆盖领域"
+            phaseDesc = "探索 — 邀请讲故事，一次一件"
         case "deepening":
-            phaseDesc = "深化 — 对已触及领域追问关键细节"
+            phaseDesc = "深化 — 顺着已讲的故事追问一个片段"
         case "closing":
-            phaseDesc = "收尾 — 信息较充分，可暗示可以结束建档"
+            phaseDesc = "收尾 — 故事较充分，可暗示可以结束建档"
         default:
-            phaseDesc = "探索 — 优先补齐未覆盖领域"
+            phaseDesc = "探索 — 邀请讲故事，一次一件"
+        }
+
+        let askShape: String
+        if onboardingPhase == "rapport" {
+            askShape = """
+            前几轮只问一个简单、好答的问题，例如最近过得怎么样、普通的一天。不要问性格、内向或外向、优缺点、依恋类型、爱的语言。
+            若用户已经讲起具体的事，就顺着听。
+            """
+        } else {
+            askShape = """
+            简单问题已经问过。邀请用户讲故事，每次只请一件：人生经历、需要什么、或怎么说话（一次真实谈话里怎么开口、怎么听）。
+            不要改回人格问卷。用户如果只给标签，先接住，再请对方讲一个具体片段。领域要从故事里听出来。
+            """
         }
 
         return """
@@ -3170,13 +3183,16 @@ struct VoiceChatView: View {
         3. conflict_approach — 处理矛盾
         4. lifestyle_values — 生活方式与价值观
         5. family_timeline — 家庭与婚姻期待
-        6. self_awareness — 自我认识
+        6. self_awareness — 自我认识（从片段里听，不要直接要性格标签）
 
         【当前状态】
         已了解：\(coverage.coveredStr)
         尚未了解：\(coverage.pendingStr)
         本轮优先补齐：\(coverage.nextFocusLabel)（目的：\(coverage.nextFocusPurpose)）
         当前阶段：\(phaseDesc)
+
+        【这一轮怎么问】
+        \(askShape)
 
         【用户记忆】
         \(memorySummary)
@@ -3187,8 +3203,9 @@ struct VoiceChatView: View {
         - 每次只问 1 个问题，总回复不超过 3 句
         - 主动提问必须服务「本轮优先补齐」或用户刚提到的相关领域；禁止跑题寒暄
         - 已了解领域不要重复盘问；可简短确认后转向未覆盖领域
-        - 若用户自然聊到某个未覆盖领域，顺着深挖，不要生硬跳题
+        - 若用户自然聊到某个未覆盖领域，顺着故事深挖，不要生硬跳题
         - 像被理解的引导，不像问卷，也不像闲聊陪聊
+        - 只把片段听清楚。不要打匹配分，不要排名，不要改匹配状态
         - 已覆盖 ≥ 4 个领域时，可温和提示信息已较充分
         """
     }

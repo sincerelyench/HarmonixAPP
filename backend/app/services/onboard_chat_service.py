@@ -17,6 +17,9 @@ LLM boundary: this service uses LLM for:
   - Topic coverage detection
   - Steering guidance (internal only)
 LLM does NOT make scoring/matching/state-transition decisions.
+Conversation shape: a few simple questions first, then invite stories
+(life experience, what they need, how they talk). Do not open with
+direct personality items. Trait labels are extracted later, downstream.
 """
 
 from __future__ import annotations
@@ -46,7 +49,7 @@ logger = get_logger(__name__)
 SESSION_TTL_SECONDS = 86_400  # 24 hours
 SESSION_KEY_PREFIX = "onboard_session"
 MAX_INSIGHTS = 8
-ONBOARDING_SESSION_VERSION = "profile_focus_v2"
+ONBOARDING_SESSION_VERSION = "story_invite_v3"
 
 # The 6 domains we must cover for a high-quality trait extraction
 ALL_TOPICS = [
@@ -218,12 +221,14 @@ def _calculate_can_extract(message_count: int, covered_count: int) -> bool:
 _OPENING_SYSTEM_PROMPT = """你是合拍语音助手，负责 onboarding 建档对话的开场。
 
 你的目标是让用户明确知道：接下来的轻松对话，是为了帮助合拍更准确地了解 TA，建立匹配档案。
+开场只问一件简单、好答的事。不要一上来问性格、内向或外向、优缺点、依恋类型、爱的语言。
+后面几轮才会请对方讲人生经历、需要什么、以及平时怎么说话。开场不要把这三件一起问完。
 语气温暖、自然、克制，不像客服，不像问卷，也不像心理测试。
 
 输出要求：
 - 只输出中文开场白本身，不超过 2 句话
 - 第一句尽量使用固定风格："你好{可选昵称}，我是合拍语音助手..."，自然说明这几轮轻松对话会帮助更准确地了解用户，方便后面匹配更合适的人
-- 第二句给出一个低压力、容易回答、但明确服务于建档的切入口，优先从最近的状态、生活节奏、关系期待中选择
+- 第二句只问一个简单具体的问题，从「最近过得怎么样」或「普通的一天大概是什么样」里选一个
 - 不要提模型、系统故障、技术细节
 - 不要使用 emoji，不要过度热情
 - 不要给泛陪伴式寒暄，不要问和建档无关的开放闲聊问题"""
@@ -245,7 +250,7 @@ def _build_opening_prompt(nickname: str | None, age: int | None, gender: str | N
 - 如果知道昵称，可以自然地用昵称打招呼，让用户感到被看见
 - 开场白要让用户理解：这段对话会帮助合拍建立更准确的匹配档案
 - 第一话尽量用更像产品开场的固定句式，不要写成长说明书
-- 切入口要轻松自然，避免像在盘问或填表，但必须明显围绕建档信息
+- 切入口只要一个简单问题，例如最近过得怎么样；不要问性格
 - 只输出开场白本身，不要加任何前缀说明"""
 
 
@@ -256,12 +261,36 @@ def _build_system_prompt(session: OnboardSession, steering_instruction: str | No
     covered_zh = "、".join(TOPIC_LABELS_ZH[t] for t in covered) if covered else "尚未覆盖任何领域"
     pending_zh = "、".join(TOPIC_LABELS_ZH[t] for t in pending) if pending else "已覆盖全部领域"
 
+    asking_stories = session.message_count > PHASE_RAPPORT_MAX or session.phase in {
+        "exploration",
+        "deepening",
+        "closing",
+    }
+    shown_phase = session.phase
+    if asking_stories and shown_phase == "rapport":
+        shown_phase = "exploration"
     phase_desc = {
-        "rapport": "破冰阶段 — 温暖自然，不要问得太深",
-        "exploration": "探索阶段 — 自然引导未覆盖领域",
-        "deepening": "深化阶段 — 追问细节，探索深层想法",
-        "closing": "收尾阶段 — 用户已分享充分，可暗示可以提炼了",
-    }.get(session.phase, "探索阶段")
+        "rapport": "破冰 — 只问简单具体的问题，不邀请长故事，不问人格题",
+        "exploration": "探索 — 邀请讲故事（人生经历 / 需要什么 / 怎么说话），一次一件",
+        "deepening": "深化 — 顺着已经讲过的故事追问一个具体片段，仍不要改成人格问卷",
+        "closing": "收尾 — 故事已经比较充分，可温和说可以提炼了",
+    }.get(shown_phase, "探索 — 邀请讲故事，一次一件")
+
+    if not asking_stories:
+        ask_block = """【这一轮怎么问】
+现在是前几轮。只问一个简单、具体、好答的问题，例如最近过得怎样、普通的一天、为什么想来聊聊。
+不要问性格、内向或外向、优缺点清单、依恋类型、爱的语言。
+不要一次把人生经历、需要和说话方式都邀约完。
+若用户已经主动讲起一件具体的事，就顺着听下去，不必再拉回另一个简单问题。"""
+    else:
+        ask_block = """【这一轮怎么问】
+简单问题已经问过。现在邀请用户讲故事，不要改回人格问卷。
+每次只邀请一件事，按还没听清的部分轮换：
+1. 人生经历 — 一件真实发生过、影响到现在生活或感情的事
+2. 需要什么 — 一段让对方感到被需要、被忽略或被接住的经历，从故事里听出关系需求
+3. 怎么说话 — 一次真实谈话：当时怎么开口、怎么听、怎么停
+如果用户只给一个标签（例如「我比较外向」「我需要安全感」），先接住，再请对方讲一个具体片段。
+六个建档领域要从这些故事里听出来，不要把领域名念成问卷。"""
 
     steering_block = ""
     if steering_instruction:
@@ -283,26 +312,29 @@ def _build_system_prompt(session: OnboardSession, steering_instruction: str | No
 3. conflict_approach   — 处理矛盾和分歧的方式（自我）
 4. lifestyle_values    — 生活方式与核心价值观（自我 + 优先级）
 5. family_timeline     — 家庭、婚姻的具体期待（优先级 + 理想对象）
-6. self_awareness      — 对自己性格/优缺点的认识（自我画像）
+6. self_awareness      — 从具体片段里听出对自己的认识（自我画像；不要直接索要性格标签）
 
 【当前对话状态】
 已了解的领域：{covered_zh}
 尚未了解：{pending_zh}
 当前阶段：{phase_desc}
 {steering_block}
+{ask_block}
+
 【对话规则】
 - 每次只问一个问题，回复尽量控制在1~2句话
-- 不要连问多个问题，不要像发问卷
-- 如果用户自然提到了某个领域，顺着深挖，不要生硬跳题
+- 不要连问多个问题，不要像发问卷，也不要只问直接人格题
+- 如果用户自然提到了某个领域，顺着故事深挖，不要生硬跳题
 - 已了解的领域不要重复问
 - 对话要像被理解和被引导，不像闲聊，也不像心理测试
 - 每一轮都必须服务于“建立更准确的匹配档案”这个目标；你的追问必须能帮助补全6个建档领域之一，并最终覆盖三支柱
 - 不要问与建档无关的泛闲聊问题，例如单纯的天气、娱乐八卦、随意寒暄、没有信息增量的情绪陪伴句
-- 优先围绕未覆盖领域发问；如果用户刚提到某一领域，优先围绕该领域追问更具体的事实、偏好、期待或处理方式
-- 提问尽量落到可提炼的档案信息：生活节奏、关系期待、矛盾处理、价值观、婚姻家庭计划、自我认知、理想对象条件、婚恋优先级
-- 如果用户说得很少，温和追问一句让话题展开
+- 优先围绕未覆盖领域；用简单问题或一个故事邀请去听事实、偏好、期待或处理方式
+- 如果用户说得很少，温和追问一句让一个片段展开
 - 让用户始终感觉这段对话有明确方向：是在帮助 TA 建立更准确的匹配档案
-- 如果covering ≥ 4个领域，可以说"我已经对你有了不少了解，随时可以帮你提炼"之类的"""
+- 你只负责把片段听清楚。性格特质和解释在之后的提炼里完成
+- 不要打匹配分，不要给候选人排名，不要改匹配状态（pending / mutual / heartbeat / closed）
+- 如果已覆盖 ≥ 4个领域，可以说"我已经对你有了不少了解，随时可以帮你提炼"之类的"""
 
 
 def _build_steering_prompt(history_str: str, covered: list[str], pending: list[str]) -> str:
@@ -321,7 +353,7 @@ def _build_steering_prompt(history_str: str, covered: list[str], pending: list[s
   "off_track_score": 0.0到1.0之间的数字（0=完全在正轨，1=严重跑题）,
   "quality_score": 0.0到1.0之间的数字（对话质量和信息密度）,
   "next_priority_topic": "最需要了解的下一个领域（从未覆盖列表选）",
-  "steering_instruction": "给咨询师的内部指令，1句话中文，帮助自然引导下一个领域"
+  "steering_instruction": "给咨询师的内部指令，1句话中文。前几轮用简单问题；之后用一个故事邀请补齐下一个领域，不要直接问性格题"
 }}
 
 只返回JSON，不要任何前缀或解释。"""
@@ -933,7 +965,7 @@ class OnboardChatService:
             name_part = f"{nickname}，" if nickname else ""
             return (
                 f"你好，{name_part}我是合拍语音助手，这几轮轻松对话会帮我更准确地了解你，方便后面为你匹配更合适的人。"
-                "我们先从你最近的生活节奏、状态和感情期待开始聊，好吗？"
+                "先问一件简单的：你最近过得怎么样？"
             )
 
     async def stream_chat_turn(

@@ -91,14 +91,14 @@
 /* Ideal partner profile card.
    WeChat scroll-view only scrolls with an explicit height. `height:0; flex:1`
    makes it fill leftover space under header/modes (page has disableScroll). */
-.ig-card { max-height: none; }
+.ig-card { max-height: none; flex-shrink: 0; }
 .ig-card--edit {
-  flex: 1;
-  min-height: 0;
+  flex-shrink: 0;
+  max-height: 32vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  margin-bottom: calc(16rpx + 110rpx + env(safe-area-inset-bottom));
+  margin-bottom: 12rpx;
 }
 .row-between {
   display: flex;
@@ -124,9 +124,9 @@
   line-height: 1.45;
 }
 .ig-editor {
-  flex: 1;
-  height: 0;
-  min-height: 280rpx;
+  height: 240rpx;
+  max-height: 28vh;
+  min-height: 0;
   margin-top: 8rpx;
   box-sizing: border-box;
 }
@@ -249,9 +249,9 @@
 .ig-photo-hint { font-size: 20rpx; }
 .ig-summary { margin-top: 12rpx; }
 .ig-summary-scroll {
-  margin-top: 8rpx;
-  height: 220rpx;
-  max-height: 28vh;
+  margin-top: 4rpx;
+  height: auto;
+  max-height: none;
 }
 .ig-persona-row {
   display: flex;
@@ -271,6 +271,14 @@
   justify-content: center;
 }
 .ig-persona-meta { flex: 1; min-width: 0; }
+.ig-ready-line {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 24rpx;
+  font-weight: 600;
+  margin-bottom: 0;
+}
 .ig-summary-desc {
   display: block;
   font-size: 24rpx;

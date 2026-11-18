@@ -70,8 +70,8 @@ function emptyMessages(nickname = ''): Record<AITabMode, Msg[]> {
 
 function hintForKind(kind: VoiceKind): string {
   return kind === 'listening'
-    ? '倾听：文字或语音都行；说完点「我说完了」再总结反馈'
-    : '陪聊：文字或语音都行；说完一轮会立刻回复'
+    ? '倾听：点话筒后我一直听，不在中间插话。说完再点「我说完了」。'
+    : '陪聊：点话筒进入连续对话。停一下我会接话，也会主动问你。'
 }
 
 Page({
@@ -113,6 +113,9 @@ Page({
     idealGfHasPortrait: false,
     voiceKind: 'companion' as VoiceKind,
     voiceHint: hintForKind('companion'),
+    immersive: false,
+    voicePhase: 'idle' as 'idle' | 'listening' | 'replying',
+    assistantLine: '',
     pendingListenText: '',
     liveCaption: '',
     coverageTip: '',
@@ -133,6 +136,8 @@ Page({
   _finishingUtterance: false,
   /** Index of the in-chat streaming user bubble for current voice take. */
   _voiceBubbleIndex: -1,
+  _immersive: false,
+  _pauseTimer: null as ReturnType<typeof setTimeout> | null,
   _offKeyboard: null as (() => void) | null,
 
   _syncKeyboard(height?: number) {
@@ -212,11 +217,22 @@ Page({
               show = prev
             }
           }
-          this.setData({ liveCaption: show, recording: true })
-          this._upsertVoiceBubble(show)
+          this.setData({ liveCaption: show, recording: true, voicePhase: 'listening' })
+          if (!this._immersive) this._upsertVoiceBubble(show)
+          if (this._immersive && this.data.voiceKind === 'companion') this._armPauseSend(show)
         },
         onTranscript: (text) => {
+          this._clearPauseTimer()
           this.setData({ recording: false })
+          if (this._immersive && this.data.voiceKind === 'companion') {
+            this.setData({ liveCaption: text, voicePhase: 'replying' })
+            void this._send(text, { reuseVoiceBubble: false }).then(() => {
+              const last = [...(this.data.messages || [])].reverse().find((m) => m.role === 'assistant')
+              if (last?.content) this.setData({ assistantLine: last.content })
+              if (this._immersive) this._resumeImmersiveListen()
+            })
+            return
+          }
           if (this.data.voiceKind === 'listening') {
             const prev = (this.data.pendingListenText || '').trim()
             const merged = prev ? `${prev}${text}` : text
@@ -227,7 +243,10 @@ Page({
             this._upsertVoiceBubble(merged, { streaming: true })
             if (this._finishingUtterance) {
               this._finishingUtterance = false
-              void this._sendListening(merged)
+              this.setData({ voicePhase: 'replying' })
+              void this._sendListening(merged).then(() => {
+                if (this._immersive) this._resumeImmersiveListen()
+              })
             }
             return
           }
@@ -708,16 +727,87 @@ Page({
     toast('请先说话或输入文字')
   },
 
-  toggleMic() {
-    if (!this._voice) return
-    if (this.data.recording || this._voice.isRecording()) {
+  _clearPauseTimer() {
+    if (this._pauseTimer) {
+      clearTimeout(this._pauseTimer)
+      this._pauseTimer = null
+    }
+  },
+
+  _armPauseSend(text: string) {
+    this._clearPauseTimer()
+    if (!this._immersive || this.data.voiceKind !== 'companion') return
+    const spoken = (text || '').trim()
+    if (!spoken || spoken === '正在聆听…') return
+    this._pauseTimer = setTimeout(() => {
+      this._pauseTimer = null
+      if (!this._immersive || this.data.voiceKind !== 'companion' || !this._voice?.isRecording()) return
+      this.setData({ voicePhase: 'replying' })
+      this._voice.stop()
+    }, 1200)
+  },
+
+  _resumeImmersiveListen() {
+    if (!this._immersive || this.data.loading || !this._voice) return
+    if (this._voice.isRecording()) return
+    this.setData({ voicePhase: 'listening', recording: true, liveCaption: '正在聆听…' })
+    this._voice.start()
+  },
+
+  enterImmersive() {
+    if (!this._voice || this.data.loading) return
+    this._immersive = true
+    this.setData({
+      immersive: true,
+      voicePhase: 'listening',
+      liveCaption: '正在聆听…',
+      assistantLine: '',
+    })
+    if (!this._voice.isRecording()) this._voice.start()
+  },
+
+  closeImmersive() {
+    this._immersive = false
+    this._clearPauseTimer()
+    try {
+      this._voice?.cancel()
+    } catch {
+      /* ignore */
+    }
+    this._dropEmptyVoiceBubble()
+    this.setData({
+      immersive: false,
+      recording: false,
+      liveCaption: '',
+      voicePhase: 'idle',
+    })
+  },
+
+  finishImmersiveListen() {
+    if (!this._immersive || this.data.voiceKind !== 'listening') return
+    this._finishingUtterance = true
+    this.setData({ voicePhase: 'replying' })
+    if (this._voice?.isRecording()) {
       this._voice.stop()
       return
     }
-    // Show streaming bubble immediately (before plugin authorize / start).
-    this.setData({ recording: true, liveCaption: '正在聆听…' })
-    this._upsertVoiceBubble('正在聆听…', { streaming: true })
-    this._voice.start()
+    this._flushListeningUtterance()
+    this._resumeImmersiveListen()
+  },
+
+  toggleMic() {
+    if (!this._voice) return
+    if (!this._immersive) {
+      this.enterImmersive()
+      return
+    }
+    if (this.data.voiceKind === 'listening') return
+    if (this.data.recording || this._voice.isRecording()) {
+      this.setData({ voicePhase: 'replying' })
+      this._voice.stop()
+      return
+    }
+    this._resumeImmersiveListen()
   },
 
   async _send(text: string, opts?: { reuseVoiceBubble?: boolean }) {

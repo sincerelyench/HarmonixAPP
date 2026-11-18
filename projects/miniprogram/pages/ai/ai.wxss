@@ -271,6 +271,44 @@
   justify-content: center;
 }
 .ig-persona-meta { flex: 1; min-width: 0; }
+.immersive {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  background: #0E0B1A;
+  padding: 32rpx 40rpx calc(48rpx + env(safe-area-inset-bottom));
+}
+.immersive-top { display: flex; align-items: center; justify-content: space-between; }
+.immersive-title { color: #F2EDE5; font-size: 30rpx; font-weight: 700; }
+.immersive-close { color: #F2EDE5; font-size: 26rpx; padding: 12rpx 8rpx; }
+.immersive-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24rpx;
+  padding: 40rpx 12rpx;
+}
+.immersive-status { color: #F5C9A8; font-size: 28rpx; text-align: center; }
+.immersive-user { color: #F2EDE5; font-size: 32rpx; line-height: 1.5; text-align: center; }
+.immersive-ai { color: #9C95A8; font-size: 26rpx; line-height: 1.5; text-align: center; }
+.immersive-mic {
+  align-self: center;
+  min-width: 220rpx;
+  text-align: center;
+  padding: 22rpx 36rpx;
+  border-radius: 999rpx;
+  background: rgba(245, 201, 168, 0.16);
+  color: #F5C9A8;
+  font-size: 28rpx;
+}
+.immersive-mic.rec { background: #F5C9A8; color: #0E0B1A; }
 .ig-ready-line {
   overflow: hidden;
   white-space: nowrap;

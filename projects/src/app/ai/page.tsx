@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { VoiceInput } from "@/components/voice-input";
+import { ImmersiveVoice } from "@/components/immersive-voice";
 import { TextInputDialog } from "@/components/text-input-dialog";
 import { BottomNav } from "@/components/bottom-nav";
 import { useAuth } from "@/lib/auth-context";
@@ -38,7 +38,7 @@ import {
   type DimensionView,
   type LocalIdealGfProfile,
 } from "@/lib/ai-tab";
-import { Sparkles, Loader2, MessageCircle } from "lucide-react";
+import { Sparkles, Loader2, MessageCircle, Mic } from "lucide-react";
 import {
   useVisualViewportLock,
   visualViewportShellStyle,
@@ -57,8 +57,8 @@ type VoiceKind = "companion" | "listening";
 
 function hintForKind(kind: VoiceKind): string {
   return kind === "listening"
-    ? "倾听：文字或语音都行；说完点「我说完了」再总结反馈"
-    : "陪聊：文字或语音都行；说完一轮会立刻回复";
+    ? "倾听：点话筒后我一直听，不在中间插话。说完再点「我说完了」。"
+    : "陪聊：点话筒进入连续对话。停一下我会接话，也会主动问你。";
 }
 
 export default function AITabPage() {
@@ -119,8 +119,8 @@ export default function AITabPage() {
   const [coverageTip, setCoverageTip] = useState<string | null>(null);
   const [archiveDims, setArchiveDims] = useState<DimensionView[]>(() => dimensionsFromCovered([]));
   const [archiveProgress, setArchiveProgress] = useState(0);
-  const [voiceFinishSignal, setVoiceFinishSignal] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
+  const [immersive, setImmersive] = useState(false);
   const finishingUtteranceRef = useRef(false);
   const voiceBubbleIndexRef = useRef(-1);
   const coveredKeysRef = useRef<string[]>([]);
@@ -686,58 +686,12 @@ export default function AITabPage() {
 
   const finishUtterance = useCallback(() => {
     if (voiceKind !== "listening") return;
-    if (isRecording) {
-      finishingUtteranceRef.current = true;
-      setVoiceFinishSignal((n) => n + 1);
-      return;
-    }
     flushListeningUtterance();
-  }, [voiceKind, isRecording, flushListeningUtterance]);
+  }, [voiceKind, flushListeningUtterance]);
 
-  const handleVoiceTranscript = useCallback(
-    (text: string) => {
-      setIsRecording(false);
-      const mode = aiModeRef.current;
-      const kind = voiceKindRef.current;
-      if (kind === "listening") {
-        setPendingListenText((prev) => {
-          const merged = prev.trim() ? `${prev.trim()}${text}` : text;
-          setLiveCaption(merged);
-          upsertVoiceBubble(mode, merged, true);
-          if (finishingUtteranceRef.current) {
-            finishingUtteranceRef.current = false;
-            queueMicrotask(() => void sendListening(merged));
-          }
-          return merged;
-        });
-        return;
-      }
-      setPendingListenText("");
-      setLiveCaption(text);
-      upsertVoiceBubble(mode, text, false);
-      void sendMessage(text, mode, { reuseVoiceBubble: true });
-    },
-    [upsertVoiceBubble, sendListening, sendMessage],
-  );
-
-  const handleInterim = useCallback(
-    (text: string) => {
-      const mode = aiModeRef.current;
-      const kind = voiceKindRef.current;
-      let show = (text || "").trim() || "正在聆听…";
-      if (kind === "listening") {
-        const prev = pendingListenText.trim();
-        if (show !== "正在聆听…" && prev && !show.startsWith(prev)) {
-          show = `${prev}${show}`;
-        } else if (show === "正在聆听…" && prev) {
-          show = prev;
-        }
-      }
-      setLiveCaption(show);
-      upsertVoiceBubble(mode, show);
-    },
-    [pendingListenText, upsertVoiceBubble],
-  );
+  const interruptAssistant = useCallback(() => {
+    stopAllPlayback(audioRef);
+  }, []);
 
   const switchVoiceKind = useCallback(
     (kind: VoiceKind) => {
@@ -1323,39 +1277,18 @@ export default function AITabPage() {
                     ? "和你的理想对象聊聊…"
                     : "输入消息..."}
               </button>
-              <VoiceInput
-                variant="compact"
-                className="shrink-0"
-                autoStart={false}
-                finishSignal={voiceFinishSignal}
+              <button
+                type="button"
                 disabled={loading}
-                onTranscript={handleVoiceTranscript}
-                onInterimTranscript={handleInterim}
-                onBeforeStart={() => {
-                  setIsRecording(true);
-                  const seed =
-                    voiceKind === "listening"
-                      ? pendingListenText.trim() || "正在聆听…"
-                      : "正在聆听…";
-                  setLiveCaption(seed);
-                  upsertVoiceBubble(aiMode, seed);
+                onClick={() => {
+                  interruptAssistant();
+                  setImmersive(true);
                 }}
-                onStatusChange={(s) => {
-                  setIsRecording(s === "recording");
-                  if (s === "idle" || s === "error") {
-                    if (s === "error") dropEmptyVoiceBubble(aiMode);
-                  }
-                }}
-                onError={(err) => {
-                  console.error("Voice error:", err);
-                  setIsRecording(false);
-                  dropEmptyVoiceBubble(aiMode);
-                  if (finishingUtteranceRef.current) {
-                    finishingUtteranceRef.current = false;
-                    flushListeningUtterance();
-                  }
-                }}
-              />
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5C9A8]/15 text-[#F5C9A8] disabled:opacity-40"
+                aria-label="进入连续对话"
+              >
+                <Mic className="h-5 w-5" />
+              </button>
             </div>
 
             <div className="mt-2 flex items-center gap-2">
@@ -1410,6 +1343,36 @@ export default function AITabPage() {
         open={textDialogOpen}
         onOpenChange={setTextDialogOpen}
         onSubmit={submitText}
+      />
+
+      <ImmersiveVoice
+        open={immersive}
+        interaction={voiceKind === "listening" ? "listen" : "chat"}
+        showProgress={aiMode === "archive"}
+        progress={archiveProgress}
+        progressLabel={
+          aiMode === "archive"
+            ? `${archiveCoveredCount}/${archiveDims.length}`
+            : voiceKind === "listening"
+              ? "倾听"
+              : "陪聊"
+        }
+        assistantText={
+          [...messages].reverse().find((m) => m.role === "assistant" && m.content.trim())?.content ||
+          ""
+        }
+        onBargeIn={interruptAssistant}
+        onClose={() => {
+          interruptAssistant();
+          setImmersive(false);
+        }}
+        onUtterance={async (text) => {
+          if (voiceKindRef.current === "listening") {
+            await sendListening(text);
+            return;
+          }
+          await sendMessage(text, aiModeRef.current);
+        }}
       />
 
       <BottomNav />

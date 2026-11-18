@@ -16,6 +16,9 @@ interface ImmersiveVoiceProps {
   assistantText: string;
   progress: number;
   progressLabel: string;
+  /** chat: pause then reply and ask. listen: keep hearing, reply only after「我说完了」. */
+  interaction?: "chat" | "listen";
+  showProgress?: boolean;
 }
 
 type Phase = "listening" | "responding" | "error";
@@ -62,14 +65,19 @@ export function ImmersiveVoice({
   assistantText,
   progress,
   progressLabel,
+  interaction = "chat",
+  showProgress = true,
 }: ImmersiveVoiceProps) {
   const [phase, setPhase] = useState<Phase>("listening");
   const [userCaption, setUserCaption] = useState("");
   const [error, setError] = useState("");
   const onUtteranceRef = useRef(onUtterance);
   const onBargeInRef = useRef(onBargeIn);
+  const finishListenRef = useRef<(() => void) | null>(null);
+  const interactionRef = useRef(interaction);
   onUtteranceRef.current = onUtterance;
   onBargeInRef.current = onBargeIn;
+  interactionRef.current = interaction;
 
   useEffect(() => {
     if (!open) return;
@@ -215,6 +223,10 @@ export function ImmersiveVoice({
       }
     };
 
+    finishListenRef.current = () => {
+      void finalize();
+    };
+
     const finalize = async () => {
       if (!alive || mode !== "listen" || committing) return;
       committing = true;
@@ -271,6 +283,7 @@ export function ImmersiveVoice({
         lastVoiceAt = now;
         if (!transcript && !interim) paintCaption("正在聆听…");
       }
+      if (interactionRef.current === "listen") return;
       const spokeLongEnough = speechStartedAt > 0 && now - speechStartedAt > MIN_SPEECH_MS;
       const paused = lastVoiceAt > 0 && now - lastVoiceAt > SILENCE_MS;
       const tooLong = speechStartedAt > 0 && now - utteranceStartedAt > MAX_UTTERANCE_MS;
@@ -340,17 +353,23 @@ export function ImmersiveVoice({
       if (ctx) {
         void ctx.close().catch(() => {});
       }
+      finishListenRef.current = null;
     };
   }, [open]);
 
   if (!open) return null;
 
+  const listeningQuietly = interaction === "listen";
   const status =
     phase === "error"
       ? error || "语音暂时不可用"
       : phase === "responding"
-        ? "回应中，开口就能打断"
-        : "连续对话 · 直接说就好";
+        ? listeningQuietly
+          ? "我听完了，先回应你"
+          : "回应中，开口就能打断"
+        : listeningQuietly
+          ? "倾听中，我先不打断"
+          : "陪聊中，停一下我会接话，也会问你";
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0E0B1A] text-[#F2EDE5]">
@@ -359,18 +378,24 @@ export function ImmersiveVoice({
         style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top, 0px))" }}
       >
         <div className="min-w-0 flex-1 pr-3">
-          <div className="flex items-center justify-between text-[10px] text-[#9C95A8]">
-            <span>对话进度</span>
-            <span>
-              {Math.round(progress)}% · {progressLabel}
-            </span>
-          </div>
-          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-[#F5C9A8] to-[#9B7FE8]"
-              style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
-            />
-          </div>
+          {showProgress ? (
+            <>
+              <div className="flex items-center justify-between text-[10px] text-[#9C95A8]">
+                <span>对话进度</span>
+                <span>
+                  {Math.round(progress)}% · {progressLabel}
+                </span>
+              </div>
+              <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#F5C9A8] to-[#9B7FE8]"
+                  style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
+                />
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-[#F2EDE5]">{progressLabel}</p>
+          )}
         </div>
         <button
           type="button"
@@ -402,10 +427,24 @@ export function ImmersiveVoice({
       </div>
 
       <div
-        className="px-6 text-center text-[11px] text-[#6B6578]"
+        className="px-6 text-center"
         style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom, 0px))" }}
       >
-        说完会接着听。想打字可以先结束，回到对话页。
+        {listeningQuietly ? (
+          <button
+            type="button"
+            onClick={() => finishListenRef.current?.()}
+            disabled={phase !== "listening"}
+            className="mb-3 inline-flex h-11 w-full items-center justify-center rounded-full bg-[#F5C9A8] text-sm font-medium text-[#0E0B1A] disabled:opacity-40"
+          >
+            我说完了
+          </button>
+        ) : null}
+        <p className="text-[11px] text-[#6B6578]">
+          {listeningQuietly
+            ? "我会一直听，不在中间插话。说完再点上面。"
+            : "停顿时我会接话并问你。开口可以打断我。"}
+        </p>
       </div>
     </div>
   );

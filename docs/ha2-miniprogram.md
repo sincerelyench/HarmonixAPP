@@ -66,9 +66,9 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 
 ## AI Tab UI
 
-- Composer = 输入 + 麦 + 发送语义（web 为文字入口 + VoiceInput）；下方全局 **陪聊 | 倾听**（均可文字+语音）。无右上角「通话」全屏 Overlay。
-- **开麦**：**所有客户端**仅用户点麦克风才开始听（进 AI Tab / 切 陪聊|倾听 / 回合结束均不自动开麦、不续麦）。ha2 web inline 固定 `autoStart={false}`。
-- 陪聊：停麦即写入主对话并回复；倾听：攒话 +「我说完了」再总结反馈（会话不关）；识别过程写入对话区用户气泡 + 实时字幕。
+- Composer 旁的麦克风进入沉浸式连续对话。进入页面和切换 陪聊|倾听 不自动开麦。
+- 陪聊：停顿后接话并主动提问，回复时可以打断，然后继续听。
+- 倾听：一直听、不在中间插话；点「我说完了」才回应，回应后继续听。
 - Mode chips「完善档案 / 陪伴 / 提升计划 / 理想对象*」；chip/标题随 `user.gender`（男→理想女友 / 女→理想男友 / 其他→理想对象）。
 - 「理想对象」建档表单在 `disableScroll` 页内用 **固定高度 `scroll-view`**（`height:0; flex:1`），可上下滑动看完描述/标签/照片；摘要描述不再 2 行截断。Web 编辑卡 `max-h + overflow-y-auto`。
 - 「提升计划」进入时展示本地计划导读（`derivePlanIntroFromLocalProfile`：why/how/benefits，档案短板模板）；确认后本地生成可打卡任务（`derivePlanTasksFromLocalProfile`，档案血缘）；「理想对象」`localStorage` key `ha2_ideal_gf_profile`（web+mini 同 helpers：`projects/src/lib/ai-tab.ts`）。

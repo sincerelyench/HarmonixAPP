@@ -33,8 +33,8 @@ Purpose: ultra-compact context for agents before coding.
   - 理想对象 (mode key `ideal_girlfriend`): chip/page/prompt follow `users.gender` — male→理想女友, female→理想男友, unknown/other→理想对象
     - **初始人设血缘**：必须来自档案 `ideal_partner_profile`（可补描述/照片）；禁止无关模板人设；no match scoring
     - **v1 根据照片**：上传照片 → COS/MinIO 公开 URL 存 `photo_url` → UI 作虚拟人头像 + system prompt 注明外貌参考（非真人/非换脸视频）；SSE 对话复用 `/ideal-girlfriend/chat`
-  - iOS AI Tab / ha2 mini: 无右上角「通话」全屏入口；composer = 输入 + 麦 + 发送；下方全局 陪聊|倾听（均可文字+语音）；识别过程写入对话区用户气泡
-  - **开麦策略**：**所有客户端**（iOS / ha web / ha2 web / root+ha2 小程序）= 仅用户点麦克风才开始听（进 AI Tab / 切 陪聊|倾听 / 回合结束 / overlay 打开均不自动开麦）。全屏「通话」overlay 亦同：打开后 idle，点麦才收音。例外：Onboarding 对话页点麦克风会进入沉浸式连续会话，这场会话里回复结束后继续听，助手说话时可以打断。ha2 web 与小程序进入页面本身仍不开麦；iOS Onboarding 会话就绪后仍可进入 `VoiceChatView`。
+  - iOS AI Tab：无右上角「通话」全屏入口；composer = 输入 + 麦 + 发送；下方全局 陪聊|倾听。ha2 web 与 ha2 小程序点麦克风进入沉浸式连续对话，不留在一次性录音。
+  - **开麦策略**：进入页面、切换 陪聊|倾听 都不自动开麦。点麦克风才进入沉浸式。陪聊：停顿后接话并提问，回复时可以打断，然后继续听。倾听：一直听、不在中间插话，用户点「我说完了」才回应。Onboarding 对话页同样是沉浸式连续会话。
   - Web/miniprogram: ASR（或 WechatSI）+ chat / `/voice/text-turn`；iOS AI Tab inline：优先 SAUC 流式 ASR（边说边出字进用户气泡），失败再回退文件 ASR；「我说完了」结束倾听本轮并保持会话
   - ha2 mini (`projects/miniprogram`) + root mini (`miniprogram/`): WechatSI 短 chunk 渐进字幕进用户气泡；用已授权真实 AppID
 - **ha2 web TTS**: Doubao speakers + gender-opposite (`speakerForUserGender`: 男→维维 / 女→云舟); client keeps iOS `*_jupiter_bigtts` ids, `/api/tts` maps to HTTP `*_uranus_bigtts`; browser TTS opt-in only (`allowBrowserFallback`)

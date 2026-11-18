@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -217,9 +217,9 @@ async def request_match_verification(
             message=str(exc),
         )
     return MatchRequestVerificationResponse(
-        match_id=int(result["match_id"]),
-        requested_by=int(result["requested_by"]),
-        target_user_id=int(result["target_user_id"]),
+        match_id=int(cast(int, result["match_id"])),
+        requested_by=int(cast(int, result["requested_by"])),
+        target_user_id=int(cast(int, result["target_user_id"])),
     )
 
 

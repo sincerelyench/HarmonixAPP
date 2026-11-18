@@ -21,6 +21,7 @@ Development / demo fallbacks:
 import logging
 import re
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 import httpx
 import jwt
@@ -61,8 +62,15 @@ def _demo_login_enabled() -> bool:
     return bool(settings.allow_demo_login)
 
 
-async def _exchange_code_for_openid(code: str) -> str:
-    """Call WeChat jscode2session and return the openid.
+async def _exchange_code_for_openid(
+    code: str,
+) -> tuple[str, Literal["wechat", "dev_openid"]]:
+    """Resolve `(openid, identity_mode)`.
+
+    `identity_mode` is ``wechat`` only after jscode2session. Otherwise it is
+    ``dev_openid``: the `code` string itself is the stable user key. A new
+    string creates a new user. Callers must reuse the same code across
+    launches when WeChat credentials are absent.
 
     Raises ValueError if WeChat returns an error code.
     """
@@ -77,15 +85,16 @@ async def _exchange_code_for_openid(code: str) -> str:
             demo_uid,
             bool(settings.wechat_app_id and settings.wechat_app_secret),
         )
-        return openid
+        return openid, "dev_openid"
 
     # Dev bypass: if no app credentials are configured, treat `code` as a raw
     # openid so local development works without real WeChat keys.
+    # This is NOT safe for wx.login() codes — those change every call.
     if not settings.wechat_app_id or not settings.wechat_app_secret:
         logger.warning(
             "auth.wechat_creds_missing — using code as raw openid (dev mode only)"
         )
-        return code
+        return code, "dev_openid"
 
     params = {
         "appid": settings.wechat_app_id,
@@ -113,7 +122,7 @@ async def _exchange_code_for_openid(code: str) -> str:
 
     openid = str(data["openid"])
     logger.info("auth.wechat_openid_received openid_prefix=%s", openid[:6])
-    return openid
+    return openid, "wechat"
 
 
 async def _upsert_user_by_openid(
@@ -169,10 +178,13 @@ def decode_jwt(token: str) -> int:
     return int(payload["sub"])
 
 
-async def wx_login(code: str, db: AsyncSession) -> tuple[str, int, bool]:
+async def wx_login(
+    code: str, db: AsyncSession
+) -> tuple[str, int, bool, Literal["wechat", "dev_openid"]]:
     """Full WeChat login flow.
 
-    Returns (access_token, user_id, is_new_user).
+    Returns (access_token, user_id, is_new_user, identity_mode).
+    ``identity_mode`` is ``wechat`` or ``dev_openid``.
     Raises ValueError on WeChat API errors.
     """
     demo_uid = _parse_demo_user_id(code)
@@ -189,15 +201,18 @@ async def wx_login(code: str, db: AsyncSession) -> tuple[str, int, bool]:
             )
         token = _issue_jwt(user.id)
         logger.info("auth.demo_login_complete user_id=%s", user.id)
-        return token, user.id, False
+        return token, user.id, False, "dev_openid"
 
-    openid = await _exchange_code_for_openid(code)
+    openid, identity_mode = await _exchange_code_for_openid(code)
     user, is_new = await _upsert_user_by_openid(openid, db)
     token = _issue_jwt(user.id)
     logger.info(
-        "auth.login_complete user_id=%s is_new=%s", user.id, is_new
+        "auth.login_complete user_id=%s is_new=%s identity_mode=%s",
+        user.id,
+        is_new,
+        identity_mode,
     )
-    return token, user.id, is_new
+    return token, user.id, is_new, identity_mode
 
 
 def _mask_phone(phone: str) -> str:

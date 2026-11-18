@@ -31,10 +31,24 @@ export function asrFromBase64(base64Data: string, format: 'mp3' | 'm4a' | 'wav' 
 }
 
 export function saveOnboarding(payload: Record<string, unknown>) {
-  return apiRequest<{ ok?: boolean }>('/onboarding/save', {
+  return apiRequest<{ id?: string; ok?: boolean }>('/onboarding/save', {
     method: 'POST',
     data: payload,
   })
+}
+
+export function getLatestOnboarding() {
+  return apiRequest<{
+    session: {
+      id?: string
+      nickname?: string | null
+      age?: number | null
+      gender?: string | null
+      status?: string
+      messages?: Array<{ role?: string; content?: string }>
+      profile?: Record<string, unknown> | null
+    } | null
+  }>('/onboarding/save?latest=1')
 }
 
 export function llmSummary(payload: Record<string, unknown>) {

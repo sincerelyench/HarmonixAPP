@@ -239,7 +239,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 - **Privacy / WeChat review:** login + register require勾选《用户服务协议》《隐私政策》 before email/account submit; pages at `pages/legal/legal?doc=terms|privacy`; flag `harmonix_privacy_accepted`. Root Harmonix mini: same docs + Intro consent checkboxes; `wx.login` deferred until accepted.
 - Tabs (**temporary dual middle**): 专属AI | 合拍 | 心动 | 我的 — both middle tabs always visible. Details: `docs/ha2-miniprogram.md`.
 - Demo `111@111`: auto-seeds mutual crush「林清」via `ensureDemoMutualCrush` (ha2 local, not FastAPI heartbeat). Crush UI follows PDF toolbox + status strip; AI drafts only.
-- Onboarding summary: structured cards (not JSON dump); confirm via `/onboarding/save` + `POST /profile`.
+- Onboarding summary: structured cards (not JSON dump); generating the portrait persists `POST /onboarding/save` `action: finish` (messages + summary on `ha2_users.profile` and the same `ha2_onboarding_sessions` row). Confirm still calls `/onboarding/save` + `POST /profile`. Reopen restores `GET /onboarding/save?latest=1` or skips to AI when `profile` is non-empty. Explicit redo is `/?redo=1`. Do not wipe local onboarding state while the auth snapshot is still empty.
 - Host deploy: systemd ha2 must use `127.0.0.1` for DB/Redis (not docker DNS `postgres`).
 
 ## 6.1 WeChat Mini Program parity notes
@@ -248,6 +248,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 - Native Harmonix mini program lives under `miniprogram/` (TypeScript, custom tab bar). ha2 port: `projects/miniprogram/`.
 - AI Tab three modes + 倾听/陪聊 voice overlays are on `pages/discover/` (see `docs/miniprogram-ai-tab.md`).
 - API base (`miniprogram/config.ts`): **develop 默认** `http://127.0.0.1:8000/ha/api/v1`；trial/release 用东京 CVM `http://8.216.53.29/ha/api/v1`。可用 `wx.setStorageSync('harmonix_api_base', ...)` 覆盖。DevTools 须「不校验合法域名」。历史域名 `https://yqchen.blog` 若 ICP 未备案会被拦截。
+- Login identity: do not `store.reset()` / `clearStorageSync` on launch. Reuse the JWT. Without `WECHAT_*`, `POST /auth/wx_login` treats `code` as `users.openid` (`identity_mode=dev_openid`) — a new code is a new user, so the client stores `harmonix_stable_openid` and resends it. `identity_mode=wechat` uses jscode2session and must not reuse the js code. Seeded demo codes `101`–`115` still hit the same row.
 - Open `miniprogram/` (root Harmonix) or `projects/` (ha2) in DevTools; public `appid` is `touristappid`, real AppID goes in `project.private.config.json` (do not use invalid `__LOCAL_WECHAT_APPID__`).
 - Root + ha2 `app.json` include `plugins.WechatSI` after MP authorization; open with real AppID in `project.private.config.json`. Do **not** declare the plugin on unauthorized / tourist AppIDs — DevTools will refuse to start.
 - Mini program tab mode (**temporary dual middle**, custom tab bar, 4 visible entries):

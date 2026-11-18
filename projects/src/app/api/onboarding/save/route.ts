@@ -65,7 +65,7 @@ export async function POST(request: NextRequest) {
     }
 
     const isFinish = body.action === "finish";
-    const isUpdate = !!body.id || body.action === "update";
+    const isUpdate = !!body.id || body.action === "update" || isFinish;
 
     let userId = currentUser?.id ?? null;
     if (currentUser) {
@@ -74,18 +74,51 @@ export async function POST(request: NextRequest) {
     }
 
     const ageNum = Number(age);
+    const incomingMessages = Array.isArray(body.messages) ? body.messages : [];
     const updatePayload = {
       userId,
       nickname,
       age: Number.isFinite(ageNum) && ageNum > 0 ? Math.round(ageNum) : 28,
       gender,
-      status: (isFinish ? "completed" : body.status ?? "in_progress") as
+      // Draft updates must not downgrade a completed session or wipe a saved summary.
+      status: (isFinish ? "completed" : body.status ?? null) as
         | "in_progress"
-        | "completed",
-      messages: body.messages ?? [],
+        | "completed"
+        | null,
+      messages: incomingMessages,
       cognitiveCards: body.cognitiveCards ?? [],
       profile: body.summary ?? null,
     };
+
+    let sessionId = body.id ?? null;
+    if (!sessionId && userId && isUpdate) {
+      const found = await pool.query(
+        `SELECT id, messages
+         FROM ha2_onboarding_sessions
+         WHERE user_id = $1
+         ORDER BY updated_at DESC
+         LIMIT 1`,
+        [userId],
+      );
+      if (found.rows[0]) {
+        sessionId = String(found.rows[0].id);
+        if (
+          updatePayload.messages.length === 0 &&
+          Array.isArray(found.rows[0].messages) &&
+          found.rows[0].messages.length > 0
+        ) {
+          updatePayload.messages = found.rows[0].messages;
+        }
+      }
+    } else if (sessionId && updatePayload.messages.length === 0) {
+      const found = await pool.query(
+        `SELECT messages FROM ha2_onboarding_sessions WHERE id = $1 LIMIT 1`,
+        [sessionId],
+      );
+      if (Array.isArray(found.rows[0]?.messages) && found.rows[0].messages.length > 0) {
+        updatePayload.messages = found.rows[0].messages;
+      }
+    }
 
     if (updatePayload.userId) {
       await pool.query(
@@ -106,21 +139,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (isUpdate && body.id) {
+    if (isUpdate && sessionId) {
       await pool.query(
         `UPDATE ha2_onboarding_sessions
          SET user_id = COALESCE($2, user_id),
              nickname = $3,
              age = $4,
              gender = $5,
-             status = $6,
+             status = COALESCE($6, status),
              messages = $7::jsonb,
-             cognitive_cards = $8::jsonb,
-             profile = $9::jsonb,
+             cognitive_cards = CASE WHEN $8::jsonb = '[]'::jsonb AND cognitive_cards <> '[]'::jsonb
+                                    THEN cognitive_cards ELSE $8::jsonb END,
+             profile = COALESCE($9::jsonb, profile),
              updated_at = NOW()
          WHERE id = $1`,
         [
-          body.id,
+          sessionId,
           updatePayload.userId,
           updatePayload.nickname,
           updatePayload.age,
@@ -128,32 +162,31 @@ export async function POST(request: NextRequest) {
           updatePayload.status,
           JSON.stringify(updatePayload.messages),
           JSON.stringify(updatePayload.cognitiveCards),
-          JSON.stringify(updatePayload.profile),
+          updatePayload.profile ? JSON.stringify(updatePayload.profile) : null,
         ],
       );
-      return NextResponse.json({ id: body.id });
+      return NextResponse.json({ id: sessionId });
     }
 
-    // 新建
-    const sessionId = randomUUID();
+    const createdId = randomUUID();
     await pool.query(
       `INSERT INTO ha2_onboarding_sessions
         (id, user_id, nickname, age, gender, status, messages, cognitive_cards, profile)
        VALUES
         ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::jsonb)`,
       [
-        sessionId,
+        createdId,
         updatePayload.userId,
         updatePayload.nickname,
         updatePayload.age,
         updatePayload.gender,
-        updatePayload.status,
+        updatePayload.status ?? "in_progress",
         JSON.stringify(updatePayload.messages),
         JSON.stringify(updatePayload.cognitiveCards),
-        JSON.stringify(updatePayload.profile),
+        updatePayload.profile ? JSON.stringify(updatePayload.profile) : null,
       ],
     );
-    return NextResponse.json({ id: sessionId });
+    return NextResponse.json({ id: createdId });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "未知错误";
     return NextResponse.json({ error: msg }, { status: 500 });
@@ -166,6 +199,20 @@ export async function GET(request: NextRequest) {
     const pool = getDbPool();
     const currentUser = await resolveHa2UserFromRequest(request);
     const id = request.nextUrl.searchParams.get("id");
+    if (request.nextUrl.searchParams.get("latest") === "1") {
+      if (!currentUser) {
+        return NextResponse.json({ session: null });
+      }
+      const result = await pool.query(
+        `SELECT id, user_id, nickname, age, gender, status, messages, cognitive_cards, profile, created_at, updated_at
+         FROM ha2_onboarding_sessions
+         WHERE user_id = $1
+         ORDER BY updated_at DESC
+         LIMIT 1`,
+        [currentUser.id],
+      );
+      return NextResponse.json({ session: result.rows[0] ?? null });
+    }
     if (!id) {
       const result = currentUser
         ? await pool.query(

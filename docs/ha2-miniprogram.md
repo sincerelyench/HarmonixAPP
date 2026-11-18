@@ -27,7 +27,7 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 - Chat + AI「完善档案」show conversation/archive progress chips (六切面 checklist + %); **first enter is 0% / 0/6** (coverage from user text only, not the assistant opening). Canonical helpers: `projects/src/lib/ai-tab.ts` → mirrored `utils/aiTab.ts`.
 - 「我说完了 · 生成画像」is always visible in chat but only enabled when local `can_extract` (6/6, or ≥4 facets, or ≥8 user turns). Disabled copy:「再聊几轮后可生成画像（已覆盖 x/6）」.
 - Summary step renders structured cards（自我状态 / 性格标签 / 核心议题 / 成长点 / 理想对象 / 行动计划）— never dump raw JSON.
-- 「确认并进入 AI」uses `POST /onboarding/save` (`action: finish`) + `POST /api/profile`. Demo user `111@111` is upserted into `ha2_users` so profile updates no longer 404/500.
+- 「确认并进入 AI」uses `POST /onboarding/save` (`action: finish`) + `POST /api/profile`. Generating the portrait already finishes that save (same session `id`, real messages, summary on `ha2_users.profile`) so leaving before confirm does not drop the transcript. Reopen loads `GET /onboarding/save?latest=1` or jumps to AI when the profile is non-empty. Demo user `111@111` is upserted into `ha2_users` so profile updates no longer 404/500.
 - 提升计划 confirm seeds tasks from self shortfalls + ideal attraction traits (`derivePlanTasksFromLocalProfile`); 理想对象 tags support tap add / tap or × remove, grounded on archive ideal portrait.
 
 ## ASR / live caption

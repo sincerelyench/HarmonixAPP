@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from datetime import UTC, datetime, timedelta
-from typing import cast
+from typing import Any, cast
 from io import BytesIO
 from urllib.parse import urlparse
 from uuid import uuid4
@@ -351,7 +351,7 @@ class VerificationService:
             raise ValueError("Document not found")
 
         doc.status = status
-        doc.reviewer_note = reviewer_note
+        doc.reviewer_note = cast(Any, reviewer_note)
         doc.updated_at = datetime.now(UTC)
 
         user = await db.scalar(select(User).where(User.id == doc.user_id))

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect } from "react";
 import type {
   CognitiveCard,
   CognitiveDimension,
@@ -22,6 +22,7 @@ export interface OnboardingState {
   messages: Message[];
   cognitiveCards: CognitiveCard[];
   summaryProfile: unknown | null;
+  sessionId: string | null;
 }
 
 const STORAGE_KEY_PREFIX = "hp:onboarding-state-v1";
@@ -32,6 +33,7 @@ const DEFAULT_STATE: OnboardingState = {
   messages: [],
   cognitiveCards: [],
   summaryProfile: null,
+  sessionId: null,
 };
 
 function getStorageKey(userId?: string): string {
@@ -51,6 +53,7 @@ function readStoredState(userId?: string): OnboardingState {
         messages: Array.isArray(parsed.messages) ? parsed.messages : [],
         cognitiveCards: Array.isArray(parsed.cognitiveCards) ? parsed.cognitiveCards : [],
         summaryProfile: parsed.summaryProfile ?? null,
+        sessionId: typeof parsed.sessionId === "string" ? parsed.sessionId : null,
       };
     }
   } catch {
@@ -64,9 +67,9 @@ export function useOnboardingState(userId?: string) {
   const [state, setState] = useState<OnboardingState>(() => readStoredState(userId));
   const [hydrated, setHydrated] = useState(() => typeof window !== "undefined" && Boolean(userId));
   const storageKey = getStorageKey(userId);
-  const prevUserIdRef = useRef(userId);
 
-  // userId 晚到 / 切换时再读一次
+  // userId 晚到 / 切换时再读一次。不要在读完之后再把 state 清成 welcome，
+  // 否则已保存的资料和对话会被下一次渲染抹掉。
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (!userId) {
@@ -75,21 +78,7 @@ export function useOnboardingState(userId?: string) {
     }
     setState(readStoredState(userId));
     setHydrated(true);
-    prevUserIdRef.current = userId;
   }, [storageKey, userId]);
-
-  // 用户切换时重置状态（不重置 hydrated，由上面的 hydration 逻辑统一控制）
-  useEffect(() => {
-    if (prevUserIdRef.current !== userId && userId) {
-      setState({
-        step: "welcome",
-        profile: null,
-        messages: [],
-        cognitiveCards: [],
-        summaryProfile: null,
-      });
-    }
-  }, [userId]);
 
   // 安全兜底：3 秒后如果仍未 hydration（极端竞态），强制标记为已 hydrated
   useEffect(() => {
@@ -116,6 +105,18 @@ export function useOnboardingState(userId?: string) {
 
   const setProfile = useCallback((profile: UserProfile) => {
     setState((s) => ({ ...s, profile }));
+  }, []);
+
+  const setMessages = useCallback((messages: Message[]) => {
+    setState((s) => ({ ...s, messages }));
+  }, []);
+
+  const setSessionId = useCallback((sessionId: string | null) => {
+    setState((s) => ({ ...s, sessionId }));
+  }, []);
+
+  const replaceState = useCallback((next: OnboardingState) => {
+    setState(next);
   }, []);
 
   const appendMessage = useCallback((m: Message) => {
@@ -176,6 +177,7 @@ export function useOnboardingState(userId?: string) {
       messages: [],
       cognitiveCards: [],
       summaryProfile: null,
+      sessionId: null,
     });
     try {
       window.localStorage.removeItem(storageKey);
@@ -189,6 +191,9 @@ export function useOnboardingState(userId?: string) {
     hydrated,
     setStep,
     setProfile,
+    setMessages,
+    setSessionId,
+    replaceState,
     appendMessage,
     updateLastMessage,
     setCognitiveCards,

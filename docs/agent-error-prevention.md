@@ -161,6 +161,8 @@ If a task conflicts with these docs, update docs first or document exception in 
   - ha2 host override: `DATABASE_URL`/`REDIS_URL` → `127.0.0.1` published ports (`harmonix-ha2.service.d/override.conf`)
   - `ensureHa2UserPersisted` on login (soft-fail) + profile/onboarding save; session resolve prefers DB demo profile
   - summary UI: self/ideal/plan cards; confirm: `onboarding/save` finish + `POST /profile`
+  - chat transcript must be written on the same `ha2_onboarding_sessions` row (keep the returned `id`). Do not POST `finish` with `messages: []`
+  - do not `reset()` local onboarding state just because the in-memory auth user still has an empty `profile` — that races the save. A non-empty `ha2_users.profile` on the next visit goes to `/ai` (explicit redo uses `/?redo=1`)
 
 ### 5f) Mistake: ha2 onboarding chat shows「暂时无法回复」during deploy
 
@@ -502,6 +504,20 @@ If a task conflicts with these docs, update docs first or document exception in 
   - update docs in `docs/` if behavior changed
 - For demo changes:
   - update scripts + UI quick users + demo guide as one unit
+
+### 21) Mistake: mini program cold start creates a new Harmonix user
+
+- Symptom: user fills intro + onboarding, portrait is generated, then reopening the mini program shows an empty profile and they type everything again. Older rows are still in Postgres under the previous `user_id`.
+- Root cause (stacked):
+  1. `app.ts` `onLaunch` called `store.reset()` → `wx.clearStorageSync()`, dropping the JWT, intro flag, and privacy flag.
+  2. develop login used a new `demo_` + random openid every launch. trial/release sent a fresh `wx.login()` code.
+  3. Live API at `http://8.216.53.29/ha/api/v1` has no `WECHAT_*`, so `_exchange_code_for_openid` stores `code` as `users.openid`. A different code inserts a new user (`identity_mode=dev_openid`). Traits (`user_traits`), relationship profile, and `ai_turns` stay on the old id. Redis `onboard_session:{user_id}` is not deleted; it is simply no longer loaded.
+- Prevention:
+  - reuse the saved JWT across launches; do not clear storage on `onLaunch`
+  - persist one `harmonix_stable_openid` and resend it while `identity_mode` is not `wechat`
+  - develop must not mint a new openid per launch
+  - `identity_mode=wechat` means the openid comes from jscode2session; do not reuse the one-time js code
+  - demo codes `101`–`115` stay on the seeded row
 
 ## Fast verification list
 

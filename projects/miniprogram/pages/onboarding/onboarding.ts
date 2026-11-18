@@ -1,5 +1,6 @@
 import { store } from '../../store/store'
-import { streamLlmChat, saveOnboarding, llmSummary } from '../../api/ai'
+import { streamLlmChat, saveOnboarding, getLatestOnboarding, llmSummary } from '../../api/ai'
+import { hasCompletedOnboarding } from '../../utils/aiTab'
 import { updateProfile } from '../../api/match'
 import { createVoiceRecorder } from '../../utils/voice'
 import { toast } from '../../utils/toast'
@@ -250,6 +251,8 @@ Page({
 
   _voice: null as ReturnType<typeof createVoiceRecorder> | null,
   _summaryRaw: null as Record<string, unknown> | null,
+  _sessionId: '' as string,
+  _restored: false,
   _voiceBubbleIndex: -1,
   _offKeyboard: null as (() => void) | null,
 
@@ -282,6 +285,15 @@ Page({
     if (!token) {
       wx.redirectTo({ url: '/pages/login/login' })
       return
+    }
+    const user = store.get('user')
+    if (user && hasCompletedOnboarding(user) && this.data.step !== 'summary') {
+      wx.switchTab({ url: '/pages/ai/ai' })
+      return
+    }
+    if (!this._restored && this.data.step === 'welcome' && this.data.messages.length === 0) {
+      this._restored = true
+      void this._restoreLatest()
     }
     if (!this._voice) {
       this._voice = createVoiceRecorder({
@@ -350,7 +362,14 @@ Page({
     const age = Number(this.data.age) || 28
     const profile = { nickname, age, gender: this.data.gender }
     try {
-      await saveOnboarding({ action: 'create', profile, messages: [], cognitiveCards: [] })
+      const saved = await saveOnboarding({
+        action: this._sessionId ? 'update' : 'create',
+        id: this._sessionId || undefined,
+        profile,
+        messages: this.data.messages,
+        cognitiveCards: [],
+      })
+      if (saved?.id) this._sessionId = saved.id
     } catch {
       // non-blocking
     }
@@ -485,7 +504,8 @@ Page({
         streaming: false,
       }
       this.setData({ messages: copy })
-      this._refreshProgress(this.data.messages)
+      this._refreshProgress(copy)
+      void this._persistDraft(copy)
     } catch (err) {
       const detail =
         err instanceof Error && err.message
@@ -502,6 +522,78 @@ Page({
       this.setData({ messages: copy })
     } finally {
       this.setData({ loading: false })
+    }
+  },
+
+  _basicProfile() {
+    return {
+      nickname: this.data.nickname.trim(),
+      age: Number(this.data.age) || 28,
+      gender: this.data.gender,
+    }
+  },
+
+  _settledMessages(messages: Msg[]) {
+    return messages
+      .filter((m) => !m.streaming && m.content.trim() && m.content !== '正在聆听…')
+      .map((m) => ({ role: m.role, content: m.content }))
+  },
+
+  async _persistDraft(messages: Msg[]) {
+    const profile = this._basicProfile()
+    if (!profile.nickname) return
+    try {
+      const saved = await saveOnboarding({
+        action: this._sessionId ? 'update' : 'create',
+        id: this._sessionId || undefined,
+        profile,
+        messages: this._settledMessages(messages),
+        cognitiveCards: [],
+      })
+      if (saved?.id) this._sessionId = saved.id
+    } catch {
+      // 本地气泡还在；下次进入从服务端补
+    }
+  },
+
+  async _restoreLatest() {
+    try {
+      const res = await getLatestOnboarding()
+      const session = res.session
+      if (!session) return
+      const profileObj = asRecord(session.profile)
+      if (session.status === 'completed' && profileObj && Object.keys(profileObj).length > 0) {
+        const user = store.get('user')
+        if (user) {
+          store.set('user', {
+            ...user,
+            nickname: session.nickname || user.nickname,
+            age: typeof session.age === 'number' ? session.age : user.age,
+            gender: session.gender || user.gender,
+            profile: profileObj,
+          })
+        }
+        wx.switchTab({ url: '/pages/ai/ai' })
+        return
+      }
+      const messages: Msg[] = Array.isArray(session.messages)
+        ? session.messages
+            .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.content)
+            .map((m) => ({ role: m.role as 'user' | 'assistant', content: String(m.content) }))
+        : []
+      if (!session.nickname && messages.length === 0) return
+      if (session.id) this._sessionId = session.id
+      const step = messages.length > 0 ? 'chat' : 'info'
+      this.setData({
+        step,
+        nickname: session.nickname || '',
+        age: session.age ? String(session.age) : this.data.age,
+        gender: session.gender || this.data.gender,
+        messages,
+      })
+      this._refreshProgress(messages)
+    } catch {
+      // 保持欢迎页
     }
   },
 
@@ -529,6 +621,8 @@ Page({
           '根据对话，你正在认真探索自己的关系需求。后续可在「完善档案」继续补充。'
       }
       this.setData({ summary: view })
+      const payload = structured || { text: view.fallbackText, onboarding_stage: 'completed' }
+      void this._saveFinished(payload)
     } catch {
       this.setData({
         summary: {
@@ -538,6 +632,45 @@ Page({
             '根据对话，你正在认真探索自己的关系需求。后续可在「完善档案」继续补充。',
         },
       })
+      void this._saveFinished({
+        text: '根据对话，你正在认真探索自己的关系需求。后续可在「完善档案」继续补充。',
+        onboarding_stage: 'completed',
+      })
+    }
+  },
+
+  async _saveFinished(summary: Record<string, unknown>) {
+    const basic = this._basicProfile()
+    if (!basic.nickname) return
+    const profilePayload: Record<string, unknown> = {
+      ...summary,
+      onboarding_stage: 'completed',
+      nickname: basic.nickname,
+      age: basic.age,
+      gender: basic.gender,
+    }
+    try {
+      const saved = await saveOnboarding({
+        action: 'finish',
+        id: this._sessionId || undefined,
+        profile: basic,
+        messages: this._settledMessages(this.data.messages),
+        cognitiveCards: [],
+        summary: profilePayload,
+      })
+      if (saved?.id) this._sessionId = saved.id
+      const user = store.get('user')
+      if (user) {
+        store.set('user', {
+          ...user,
+          nickname: basic.nickname,
+          age: basic.age,
+          gender: basic.gender,
+          profile: profilePayload,
+        })
+      }
+    } catch {
+      // 「确认并进入 AI」还会再写一次
     }
   },
 
@@ -583,8 +716,9 @@ Page({
       // Match ha2 web: finish persists summary onto user.profile (+ session row).
       await saveOnboarding({
         action: 'finish',
+        id: this._sessionId || undefined,
         profile: basicProfile,
-        messages: this.data.messages,
+        messages: this._settledMessages(this.data.messages),
         cognitiveCards: [],
         summary: profilePayload,
       })

@@ -36,7 +36,7 @@ interface ChatStepProps {
   initialMessages?: Message[];
   initialCognitiveCards?: CognitiveCard[];
   onBack: () => void;
-  onFinish: (summary: unknown) => Promise<void> | void;
+  onFinish: (summary: unknown, messages: Message[]) => Promise<void> | void;
   onUpdate: (messages: Message[], cards: CognitiveCard[]) => void;
 }
 
@@ -546,7 +546,10 @@ export function ChatStep({
       });
       if (!res.ok) throw new Error("生成总结失败");
       const data = await res.json();
-      await onFinish(data);
+      await onFinish(
+        data,
+        messages.filter((m) => !m.streaming && m.content.trim()),
+      );
     } catch (e) {
       console.error(e);
       setFinishing(false);

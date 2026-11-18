@@ -1,6 +1,6 @@
 from dataclasses import dataclass
+from typing import Any, cast
 from datetime import UTC, datetime
-from typing import cast
 from uuid import uuid4
 
 from sqlalchemy import desc, select
@@ -98,8 +98,8 @@ class VoiceLedgerService:
         provider_session_id: str | None,
     ) -> VoiceSession:
         session.status = VOICE_SESSION_STATUS_ACTIVE
-        session.finalized_at = None
-        session.provider_session_id = provider_session_id
+        session.finalized_at = cast(Any, None)
+        session.provider_session_id = cast(Any, provider_session_id)
         await db.commit()
         logger.info(
             "voice.ledger.session.reactivated",

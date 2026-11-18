@@ -24,6 +24,7 @@ export function BasicInfoStep({ initial, onBack, onNext }: BasicInfoStepProps) {
   const [gender, setGender] = useState<UserProfile["gender"] | "">(
     initial?.gender ?? ""
   );
+  const [city, setCity] = useState(initial?.city ?? "");
   const [saving, setSaving] = useState(false);
 
   const valid =
@@ -31,7 +32,8 @@ export function BasicInfoStep({ initial, onBack, onNext }: BasicInfoStepProps) {
     typeof age === "number" &&
     age >= 18 &&
     age <= 99 &&
-    gender !== "";
+    gender !== "" &&
+    city.trim().length > 0;
 
   const handleSubmit = async () => {
     if (!valid || saving) return;
@@ -41,6 +43,7 @@ export function BasicInfoStep({ initial, onBack, onNext }: BasicInfoStepProps) {
         nickname: nickname.trim(),
         age: age as number,
         gender: gender as UserProfile["gender"],
+        city: city.trim(),
       });
     } finally {
       setSaving(false);
@@ -67,7 +70,7 @@ export function BasicInfoStep({ initial, onBack, onNext }: BasicInfoStepProps) {
           让我先认识一下你
         </h2>
         <p className="mt-3 text-sm text-muted-foreground">
-          这些信息只用于称呼你和调整对话节奏，不会被用于任何匹配。
+          昵称用来称呼你。常住城市会写进账号，合拍时同城排在最前。
         </p>
 
         <div className="mt-8 flex flex-col gap-7">
@@ -108,6 +111,17 @@ export function BasicInfoStep({ initial, onBack, onNext }: BasicInfoStepProps) {
                 岁
               </span>
             </div>
+          </Field>
+
+          <Field label="常住城市" hint="必填，按你现在长期住的地方">
+            <input
+              type="text"
+              value={city}
+              onChange={(e) => setCity(e.target.value.slice(0, 20))}
+              placeholder="比如：上海、杭州、北京"
+              className="hp-glass w-full rounded-2xl border border-border bg-transparent px-4 py-3.5 text-base text-foreground outline-none transition-colors focus:border-primary/60"
+              maxLength={20}
+            />
           </Field>
 
           <Field label="性别">

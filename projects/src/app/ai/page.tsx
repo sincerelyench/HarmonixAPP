@@ -84,6 +84,8 @@ export default function AITabPage() {
     .join(" · ");
   const [aiMode, setAiMode] = useState<AITabMode>("companion");
   const [didDefault, setDidDefault] = useState(false);
+  const [historyReady, setHistoryReady] = useState(false);
+  const allowPersistRef = useRef(false);
   const [messagesByMode, setMessagesByMode] = useState<Record<AITabMode, Message[]>>({
     archive: [{ role: "assistant", content: archiveOpeningMessage("") }],
     companion: [{ role: "assistant", content: OPENING_MESSAGES.companion }],
@@ -191,12 +193,86 @@ export default function AITabPage() {
   }, [authLoading, router, user]);
 
   useEffect(() => {
-    if (!user || didDefault) return;
+    if (!user) return;
+    let cancelled = false;
+    allowPersistRef.current = false;
+    setHistoryReady(false);
+    void (async () => {
+      try {
+        const res = await fetch(apiPath("/api/ai/history"), {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (cancelled) return;
+        if (!res.ok) {
+          setHistoryReady(true);
+          return;
+        }
+        const data = (await res.json()) as { threads?: Record<string, Message[]> };
+        const saved = data.threads ?? {};
+        setMessagesByMode((prev) => {
+          const next = { ...prev };
+          for (const mode of AI_TAB_MODES) {
+            const list = saved[mode];
+            if (!Array.isArray(list) || list.length === 0) continue;
+            next[mode] = list
+              .filter(
+                (m) =>
+                  (m.role === "user" || m.role === "assistant") &&
+                  typeof m.content === "string" &&
+                  m.content.trim().length > 0,
+              )
+              .map((m) => ({ role: m.role, content: m.content }));
+          }
+          messagesByModeRef.current = next;
+          return next;
+        });
+        const archiveHasUser = (saved.archive ?? []).some((m) => m.role === "user");
+        const companionHasUser = (saved.companion ?? []).some((m) => m.role === "user");
+        if (!companionHasUser && archiveHasUser) {
+          setAiMode("archive");
+          setDidDefault(true);
+        }
+        if (!cancelled) allowPersistRef.current = true;
+      } catch {
+        // 读不到历史时仍进入页面，但不要把空白开场白写回数据库
+      } finally {
+        if (!cancelled) setHistoryReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || !historyReady || didDefault) return;
     const mode = defaultAITabMode(archiveComplete);
     setAiMode(mode);
     setDidDefault(true);
     // 不默认开麦：仅用户点麦克风才开始聆听。
-  }, [user, archiveComplete, didDefault]);
+  }, [user, archiveComplete, didDefault, historyReady]);
+
+  useEffect(() => {
+    if (!user || !historyReady || !allowPersistRef.current) return;
+    const timer = window.setTimeout(() => {
+      const threads: Record<string, { role: string; content: string }[]> = {};
+      for (const mode of AI_TAB_MODES) {
+        threads[mode] = messagesByModeRef.current[mode]
+          .filter((m) => !m.streaming && m.content.trim() && m.content !== "正在聆听…")
+          .map((m) => ({ role: m.role, content: m.content }));
+      }
+      void fetch(apiPath("/api/ai/history"), {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ threads }),
+      }).catch(() => {
+        // 下一轮输入会再保存
+      });
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [user, historyReady, messagesByMode]);
 
   useEffect(() => {
     if (!user || archiveOpeningAppliedRef.current) return;
@@ -230,8 +306,11 @@ export default function AITabPage() {
       (user?.profile as Record<string, unknown> | null | undefined) ?? null,
     );
     try {
+      const fromDb = (user?.profile as { ideal_girlfriend?: LocalIdealGfProfile } | null)
+        ?.ideal_girlfriend;
       const raw = localStorage.getItem(HA2_IDEAL_GF_STORAGE_KEY);
-      const saved = raw ? (JSON.parse(raw) as LocalIdealGfProfile) : null;
+      const fromLocal = raw ? (JSON.parse(raw) as LocalIdealGfProfile) : null;
+      const saved = fromDb && typeof fromDb === "object" ? fromDb : fromLocal;
       if (!saved || typeof saved !== "object") {
         const tags = suggestion.suggested_personality_tags;
         setIdealDescription(suggestion.suggested_description || "");
@@ -695,7 +774,7 @@ export default function AITabPage() {
     [voiceKind, pendingListenText, sendListening, sendMessage],
   );
 
-  if (authLoading || !user) {
+  if (authLoading || !user || !historyReady) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0E0B1A]">
         <Loader2 className="h-6 w-6 animate-spin text-[#F5C9A8]" />
@@ -1118,6 +1197,21 @@ export default function AITabPage() {
                     setIdealSaveHint("本地保存失败（照片可能过大）");
                     return;
                   }
+                  const stored = {
+                    ...profile,
+                    photo_path:
+                      profile.photo_path && profile.photo_path.length > 120_000
+                        ? ""
+                        : profile.photo_path,
+                  };
+                  void fetch(apiPath("/api/profile"), {
+                    method: "POST",
+                    credentials: "include",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ profile: { ideal_girlfriend: stored } }),
+                  }).catch(() => {
+                    setIdealSaveHint("已记在这台设备上，写到账号失败");
+                  });
                   setIdealReady(true);
                   setIdealEditing(false);
                   setIdealSaveHint(null);

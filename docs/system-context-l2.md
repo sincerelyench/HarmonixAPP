@@ -200,7 +200,7 @@ Canonical AI surface matches iOS `UnifiedChatView` mode switcher:
 | archive | 完善档案 | `POST /user/onboard-chat` + voice `onboarding` | local LLM + archive system prompt | same Harmonix APIs as ha |
 | companion | 陪伴 | `POST /companion/chat` + voice companion / listening_record | local LLM companion prompt + VoiceInput | same Harmonix APIs as ha |
 | plan | 提升计划 | `GET/POST /improvement/*` + `POST /draft` preview + tasks (`PATCH /improvement/tasks/{id}`)；session resume + `today_tasks` / `daily_brief` | local LLM coach + local task checklist after confirm | same Harmonix APIs as ha |
-| ideal_girlfriend | 理想对象* | `GET/PUT /ideal-girlfriend/profile`, `POST/DELETE /photo`, SSE `/chat` | localStorage `ha2_ideal_gf_profile` + local LLM prompt (gender-aware; web+mini same helpers in `ai-tab.ts`) | same Harmonix APIs as ha |
+| ideal_girlfriend | 理想对象* | `GET/PUT /ideal-girlfriend/profile`, `POST/DELETE /photo`, SSE `/chat` | `ha2_users.profile.ideal_girlfriend`（`POST /api/profile` 合并写入）；本机 `ha2_ideal_gf_profile` 只是照片过大时的副本 | same Harmonix APIs as ha |
 
 \* Chip/page/prompt: `users.gender` male→理想女友 / female→理想男友 / else→理想对象. Mode key stays `ideal_girlfriend`.
 
@@ -216,7 +216,7 @@ Canonical AI surface matches iOS `UnifiedChatView` mode switcher:
 
 **ha2 web chat layout (mobile):** Outer shell once, height bound to `visualViewport.height` (fallback `100dvh`) + `overflow-hidden`; nested onboarding chat uses `h-full min-h-0` (not a second `100dvh`). Header/progress use `env(safe-area-inset-top)` and stay `shrink-0` while only the message list scrolls. Message list is `min-h-0 flex-1 overflow-y-auto` and autoscrolls via `scrollTop` only — never `scrollIntoView`. Composer is `shrink-0` with `calc(gap + env(safe-area-inset-bottom))`; text input sheet pins to visualViewport so the keyboard lifts it. Onboarding voice uses compact mic. Do not use bare `h-screen` + `flex-1` without `min-h-0`. **Welcome / basic-info** use the same shell: scrollable body + sticky CTA footer (never `justify-between` content that grows past the clip); floating `PrivacyBadge` on welcome was clipping the「开始了解我」button — use inline variant on gate steps. ha2 mini onboarding welcome/info: `gate-scroll` + `gate-footer`.
 
-**ha2 archive progress / 生成画像:** Client heuristic `inferCoveredFromMessages` counts **user** utterances only. The opening is one short question (`你好…最近过得怎么样？`) and must not add a second intro under the progress bar; progress is the bar plus the six facet chips. Older canned openings that include `完善档案我会帮你梳理三块` are still ignored if they show up as user text. Progress % = covered/6. 「我说完了 · 生成画像」stays visually disabled until local `can_extract`: 6/6, or covered ≥ 4, or user messages ≥ 8 (mirrors Harmonix backend). Incomplete copy:「再聊几轮后可生成画像（已覆盖 x/6）」.
+**ha2 welcome:** The first screen is the short counselor intro plus “我会陪你做的事”. Do not list the six archive facets on that page. **ha2 archive progress / 生成画像:** Client heuristic `inferCoveredFromMessages` counts **user** utterances only. The opening is one short question (`你好…最近过得怎么样？`) and must not add a second intro under the progress bar; progress is the bar plus the six facet chips. Older canned openings that include `完善档案我会帮你梳理三块` are still ignored if they show up as user text. Progress % = covered/6. 「我说完了 · 生成画像」stays visually disabled until local `can_extract`: 6/6, or covered ≥ 4, or user messages ≥ 8 (mirrors Harmonix backend). Incomplete copy:「再聊几轮后可生成画像（已覆盖 x/6）」.
 
 **Listening live caption + coverage tip (all ports):**
 - Listening / onboarding voice: show live user speech **in the conversation user bubble** while speaking (iOS Doubao/SAUC partial ASR in `VoiceChatView` + `UnifiedChatView`; ha2 web onboarding `ChatStep` + AI Tab: Web Speech interim; WeChat mini: WechatSI interim when authorized; otherwise「正在聆听…」until file ASR — no fake transcripts).
@@ -240,7 +240,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 - **Privacy / WeChat review:** login + register require勾选《用户服务协议》《隐私政策》 before email/account submit; pages at `pages/legal/legal?doc=terms|privacy`; flag `harmonix_privacy_accepted`. Root Harmonix mini: same docs + Intro consent checkboxes; `wx.login` deferred until accepted.
 - Tabs (**temporary dual middle**): 专属AI | 合拍 | 心动 | 我的 — both middle tabs always visible. Details: `docs/ha2-miniprogram.md`.
 - Demo `111@111`: auto-seeds mutual crush「林清」via `ensureDemoMutualCrush` (ha2 local, not FastAPI heartbeat). Crush UI follows PDF toolbox + status strip; AI drafts only.
-- Onboarding summary: structured cards (not JSON dump); generating the portrait persists `POST /onboarding/save` `action: finish` (messages + summary on `ha2_users.profile` and the same `ha2_onboarding_sessions` row). Confirm still calls `/onboarding/save` + `POST /profile`. Reopen restores `GET /onboarding/save?latest=1` or skips to AI when `profile` is non-empty. Explicit redo is `/?redo=1`. Do not wipe local onboarding state while the auth snapshot is still empty.
+- First info step collects nickname, age, gender, and required current city (`profile.city`). City is merged into `ha2_users.profile` and used to rank ha2 match fixtures: same city first. Onboarding summary: structured cards (not JSON dump); generating the portrait persists `POST /onboarding/save` `action: finish` (messages + summary on `ha2_users.profile` and the same `ha2_onboarding_sessions` row). Confirm still calls `/onboarding/save` + `POST /profile`. Reopen restores `GET /onboarding/save?latest=1` or skips to AI when `profile` is non-empty. Explicit redo is `/?redo=1`. Do not wipe local onboarding state while the auth snapshot is still empty. A completed profile must not paint the localStorage transcript before `router.replace("/ai")`. AI tab modes persist in `ha2_ai_threads` via `GET/PUT /api/ai/history` and must load before choosing 陪伴 vs 完善档案. Profile / edit / history pages read `GET /api/profile` and `GET /api/onboarding/save`, not `onboarding-profile` localStorage. Empty `messages: []` must not overwrite a stored transcript; profile JSON updates merge.
 - Host deploy: systemd ha2 must use `127.0.0.1` for DB/Redis (not docker DNS `postgres`).
 
 ## 6.1 WeChat Mini Program parity notes
@@ -269,7 +269,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 | 完善档案 onboard-chat | ✅ | ✅ | local LLM | ✅ |
 | 陪伴 companion chat | ✅ | ✅ | local LLM | ✅ |
 | 提升计划 coach API | profile view | ✅ improvement API | local LLM confirm | ✅ improvement API |
-| 理想对象建档+对话 | ✅ `/ideal-girlfriend` | ✅ | localStorage + `/llm/chat` | ✅ `/ideal-girlfriend` |
+| 理想对象建档+对话 | ✅ `/ideal-girlfriend` | ✅ | `ha2_users.profile` + `/llm/chat` | ✅ `/ideal-girlfriend` |
 | 倾听/陪聊 realtime Doubao | ✅ | text-turn approx | VoiceInput approx | text-turn approx |
 
 ha2 小程序包：`projects/miniprogram/`（调 ha2 `/ha2/api`，三模式 + RecorderManager ASR；见 `docs/ha2-miniprogram.md`）。

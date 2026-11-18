@@ -16,6 +16,10 @@ import { FEEDBACK_TAG_OPTIONS } from "@/lib/match-inbound";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+function cityKey(value: string | null | undefined): string {
+  return (value || "").trim().replace(/市$/, "");
+}
+
 function deadlineInDays(days: number): string {
   const d = new Date();
   d.setUTCDate(d.getUTCDate() + days);
@@ -113,16 +117,34 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    let viewerCity = "";
+    if (user) {
+      try {
+        await ensureHa2Schema();
+        const pool = getDbPool();
+        const cityRow = await pool.query<{ city: string | null }>(
+          `SELECT NULLIF(profile->>'city', '') AS city FROM ha2_users WHERE id = $1`,
+          [user.id],
+        );
+        viewerCity = cityKey(cityRow.rows[0]?.city);
+      } catch {
+        viewerCity = "";
+      }
+    }
+
+    const ranked = [...MOCK_MATCH_CANDIDATES].sort((a, b) => {
+      const aSame = viewerCity && cityKey(a.location) === viewerCity ? 0 : 1;
+      const bSame = viewerCity && cityKey(b.location) === viewerCity ? 0 : 1;
+      return aSame - bSame;
+    });
     const baseVisible = 3 + (status?.extraMatchSlots ?? 0);
-    const visible = MOCK_MATCH_CANDIDATES.slice(
-      0,
-      Math.min(baseVisible, MOCK_MATCH_CANDIDATES.length),
-    );
+    const visible = ranked.slice(0, Math.min(baseVisible, ranked.length));
 
     const matches = visible.map((c, i) => {
       const unlocked = status ? isCandidatePhotoUnlocked(status, c.id) : false;
       const photos = c.photos.map((p) => withBasePath(p));
-      const score = 0.72 + i * 0.07;
+      const sameCity = Boolean(viewerCity && cityKey(c.location) === viewerCity);
+      const score = sameCity ? 0.96 - i * 0.01 : 0.55 + i * 0.04;
       const confirmed = expressedIds.has(c.id);
       const declined = declinedIds.has(c.id);
       return {
@@ -137,7 +159,9 @@ export async function GET(request: NextRequest) {
           attachment: 0.62 + i * 0.02,
           family: 0.6 + i * 0.03,
         },
-        ai_reason_text: `你们在「${c.profile.interests?.[0] || "生活方式"}」上较有共鸣（确定性说明，非排序）。`,
+        ai_reason_text: sameCity
+          ? `你们都在${c.location}。同城是这次合拍里最优先的条件。`
+          : `你们在「${c.profile.interests?.[0] || "生活方式"}」上较有共鸣。常住地不同，所以排在同城之后。`,
         interest_priority: null,
         wait_deadline: confirmed || declined ? null : deadlineInDays(5 - i),
         confirmed_by_me: confirmed,
@@ -149,7 +173,7 @@ export async function GET(request: NextRequest) {
           occupation: c.occupation || c.profile.income?.split("，")[0] || null,
           location: c.location || null,
           photo_url: unlocked ? photos[0] : null,
-          distance_label: null,
+          distance_label: sameCity ? "同城" : null,
           verification_status: "unverified",
           matched_preferences: (c.profile.interests || []).slice(0, 3),
           risk_flags: c.risk_flags || [],

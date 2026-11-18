@@ -231,15 +231,19 @@ export function OnboardingFlow() {
         const session = data.session;
         if (!session || cancelled) return;
         const gender =
-          session.gender === "male" || session.gender === "female" || session.gender === "other"
-            ? session.gender
+          (["female", "male", "other"] as const).find((g) => g === session.gender) ?? null;
+        const sessionProfile =
+          session.profile && typeof session.profile === "object"
+            ? (session.profile as { city?: unknown })
             : null;
+        const city = typeof sessionProfile?.city === "string" ? sessionProfile.city : "";
         const profile =
           session.nickname && gender && session.age
             ? {
                 nickname: session.nickname,
                 age: Number(session.age),
                 gender,
+                city,
               }
             : null;
         const messages: Message[] = Array.isArray(session.messages)
@@ -297,6 +301,25 @@ export function OnboardingFlow() {
       <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-[#0E0B1A]">
         <Loader2 className="h-5 w-5 animate-spin text-[#F5C9A8]" />
         <p className="text-sm text-[#9C95A8]">正在准备…</p>
+      </div>
+    );
+  }
+
+  const redoRequested =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("redo") === "1";
+  // 画像已经在库里时，不要先画出本地缓存里的旧对话再跳去陪伴页。
+  if (
+    hydrated &&
+    !authLoading &&
+    serverCompleted &&
+    !redoRequested &&
+    !reviewingSummaryRef.current
+  ) {
+    return (
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-[#0E0B1A]">
+        <Loader2 className="h-5 w-5 animate-spin text-[#F5C9A8]" />
+        <p className="text-sm text-[#9C95A8]">正在打开你的档案…</p>
       </div>
     );
   }

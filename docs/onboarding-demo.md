@@ -13,6 +13,7 @@ Harmonix onboarding and matching follow a strict split:
   - Steering evaluation every 10 turns (internal only, not shown to user)
   - Extract structured traits from full session history (`/api/v1/user/onboard`)
   - Generate explanations/suggestions (non-decision outputs)
+  - Conversation shape: open with one simple question (近况 / 普通的一天). After that, keep both ways: invite one story at a time (人生经历, 需要什么, 怎么说话) or ask one direct question that fills an uncovered facet. Do not drop direct questions, and do not dump a full personality questionnaire in one turn. Traits are inferred from stories and direct answers.
 - Deterministic responsibilities:
   - Candidate recall, score calculation, ranking
   - Match status transitions (`pending -> mutual -> heartbeat`)
@@ -56,7 +57,9 @@ Extract button  →  POST /user/onboard { chat_history: "(placeholder)" }
 Topic domains (6 total):
 `work_identity` | `relationship_vision` | `conflict_approach` | `lifestyle_values` | `family_timeline` | `self_awareness`
 
-Phase transitions: `rapport` (0–3 msgs) → `exploration` (4–10, covered<4) → `deepening` (11–20 or covered≥4) → `closing`
+Phase transitions: `rapport` (0–3 msgs, simple question first; a direct facet question is also allowed) → `exploration` (4–10, covered<4; stories or direct questions) → `deepening` (11–20 or covered≥4) → `closing`
+
+Prompt version `story_and_direct_v4`: older onboard sessions are dropped so the opening is regenerated. The LLM still does not score matches or change `pending → mutual → heartbeat → closed`.
 
 Steering check (every 10 turns): backend evaluates off_track_score + quality_score, injects
 steering_instruction into next system prompt. Completely internal — user never sees it.
@@ -80,6 +83,7 @@ App launch
 /onboarding (counsellor-paced, open-ended):
   - Guidance banner at top (welcome can explain the six facets)
   - No permanent six-dimension checklist during chat; when a facet newly covers, show a transient tip「对你的「某方面」了解增加了」
+  - AI 先问一件简单的事。之后可以邀请讲故事（人生经历、需要什么、怎么说话），也可以直接问一个切面把档案补齐。每次只问一个
   - Each AI reply streams in real-time (SSE)
   - 每轮结束后展示真实话题覆盖进度和最多 2 条增量认知卡片；卡片仅复述用户明确表达的信息，不参与提炼门槛或匹配计算
   - 文字对话与语音实时字幕均展示隐私提示，明确内容仅用户与 AI 可见
@@ -261,7 +265,7 @@ To demo the Discover companion chat:
 
 ## 4) Demo persona answers (open-conversation format)
 
-These answers are for the counsellor-paced onboarding. Paste them as individual messages in the chat. You can also use the scripts in section 4.1 for a more comprehensive demo.
+These answers are for users **101–105** (personas unchanged). The live AI opens with one simple question, then may invite a story or ask a direct profile question. Paste a short 近况 line first if you want to follow that shape; the paragraphs below still work as either story turns or answers to a direct question. You can also use the scripts in section 4.1.
 
 ### User 101 - 苏菲亚
 

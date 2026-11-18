@@ -1033,7 +1033,7 @@ class MatchEngineService:
 
     async def request_verification(
         self, db: AsyncSession, match_id: int, user_id: int
-    ) -> dict[str, object]:
+    ) -> dict[str, int]:
         """Ask the other party in a match to complete authenticity verification.
 
         Does not change match status / scoring. Logs an audit event so product

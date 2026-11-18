@@ -18,10 +18,10 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import AsyncGenerator, AsyncIterable
+from collections.abc import AsyncGenerator
 from datetime import datetime, timedelta, timezone
 from time import perf_counter, time
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -972,7 +972,7 @@ class ImprovementCoachService:
                 top_p=0.9,
                 stream=True,
             )
-            async for chunk in cast(AsyncIterable[Any], stream_response):
+            async for chunk in stream_response:  # type: ignore[union-attr]
                 delta = chunk.choices[0].delta if chunk.choices else None
                 if delta and delta.content:
                     yield delta.content
@@ -1196,21 +1196,16 @@ class ImprovementCoachService:
         if not isinstance(data, dict):
             raise ValueError("IMPROVEMENT_AI_UNAVAILABLE")
 
-        raw_growth = data.get("growth_plan")
-        growth_plan = (
-            [str(x).strip() for x in raw_growth if str(x).strip()]
-            if isinstance(raw_growth, list)
-            else []
-        )
-        raw_modules = data.get("modules")
-        modules = raw_modules if isinstance(raw_modules, list) else []
-        raw_task_items = data.get("tasks")
-        raw_tasks = raw_task_items if isinstance(raw_task_items, list) else []
+        growth_plan = [str(x).strip() for x in (data.get("growth_plan") or []) if str(x).strip()]
+        modules_raw = data.get("modules")
+        tasks_raw = data.get("tasks")
+        modules = modules_raw if isinstance(modules_raw, list) else []
+        raw_tasks = tasks_raw if isinstance(tasks_raw, list) else []
         opening = str(data.get("opening_coach_message") or "").strip()
         rationale = str(data.get("rationale") or "").strip()
         how_to_execute = str(data.get("how_to_execute") or "").strip()
-        raw_outcome_items = data.get("expected_outcomes")
-        raw_outcomes = raw_outcome_items if isinstance(raw_outcome_items, list) else []
+        outcomes_raw = data.get("expected_outcomes")
+        raw_outcomes = outcomes_raw if isinstance(outcomes_raw, list) else []
         expected_outcomes = [str(x).strip() for x in raw_outcomes if str(x).strip()][:5]
 
         if not growth_plan:

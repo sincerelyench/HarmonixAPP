@@ -218,12 +218,12 @@ type Message = {
 
 // ── Nudge chip topic → Chinese suggestion text ────────────────────────────────
 const NUDGE_CHIP_MAP: Record<string, string> = {
-  work_identity: "聊聊我的工作、日常节奏和现在的生活状态",
-  relationship_vision: "聊聊我期待怎样的亲密关系和相处方式",
-  conflict_approach: "聊聊我遇到分歧时通常怎么沟通和处理",
-  lifestyle_values: "聊聊我的生活方式、价值观和长期看重的东西",
-  family_timeline: "聊聊我对婚姻、家庭和时间节奏的期待",
-  self_awareness: "聊聊我对自己性格、优点和盲点的认识",
+  work_identity: "我想讲讲最近普通的一天",
+  relationship_vision: "我想说说我需要怎样的相处",
+  conflict_approach: "我想讲一次我怎么把话说开",
+  lifestyle_values: "我想讲一段对我重要的经历",
+  family_timeline: "我想说说我对家的期待",
+  self_awareness: "我想用一件小事说说我平时怎么表达",
 };
 
 // All known topics in the order we prefer to suggest them
@@ -365,7 +365,7 @@ export function OnboardingPage() {
           {
             id: Date.now(),
             from: "ai",
-            text: "你好，很高兴认识你。接下来我会通过几轮轻松对话了解你的性格、关系期待和生活方式，先从你最近的生活节奏和状态聊起也可以。",
+            text: "你好，很高兴认识你。我们先从一件简单的事聊起。之后你可以讲讲经历、你需要什么、你平时怎么说话，我也会直接问几个问题把档案补齐。你最近过得怎么样？",
           },
         ]);
         setSessionLoading(false);
@@ -401,7 +401,7 @@ export function OnboardingPage() {
           {
             id: Date.now(),
             from: "ai",
-            text: "你好，很高兴认识你。接下来我会通过几轮轻松对话了解你的性格、关系期待和生活方式，先从你最近的生活节奏和状态聊起也可以。",
+            text: "你好，很高兴认识你。我们先从一件简单的事聊起。之后你可以讲讲经历、你需要什么、你平时怎么说话，我也会直接问几个问题把档案补齐。你最近过得怎么样？",
           },
         ]);
         setSessionLoading(false);
@@ -411,7 +411,7 @@ export function OnboardingPage() {
       window.clearTimeout(timeoutId);
       cancelled = true;
     };
-  }, [userId, computeNudgeChips]);
+  }, [computeNudgeChips, userId]);
 
   useEffect(() => () => {
     extractionTimersRef.current.forEach((timer) => window.clearTimeout(timer));

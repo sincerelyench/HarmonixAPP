@@ -446,8 +446,8 @@ async def _should_run_extraction(
         state = await cache_get_json(_extract_state_key_for_session(session_id))
         if not isinstance(state, dict):
             return char_count >= _LISTENING_MIN_CHARS
-        chars_since = char_count - state.get("last_char_count", 0)
-        last_run_at = state.get("last_run_at", 0.0)
+        chars_since = char_count - int(state.get("last_char_count", 0) or 0)
+        last_run_at = float(state.get("last_run_at", 0.0) or 0.0)
         time_since = time() - last_run_at
         return bool(
             chars_since >= _LISTENING_MIN_CHARS
@@ -458,8 +458,8 @@ async def _should_run_extraction(
     if not isinstance(state, dict):
         return new_message_count >= _EXTRACT_MIN_NEW_MESSAGES
 
-    msgs_since = new_message_count - state.get("last_msg_count", 0)
-    last_run_at = state.get("last_run_at", 0.0)
+    msgs_since = new_message_count - int(state.get("last_msg_count", 0) or 0)
+    last_run_at = float(state.get("last_run_at", 0.0) or 0.0)
     time_since = time() - last_run_at
 
     return bool(

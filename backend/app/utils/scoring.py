@@ -126,16 +126,26 @@ def _trait_map(traits: list[UserTraitItem]) -> dict[str, UserTraitItem]:
 
 def _trait_text(traits: dict[str, UserTraitItem], key: str) -> str | None:
     item = traits.get(key)
-    if item is None:
-        return None
-    return item.trait_text
+    return item.trait_text if item is not None else None
 
 
 def _trait_value(traits: dict[str, UserTraitItem], key: str) -> float | None:
     item = traits.get(key)
-    if item is None:
-        return None
-    return item.trait_value
+    return item.trait_value if item is not None else None
+
+
+def _as_attachment(style: str) -> Attachment | None:
+    if style in {"secure", "anxious", "avoidant", "disorganized"}:
+        return cast(Attachment, style)
+    return None
+
+
+def _attachment_score(a_style: str, b_style: str) -> float:
+    row = ATTACHMENT_MATRIX[_as_attachment(a_style) or "secure"]
+    other = _as_attachment(b_style)
+    if other is None:
+        return 0.6
+    return row[other]
 
 
 def compute_score(
@@ -144,17 +154,14 @@ def compute_score(
     a = _trait_map(a_traits)
     b = _trait_map(b_traits)
 
-    a_attach = _trait_text(a, "attachment_style") or "secure"
-    b_attach = _trait_text(b, "attachment_style") or "secure"
-    attachment = ATTACHMENT_MATRIX.get(
-        cast(Attachment, a_attach), ATTACHMENT_MATRIX["secure"]
-    ).get(cast(Attachment, b_attach), 0.6)
-
+    attachment = _attachment_score(
+        _trait_text(a, "attachment_style") or "secure",
+        _trait_text(b, "attachment_style") or "secure",
+    )
     extroversion = _num_score(
         _trait_value(a, "extroversion"),
         _trait_value(b, "extroversion"),
     )
-
     communication = _style_score(
         "communication_style",
         _trait_text(a, "communication_style"),

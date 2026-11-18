@@ -35,7 +35,7 @@ async def init_db() -> None:
         raw_conn = await conn.get_raw_connection()
         driver = raw_conn.driver_connection
         if driver is None:
-            raise RuntimeError("database driver connection unavailable")
+            raise RuntimeError("postgres driver connection unavailable")
         await driver.execute(_SCHEMA_SQL)
 
 

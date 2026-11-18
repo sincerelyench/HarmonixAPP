@@ -46,7 +46,8 @@ logger = get_logger(__name__)
 
 async def _load_onboarding_stage(db: AsyncSession, user_id: int) -> str | None:
     return cast(
-        str | None, await db.scalar(select(User.onboarding_stage).where(User.id == user_id))
+        str | None,
+        await db.scalar(select(User.onboarding_stage).where(User.id == user_id)),
     )
 
 

@@ -12,12 +12,15 @@ export interface Dimension {
 interface ConversationProgressProps {
   progress: number; // 0-100
   dimensions: Dimension[];
+  /** Finer fraction, e.g. detail probes 3/24. Falls back to covered facets. */
+  detailLabel?: string;
   className?: string;
 }
 
 export function ConversationProgress({
   progress,
   dimensions,
+  detailLabel,
   className,
 }: ConversationProgressProps) {
   const coveredCount = dimensions.filter((d) => d.covered).length;
@@ -30,7 +33,7 @@ export function ConversationProgress({
         <div className="flex items-center justify-between text-[10px] text-[--text-muted]">
           <span>对话进度</span>
           <span>
-            {Math.round(progress)}% · {coveredCount}/{totalDimensions}
+            {Math.round(progress)}% · {detailLabel ?? `${coveredCount}/${totalDimensions}`}
           </span>
         </div>
         <div className="h-1 overflow-hidden rounded-full bg-white/5">

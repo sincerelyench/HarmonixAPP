@@ -194,7 +194,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Root cause: old pattern was 5 hard-coded steps; P0 replaced it with open-ended flow.
 - Prevention:
   - `Onboarding` must never enforce a fixed question sequence
-  - extract /「生成画像」must only enable when `can_extract` (Harmonix: covered_topics ≥ 4 OR message_count ≥ 8; ha2 local: same, **user** messages only, **and at least 4 user turns** unless 6/6). Do not look fully enabled after 1–2 turns. Incomplete: **do not render a tappable CTA** — muted hint「再聊几轮后可生成画像（已覆盖 x/6）」. Ready: button「我说完了 · 生成画像」. Opening assistant text must never count as coverage (would show ~5/6 / ~69% on first enter).
+  - extract /「生成画像」must only enable when `can_extract` (Harmonix: covered_topics ≥ 4 OR message_count ≥ 8; ha2 local: same, **user** messages only, **and at least 4 user turns** unless all 6 facets). Do not look fully enabled after 1–2 turns. The percent is detail probes (24), not facets/6; early extract does not wait for 100%. Incomplete: **do not render a tappable CTA** — muted hint「再聊几轮后可生成画像（细节 n/24）」. Ready: button「我说完了 · 生成画像」. Opening assistant text must never count as coverage.
   - nudge chips are suggestions only (max 2 per turn); user is never forced to use them
 
 ### 7d) Mistake: onboarding uses only one question style
@@ -205,6 +205,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - opening still starts with one simple, concrete question (近况 / 普通的一天); do not dump a full personality questionnaire in the first turn
   - both ways stay available: invite one story at a time (人生经历, 需要什么, 怎么说话) or ask one direct question that fills an uncovered facet (性格, 优缺点, 理想对象, 分歧处理, 家庭期待, 怎么看自己)
   - one question per turn; do not drop direct questions
+  - ha2 100% is 24 detail probes (`ARCHIVE_PROBES`), one substantial user reply credits one probe. The next turn asks the next unanswered probe as a single concrete follow-up. Do not restore a 6/6 percent. Early「生成画像」still uses `archiveCanExtract` and does not wait for 100%.
   - if the user only gives a label, ask for a concrete episode or one follow-up direct question
   - prompt version is `story_and_direct_v4` (`onboard_chat_service`); ha2 uses the same shape in `buildArchiveSystemPrompt` (web `projects/src/lib/ai-tab.ts` and mini `projects/miniprogram/utils/aiTab.ts`); iOS realtime uses `buildOnboardingSystemRole`
   - extraction (`user_modeling._build_onboarding_prompt`, ha2 `/llm/summary`) may infer traits and explanations from stories and direct answers; it must not emit match scores, rankings, or state transitions
@@ -499,7 +500,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - Composer: `shrink-0` + `padding-bottom: calc(gap + env(safe-area-inset-bottom))` (add, do not `max()` with a tiny gap that loses the home indicator); onboarding voice uses compact mic (listening status stays in the top pill)
   - Header/progress: `padding-top: calc(gap + env(safe-area-inset-top))` (add inset, not `max` with a tiny gap); progress is flex `shrink-0` chrome (吸顶), not inside the message scrollport. Mini custom `nav-bar` full-bleed uses `width:100vw; left:50%; transform:translateX(-50%)` — never `margin-left:-50vw` with `left+right:50%` (breaks when parent padding is 0 and shifts the bar off the status area)
   - Keyboard: `interactiveWidget: "resizes-content"` + bind shell to `visualViewport` with **`position:fixed; top:offsetTop; height:vv.height`** so the message list shrinks and the composer stays above the keyboard; text sheets must pin to visualViewport, not layout-viewport `fixed inset-0; items-end`. Mini chat: `disableScroll` + `adjust-position=false` + `wx.onKeyboardHeightChange` padding (do not rely on WeChat auto-adjust with a 100vh flex shell)
-  - ha2 archive progress: infer coverage from **user** text only. The opening lists all six facet names — counting assistant text marks ~5/6 and ~69% on first enter. Extract CTA stays hidden until `archiveCanExtract` (min 4 user turns + ≥4 topics, or 8 user turns, or 6/6)
+  - ha2 archive progress: infer coverage from **user** text only. Do not count the assistant opening. Percent is `n/24` detail probes (one substantial user reply credits one probe). Extract CTA stays hidden until `archiveCanExtract` (min 4 user turns + ≥4 topics, or 8 user turns, or all 6 facets). 100% is the full probe list, and the user can still generate the portrait earlier.
   - Root layout: `viewportFit: "cover"` so safe-area insets apply
   - Same pattern for AI Tab, crush `[id]` chat, onboarding `chat` step
   - **Also for onboarding welcome / basic-info:** do not stack Aura + dual cards + CTA inside `h-full justify-between` under the fixed `overflow-hidden` shell — the CTA is clipped and `PrivacyBadge` floating at `bottom-6` sits over the cut-off cards. Use scrollable body (`min-h-0 flex-1 overflow-y-auto`) + sticky footer CTA (`shrink-0`); prefer inline privacy hint over floating badge on gate steps. ha2 mini (`projects/miniprogram` onboarding welcome/info) mirrors the same gate-scroll + gate-footer pattern.

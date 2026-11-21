@@ -21,9 +21,9 @@ import {
 import type { Message } from "@/components/message-list";
 import {
   archiveCanExtract,
+  archiveDepthFromMessages,
   archiveExtractButtonLabel,
   archiveOpeningMessage,
-  archiveProgressPercent,
   buildArchiveSystemPrompt,
   countUserArchiveMessages,
   dimensionsFromCovered,
@@ -111,13 +111,11 @@ export function ChatStep({
     [coveredKeys],
   );
   const canExtract = archiveCanExtract(coveredKeys, userMessageCount);
-  const extractLabel = archiveExtractButtonLabel(canExtract, coveredKeys.length);
+  const depth = useMemo(() => archiveDepthFromMessages(messages), [messages]);
+  const extractLabel = archiveExtractButtonLabel(canExtract, coveredKeys.length, depth);
 
-  // Coverage-only progress: greeting-only session stays 0% / 0/6
-  const progress = useMemo(
-    () => archiveProgressPercent(coveredKeys, userMessageCount),
-    [coveredKeys, userMessageCount],
-  );
+  // Detail bar: one substantial reply moves one probe. Greeting-only stays 0%.
+  const progress = depth.percent;
 
   const assistantLive = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -181,7 +179,11 @@ export function ChatStep({
 
       const covered = inferCoveredFromMessages(history);
       const payload = {
-        system: buildArchiveSystemPrompt(profile.nickname, covered),
+        system: buildArchiveSystemPrompt(
+          profile.nickname,
+          covered,
+          archiveDepthFromMessages(history).probeIds,
+        ),
         messages: history
           .filter((m) => !m.streaming)
           .map((m) => ({ role: m.role, content: m.content })),
@@ -547,6 +549,7 @@ export function ChatStep({
           <ConversationProgress
             progress={progress}
             dimensions={dimensionCoverage}
+            detailLabel={`${depth.done}/${depth.total}`}
           />
         </div>
       </div>
@@ -730,7 +733,7 @@ export function ChatStep({
         onUtterance={handleUserMessage}
         assistantText={assistantLive}
         progress={progress}
-        progressLabel={`${coveredKeys.length}/${dimensionCoverage.length}`}
+        progressLabel={`${depth.done}/${depth.total}`}
       />
     </div>
   );

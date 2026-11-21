@@ -6,11 +6,11 @@ import { createVoiceRecorder } from '../../utils/voice'
 import { toast } from '../../utils/toast'
 import { bindKeyboardHeightChange, composerBottomInset, readWindowMetrics } from '../../utils/windowMetrics'
 import {
-  ARCHIVE_DIMENSIONS,
+  ARCHIVE_PROBES,
   archiveCanExtract,
+  archiveDepthFromMessages,
   archiveExtractButtonLabel,
   archiveOpeningMessage,
-  archiveProgressPercent,
   buildArchiveSystemPrompt,
   countUserArchiveMessages,
   dimensionsFromCovered,
@@ -244,7 +244,7 @@ Page({
     coveredKeys: [] as string[],
     progress: 0,
     coveredCount: 0,
-    totalDims: ARCHIVE_DIMENSIONS.length,
+    totalDims: ARCHIVE_PROBES.length,
     canExtract: false,
     extractLabel: archiveExtractButtonLabel(false, 0),
     pageHeight: 0,
@@ -360,15 +360,16 @@ Page({
     const coveredKeys = inferCoveredFromMessages(messages)
     const dimensions = dimensionsFromCovered(coveredKeys)
     const userCount = countUserArchiveMessages(messages)
-    const progress = archiveProgressPercent(coveredKeys, userCount)
+    const depth = archiveDepthFromMessages(messages)
     const canExtract = archiveCanExtract(coveredKeys, userCount)
     this.setData({
       coveredKeys,
       dimensions,
-      progress,
-      coveredCount: coveredKeys.length,
+      progress: depth.percent,
+      coveredCount: depth.done,
+      totalDims: depth.total,
       canExtract,
-      extractLabel: archiveExtractButtonLabel(canExtract, coveredKeys.length),
+      extractLabel: archiveExtractButtonLabel(canExtract, coveredKeys.length, depth),
     })
   },
 
@@ -585,7 +586,11 @@ Page({
       .filter((m) => !m.streaming)
       .map((m) => ({ role: m.role, content: m.content }))
     const coveredKeys = inferCoveredFromMessages(historyForPrompt)
-    const system = buildArchiveSystemPrompt(this.data.nickname, coveredKeys)
+    const system = buildArchiveSystemPrompt(
+      this.data.nickname,
+      coveredKeys,
+      archiveDepthFromMessages(historyForPrompt).probeIds,
+    )
 
     let assistant = ''
     try {

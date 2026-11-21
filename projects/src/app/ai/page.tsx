@@ -11,13 +11,14 @@ import { playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import {
   AI_TAB_MODES,
+  AI_TOP_TABS,
   HA2_IDEAL_GF_STORAGE_KEY,
   MODE_SYSTEM_PROMPTS,
   OPENING_MESSAGES,
   PLAN_PAGE_TITLE,
   aiTabLabel,
+  archiveDepthFromMessages,
   archiveOpeningMessage,
-  archiveProgressPercent,
   archiveTopicLabel,
   buildArchiveSystemPrompt,
   buildCompanionSystemPrompt,
@@ -119,11 +120,13 @@ export default function AITabPage() {
   const [coverageTip, setCoverageTip] = useState<string | null>(null);
   const [archiveDims, setArchiveDims] = useState<DimensionView[]>(() => dimensionsFromCovered([]));
   const [archiveProgress, setArchiveProgress] = useState(0);
+  const [archiveDetailLabel, setArchiveDetailLabel] = useState("0/24");
   const [isRecording, setIsRecording] = useState(false);
   const [immersive, setImmersive] = useState(false);
   const finishingUtteranceRef = useRef(false);
   const voiceBubbleIndexRef = useRef(-1);
   const coveredKeysRef = useRef<string[]>([]);
+  const probeIdsRef = useRef<string[]>([]);
   const coverageTipTimerRef = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const archiveOpeningAppliedRef = useRef(false);
@@ -143,10 +146,13 @@ export default function AITabPage() {
   }, [messagesByMode]);
 
   const refreshArchiveProgress = useCallback((msgs: Message[]) => {
+    const depth = archiveDepthFromMessages(msgs);
     const keys = inferCoveredFromMessages(msgs);
     coveredKeysRef.current = keys;
+    probeIdsRef.current = depth.probeIds;
     setArchiveDims(dimensionsFromCovered(keys));
-    setArchiveProgress(archiveProgressPercent(keys, msgs.length));
+    setArchiveProgress(depth.percent);
+    setArchiveDetailLabel(`${depth.done}/${depth.total}`);
   }, []);
 
   const dropEmptyVoiceBubble = useCallback((mode: AITabMode) => {
@@ -385,7 +391,6 @@ export default function AITabPage() {
   }, []);
 
   const messages = messagesByMode[aiMode];
-  const archiveCoveredCount = archiveDims.filter((d) => d.covered).length;
   const showComposer = true;
 
   const noteCoverage = useCallback(
@@ -396,8 +401,11 @@ export default function AITabPage() {
       const newly = nextCovered.find((k) => !oldSet.has(k));
       coveredKeysRef.current = nextCovered;
       if (mode === "archive") {
+        const depth = archiveDepthFromMessages(historyMsgs);
+        probeIdsRef.current = depth.probeIds;
         setArchiveDims(dimensionsFromCovered(nextCovered));
-        setArchiveProgress(archiveProgressPercent(nextCovered, historyMsgs.length));
+        setArchiveProgress(depth.percent);
+        setArchiveDetailLabel(`${depth.done}/${depth.total}`);
       }
       if (newly) {
         setCoverageTip(`对你的「${archiveTopicLabel(newly)}」了解增加了`);
@@ -460,7 +468,11 @@ export default function AITabPage() {
       try {
         let system = MODE_SYSTEM_PROMPTS[mode];
         if (mode === "archive") {
-          system = buildArchiveSystemPrompt(user?.nickname || "", coveredKeysRef.current);
+          system = buildArchiveSystemPrompt(
+            user?.nickname || "",
+            coveredKeysRef.current,
+            probeIdsRef.current,
+          );
         } else if (mode === "companion") {
           system = buildCompanionSystemPrompt({
             archiveComplete,
@@ -755,14 +767,9 @@ export default function AITabPage() {
 
   const idealCopy = idealPartnerCopy(user.gender);
 
+  const inCompanion = aiMode === "companion" || aiMode === "ideal_girlfriend";
   const headerTitle =
-    aiMode === "archive"
-      ? "完善档案"
-      : aiMode === "plan"
-        ? "提升计划"
-        : aiMode === "ideal_girlfriend"
-          ? idealCopy.pageTitle
-          : "助手陪伴";
+    aiMode === "archive" ? "完善档案" : aiMode === "plan" ? "提升计划" : "助手陪伴";
 
   const showLiveCaption = false; // interim text lives in the chat user bubble
   const showFinishBtn =
@@ -797,7 +804,9 @@ export default function AITabPage() {
                 ? PLAN_PAGE_TITLE
                 : aiMode === "archive"
                   ? "围绕六个方面慢慢了解你"
-                  : "文字 + 语音随时聊"}
+                  : aiMode === "ideal_girlfriend"
+                    ? `${idealCopy.companionLabel}陪伴`
+                    : "AI 陪伴"}
             </p>
           </div>
         </div>
@@ -806,19 +815,49 @@ export default function AITabPage() {
       {/* Mode switcher */}
       <div className="shrink-0 px-5 pb-3">
         <div className="flex flex-wrap rounded-full bg-white/5 p-1 gap-0.5">
-          {AI_TAB_MODES.map((mode) => (
+          {AI_TOP_TABS.map((mode) => {
+            const selected = mode === "companion" ? inCompanion : aiMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => {
+                  if (mode === "companion" && inCompanion) return;
+                  switchMode(mode);
+                }}
+                className={`min-w-[28%] flex-1 rounded-full py-2 text-xs font-medium transition ${
+                  selected ? "bg-[#F5C9A8] text-[#0E0B1A]" : "text-[#9C95A8]"
+                }`}
+              >
+                {aiTabLabel(mode, user.gender)}
+              </button>
+            );
+          })}
+        </div>
+        {inCompanion && (
+          <div className="mt-2 flex gap-2">
             <button
-              key={mode}
               type="button"
-              onClick={() => switchMode(mode)}
-              className={`min-w-[22%] flex-1 rounded-full py-2 text-xs font-medium transition ${
-                aiMode === mode ? "bg-[#F5C9A8] text-[#0E0B1A]" : "text-[#9C95A8]"
+              onClick={() => switchMode("companion")}
+              className={`flex-1 rounded-full py-1.5 text-xs font-medium ${
+                aiMode === "companion" ? "bg-white/15 text-[#F2EDE5]" : "bg-white/5 text-[#9C95A8]"
               }`}
             >
-              {aiTabLabel(mode, user.gender)}
+              AI 陪伴
             </button>
-          ))}
-        </div>
+            <button
+              type="button"
+              onClick={() => switchMode("ideal_girlfriend")}
+              className={`flex-1 rounded-full py-1.5 text-xs font-medium ${
+                aiMode === "ideal_girlfriend"
+                  ? "bg-white/15 text-[#F2EDE5]"
+                  : "bg-white/5 text-[#9C95A8]"
+              }`}
+            >
+              {idealCopy.companionLabel}陪伴
+            </button>
+          </div>
+        )}
       </div>
 
       {aiMode === "archive" && (
@@ -826,7 +865,7 @@ export default function AITabPage() {
           <div className="flex items-center justify-between text-[10px] text-[#9C95A8]">
             <span>对话进度</span>
             <span>
-              {archiveProgress}% · {archiveCoveredCount}/{archiveDims.length}
+              {archiveProgress}% · {archiveDetailLabel}
             </span>
           </div>
           <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/5">
@@ -1352,7 +1391,7 @@ export default function AITabPage() {
         progress={archiveProgress}
         progressLabel={
           aiMode === "archive"
-            ? `${archiveCoveredCount}/${archiveDims.length}`
+            ? archiveDetailLabel
             : voiceKind === "listening"
               ? "倾听"
               : "陪聊"

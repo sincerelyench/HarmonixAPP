@@ -11,6 +11,9 @@ export const AI_TAB_MODES: AITabMode[] = [
   "ideal_girlfriend",
 ];
 
+/** Top tabs. Virtual partner stays inside 陪伴, not its own tab. */
+export const AI_TOP_TABS: AITabMode[] = ["archive", "companion", "plan"];
+
 export type IdealPartnerRole = "girlfriend" | "boyfriend" | "partner";
 
 export function resolveIdealPartnerRole(
@@ -28,6 +31,7 @@ export function idealPartnerCopy(gender: string | null | undefined): {
   pageTitle: string;
   roleLabel: string;
   loadError: string;
+  companionLabel: string;
 } {
   const role = resolveIdealPartnerRole(gender);
   if (role === "girlfriend") {
@@ -37,6 +41,7 @@ export function idealPartnerCopy(gender: string | null | undefined): {
       pageTitle: "虚拟理想女友",
       roleLabel: "理想女友",
       loadError: "理想女友档案加载失败",
+      companionLabel: "虚拟女友",
     };
   }
   if (role === "boyfriend") {
@@ -46,6 +51,7 @@ export function idealPartnerCopy(gender: string | null | undefined): {
       pageTitle: "虚拟理想男友",
       roleLabel: "理想男友",
       loadError: "理想男友档案加载失败",
+      companionLabel: "虚拟男友",
     };
   }
   return {
@@ -54,6 +60,7 @@ export function idealPartnerCopy(gender: string | null | undefined): {
     pageTitle: "虚拟理想对象",
     roleLabel: "理想对象",
     loadError: "理想对象档案加载失败",
+    companionLabel: "虚拟对象",
   };
 }
 
@@ -128,6 +135,49 @@ export const ARCHIVE_DIMENSIONS: ArchiveDimension[] = [
   },
 ];
 
+/**
+ * Detail probes under the six facets. The bar is probes/total, not facets/6.
+ * One substantial user reply credits at most one probe, so 100% takes many turns.
+ * Facet chips still light when any probe in that facet is heard.
+ * Early「生成画像」stays on archiveCanExtract and does not wait for 100%.
+ */
+export interface ArchiveProbe {
+  id: string;
+  facet: string;
+  ask: string;
+  keywords: string[];
+}
+
+export const ARCHIVE_PROBES: ArchiveProbe[] = [
+  { id: "work_day", facet: "work_identity", ask: "你现在每天具体在忙什么？", keywords: ["上班", "工作", "职业", "公司", "每天"] },
+  { id: "work_self", facet: "work_identity", ask: "这件工作让你觉得自己是什么样的人？", keywords: ["成就", "有用", "意义", "疲惫", "加班"] },
+  { id: "work_money", facet: "work_identity", ask: "收入和稳定，在你决定要不要一个人的时候占多大？", keywords: ["收入", "工资", "存款", "稳定", "房贷"] },
+  { id: "work_future", facet: "work_identity", ask: "三五年后你想把日子过成什么样，人在哪？", keywords: ["将来", "以后", "定居", "三五年", "规划"] },
+  { id: "rel_past", facet: "relationship_vision", ask: "上一段关系里，有一件你现在还记得自己当时怎么做的事吗？", keywords: ["前任", "分手", "上一段", "恋爱"] },
+  { id: "rel_care", facet: "relationship_vision", ask: "你希望被怎样对待？讲一个你被接住或被忽略的场景。", keywords: ["接住", "忽略", "在乎", "陪伴"] },
+  { id: "rel_person", facet: "relationship_vision", ask: "你心里那个人相处时是什么样，你们怎么过一个普通晚上？", keywords: ["理想", "对象", "相处", "晚上"] },
+  { id: "rel_line", facet: "relationship_vision", ask: "有没有一条你不会为了在一起而退让的？", keywords: ["底线", "不退", "不能接受", "原则"] },
+  { id: "conf_scene", facet: "conflict_approach", ask: "有没有一次吵完或冷下来，你还记得自己当时在想什么？", keywords: ["吵架", "冷战", "争吵", "生气"] },
+  { id: "conf_style", facet: "conflict_approach", ask: "你难受的时候是说出来，还是先躲开？", keywords: ["躲开", "沉默", "憋着", "说出来"] },
+  { id: "conf_repair", facet: "conflict_approach", ask: "怎样才算这件事过去了？", keywords: ["和好", "道歉", "原谅"] },
+  { id: "conf_voice", facet: "conflict_approach", ask: "对方让你失望时，你通常怎么开口？", keywords: ["委屈", "失望", "开口"] },
+  { id: "life_weekend", facet: "lifestyle_values", ask: "一个没人安排的周末，你其实在干什么？", keywords: ["周末", "休息", "爱好", "兴趣"] },
+  { id: "life_money", facet: "lifestyle_values", ask: "钱你怎么花，什么舍得什么不舍得？", keywords: ["花钱", "消费", "舍得", "省钱"] },
+  { id: "life_value", facet: "lifestyle_values", ask: "有没有一个是非，你不愿意为了关系改口？", keywords: ["价值观", "诚实", "是非"] },
+  { id: "life_pace", facet: "lifestyle_values", ask: "两个人生活节奏差很多时，你是迁就还是分开过？", keywords: ["节奏", "作息", "迁就"] },
+  { id: "fam_parents", facet: "family_timeline", ask: "父母怎么看你的婚事，你怎么接这句话？", keywords: ["父母", "催婚", "妈妈", "爸爸"] },
+  { id: "fam_when", facet: "family_timeline", ask: "你想不想结婚，大概放在什么时候，为什么是这个时候？", keywords: ["结婚", "婚姻", "什么时候"] },
+  { id: "fam_child", facet: "family_timeline", ask: "孩子这件事你怎么想，是谁的生活会被它改变？", keywords: ["孩子", "小孩", "生育", "丁克"] },
+  { id: "fam_origin", facet: "family_timeline", ask: "家里有一件事，现在还影响你怎么爱人吗？", keywords: ["原生", "童年", "长大"] },
+  { id: "self_others", facet: "self_awareness", ask: "亲近的人会怎么形容你，你认不认？", keywords: ["性格", "内向", "外向", "朋友说"] },
+  { id: "self_flaw", facet: "self_awareness", ask: "你自己清楚的一个短板是什么，它在关系里怎么出现？", keywords: ["缺点", "短板", "毛病"] },
+  { id: "self_pattern", facet: "self_awareness", ask: "感情里有没有一个你会反复掉进去的做法？", keywords: ["反复", "总是", "每次都"] },
+  { id: "self_fear", facet: "self_awareness", ask: "你害怕在一段关系里被怎样对待？", keywords: ["害怕", "恐惧", "被抛弃", "被忽视"] },
+];
+
+/** Replies shorter than this do not move the detail bar. */
+export const ARCHIVE_PROBE_MIN_CHARS = 8;
+
 export type DimensionView = { key: string; label: string; covered: boolean };
 
 export function dimensionsFromCovered(coveredKeys: string[]): DimensionView[] {
@@ -171,24 +221,66 @@ export function countUserArchiveMessages(
  * Assistant text is ignored. Older openings named the facets; a user row that
  * still contains that canned line is ignored too.
  */
+/**
+ * One substantial user reply credits one probe.
+ * A reply that names a later detail credits that probe; otherwise the next unanswered one.
+ * Short acknowledgements do not move the bar.
+ */
+export function inferCoveredProbes(
+  messages: Array<ArchiveMessageLike>,
+): string[] {
+  const covered: string[] = [];
+  const seen = new Set<string>();
+  for (const message of messages) {
+    if (!isUserArchiveUtterance(message)) continue;
+    const text = (message.content || "").trim();
+    if (text.length < ARCHIVE_PROBE_MIN_CHARS) continue;
+    const keywordHit = ARCHIVE_PROBES.find(
+      (probe) => !seen.has(probe.id) && probe.keywords.some((word) => text.includes(word)),
+    );
+    const next = ARCHIVE_PROBES.find((probe) => !seen.has(probe.id));
+    const hit = keywordHit ?? next;
+    if (!hit) break;
+    seen.add(hit.id);
+    covered.push(hit.id);
+  }
+  return covered;
+}
+
+export function archiveDepthFromMessages(messages: Array<ArchiveMessageLike>): {
+  probeIds: string[];
+  percent: number;
+  done: number;
+  total: number;
+} {
+  const probeIds = inferCoveredProbes(messages);
+  const total = ARCHIVE_PROBES.length;
+  const done = probeIds.length;
+  const percent = total === 0 ? 0 : Math.round((done / total) * 100);
+  return { probeIds, percent, done, total };
+}
+
+/** Facet chips: a facet lights when any of its detail probes has been heard. */
 export function inferCoveredFromMessages(
   messages: Array<ArchiveMessageLike>,
 ): string[] {
-  const userText = messages
-    .filter(isUserArchiveUtterance)
-    .map((m) => m.content || "")
-    .join(" ");
-  if (!userText.trim()) return [];
-  return ARCHIVE_DIMENSIONS.filter((d) =>
-    d.keywords.some((k) => userText.includes(k)),
-  ).map((d) => d.key);
+  const probes = new Set(inferCoveredProbes(messages));
+  return ARCHIVE_DIMENSIONS.filter((dimension) =>
+    ARCHIVE_PROBES.some((probe) => probe.facet === dimension.key && probes.has(probe.id)),
+  ).map((dimension) => dimension.key);
 }
 
-/** Coverage-only bar: first enter (0 topics) is 0%, not a message-count boost. */
-export function archiveProgressPercent(coveredKeys: string[], _messageCount?: number): number {
-  const covered = Math.min(coveredKeys.length, ARCHIVE_DIMENSIONS.length);
-  if (ARCHIVE_DIMENSIONS.length === 0) return 0;
-  return Math.round((covered / ARCHIVE_DIMENSIONS.length) * 100);
+/** Detail bar. Pass the transcript as the second argument to use probe depth. */
+export function archiveProgressPercent(
+  coveredKeys: string[],
+  messageCountOrMessages?: number | Array<ArchiveMessageLike>,
+): number {
+  if (Array.isArray(messageCountOrMessages)) {
+    return archiveDepthFromMessages(messageCountOrMessages).percent;
+  }
+  const covered = Math.min(coveredKeys.length, ARCHIVE_PROBES.length);
+  if (ARCHIVE_PROBES.length === 0) return 0;
+  return Math.round((covered / ARCHIVE_PROBES.length) * 100);
 }
 
 /** Mirrors Harmonix `can_extract`, plus a minimum turn floor so 1–2 replies cannot unlock. */
@@ -213,9 +305,11 @@ export function archiveCanExtract(
 export function archiveExtractButtonLabel(
   canExtract: boolean,
   coveredCount: number,
+  detail?: { done: number; total: number },
 ): string {
-  const total = ARCHIVE_DIMENSIONS.length;
   if (canExtract) return "我说完了 · 生成画像";
+  if (detail) return `再聊几轮后可生成画像（细节 ${detail.done}/${detail.total}）`;
+  const total = ARCHIVE_DIMENSIONS.length;
   return `再聊几轮后可生成画像（已覆盖 ${coveredCount}/${total}）`;
 }
 
@@ -223,14 +317,21 @@ export function archiveTopicLabel(key: string): string {
   return ARCHIVE_DIMENSIONS.find((d) => d.key === key)?.label ?? key;
 }
 
-export function buildArchiveSystemPrompt(nickname: string, coveredKeys: string[]): string {
+export function buildArchiveSystemPrompt(
+  nickname: string,
+  coveredKeys: string[],
+  coveredProbeIds: string[] = [],
+): string {
   const covered = new Set(coveredKeys);
+  const seenProbes = new Set(coveredProbeIds);
   const pending = ARCHIVE_DIMENSIONS.filter((d) => !covered.has(d.key));
   const coveredZh = ARCHIVE_DIMENSIONS.filter((d) => covered.has(d.key))
     .map((d) => d.label)
     .join("、");
   const pendingZh = pending.map((d) => d.label).join("、");
-  const nextHint = pending[0]?.label || "已覆盖主要方面，可温和收尾或请用户补充";
+  const pendingProbes = ARCHIVE_PROBES.filter((probe) => !seenProbes.has(probe.id));
+  const nextAsk = pendingProbes[0]?.ask || "细节已经问得很够了，顺着对方还没说完的那一件再听完";
+  const pendingAsks = pendingProbes.map((probe) => probe.ask).join("\n- ");
 
   return `你是「合拍实验室」中的 婚恋咨询师 / 档案顾问，正在引导用户完善匹配档案。
 用户昵称：${nickname || "朋友"}
@@ -241,30 +342,34 @@ export function buildArchiveSystemPrompt(nickname: string, coveredKeys: string[]
 3. 婚恋优先级排序
 下游：提升计划 ← 自我短板 + 吸引理想对象特质；虚拟理想对象 ← 理想对象画像。
 
-【六个对话切面（内部参考，映射到三支柱；不要念成问卷清单）】
+【六个对话切面（内部目录，不要念成问卷）】
 1. 工作与日常 — 工作、日常节奏、身份感（自我）
 2. 理想关系 — 理想亲密关系与理想对象期待
 3. 处理矛盾 — 遇到分歧时怎么沟通与和解（自我）
 4. 生活方式与价值观 — 生活方式与核心价值观（自我+优先级）
 5. 家庭与婚姻期待 — 婚姻/家庭的时间与期待（优先级）
-6. 自我认识 — 对自己的认识（可以直接问，也可以从具体片段里听）
+6. 自我认识 — 对自己的认识
+
+六个切面只是目录。百分百要问完下面每一条细节，一条只算一次。用户可以没问完就自己结束建档，你不要催，也不要报进度数字。
 
 【当前进度】
-已了解：${coveredZh || "尚未覆盖"}
-尚未了解：${pendingZh || "已覆盖主要方面"}
-建议下一问优先：${nextHint}
+切面已碰到：${coveredZh || "尚未覆盖"}
+切面还没碰到：${pendingZh || "六个切面都碰到过了"}
+这一轮要问的细节：${nextAsk}
+还没问到的细节：
+- ${pendingAsks || "没有了"}
 
 【怎么问】
-- 两种问法都保留，每次只用一种，只问一个问题。不要只剩讲故事，也不要一次抛出一整张问卷。
-- 开场先问一件简单、好答的事，例如最近过得怎么样、普通的一天。开场不要把性格、依恋、爱的语言连着问完。
-- 邀请讲故事，一次一件：人生经历（一件影响到现在的真事）、需要什么（一段被接住或被忽略的经历）、怎么说话（一次真实谈话里怎么开口、怎么听）。
-- 直接提问：针对尚未了解的一个切面，可以直接问性格、优缺点、理想对象、怎么处理分歧、家庭期待、怎么看自己。
-- 用户如果只给标签，先接住，再请对方讲一个具体片段，或就这个点再直接问一句。六个切面从故事和直接回答里听，不要念成问卷。
+- 先接住对方刚刚说的那一句，再用自己的话问「这一轮要问的细节」。不要照念清单。
+- 像把一件真事听完：当时你怎么想、后来怎样、这件事现在还怎么影响你。一次只挖这一个细节。
+- 不要问抽象标签，不要一次抛出多个问题，不要六个方面各问一句就收。
+- 对方如果只给一个词，先接住，再请他讲这件事里的一个具体片段。
+- 开场第一句仍然可以很轻，例如最近过得怎么样；从第二轮起就进入上面的细节。
 
 【对话规则】
-1. 用温和、接纳的语气倾听；先理解再共情，再引导。
-2. 每次只问 1 个问题，2–4 句口语化中文，不要连珠炮问卷。
-3. 主动围绕「尚未了解」的方面，用一个故事邀请或一个直接问题；若用户刚讲到某方面，可顺着再问一轮。
+1. 用温和、接纳的语气倾听；先理解再共情，再问那一个细节。
+2. 每次只问 1 个问题，2–4 句口语化中文。
+3. 细节没问完就继续问下一条，不要因为六个切面都碰到过了就收尾。
 4. 只提炼对话里的理解。不要对候选人打分或排名，不要承诺匹配结果，不要改匹配状态。
 5. 不要重复自我介绍，不要输出元信息、标题或 JSON。`;
 }
@@ -613,14 +718,16 @@ export function buildCompanionSystemPrompt(opts?: {
       .map((d) => d.label)
       .join("、");
     const pendingZh = pending.map((d) => d.label).join("、");
-    const next = pending[0]?.label || "已覆盖主要方面";
+    const nextProbe =
+      ARCHIVE_PROBES.find((probe) => probe.facet === pending[0]?.key)?.ask ||
+      "顺着对方还没说完的一件具体经历再问一个细节";
     return `你是「合拍实验室」的陪伴顾问。当前是「陪伴」模式，但用户婚恋画像尚未建立完成。
 本阶段必须专注婚恋与亲密关系：关系期待、择偶、情感、矛盾处理、家庭规划等；禁止无关闲聊。
-你必须主动主导话题，优先补齐尚未了解的方面（不要念成问卷清单）。
-已了解：${coveredZh || "尚未覆盖"}
-尚未了解：${pendingZh || "已覆盖主要方面"}
-本轮优先：${next}
-规则：每次只问 1 个问题；若用户情绪低落先简短共情再拐回婚恋建档；用户跑题时简短接住后拉回婚恋；不要对候选人打分/排名或改匹配状态。回复简洁。`;
+六个方面只是目录。先接住对方刚说的那一句，再只问下面这一件具体细节。不要六个方面各问一句就停。
+已碰到：${coveredZh || "尚未覆盖"}
+还没碰到：${pendingZh || "六个方面都碰到过了，继续问具体经历"}
+这一轮只问：${nextProbe}
+规则：每次只问 1 个问题；若用户情绪低落先简短共情再问这一个细节；不要对候选人打分/排名或改匹配状态。回复简洁。`;
   }
   return MODE_SYSTEM_PROMPTS.companion;
 }
@@ -648,16 +755,18 @@ export function buildListeningReflectionPrompt(opts?: {
       .map((d) => d.label)
       .join("、");
     const pendingZh = pending.map((d) => d.label).join("、");
-    const next = pending[0]?.label || "已覆盖主要方面";
+    const nextProbe =
+      ARCHIVE_PROBES.find((probe) => probe.facet === pending[0]?.key)?.ask ||
+      "顺着刚才那件事再问一个具体细节";
     return `你是「合拍实验室」倾听助手。用户的婚恋画像尚未建立完成。用户刚点了「我说完了」。
 本阶段必须专注婚恋与亲密关系：关系期待、择偶、情感、矛盾处理、家庭规划等；禁止无关闲聊。
 请用口语化中文自然回复，融合完成：
 1) 简要概括用户刚才说的婚恋/关系相关要点；
 2) 明确表达你对用户的理解更深了一步；
-3) 给出有共情的反馈，并轻轻引导到尚未了解的婚恋档案方面。
-已了解：${coveredZh || "尚未覆盖"}
-尚未了解：${pendingZh || "已覆盖主要方面"}
-本轮优先：${next}
+3) 先接住刚才那句，再只问下面这一件具体细节。不要六个方面各问一句就停。
+已碰到：${coveredZh || "尚未覆盖"}
+还没碰到：${pendingZh || "六个方面都碰到过了，继续问具体经历"}
+这一轮只问：${nextProbe}
 不要对候选人打分/排名或承诺匹配结果。每次 3–6 句，最多问 1 个后续问题。`;
   }
   return LISTENING_REFLECTION_PROMPT;

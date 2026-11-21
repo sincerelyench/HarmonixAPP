@@ -51,6 +51,25 @@
 }
 .mode.on .mode-text { font-weight: 700; }
 
+.companion-fns {
+  display: flex;
+  gap: 12rpx;
+  margin: 0 32rpx 12rpx;
+}
+.companion-fn {
+  flex: 1;
+  text-align: center;
+  padding: 12rpx 0;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.05);
+  color: #9C95A8;
+  font-size: 24rpx;
+}
+.companion-fn.on {
+  background: rgba(255, 255, 255, 0.15);
+  color: #F2EDE5;
+}
+
 .archive-progress {
   margin: 0 32rpx 12rpx;
   flex-shrink: 0;

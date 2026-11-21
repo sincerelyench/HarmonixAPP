@@ -261,10 +261,6 @@ struct VoiceChatView: View {
     @State private var activeAssistantSentenceQueuedTicks = 0
     @State private var activeAssistantSentencePlayedTicks = 0
 
-    private var availableModes: [Mode] {
-        entryContext.isOnboarding ? [.onboarding] : [.companion, .listeningRecord]
-    }
-
     /// Tracks shared user-level `covered_topics` for tip UX in onboarding,
     /// listening-record, and companion (archive-steering) voice modes.
     private var showsProfileProgress: Bool {
@@ -458,7 +454,7 @@ struct VoiceChatView: View {
         generator.impactOccurred()
     }
 
-    // MARK: - Top bar (centered two-tone title + mode switcher)
+    // MARK: - Top bar
 
     private var backgroundLayer: some View {
         ZStack {
@@ -486,23 +482,9 @@ struct VoiceChatView: View {
     private var topBar: some View {
         HStack(alignment: .center, spacing: HXSpacing.md) {
             VStack(alignment: .leading, spacing: HXSpacing.sm) {
-                Text(entryContext.isOnboarding ? "倾听模式" : "合拍语音助手")
+                Text(entryContext.isOnboarding ? "建立档案" : "陪聊")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(HXColor.textSecondary)
-
-                if !entryContext.isOnboarding {
-                    HStack(spacing: HXSpacing.xs + 2) {
-                        ForEach(availableModes, id: \.id) { candidate in
-                            modeTab(candidate)
-                        }
-                    }
-                    .padding(5)
-                    .background(HXColor.surfaceGlassTertiary, in: Capsule())
-                    .overlay(
-                        Capsule()
-                            .stroke(HXColor.glassStroke, lineWidth: 1)
-                    )
-                }
             }
 
             Spacer()
@@ -555,32 +537,6 @@ struct VoiceChatView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(HXColor.glassStroke, lineWidth: 1)
         )
-    }
-
-    private func modeTab(_ candidate: Mode) -> some View {
-        let selected = mode == candidate
-
-        return Button {
-            guard mode != candidate else { return }
-            mode = candidate
-        } label: {
-            Text(candidate.tabTitle)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(selected ? HXColor.textPrimary : HXColor.textTertiary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(
-                    Group {
-                        if selected {
-                            Capsule(style: .continuous)
-                                .fill(HXColor.cardBackground)
-                        } else {
-                            Color.clear
-                        }
-                    }
-                )
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: - Live subtitle panel

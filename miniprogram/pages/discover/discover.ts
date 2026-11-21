@@ -1,5 +1,5 @@
 // pages/discover/discover.ts — AI Tab parity with iOS UnifiedChatView
-// Modes: 完善档案 | 陪伴 | 提升计划 | 理想对象(性别文案) + 倾听/陪聊 voice overlays
+// Modes: 完善档案 | 陪伴 | 提升计划 | 理想对象(性别文案)。语音一律陪聊。
 
 import { store } from '../../store/store'
 import { getDiscoverTopics } from '../../api/ai'
@@ -1166,13 +1166,8 @@ Page({
   // ── Voice overlay ──────────────────────────────────────────────────────────
 
   onOpenVoiceCall() {
-    // Default「通话」= companion / 陪聊 (not onboarding listening).
     if (this.data.aiMode === 'plan') return
-    void this._openVoice('companion', '陪聊模式')
-  },
-
-  onOpenListening() {
-    void this._openVoice('listening_record', '倾听记录')
+    void this._openVoice('companion', '陪聊')
   },
 
   async _openVoice(mode: VoiceMode, title: string) {

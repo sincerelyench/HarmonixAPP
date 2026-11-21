@@ -730,46 +730,6 @@ export function buildCompanionSystemPrompt(opts?: {
   return MODE_SYSTEM_PROMPTS.companion;
 }
 
-/** Prompt used when user taps「我说完了」in listening / 倾听记录 mode (archive complete). */
-export const LISTENING_REFLECTION_PROMPT = `你是「合拍实验室」倾听助手。用户刚点了「我说完了」，表示本轮发言结束。
-请用口语化中文自然回复，融合完成：
-1) 简要概括用户刚才说的要点；
-2) 明确表达你对用户的理解更深了一步（可点出具体方面）；
-3) 给出有共情、有用的反馈。
-这是倾听：不要追问，不要把话头接走，把说话的时间留给他。
-不要对候选人打分/排名或承诺匹配结果。每次 3–5 句，不要提问。`;
-
-/** Listening reflection — pre-portrait focuses on 婚恋 + facet collection. */
-export function buildListeningReflectionPrompt(opts?: {
-  archiveComplete?: boolean;
-  coveredKeys?: string[];
-}): string {
-  const archiveComplete = opts?.archiveComplete ?? true;
-  const coveredKeys = opts?.coveredKeys ?? [];
-  if (!archiveComplete) {
-    const covered = new Set(coveredKeys);
-    const pending = ARCHIVE_DIMENSIONS.filter((d) => !covered.has(d.key));
-    const coveredZh = ARCHIVE_DIMENSIONS.filter((d) => covered.has(d.key))
-      .map((d) => d.label)
-      .join("、");
-    const pendingZh = pending.map((d) => d.label).join("、");
-    const nextProbe =
-      ARCHIVE_PROBES.find((probe) => probe.facet === pending[0]?.key)?.ask ||
-      "顺着刚才那件事再问一个具体细节";
-    return `你是「合拍实验室」倾听助手。用户的婚恋画像尚未建立完成。用户刚点了「我说完了」。
-本阶段必须专注婚恋与亲密关系：关系期待、择偶、情感、矛盾处理、家庭规划等；禁止无关闲聊。
-请用口语化中文自然回复，融合完成：
-1) 简要概括用户刚才说的婚恋/关系相关要点；
-2) 明确表达你对用户的理解更深了一步；
-3) 先接住刚才那句，再只问下面这一件具体细节。不要六个方面各问一句就停。
-已碰到：${coveredZh || "尚未覆盖"}
-还没碰到：${pendingZh || "六个方面都碰到过了，继续问具体经历"}
-这一轮只问：${nextProbe}
-不要对候选人打分/排名或承诺匹配结果。每次 3–6 句，最多问 1 个后续问题。`;
-  }
-  return LISTENING_REFLECTION_PROMPT;
-}
-
 export const OPENING_MESSAGES: Record<AITabMode, string> = {
   archive: archiveOpeningMessage(""),
   companion:

@@ -23,7 +23,6 @@ import {
   buildArchiveSystemPrompt,
   buildCompanionSystemPrompt,
   buildIdealGirlfriendSystemPrompt,
-  buildListeningReflectionPrompt,
   defaultAITabMode,
   derivePlanTasksFromLocalProfile,
   derivePlanIntroFromLocalProfile,
@@ -51,15 +50,6 @@ interface Message {
   role: "user" | "assistant";
   content: string;
   streaming?: boolean;
-}
-
-/** Global interaction style under the composer — aligned with ha2 mini. */
-type VoiceKind = "companion" | "listening";
-
-function hintForKind(kind: VoiceKind): string {
-  return kind === "listening"
-    ? "倾听：点话筒后我一直听，不在中间插话。说完再点「我说完了」。"
-    : "陪聊：点话筒进入连续对话。停一下我会接话，也会主动问你。";
 }
 
 export default function AITabPage() {
@@ -114,16 +104,12 @@ export default function AITabPage() {
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
   const [textDialogOpen, setTextDialogOpen] = useState(false);
-  const [voiceKind, setVoiceKind] = useState<VoiceKind>("companion");
-  const [pendingListenText, setPendingListenText] = useState("");
   const [liveCaption, setLiveCaption] = useState("");
   const [coverageTip, setCoverageTip] = useState<string | null>(null);
   const [archiveDims, setArchiveDims] = useState<DimensionView[]>(() => dimensionsFromCovered([]));
   const [archiveProgress, setArchiveProgress] = useState(0);
   const [archiveDetailLabel, setArchiveDetailLabel] = useState("0/24");
-  const [isRecording, setIsRecording] = useState(false);
   const [immersive, setImmersive] = useState(false);
-  const finishingUtteranceRef = useRef(false);
   const voiceBubbleIndexRef = useRef(-1);
   const coveredKeysRef = useRef<string[]>([]);
   const probeIdsRef = useRef<string[]>([]);
@@ -132,15 +118,11 @@ export default function AITabPage() {
   const archiveOpeningAppliedRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const aiModeRef = useRef(aiMode);
-  const voiceKindRef = useRef(voiceKind);
   const messagesByModeRef = useRef(messagesByMode);
 
   useEffect(() => {
     aiModeRef.current = aiMode;
   }, [aiMode]);
-  useEffect(() => {
-    voiceKindRef.current = voiceKind;
-  }, [voiceKind]);
   useEffect(() => {
     messagesByModeRef.current = messagesByMode;
   }, [messagesByMode]);
@@ -173,21 +155,6 @@ export default function AITabPage() {
       setMessagesByMode(next);
     }
     setLiveCaption("");
-  }, []);
-
-  const upsertVoiceBubble = useCallback((mode: AITabMode, text: string, streaming = true) => {
-    const prev = messagesByModeRef.current;
-    const list = [...prev[mode]];
-    const idx = voiceBubbleIndexRef.current;
-    if (idx >= 0 && idx < list.length && list[idx].role === "user") {
-      list[idx] = { role: "user", content: text, streaming };
-    } else {
-      list.push({ role: "user", content: text, streaming });
-      voiceBubbleIndexRef.current = list.length - 1;
-    }
-    const next = { ...prev, [mode]: list };
-    messagesByModeRef.current = next;
-    setMessagesByMode(next);
   }, []);
 
   useEffect(() => {
@@ -578,157 +545,16 @@ export default function AITabPage() {
     ],
   );
 
-  /** 倾听模式：总结反馈，写入当前 AI Tab 主对话。 */
-  const sendListening = useCallback(
-    async (text: string) => {
-      if (voiceKindRef.current !== "listening" || !text.trim() || loading) return;
-      const mode = aiModeRef.current;
-      setPendingListenText("");
-      setLiveCaption("");
-
-      const prevList = messagesByModeRef.current[mode];
-      const idx = voiceBubbleIndexRef.current;
-      let historyMsgs: Message[];
-      if (idx >= 0 && idx < prevList.length && prevList[idx].role === "user") {
-        const list = [...prevList];
-        list[idx] = { role: "user", content: text };
-        historyMsgs = list.slice(0, idx + 1);
-        voiceBubbleIndexRef.current = -1;
-      } else {
-        historyMsgs = [...prevList, { role: "user", content: text }];
-        voiceBubbleIndexRef.current = -1;
-      }
-      messagesByModeRef.current = { ...messagesByModeRef.current, [mode]: historyMsgs };
-      setMessagesByMode((prev) => ({ ...prev, [mode]: historyMsgs }));
-      noteCoverage(historyMsgs, mode);
-      setLoading(true);
-
-      try {
-        const system = buildListeningReflectionPrompt({
-          archiveComplete,
-          coveredKeys:
-            mode === "archive" ? inferCoveredFromMessages(historyMsgs) : coveredKeysRef.current,
-        });
-        const res = await fetch(apiPath("/api/llm/chat"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            system,
-            messages: historyMsgs.map((m) => ({ role: m.role, content: m.content })),
-          }),
-        });
-        if (!res.ok || !res.body) throw new Error("fail");
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let assistantText = "";
-        setMessagesByMode((prev) => ({
-          ...prev,
-          [mode]: [...prev[mode], { role: "assistant", content: "" }],
-        }));
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const chunk = decoder.decode(value, { stream: true });
-          for (const line of chunk.split("\n")) {
-            if (!line.startsWith("data: ")) continue;
-            const data = line.slice(6).trim();
-            if (!data || data === "[DONE]") continue;
-            try {
-              const parsed = JSON.parse(data);
-              if (parsed.content) {
-                assistantText += parsed.content;
-                setMessagesByMode((prev) => {
-                  const copy = [...prev[mode]];
-                  copy[copy.length - 1] = { role: "assistant", content: assistantText };
-                  return { ...prev, [mode]: copy };
-                });
-              }
-            } catch {
-              /* skip */
-            }
-          }
-        }
-        if (!assistantText) {
-          setMessagesByMode((prev) => {
-            const copy = [...prev[mode]];
-            copy[copy.length - 1] = { role: "assistant", content: "我在。可以继续说。" };
-            return { ...prev, [mode]: copy };
-          });
-        } else {
-          void playHa2Tts(assistantText, {
-            apiPath,
-            audioRef,
-            voice: speakerForUserGender(user?.gender),
-          });
-        }
-        if (mode === "archive") refreshArchiveProgress(historyMsgs);
-      } catch {
-        setMessagesByMode((prev) => ({
-          ...prev,
-          [mode]: [
-            ...prev[mode],
-            { role: "assistant", content: "这一轮没听清，可以再说一次。" },
-          ],
-        }));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [
-      loading,
-      archiveComplete,
-      noteCoverage,
-      refreshArchiveProgress,
-      user?.gender,
-    ],
-  );
-
-  const flushListeningUtterance = useCallback(() => {
-    const pending = pendingListenText.trim();
-    if (pending) {
-      void sendListening(pending);
-      return;
-    }
-    const caption = liveCaption.trim();
-    if (caption && caption !== "正在聆听…") {
-      void sendListening(caption);
-      return;
-    }
-  }, [pendingListenText, liveCaption, sendListening]);
-
-  const finishUtterance = useCallback(() => {
-    if (voiceKind !== "listening") return;
-    flushListeningUtterance();
-  }, [voiceKind, flushListeningUtterance]);
-
   const interruptAssistant = useCallback(() => {
     stopAllPlayback(audioRef);
   }, []);
 
-  const switchVoiceKind = useCallback(
-    (kind: VoiceKind) => {
-      // 切 陪聊|倾听 只换模式，不自动开麦；需用户再点麦克风。
-      if (kind === voiceKind) return;
-      finishingUtteranceRef.current = false;
-      dropEmptyVoiceBubble(aiMode);
-      voiceBubbleIndexRef.current = -1;
-      setVoiceKind(kind);
-      setPendingListenText("");
-      setLiveCaption("");
-      setIsRecording(false);
-    },
-    [voiceKind, dropEmptyVoiceBubble, aiMode],
-  );
-
   const switchMode = useCallback(
     (mode: AITabMode) => {
       if (mode === aiMode) return;
-      finishingUtteranceRef.current = false;
       dropEmptyVoiceBubble(aiMode);
       voiceBubbleIndexRef.current = -1;
-      setPendingListenText("");
       setLiveCaption("");
-      setIsRecording(false);
       setAiMode(mode);
     },
     [aiMode, dropEmptyVoiceBubble],
@@ -738,17 +564,9 @@ export default function AITabPage() {
     (text: string) => {
       const trimmed = text.trim();
       if (!trimmed) return;
-      if (voiceKind === "listening") {
-        const prev = pendingListenText.trim();
-        const merged = prev ? `${prev}\n${trimmed}` : trimmed;
-        setPendingListenText(merged);
-        setLiveCaption(merged);
-        void sendListening(merged);
-        return;
-      }
       void sendMessage(trimmed);
     },
-    [voiceKind, pendingListenText, sendListening, sendMessage],
+    [sendMessage],
   );
 
   if (authLoading || !user || !historyReady) {
@@ -770,14 +588,6 @@ export default function AITabPage() {
   const inCompanion = aiMode === "companion" || aiMode === "ideal_girlfriend";
   const headerTitle =
     aiMode === "archive" ? "完善档案" : aiMode === "plan" ? "提升计划" : "助手陪伴";
-
-  const showLiveCaption = false; // interim text lives in the chat user bubble
-  const showFinishBtn =
-    showComposer &&
-    voiceKind === "listening" &&
-    (isRecording ||
-      !!pendingListenText.trim() ||
-      (!!liveCaption.trim() && liveCaption !== "正在聆听…"));
 
   return (
     <div
@@ -1292,17 +1102,6 @@ export default function AITabPage() {
                   : "calc(5.5rem + var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)))",
             }}
           >
-            {showLiveCaption && (
-              <div className="mb-2 rounded-2xl border border-[#F5C9A8]/35 bg-[#F5C9A8]/10 px-4 py-3">
-                <p className="mb-1 text-[11px] font-semibold text-[#F5C9A8]">
-                  {isRecording ? "实时识别" : "你刚刚说"}
-                </p>
-                <p className="text-sm leading-relaxed text-[#F2EDE5]">
-                  {liveCaption || pendingListenText || "正在聆听…"}
-                </p>
-              </div>
-            )}
-
             <div className="flex items-end gap-3">
               <button
                 type="button"
@@ -1329,43 +1128,6 @@ export default function AITabPage() {
                 <Mic className="h-5 w-5" />
               </button>
             </div>
-
-            <div className="mt-2 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => switchVoiceKind("companion")}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                  voiceKind === "companion"
-                    ? "bg-[#F5C9A8] text-[#0E0B1A]"
-                    : "bg-white/10 text-[#9C95A8]"
-                }`}
-              >
-                陪聊
-              </button>
-              <button
-                type="button"
-                onClick={() => switchVoiceKind("listening")}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                  voiceKind === "listening"
-                    ? "bg-[#F5C9A8] text-[#0E0B1A]"
-                    : "bg-white/10 text-[#9C95A8]"
-                }`}
-              >
-                倾听
-              </button>
-            </div>
-            <p className="mt-1 text-[10px] text-[#6B6578]">{hintForKind(voiceKind)}</p>
-
-            {showFinishBtn && (
-              <button
-                type="button"
-                disabled={loading}
-                onClick={finishUtterance}
-                className="mt-3 w-full rounded-2xl bg-[#F5C9A8] py-3 text-sm font-semibold text-[#0E0B1A] disabled:opacity-40"
-              >
-                我说完了
-              </button>
-            )}
           </div>
         </>
       )}
@@ -1386,16 +1148,9 @@ export default function AITabPage() {
 
       <ImmersiveVoice
         open={immersive}
-        interaction={voiceKind === "listening" ? "listen" : "chat"}
         showProgress={aiMode === "archive"}
         progress={archiveProgress}
-        progressLabel={
-          aiMode === "archive"
-            ? archiveDetailLabel
-            : voiceKind === "listening"
-              ? "倾听"
-              : "陪聊"
-        }
+        progressLabel={aiMode === "archive" ? archiveDetailLabel : "陪聊"}
         assistantText={
           [...messages].reverse().find((m) => m.role === "assistant" && m.content.trim())?.content ||
           ""
@@ -1406,10 +1161,6 @@ export default function AITabPage() {
           setImmersive(false);
         }}
         onUtterance={async (text) => {
-          if (voiceKindRef.current === "listening") {
-            await sendListening(text);
-            return;
-          }
           await sendMessage(text, aiModeRef.current);
         }}
       />

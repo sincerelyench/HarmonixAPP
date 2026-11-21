@@ -47,7 +47,7 @@
   },
   "permission": {
     "scope.record": {
-      "desc": "用于倾听模式与陪聊语音输入"
+      "desc": "用于陪聊语音输入"
     }
   },
   "plugins": {

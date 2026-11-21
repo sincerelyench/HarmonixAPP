@@ -7,7 +7,7 @@ import { TextInputDialog } from "@/components/text-input-dialog";
 import { BottomNav } from "@/components/bottom-nav";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
-import { playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
+import { createReplySpeaker, playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import {
   AI_TAB_MODES,
@@ -22,6 +22,7 @@ import {
   archiveTopicLabel,
   buildArchiveSystemPrompt,
   buildCompanionSystemPrompt,
+  VOICE_TURN_SUFFIX,
   buildIdealGirlfriendSystemPrompt,
   defaultAITabMode,
   derivePlanTasksFromLocalProfile,
@@ -114,6 +115,9 @@ export default function AITabPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const archiveOpeningAppliedRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const speechRef = useRef<{ cancel: () => void } | null>(null);
+  const chatAbortRef = useRef<AbortController | null>(null);
+  const turnRef = useRef(0);
   const aiModeRef = useRef(aiMode);
   const messagesByModeRef = useRef(messagesByMode);
 
@@ -382,8 +386,13 @@ export default function AITabPage() {
   );
 
   const sendMessage = useCallback(
-    async (text: string, mode: AITabMode = aiMode, opts?: { reuseVoiceBubble?: boolean }) => {
+    async (
+      text: string,
+      mode: AITabMode = aiMode,
+      opts?: { reuseVoiceBubble?: boolean; spoken?: boolean },
+    ) => {
       if (!text.trim() || loading) return;
+      const myTurn = ++turnRef.current;
       const prevList = messagesByModeRef.current[mode];
       const idx = voiceBubbleIndexRef.current;
       let history: Message[];
@@ -426,6 +435,7 @@ export default function AITabPage() {
 
       setLoading(true);
       setLiveCaption("");
+      let speaker: ReturnType<typeof createReplySpeaker> | null = null;
 
       try {
         let system = MODE_SYSTEM_PROMPTS[mode];
@@ -434,6 +444,7 @@ export default function AITabPage() {
             user?.nickname || "",
             coveredKeysRef.current,
             probeIdsRef.current,
+            { voice: opts?.spoken },
           );
         } else if (mode === "companion") {
           system = buildCompanionSystemPrompt({
@@ -460,10 +471,23 @@ export default function AITabPage() {
             .join("\n");
           system = `${MODE_SYSTEM_PROMPTS.plan}\n\n【任务进度 ${done}/${planTasks.length}】\n${lines}`;
         }
+        if (opts?.spoken && mode !== "archive") system = `${system}${VOICE_TURN_SUFFIX}`;
+
+        if (opts?.spoken) {
+          speaker = createReplySpeaker({
+            apiPath,
+            audioRef,
+            voice: speakerForUserGender(user?.gender),
+          });
+          speechRef.current = speaker;
+        }
+        const controller = new AbortController();
+        chatAbortRef.current = controller;
 
         const res = await fetch(apiPath("/api/llm/chat"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             system,
             messages: history.map((m) => ({ role: m.role, content: m.content })),
@@ -493,6 +517,7 @@ export default function AITabPage() {
               const parsed = JSON.parse(data);
               if (parsed.content) {
                 assistantText += parsed.content;
+                speaker?.push(parsed.content);
                 setMessagesByMode((prev) => {
                   const copy = [...prev[mode]];
                   copy[copy.length - 1] = { role: "assistant", content: assistantText };
@@ -504,23 +529,28 @@ export default function AITabPage() {
             }
           }
         }
-        if (assistantText.trim()) {
+        if (speaker) await speaker.finish();
+        else if (assistantText.trim()) {
           void playHa2Tts(assistantText, {
             apiPath,
             audioRef,
             voice: speakerForUserGender(user?.gender),
           });
         }
-      } catch {
-        setMessagesByMode((prev) => ({
-          ...prev,
-          [mode]: [
-            ...prev[mode],
-            { role: "assistant", content: "抱歉，我暂时无法回复，请稍后再试。" },
-          ],
-        }));
+      } catch (err) {
+        const aborted = err instanceof DOMException && err.name === "AbortError";
+        if (!aborted && turnRef.current === myTurn) {
+          setMessagesByMode((prev) => ({
+            ...prev,
+            [mode]: [
+              ...prev[mode],
+              { role: "assistant", content: "抱歉，我暂时无法回复，请稍后再试。" },
+            ],
+          }));
+        }
       } finally {
-        setLoading(false);
+        if (speaker && speechRef.current === speaker) speechRef.current = null;
+        if (turnRef.current === myTurn) setLoading(false);
       }
     },
     [
@@ -541,7 +571,13 @@ export default function AITabPage() {
   );
 
   const interruptAssistant = useCallback(() => {
+    turnRef.current += 1;
+    speechRef.current?.cancel();
+    speechRef.current = null;
+    chatAbortRef.current?.abort();
+    chatAbortRef.current = null;
     stopAllPlayback(audioRef);
+    setLoading(false);
   }, []);
 
   const switchMode = useCallback(
@@ -1143,7 +1179,7 @@ export default function AITabPage() {
           setImmersive(false);
         }}
         onUtterance={async (text) => {
-          await sendMessage(text, aiModeRef.current);
+          await sendMessage(text, aiModeRef.current, { spoken: true });
         }}
       />
 

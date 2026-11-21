@@ -7,8 +7,8 @@ Purpose: ultra-compact context for agents before coding.
 - Chinese name: 合拍实验室 / English name: **Harmonix**
 - Domain: serious relationship matching + AI coaching MVP
 - Core path: Intro (4-step, forced on first launch) → Onboarding (counsellor-paced) → OnboardingReview → Matches → mutual confirm → heartbeat
-- Navigation: **temporary dual middle tabs (all clients)** — `专属AI | 合拍 | 心动 | 我的`（合拍与心动同时展示，暂不互斥改名）；one-sided「确认心动」仍为 mutual 时 合拍流程不变；双方确认至 `heartbeat` 后 **跳转心动 tab**
-- 合拍 Tab（iOS 为准）: 合拍候选 / 已表达 / 收到的心动；照片默认锁定，A¥2000三年保障包或C¥500永久会员可覆盖，否则B¥10/次解锁或加对象（演示支付）
+- Navigation: `专属AI | 合拍 | 心动 | 我的`. **合拍 tab hides while a heartbeat is active** (ha2: crush `status=mutual`). It shows again when there is no heartbeat, or after **成功结束** / **一方退出** (`heartbeat → closed`, `close_reason=success|exit`). One-sided confirm that stays `mutual` on FastAPI does not hide 合拍. After both sides reach `heartbeat`, jump to the 心动 tab.
+- 合拍 Tab（iOS 为准）: 合拍候选 / 已表达 / 收到的心动；推荐的人可 **申请聊天**（真实消息，不改 `pending/mutual`，不代对方回复）。照片默认不返回 URL；A¥2000三年保障包或C¥500永久会员可覆盖，否则B¥10/次解锁（已有演示支付，不是新支付商）。有照片时展示状态为「已确认无美颜，与真人一致」（产品标注，不是人脸检测）
 - 心动 tab: **only one 心动对象** at a time; empty state when none; private workspace = real bilateral chat + status strip + next-step AI draft chips + toolbox; never auto-send / impersonate peer; LLM must not score or transition matches
 - Entering a second heartbeat while one is active is rejected (`只能有一个心动对象`); list APIs return at most one active heartbeat
 - AI Tab: ha2 web + miniprogram top chips are 完善档案 | 陪伴 | 提升计划. 虚拟男女友 is inside 陪伴（AI 陪伴 / 虚拟女友或虚拟男友陪伴）；`ideal_girlfriend` thread key stays. iOS still shows 理想对象 as its own chip.

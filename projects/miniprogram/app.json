@@ -8,6 +8,7 @@
     "pages/register/register",
     "pages/onboarding/onboarding",
     "pages/match-detail/match-detail",
+    "pages/harmony-chat/harmony-chat",
     "pages/crush-chat/crush-chat",
     "pages/settings/settings",
     "pages/legal/legal"

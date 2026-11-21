@@ -87,6 +87,7 @@ struct MatchesView: View {
     @State private var billingCatalog: MatchBillingCatalogResponse?
     @State private var isBillingPresented = false
     @State private var isBillingBusy = false
+    @State private var harmonyChatMatch: MatchItem?
 
     private let feedbackTagOptions = [
         "性格不符", "距离太远", "年龄差距大", "价值观不同",
@@ -162,6 +163,11 @@ struct MatchesView: View {
             }
             .sheet(isPresented: $isBillingPresented) {
                 billingSheet
+            }
+            .sheet(item: $harmonyChatMatch) { match in
+                HarmonyChatView(store: store, match: match) {
+                    harmonyChatMatch = nil
+                }
             }
         }
     }
@@ -533,6 +539,12 @@ struct MatchesView: View {
                             .foregroundStyle(HXColor.textTertiary)
                     }
 
+                    if let label = match.profile?.photoPresentationLabel, !label.isEmpty {
+                        Text(label)
+                            .font(.caption2)
+                            .foregroundStyle(HXColor.textSecondary)
+                    }
+
                     HStack(spacing: HXSpacing.sm) {
                         Text("匹配 \(scoreText(match.score))")
                             .font(.subheadline.weight(.semibold))
@@ -582,6 +594,14 @@ struct MatchesView: View {
                     .buttonStyle(HXSecondaryButtonStyle())
                     .disabled(isBillingBusy)
                 }
+
+                Button {
+                    harmonyChatMatch = match
+                } label: {
+                    Text(match.chatRequestedByMe ? "继续聊天" : "申请聊天")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(HXSecondaryButtonStyle())
 
                 Button {
                     Task { await confirm(matchID: match.id) }
@@ -1000,8 +1020,7 @@ struct MatchesView: View {
         do {
             let response = try await store.matchService.getMatches()
             candidates = response.matches
-            let hasHeartbeat = response.matches.contains { $0.status == "heartbeat" }
-            store.setHasHeartbeat(hasHeartbeat)
+            await store.refreshHeartbeatState()
             candidatesLoadFailed = false
         } catch {
             candidatesLoadFailed = candidates.isEmpty

@@ -8,11 +8,14 @@ from app.db.database import get_db_session
 from app.schemas.heartbeat import (
     HeartbeatAISuggestionRequest,
     HeartbeatAISuggestionResponse,
+    HeartbeatEndRequest,
+    HeartbeatEndResponse,
     HeartbeatMatchListResponse,
     HeartbeatMessageListResponse,
     HeartbeatMessageRequest,
     HeartbeatMessageResponse,
 )
+from app.services.decision_engine import decision_engine_service
 from app.services.heartbeat_service import heartbeat_service
 from app.utils.errors import raise_http_error
 
@@ -66,6 +69,32 @@ async def send_heartbeat_message(
     except ValueError as exc:
         raise_http_error(status_code=400, code="HEARTBEAT_SEND_FAILED", message=str(exc))
     return HeartbeatMessageResponse(message=message)
+
+
+@router.post("/{match_id}/end", response_model=HeartbeatEndResponse)
+async def end_heartbeat(
+    match_id: int,
+    payload: HeartbeatEndRequest,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> HeartbeatEndResponse:
+    """成功结束 or 一方退出. Deterministic heartbeat → closed. Not an LLM action."""
+    try:
+        match = await decision_engine_service.end_heartbeat(
+            db=db,
+            match_id=match_id,
+            user_id=current_user_id,
+            reason=payload.reason,
+        )
+    except PermissionError as exc:
+        raise_http_error(status_code=403, code="HEARTBEAT_FORBIDDEN", message=str(exc))
+    except ValueError as exc:
+        raise_http_error(status_code=400, code="HEARTBEAT_END_FAILED", message=str(exc))
+    return HeartbeatEndResponse(
+        match_id=match.id,
+        status="closed",
+        close_reason=payload.reason,
+    )
 
 
 @router.post("/{match_id}/ai-suggestions", response_model=HeartbeatAISuggestionResponse)

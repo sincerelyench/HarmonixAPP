@@ -48,6 +48,16 @@ export interface HeartbeatAISuggestionResponse {
   source: string
 }
 
+export function endHeartbeat(
+  matchId: number,
+  reason: 'success' | 'exit',
+): Promise<{ match_id: number; status: string; close_reason: string; harmony_tab_visible: boolean }> {
+  return apiRequest(`/heartbeat/${matchId}/end`, {
+    method: 'POST',
+    data: { reason },
+  })
+}
+
 export function listHeartbeatMatches(): Promise<HeartbeatMatchListResponse> {
   return apiRequest<HeartbeatMatchListResponse>('/heartbeat/matches', { method: 'GET' })
 }

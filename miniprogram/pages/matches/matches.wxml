@@ -53,6 +53,7 @@
           bind:select="onSelectTap"
           bind:feedback="onFeedbackTap"
           bind:unlock="onUnlockTap"
+          bind:chat="onChatTap"
         />
         <view wx:if="{{!hasCoverage}}" class="btn-add-slot" bindtap="onAddSlot">增加合拍对象 · ¥{{perActionPrice}}（演示支付）</view>
       </block>

@@ -53,6 +53,15 @@ class Match(Base):
     # M5: User feedback on a match (stored here; not a separate table)
     feedback_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     feedback_tags: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
+    # heartbeat → closed reason: success (成功结束) | exit (一方退出). Null while open.
+    close_reason: Mapped[str | None] = mapped_column(String, nullable=True)
+    # 合拍 chat application. Does not change match status.
+    chat_requested_by_low: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+    chat_requested_by_high: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), nullable=True
     )
@@ -74,3 +83,19 @@ class HeartbeatMessage(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
     read_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
+
+
+class HarmonyMessage(Base):
+    """User-authored messages in 合拍, before heartbeat. No assistant rows."""
+
+    __tablename__ = "harmony_messages"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    match_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("matches.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    sender_user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)

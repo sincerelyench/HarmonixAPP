@@ -116,7 +116,7 @@ API：`GET /api/match/candidates`（matches + expressed + received）；`GET/POS
 
 Demo：用非 `111@111` 进合拍 → 确认感兴趣看「已表达」；「收到的心动」有 fixture；套餐/看照片走演示支付。`111@111` 因种子 mutual 进心动。
 
-- Custom tab bar / web `BottomNav` 显示 **4** 项: `专属AI | 合拍 | 心动 | 我的`（临时双中栏；合拍与心动同时可见）。
+- Custom tab bar / web `BottomNav`: `专属AI | 合拍 | 心动 | 我的`. 合拍在心动进行中隐藏；成功结束或一方退出后恢复。
 - 合拍 → `pages/match` / `/match`；心动 → `pages/crush` / `/crush`（无 mutual 时 empty state，不互跳）。
 - 双方确认 mutual 后 `switchTab` / `router.push` 到心动。
 - 心动对话：`pages/crush-chat` / web `/crush/[id]` 读写 `/crush/conversation`；AI 工具箱经 `/llm/chat` 只写入草稿，不自动发送、不冒充对方。

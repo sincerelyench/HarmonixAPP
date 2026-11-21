@@ -96,15 +96,19 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { userId, candidateId, action } = body as {
       userId: string;
-      candidateId: string;
-      action: "interested" | "pass";
+      candidateId?: string;
+      action: "interested" | "pass" | "end";
+      reason?: "success" | "exit";
     };
 
-    if (!userId || !candidateId) {
+    if (!userId || (action !== "end" && !candidateId)) {
       return NextResponse.json({ error: "缺少参数" }, { status: 400 });
     }
 
     if (action === "interested") {
+      if (!candidateId) {
+        return NextResponse.json({ error: "缺少参数" }, { status: 400 });
+      }
       const candidate = MOCK_CANDIDATES[candidateId] ?? {
         id: candidateId,
         nickname: "候选人",
@@ -156,7 +160,35 @@ export async function POST(request: NextRequest) {
         isMutual: false,
         source: "ha2_local_crush",
       });
+    } else if (action === "end") {
+      const reason = body.reason === "success" || body.reason === "exit" ? body.reason : "";
+      if (!reason) {
+        return NextResponse.json(
+          { error: "结束原因无效，只能是成功结束或一方退出" },
+          { status: 400 },
+        );
+      }
+      const updated = await pool.query(
+        `UPDATE ha2_crushes
+         SET status = 'closed', close_reason = $2, updated_at = NOW()
+         WHERE user_id = $1 AND status = 'mutual'
+         RETURNING id, status, close_reason`,
+        [userId, reason],
+      );
+      if (!updated.rows[0]) {
+        return NextResponse.json({ error: "当前没有进行中的心动" }, { status: 400 });
+      }
+      return NextResponse.json({
+        status: "closed",
+        close_reason: reason,
+        harmony_tab_visible: true,
+        crush_id: updated.rows[0].id,
+        source: "ha2_local_crush",
+      });
     } else if (action === "pass") {
+      if (!candidateId) {
+        return NextResponse.json({ error: "缺少参数" }, { status: 400 });
+      }
       const existing = await pool.query(
         `SELECT id, status FROM ha2_crushes
          WHERE user_id = $1 AND candidate_id = $2

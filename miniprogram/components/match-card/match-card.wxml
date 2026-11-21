@@ -11,6 +11,7 @@
         <text class="status">待确认</text>
       </view>
       <text wx:if="{{meta}}" class="sub">{{meta}}</text>
+      <text wx:if="{{photoLabel}}" class="sub">{{photoLabel}}</text>
       <text class="score">匹配 {{scorePct}} · 意向顺位 {{rankText}}</text>
     </view>
   </view>
@@ -23,6 +24,7 @@
 
   <view class="actions">
     <view wx:if="{{!photoUnlocked}}" class="btn-unlock" catchtap="onUnlockTap">{{applyLabel}}</view>
+    <view class="btn-feedback" catchtap="onChatTap">申请聊天</view>
     <view class="btn-confirm {{confirmPending ? 'disabled' : ''}}" catchtap="onConfirmTap">
       {{confirmPending ? '处理中...' : '确认感兴趣'}}
     </view>

@@ -113,6 +113,17 @@ struct RelationshipChatView: View {
                 .padding(.top, 2)
 
                 nextStepRow
+
+                HStack(spacing: HXSpacing.sm) {
+                    Button("成功结束") {
+                        Task { await endHeartbeat(reason: "success") }
+                    }
+                    .buttonStyle(HXSecondaryButtonStyle())
+                    Button("我退出") {
+                        Task { await endHeartbeat(reason: "exit") }
+                    }
+                    .buttonStyle(HXSecondaryButtonStyle())
+                }
             }
         }
         .hxCard()
@@ -350,6 +361,17 @@ struct RelationshipChatView: View {
             return "状态：心动中 · 最近：\(preview)（\(relativeTimeText(from: raw))）"
         }
         return "状态：心动中 · 最近：\(preview)"
+    }
+
+    private func endHeartbeat(reason: String) async {
+        guard let matchID = selectedMatchID else { return }
+        do {
+            _ = try await store.heartbeatService.endHeartbeat(matchID: matchID, reason: reason)
+            await loadHeartbeatMatches()
+            await store.refreshHeartbeatState()
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
     }
 
     private func loadHeartbeatMatches() async {

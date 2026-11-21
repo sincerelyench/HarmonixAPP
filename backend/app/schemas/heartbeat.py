@@ -52,6 +52,17 @@ class HeartbeatAISuggestionRequest(BaseModel):
     draft: str | None = Field(default=None, max_length=2000)
 
 
+class HeartbeatEndRequest(BaseModel):
+    reason: Literal["success", "exit"]
+
+
+class HeartbeatEndResponse(BaseModel):
+    match_id: int
+    status: Literal["closed"]
+    close_reason: Literal["success", "exit"]
+    harmony_tab_visible: Literal[True] = True
+
+
 class HeartbeatAISuggestionResponse(BaseModel):
     match_id: int
     intent: str

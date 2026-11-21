@@ -50,7 +50,11 @@
   <view wx:if="{{loadingConvs || conversations.length > 0}}" class="chat-page">
     <view class="page-header">
       <text class="page-title">心动</text>
-      <text class="page-subtitle">{{conversations.length > 0 ? conversations.length + ' 位心动对象' : ''}}</text>
+      <text class="page-subtitle">{{conversations.length > 0 ? '心动中 · 结束后合拍会恢复' : ''}}</text>
+    </view>
+    <view wx:if="{{matchId}}" class="end-row">
+      <view class="end-btn" data-reason="success" bindtap="onEndHeartbeat">成功结束</view>
+      <view class="end-btn" data-reason="exit" bindtap="onEndHeartbeat">我退出</view>
     </view>
 
     <scroll-view scroll-x class="conv-scroll" enhanced show-scrollbar="{{false}}">

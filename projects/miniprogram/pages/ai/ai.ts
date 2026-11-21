@@ -7,7 +7,9 @@ import { bindKeyboardHeightChange, composerBottomInset, readWindowMetrics } from
 import {
   AI_TAB_LABELS,
   AI_TAB_MODES,
+  AI_TOP_TABS,
   ARCHIVE_DIMENSIONS,
+  ARCHIVE_PROBES,
   MODE_SYSTEM_PROMPTS,
   IDEAL_GF_PERSONALITY_TAGS,
   HA2_IDEAL_GF_STORAGE_KEY,
@@ -20,8 +22,8 @@ import {
   derivePlanIntroFromLocalProfile,
   OPENING_MESSAGES,
   PLAN_PAGE_TITLE,
+  archiveDepthFromMessages,
   archiveOpeningMessage,
-  archiveProgressPercent,
   buildArchiveSystemPrompt,
   defaultAITabMode,
   dimensionsFromCovered,
@@ -77,7 +79,7 @@ function hintForKind(kind: VoiceKind): string {
 Page({
   data: {
     aiMode: 'companion' as AITabMode,
-    modes: AI_TAB_MODES,
+    modes: AI_TOP_TABS,
     labels: labelsForGender(null),
     planTitle: PLAN_PAGE_TITLE,
     headerTitle: '助手陪伴',
@@ -97,6 +99,7 @@ Page({
     planBenefits: [] as string[],
     planDone: 0,
     idealGfTitle: idealPartnerCopy(null).pageTitle,
+    partnerLabel: `${idealPartnerCopy(null).companionLabel}陪伴`,
     idealGfTags: IDEAL_GF_PERSONALITY_TAGS,
     idealGfTagItems: IDEAL_GF_PERSONALITY_TAGS.map((name) => ({ name, on: false })) as Array<{
       name: string
@@ -121,7 +124,7 @@ Page({
     coverageTip: '',
     dimensions: dimensionsFromCovered([]) as DimensionView[],
     coveredCount: 0,
-    totalDims: ARCHIVE_DIMENSIONS.length,
+    totalDims: ARCHIVE_PROBES.length,
     progress: 0,
     keyboardHeight: 0,
     composerInset: 0,
@@ -131,6 +134,7 @@ Page({
   _voice: null as VoiceRecorder | null,
   _didDefault: false,
   _coveredKeys: [] as string[],
+  _probeIds: [] as string[],
   _coverageTipTimer: null as ReturnType<typeof setTimeout> | null,
   /** Listening: next transcript flush goes to reflection send. */
   _finishingUtterance: false,
@@ -347,10 +351,13 @@ Page({
 
   _refreshArchiveProgress(messages: Msg[]) {
     const coveredKeys = inferCoveredFromMessages(messages)
+    const depth = archiveDepthFromMessages(messages)
+    this._probeIds = depth.probeIds
     this.setData({
       dimensions: dimensionsFromCovered(coveredKeys),
-      coveredCount: coveredKeys.length,
-      progress: archiveProgressPercent(coveredKeys, messages.length),
+      coveredCount: depth.done,
+      totalDims: depth.total,
+      progress: depth.percent,
     })
   },
 
@@ -358,21 +365,15 @@ Page({
     const gender = store.get('user')?.gender
     const copy = idealPartnerCopy(gender)
     const headerTitle =
-      mode === 'archive'
-        ? '完善档案'
-        : mode === 'plan'
-          ? '提升计划'
-          : mode === 'ideal_girlfriend'
-            ? copy.pageTitle
-            : '助手陪伴'
+      mode === 'archive' ? '完善档案' : mode === 'plan' ? '提升计划' : '助手陪伴'
     const headerSub =
       mode === 'plan'
         ? PLAN_PAGE_TITLE
         : mode === 'ideal_girlfriend'
-          ? copy.pageTitle
+          ? `${copy.companionLabel}陪伴`
           : mode === 'archive'
             ? '围绕六个方面慢慢了解你'
-            : '文字 + 语音随时聊'
+            : 'AI 陪伴'
     const placeholder =
       mode === 'archive'
         ? '说说真实想法…'
@@ -388,6 +389,7 @@ Page({
       messages,
       labels: labelsForGender(gender),
       idealGfTitle: copy.pageTitle,
+      partnerLabel: `${copy.companionLabel}陪伴`,
     }
     if (mode === 'plan' && !this.data.planWhy) {
       const profile = (store.get('user')?.profile as Record<string, unknown> | undefined) || null
@@ -845,7 +847,11 @@ Page({
     const coveredKeys = mode === 'archive' ? inferCoveredFromMessages(history) : []
     let systemOverride: string | undefined
     if (mode === 'archive') {
-      systemOverride = buildArchiveSystemPrompt(user?.nickname || '', coveredKeys)
+      systemOverride = buildArchiveSystemPrompt(
+        user?.nickname || '',
+        coveredKeys,
+        this._probeIds || [],
+      )
     } else if (mode === 'companion') {
       systemOverride = buildCompanionSystemPrompt({
         archiveComplete: isArchiveCompleteFromProfile(user?.profile),

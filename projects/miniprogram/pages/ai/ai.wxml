@@ -11,12 +11,25 @@
     <view
       wx:for="{{modes}}"
       wx:key="*this"
-      class="mode {{aiMode === item ? 'on' : ''}}"
+      class="mode {{(item === 'companion' ? (aiMode === 'companion' || aiMode === 'ideal_girlfriend') : aiMode === item) ? 'on' : ''}}"
       data-mode="{{item}}"
       bindtap="switchMode"
     >
       <text class="mode-text">{{labels[item]}}</text>
     </view>
+  </view>
+
+  <view wx:if="{{aiMode === 'companion' || aiMode === 'ideal_girlfriend'}}" class="companion-fns">
+    <view
+      class="companion-fn {{aiMode === 'companion' ? 'on' : ''}}"
+      data-mode="companion"
+      bindtap="switchMode"
+    >AI 陪伴</view>
+    <view
+      class="companion-fn {{aiMode === 'ideal_girlfriend' ? 'on' : ''}}"
+      data-mode="ideal_girlfriend"
+      bindtap="switchMode"
+    >{{partnerLabel}}</view>
   </view>
 
   <view wx:if="{{aiMode === 'archive'}}" class="archive-progress card">

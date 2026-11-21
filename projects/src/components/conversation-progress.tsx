@@ -1,7 +1,6 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { Check } from "lucide-react";
 
 export interface Dimension {
   key: string;
@@ -42,23 +41,6 @@ export function ConversationProgress({
             style={{ width: `${progress}%` }}
           />
         </div>
-      </div>
-
-      {/* Dimension coverage — the progress itself, no extra intro copy */}
-      <div className="flex flex-wrap gap-x-3 gap-y-1">
-        {dimensions.map((dim) => (
-          <span
-            key={dim.key}
-            className={cn(
-              "flex items-center gap-1 text-[10px] transition-all duration-300",
-              dim.covered ? "text-[--accent-green]" : "text-[--text-muted]/50"
-            )}
-          >
-            {dim.covered && <Check className="h-2.5 w-2.5" />}
-            {dim.label}
-            {dim.covered && " ✓"}
-          </span>
-        ))}
       </div>
     </div>
   );

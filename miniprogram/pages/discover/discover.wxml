@@ -42,7 +42,7 @@
       </view>
     </view>
 
-    <!-- Archive: six facets + covered state (backend TOPIC_LABELS_ZH); extract CTA when ready -->
+    <!-- Archive progress: bar and count only. Facet names and pillar intro stay off this strip. -->
     <view wx:if="{{aiMode === 'archive'}}" class="archive-strip">
       <view class="archive-strip-row">
         <text class="archive-label">对话进度</text>
@@ -51,14 +51,6 @@
         </view>
         <text class="archive-label">{{coveredPercent}}% · {{coveredCount}}/{{archiveTotal}}</text>
       </view>
-      <view class="dim-row">
-        <text
-          wx:for="{{archiveDimensions}}"
-          wx:key="key"
-          class="dim-chip {{item.covered ? 'covered' : ''}}"
-        >{{item.covered ? '✓ ' : ''}}{{item.label}}</text>
-      </view>
-      <text class="archive-pillars">三支柱：自我画像 · 理想对象画像 · 婚恋优先级（六切面映射）</text>
       <view wx:if="{{archiveCanExtract}}" class="archive-strip-row">
         <text class="archive-label">档案已够提炼</text>
         <view class="extract-link" bindtap="onGoExtract">

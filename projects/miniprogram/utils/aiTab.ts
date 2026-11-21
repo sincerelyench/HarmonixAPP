@@ -136,7 +136,8 @@ export const ARCHIVE_DIMENSIONS: ArchiveDimension[] = [
 /**
  * Detail probes under the six facets. The bar is probes/total, not facets/6.
  * One substantial user reply credits at most one probe, so 100% takes many turns.
- * Facet chips still light when any probe in that facet is heard.
+ * Facet coverage is still computed for extract gating and the transient tip.
+ * Do not render facet names or a three-pillar intro under the progress bar.
  * Early「生成画像」stays on archiveCanExtract and does not wait for 100%.
  */
 export interface ArchiveProbe {
@@ -258,7 +259,7 @@ export function archiveDepthFromMessages(messages: Array<ArchiveMessageLike>): {
   return { probeIds, percent, done, total };
 }
 
-/** Facet chips: a facet lights when any of its detail probes has been heard. */
+/** Facets heard so far. Used for extract gating and the transient tip, not a standing checklist. */
 export function inferCoveredFromMessages(
   messages: Array<ArchiveMessageLike>,
 ): string[] {

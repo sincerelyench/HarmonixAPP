@@ -553,14 +553,6 @@ struct OnboardingView: View {
                         .frame(height: 6)
                 }
             }
-
-            let captured = allOnboardingTopics.filter { coveredTopics.contains($0) }
-            if !captured.isEmpty {
-                Text(captured.compactMap { onboardingTopicLabel($0) }.joined(separator: " · "))
-                    .font(.caption2)
-                    .foregroundStyle(HXColor.textTertiary)
-                    .lineLimit(2)
-            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -610,18 +602,6 @@ struct OnboardingView: View {
             .foregroundStyle(HXColor.textTertiary)
             .frame(maxWidth: .infinity, alignment: .center)
             .accessibilityLabel("隐私提示：对话仅你与助手 可见")
-    }
-
-    private func onboardingTopicLabel(_ topic: String) -> String? {
-        let labels = [
-            "work_identity": "工作与日常",
-            "relationship_vision": "理想关系",
-            "conflict_approach": "处理矛盾",
-            "lifestyle_values": "生活方式与价值观",
-            "family_timeline": "家庭与婚姻期待",
-            "self_awareness": "自我认识",
-        ]
-        return labels[topic]
     }
 
     private var syncBanner: some View {

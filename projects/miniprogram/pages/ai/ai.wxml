@@ -40,14 +40,6 @@
     <view class="progress-track">
       <view class="progress-fill" style="width: {{progress}}%;"></view>
     </view>
-    <view class="dim-row">
-      <text
-        wx:for="{{dimensions}}"
-        wx:key="key"
-        class="dim-chip {{item.covered ? 'covered' : ''}}"
-      >{{item.covered ? '✓ ' : ''}}{{item.label}}</text>
-    </view>
-    <text class="muted archive-pillars">三支柱：自我画像 · 理想对象画像 · 婚恋优先级（六切面映射，不打匹配分）</text>
   </view>
 
   <view wx:if="{{coverageTip}}" class="coverage-tip">

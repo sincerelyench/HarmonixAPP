@@ -66,11 +66,14 @@ final class VoiceModePolicyTests: XCTestCase {
     }
 
     func testListeningRecordDoesNotAutoSpeakOpening() {
-        XCTAssertNil(VoiceModePolicy.assistantOpeningMessage(mode: .listeningRecord, onboardingOpeningMessage: "任意值"))
+        XCTAssertEqual(
+            VoiceModePolicy.assistantOpeningMessage(mode: .listeningRecord, onboardingOpeningMessage: "任意值"),
+            "我在听。停一下我就接，你也可以随时开口。"
+        )
     }
 
     func testOnboardingWaitsForUserToFinishBeforeAssistantSpeech() {
-        XCTAssertTrue(VoiceModePolicy.waitsForUserToFinishBeforeAssistantSpeech(mode: .onboarding))
+        XCTAssertFalse(VoiceModePolicy.waitsForUserToFinishBeforeAssistantSpeech(mode: .onboarding))
         XCTAssertFalse(VoiceModePolicy.waitsForUserToFinishBeforeAssistantSpeech(mode: .companion))
         XCTAssertFalse(VoiceModePolicy.waitsForUserToFinishBeforeAssistantSpeech(mode: .listeningRecord))
     }
@@ -82,18 +85,15 @@ final class VoiceModePolicyTests: XCTestCase {
     }
 
     func testFinishedSpeakingControlOnlyInOnboardingListeningMode() {
-        XCTAssertTrue(VoiceModePolicy.showsFinishedSpeakingControl(mode: .onboarding))
+        XCTAssertFalse(VoiceModePolicy.showsFinishedSpeakingControl(mode: .onboarding))
         XCTAssertFalse(VoiceModePolicy.showsFinishedSpeakingControl(mode: .companion))
         XCTAssertFalse(VoiceModePolicy.showsFinishedSpeakingControl(mode: .listeningRecord))
     }
 
     func testOnboardingUsesLongerEndSmoothWindow() {
-        XCTAssertEqual(VoiceModePolicy.endSmoothWindowMs(mode: .onboarding), 1800)
-        XCTAssertEqual(VoiceModePolicy.endSmoothWindowMs(mode: .companion), 1200)
-        XCTAssertLessThan(
-            VoiceModePolicy.endSmoothWindowMs(mode: .companion),
-            VoiceModePolicy.endSmoothWindowMs(mode: .onboarding)
-        )
+        XCTAssertEqual(VoiceModePolicy.endSmoothWindowMs(mode: .onboarding), 700)
+        XCTAssertEqual(VoiceModePolicy.endSmoothWindowMs(mode: .companion), 700)
+        XCTAssertEqual(VoiceModePolicy.endSmoothWindowMs(mode: .listeningRecord), 700)
     }
 
 }

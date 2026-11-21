@@ -249,6 +249,8 @@ Page({
   },
 
   _voice: null as ReturnType<typeof createVoiceRecorder> | null,
+  _chatGen: 0,
+  _chatAbort: null as (() => void) | null,
   _summaryRaw: null as Record<string, unknown> | null,
   _voiceBubbleIndex: -1,
   _offKeyboard: null as (() => void) | null,
@@ -294,13 +296,19 @@ Page({
           this.setData({ liveCaption: show, recording: true })
           this._upsertVoiceBubble(show, { streaming: true })
         },
+        onSpeechStart: () => {
+          this._chatGen += 1
+          this._chatAbort?.()
+          this._chatAbort = null
+          if (this.data.loading) this.setData({ loading: false })
+        },
         onTranscript: (text) => {
-          this.setData({ recording: false, liveCaption: '' })
+          this.setData({ recording: true, liveCaption: text })
           void this._send(text, { reuseVoiceBubble: true })
         },
         onError: () => {
           this._dropEmptyVoiceBubble()
-          this.setData({ recording: false, liveCaption: '' })
+          if (!this._voice?.isRecording()) this.setData({ recording: false, liveCaption: '' })
         },
       })
     }
@@ -419,8 +427,9 @@ Page({
   },
 
   async _send(text: string, opts?: { reuseVoiceBubble?: boolean }) {
-    if (this.data.loading) return
     const trimmed = text.trim()
+    const gen = ++this._chatGen
+    this._chatAbort?.()
     if (!trimmed) return
 
     let next: Msg[]
@@ -466,7 +475,7 @@ Page({
 
     let assistant = ''
     try {
-      const { promise } = streamLlmChat(
+      const { promise, abort } = streamLlmChat(
         'archive',
         historyForPrompt,
         (chunk) => {
@@ -477,7 +486,9 @@ Page({
         },
         system,
       )
+      this._chatAbort = abort
       await promise
+      if (gen !== this._chatGen) return
       const copy = [...this.data.messages]
       copy[copy.length - 1] = {
         role: 'assistant',
@@ -487,6 +498,7 @@ Page({
       this.setData({ messages: copy })
       this._refreshProgress(this.data.messages)
     } catch (err) {
+      if (gen !== this._chatGen) return
       const detail =
         err instanceof Error && err.message
           ? err.message.slice(0, 80)
@@ -501,7 +513,10 @@ Page({
       }
       this.setData({ messages: copy })
     } finally {
-      this.setData({ loading: false })
+      if (gen === this._chatGen) {
+        this._chatAbort = null
+        this.setData({ loading: false })
+      }
     }
   },
 

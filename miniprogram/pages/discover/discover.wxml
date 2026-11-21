@@ -292,7 +292,7 @@
         <!-- Companion empty topics -->
         <view wx:if="{{aiMode === 'companion' && chatMessages.length === 0}}" class="empty-block">
           <text class="empty-title">把今天真实的状态说出来</text>
-          <text class="empty-sub">可以直接打字，或切到「对话」，按住跟我说，我会用声音回答。</text>
+          <text class="empty-sub">可以直接打字，或切到「对话」，我会用声音回答。</text>
           <view wx:if="{{topicsLoading}}" class="topics-skeleton">
             <view class="skeleton-row"></view>
             <view class="skeleton-row"></view>
@@ -373,13 +373,8 @@
         <view class="composer-icon-btn" bindtap="onLeaveTalk" aria-role="button" aria-label="改用文字">
           <text class="composer-kind">文字</text>
         </view>
-        <view
-          class="talk-hold {{talkPhase === 'listening' ? 'talk-hold--live' : ''}}"
-          bindtouchstart="onTalkStart"
-          bindtouchend="onTalkEnd"
-          bindtouchcancel="onTalkCancel"
-        >
-          <text>{{talkPhase === 'listening' ? '松开，我来回答' : talkPhase === 'thinking' ? '我在听你说完…' : talkPhase === 'speaking' ? '我在说…' : '按住，直接跟我说'}}</text>
+        <view class="talk-hold {{talkPhase === 'listening' ? 'talk-hold--live' : ''}}">
+          <text>{{talkPhase === 'speaking' ? '我在说，你也可以直接开口' : '正在听'}}</text>
         </view>
       </view>
     </block>

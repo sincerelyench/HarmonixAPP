@@ -91,6 +91,16 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
   const captionActiveRef = useRef(false);
   const voiceBubbleIdRef = useRef<number | null>(null);
   const continuous = mode === "onboarding" || mode === "listening_record";
+  const roomRef = useRef(false);
+  const vadRef = useRef({
+    opened: 0,
+    phase: "wait" as "wait" | "talk",
+    speech: 0,
+    silence: 0,
+    noise: 0.008,
+    busy: false,
+  });
+  const commitRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -211,9 +221,40 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
   const startListening = useCallback(async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      wavRef.current = await startWavSession(stream);
+      roomRef.current = true;
+      vadRef.current = { opened: performance.now(), phase: "wait", speech: 0, silence: 0, noise: 0.008, busy: false };
+      wavRef.current = await startWavSession(stream, (samples, sampleRate) => {
+        if (!roomRef.current || vadRef.current.busy) return;
+        let sum = 0;
+        for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+        const rms = Math.sqrt(sum / Math.max(1, samples.length));
+        const dt = (samples.length / sampleRate) * 1000;
+        const vad = vadRef.current;
+        if (vad.phase === "wait" && performance.now() - vad.opened < 400) return;
+        const talking = vad.phase === "talk";
+        if (!talking) vad.noise = vad.noise * 0.98 + rms * 0.02;
+        const floor = Math.max(0.018, vad.noise * 3);
+        if (!talking) {
+          if (rms >= floor) vad.speech += dt;
+          else vad.speech = 0;
+          if (vad.speech >= 260) {
+            vad.phase = "talk";
+            vad.silence = 0;
+          }
+          return;
+        }
+        if (rms >= floor) vad.silence = 0;
+        else vad.silence += dt;
+        if (vad.silence >= 680) {
+          vad.phase = "wait";
+          vad.speech = 0;
+          vad.silence = 0;
+          vad.busy = true;
+          commitRef.current();
+        }
+      });
       setStatus("listening");
-      setStatusHint(continuous ? "正在倾听…说完后点「我说完了」" : "正在录音…再次点击麦克风发送");
+      setStatusHint("正在听");
       startLiveCaption();
     } catch {
       setStatus("error");
@@ -242,11 +283,11 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
         } else if (mode === "onboarding") {
           setMessages([{ id: Date.now(), from: "ai", text: "你好，我们开始建立你的档案吧" }]);
         } else {
-          setMessages([{ id: Date.now(), from: "ai", text: "我在听。你可以慢慢说，说完点「我说完了」。" }]);
+          setMessages([{ id: Date.now(), from: "ai", text: "我在听。停一下我就接。" }]);
         }
         // 不默认开麦：仅用户点麦克风才开始聆听。
         setStatus("idle");
-        setStatusHint(continuous ? "点麦克风开始倾听，说完后点「我说完了」" : "点麦克风开始说话");
+        setStatusHint("点麦克风开始");
       } catch (err) {
         if (cancelled) return;
         setStatus("error");
@@ -282,7 +323,7 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
   }
 
   async function finishUtteranceAndReply() {
-    if (!sessionId || status === "transcribing" || status === "thinking" || status === "boot") return;
+    if (!sessionId || status === "boot") return;
     const session = wavRef.current;
     if (!session && continuous) return;
 
@@ -302,8 +343,9 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
     try {
       let text = "";
       if (session) {
-        wavRef.current = null;
-        const blob = await session.stop();
+        const keepOpen = roomRef.current;
+        const blob = keepOpen ? session.cutWav() : await session.stop();
+        if (!keepOpen) wavRef.current = null;
         text = await transcribe(blob);
       }
       if (!text && speechFallback) text = speechFallback;
@@ -312,7 +354,8 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
         setLiveCaption("");
         dropEmptyVoiceBubble();
         setStatus("idle");
-        setStatusHint(continuous ? "点麦克风继续说，说完后点「我说完了」" : "点麦克风再说一次");
+        setStatusHint("点麦克风开始");
+        vadRef.current.busy = false;
         return;
       }
 
@@ -343,8 +386,11 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
         ];
       });
       setLiveCaption("");
-      setStatus("thinking");
-      setStatusHint("助手正在回应…");
+      setStatus("listening");
+      setStatusHint("正在听");
+      vadRef.current.busy = false;
+      vadRef.current.phase = "wait";
+      vadRef.current.opened = performance.now();
 
       abortRef.current?.abort();
       abortRef.current = streamVoiceTextTurn(
@@ -367,8 +413,10 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
               };
             }),
           );
-          setStatus("idle");
-          setStatusHint(continuous ? "点麦克风继续说，说完后点「我说完了」" : "点麦克风继续说话");
+          setStatus(roomRef.current ? "listening" : "idle");
+          setStatusHint(roomRef.current ? "正在听" : "点麦克风开始");
+          vadRef.current.busy = false;
+          vadRef.current.opened = performance.now();
         },
         async (errMsg) => {
           setMessages((prev) =>
@@ -377,8 +425,9 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
             ),
           );
           pushToast("error", errMsg);
-          setStatus("idle");
-          setStatusHint(continuous ? "点麦克风继续说，说完后点「我说完了」" : "点麦克风再说一次");
+          setStatus(roomRef.current ? "listening" : "idle");
+          setStatusHint(roomRef.current ? "正在听" : "点麦克风开始");
+          vadRef.current.busy = false;
         },
         (meta) => {
           const next = meta.covered_topics ?? [];
@@ -404,22 +453,42 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
     } catch (err) {
       pushToast("error", err instanceof Error ? err.message : "语音处理失败");
       setLiveCaption("");
-      setStatus("idle");
-      setStatusHint(continuous ? "点麦克风继续说，说完后点「我说完了」" : "点麦克风再说一次");
+      setStatus(roomRef.current ? "listening" : "idle");
+      setStatusHint(roomRef.current ? "正在听" : "点麦克风开始");
+      vadRef.current.busy = false;
     }
   }
 
+  commitRef.current = () => {
+    void finishUtteranceAndReply();
+  };
+
+  async function endRoom() {
+    roomRef.current = false;
+    vadRef.current.busy = false;
+    stopLiveCaption();
+    try {
+      await wavRef.current?.stop();
+    } catch {
+      /* ignore */
+    }
+    wavRef.current = null;
+    setStatus("idle");
+    setStatusHint("点麦克风开始");
+  }
+
   async function toggleCompanionMic() {
-    if (status === "listening") {
-      await finishUtteranceAndReply();
+    if (roomRef.current) {
+      await endRoom();
       return;
     }
-    if (status === "idle" || status === "error") {
+    if (status === "idle" || status === "error" || status === "listening") {
       await startListening();
     }
   }
 
   async function handleClose() {
+    roomRef.current = false;
     abortRef.current?.abort();
     stopLiveCaption();
     try {
@@ -498,36 +567,28 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
 
       <div className="px-5 pb-8 pt-4 flex flex-col items-center gap-4">
         {continuous ? (
-          <>
-            <button
-              type="button"
-              disabled={status === "boot" || status === "transcribing" || status === "thinking" || status === "listening"}
-              onClick={() => void startListening()}
-              className="w-20 h-20 rounded-full flex items-center justify-center text-white text-2xl disabled:opacity-40"
-              style={{
-                background:
-                  status === "listening"
-                    ? "radial-gradient(circle, #C4786B 0%, #8B3A3A 100%)"
-                    : "rgba(255,255,255,0.15)",
-                animation: status === "listening" ? "pulseOrb 1.4s ease-in-out infinite" : undefined,
-              }}
-              aria-label="麦克风"
-            >
-              🎙
-            </button>
-            <button
-              type="button"
-              disabled={status !== "listening"}
-              onClick={() => void finishUtteranceAndReply()}
-              className="w-full max-w-xs py-3 rounded-2xl text-sm font-semibold text-white disabled:opacity-40"
-              style={{ background: "linear-gradient(135deg, #C4786B, #8B3A3A)" }}
-            >
-              我说完了
-            </button>
-            <p className="text-[11px] text-slate-500 text-center">
-              点麦克风开始；「我说完了」后助手会总结反馈，不会退出倾听
-            </p>
-          </>
+          <button
+            type="button"
+            disabled={status === "boot"}
+            onClick={() => {
+              if (roomRef.current) {
+                void endRoom();
+                return;
+              }
+              void startListening();
+            }}
+            className="w-20 h-20 rounded-full flex items-center justify-center text-white text-2xl disabled:opacity-40"
+            style={{
+              background:
+                status === "listening"
+                  ? "radial-gradient(circle, #C4786B 0%, #8B3A3A 100%)"
+                  : "rgba(255,255,255,0.15)",
+              animation: status === "listening" ? "pulseOrb 1.4s ease-in-out infinite" : undefined,
+            }}
+            aria-label={status === "listening" ? "结束语音" : "麦克风"}
+          >
+            🎙
+          </button>
         ) : (
           <button
             type="button"

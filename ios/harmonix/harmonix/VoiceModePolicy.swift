@@ -32,9 +32,10 @@ enum VoiceModePolicy {
         }
     }
 
-    /// 倾听 / 倾听记录：等用户点「我说完了」再回复，避免短暂停顿就被抢话。
+    /// A pause is enough. The assistant answers, and the user can talk over it.
     static func waitsForUserToFinishBeforeAssistantSpeech(mode: VoiceChatView.Mode) -> Bool {
-        mode == .onboarding || mode == .listeningRecord
+        _ = mode
+        return false
     }
 
     /// Continuous always-on capture — no push-to-talk mic affordance in the composer.
@@ -47,22 +48,16 @@ enum VoiceModePolicy {
         }
     }
 
-    /// 「我说完了」 ends the current user utterance so AI can continue guiding;
-    /// it must not dismiss the voice session.
+    /// The room stays open after a phrase. No extra "I'm done" button.
     static func showsFinishedSpeakingControl(mode: VoiceChatView.Mode) -> Bool {
-        waitsForUserToFinishBeforeAssistantSpeech(mode: mode)
+        _ = mode
+        return false
     }
 
-    /// Doubao ASR end-pointing silence window (ms). Higher = wait longer after pauses.
+    /// Doubao ASR end-pointing silence window (ms). A short pause sends the phrase.
     static func endSmoothWindowMs(mode: VoiceChatView.Mode) -> Int {
-        switch mode {
-        case .onboarding:
-            return 1800
-        case .companion:
-            return 1200
-        case .listeningRecord:
-            return 800
-        }
+        _ = mode
+        return 700
     }
 
     /// - Parameter archiveCollectionPending: when true, companion/listening open with
@@ -83,9 +78,9 @@ enum VoiceModePolicy {
             return opening.isEmpty ? "你好，我们开始建立你的档案吧" : opening
         case .listeningRecord:
             if archiveCollectionPending {
-                return "我在听。你可以慢慢说说对关系的期待、择偶或感情里的事；说完点「我说完了」，我会帮你整理并反馈。"
+                return "我在听。你可以慢慢说说对关系的期待、择偶或感情里的事。停一下我就接，你也可以随时开口。"
             }
-            return "我在听。你可以慢慢说，说完点「我说完了」，我会帮你整理并反馈。"
+            return "我在听。停一下我就接，你也可以随时开口。"
         }
     }
 }

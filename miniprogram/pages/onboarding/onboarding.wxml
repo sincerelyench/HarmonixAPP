@@ -20,7 +20,7 @@
       <!-- Guidance banner — shown before first user message (welcome can explain facets) -->
       <view wx:if="{{!sessionLoading && messages.length <= 1}}" class="guidance-banner">
         <text class="guidance-icon">👂</text>
-        <text class="guidance-text">我们会了解六个方面，帮你看清真实需求。可以直接打字，或切到「对话」按住说，我会用声音回答。每次只聊一点，不会催促、不会打分。</text>
+        <text class="guidance-text">我们会了解六个方面，帮你看清真实需求。可以直接打字，或切到「对话」，我会用声音回答。每次只聊一点，不会催促、不会打分。</text>
         <view class="dim-row">
           <text
             wx:for="{{dimensions}}"
@@ -153,13 +153,8 @@
     <view class="voice-btn" bindtap="onLeaveTalk" aria-role="button" aria-label="改用文字">
       <text class="kind-label">文字</text>
     </view>
-    <view
-      class="talk-hold {{talkPhase === 'listening' ? 'talk-hold--live' : ''}}"
-      bindtouchstart="onTalkStart"
-      bindtouchend="onTalkEnd"
-      bindtouchcancel="onTalkCancel"
-    >
-      <text>{{talkPhase === 'listening' ? '松开，我来回答' : talkPhase === 'thinking' ? '我在听你说完…' : talkPhase === 'speaking' ? '我在说…' : '按住，直接跟我说'}}</text>
+    <view class="talk-hold {{talkPhase === 'listening' ? 'talk-hold--live' : ''}}">
+      <text>{{talkPhase === 'speaking' ? '我在说，你也可以直接开口' : '正在听'}}</text>
     </view>
   </view>
 </view>

@@ -26,7 +26,7 @@ import { showError, showSuccess } from '../../utils/toast'
 import { logger } from '../../utils/logger'
 import { speechToTextFromFile } from '../../api/ai'
 import { normalizeAsrTranscript } from '../../utils/asrText'
-import { recordOneTake } from '../../utils/talkRecorder'
+import { createDuplexTalk, type DuplexTalk } from '../../utils/duplexTalk'
 import { playReply, stopSpeaking } from '../../utils/speak'
 import { speakerForUserGender } from '../../utils/ttsSpeaker'
 
@@ -114,7 +114,7 @@ Page({
   _streamingMsgId: null as number | null,
   // Cursor blink interval handle
   _cursorInterval: null as ReturnType<typeof setInterval> | null,
-  _talkTake: null as ReturnType<typeof recordOneTake> | null,
+  _talk: null as DuplexTalk | null,
   _speakReply: false,
   _extractionTimers: [] as ReturnType<typeof setTimeout>[],
   _coverageTipTimer: null as ReturnType<typeof setTimeout> | null,
@@ -137,7 +137,7 @@ Page({
     this._abortStream()
     this._stopCursor()
     this._clearExtractionTimers()
-    try { this._talkTake?.cancel() } catch { /* ignore */ }
+    this._talk?.stop()
     stopSpeaking()
   },
 
@@ -248,65 +248,50 @@ Page({
     this._sendMessage(text)
   },
 
-  onEnterTalk() {
-    if (this.data.isStreaming || this.data.extracting) return
-    stopSpeaking()
-    this.setData({ inputKind: 'talk', talkPhase: 'idle', draft: '' })
-  },
-
-  onLeaveTalk() {
-    try { this._talkTake?.cancel() } catch { /* ignore */ }
-    this._talkTake = null
-    stopSpeaking()
-    this._speakReply = false
-    this.setData({ inputKind: 'text', talkPhase: 'idle' })
-  },
-
-  onTalkStart() {
-    if (this.data.isStreaming || this.data.extracting || this.data.sessionLoading) return
-    if (this.data.talkPhase === 'thinking' || this.data.talkPhase === 'speaking') return
-    stopSpeaking()
-    const take = recordOneTake()
-    this._talkTake = take
-    this.setData({ talkPhase: 'listening' })
-    try {
-      take.start()
-    } catch {
-      this._talkTake = null
-      this.setData({ talkPhase: 'idle' })
-      showError('需要麦克风才能对话')
-    }
-  },
-
-  onTalkEnd() {
-    const take = this._talkTake
-    if (!take || this.data.talkPhase !== 'listening') return
-    this._talkTake = null
-    this.setData({ talkPhase: 'thinking' })
-    void take.stop().then(async (path) => {
-      try {
-        const heard = normalizeAsrTranscript(await speechToTextFromFile(path))
-        if (!heard) {
-          showError('没有听清，再按住说一次')
-          this.setData({ talkPhase: 'idle' })
-          return
-        }
-        this._speakReply = true
-        this._sendMessage(heard)
-      } catch (err) {
-        showError(err instanceof Error ? err.message : '没有听清，再按住说一次')
-        this.setData({ talkPhase: 'idle' })
-      }
-    }).catch((err: Error) => {
-      showError(err.message || '没有录到声音')
-      this.setData({ talkPhase: 'idle' })
+  _ensureTalk() {
+    if (this._talk) return
+    this._talk = createDuplexTalk({
+      onSpeechStart: () => {
+        stopSpeaking()
+        this._abortStream()
+        this._talk?.setAssistantSpeaking(false)
+        this.setData({ isStreaming: false, talkPhase: 'listening' })
+      },
+      onUtterance: (path) => {
+        void speechToTextFromFile(path, 'wav')
+          .then((heard) => {
+            const text = normalizeAsrTranscript(heard)
+            if (!text || this.data.inputKind !== 'talk') return
+            this._speakReply = true
+            this._sendMessage(text)
+          })
+          .catch((err: Error) => {
+            const message = err.message || ''
+            if (message.includes('未识别') || message.includes('没有')) return
+            showError(message || '没有听清')
+          })
+      },
+      onError: (message) => {
+        showError(message)
+        this.setData({ inputKind: 'text', talkPhase: 'idle' })
+      },
     })
   },
 
-  onTalkCancel() {
-    try { this._talkTake?.cancel() } catch { /* ignore */ }
-    this._talkTake = null
-    if (this.data.talkPhase === 'listening') this.setData({ talkPhase: 'idle' })
+  onEnterTalk() {
+    if (this.data.extracting) return
+    stopSpeaking()
+    this.setData({ inputKind: 'talk', talkPhase: 'listening', draft: '' })
+    this._ensureTalk()
+    this._talk?.setAssistantSpeaking(false)
+    this._talk?.start()
+  },
+
+  onLeaveTalk() {
+    this._talk?.stop()
+    stopSpeaking()
+    this._speakReply = false
+    this.setData({ inputKind: 'text', talkPhase: 'idle' })
   },
 
   _sendMessage(text: string) {
@@ -390,18 +375,18 @@ Page({
 
   async _playAssistant(text: string) {
     if (!text.trim()) {
-      this.setData({ talkPhase: 'idle' })
+      if (this.data.inputKind === 'talk') this.setData({ talkPhase: 'listening' })
       return
     }
+    this._talk?.setAssistantSpeaking(true)
     this.setData({ talkPhase: 'speaking' })
     try {
       await playReply(text, speakerForUserGender(null))
     } catch (err) {
       showError(err instanceof Error ? err.message : '这次没能发出声音，文字已经在上面')
     } finally {
-      if (this.data.inputKind === 'talk' && this.data.talkPhase === 'speaking') {
-        this.setData({ talkPhase: 'idle' })
-      }
+      this._talk?.setAssistantSpeaking(false)
+      if (this.data.inputKind === 'talk') this.setData({ talkPhase: 'listening' })
     }
   },
 

@@ -37,6 +37,10 @@ struct UnifiedChatView: View {
     /// Global interaction style under the composer — matches ha2 mini (陪聊 | 倾听).
     @State private var voiceKind: ComposerVoiceKind = .companion
     @State private var isRecording = false
+    /// Mic stays open after the first tap until the user taps it again.
+    @State private var handsFree = false
+    /// Bumps when the user talks over an in-flight reply.
+    @State private var voiceEpoch = 0
     @State private var isTranscribing = false
     @State private var pendingListenText = ""
     @State private var listeningSessionID: String?
@@ -69,7 +73,7 @@ struct UnifiedChatView: View {
             case .companion:
                 return "陪聊：文字或语音都行；说完一轮会立刻回复"
             case .listening:
-                return "倾听：文字或语音都行；说完点「我说完了」再总结反馈"
+                return "倾听：文字或语音都行；停一下就总结，你也可以随时开口"
             }
         }
     }
@@ -817,7 +821,7 @@ struct UnifiedChatView: View {
             if activeSessionMode == "onboarding" || activeSessionMode == "listening_record" {
                 return "发新消息会开始新的陪伴对话…"
             }
-            return voiceKind == .listening ? "慢慢说，说完点「我说完了」…" : "把你现在最真实的想法发给我…"
+            return voiceKind == .listening ? "慢慢说，停一下我就接…" : "把你现在最真实的想法发给我…"
         case .plan, .idealGirlfriend:
             return ""
         }
@@ -975,10 +979,11 @@ struct UnifiedChatView: View {
     /// Prefer SAUC streaming ASR (live partials in bubble); fall back to file ASR if bootstrap fails.
     private func toggleMic() async {
         if isRecording {
+            handsFree = false
             await stopMicAndHandleTranscript()
             return
         }
-        guard !isStreaming, !isTranscribing else { return }
+        handsFree = true
 
         let granted = await streamingAudioCapture.requestPermission()
         guard granted else {
@@ -1108,12 +1113,22 @@ struct UnifiedChatView: View {
         case let .partial(text):
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
+            if handsFree, isStreaming {
+                voiceEpoch += 1
+                isStreaming = false
+            }
             liveTakePartialText = trimmed
             refreshLiveUserBubbleFromTake(streaming: true)
 
         case let .final(text):
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
+            if handsFree {
+                liveTakeFinalText = ""
+                liveTakePartialText = ""
+                await deliverHeardPhrase(trimmed)
+                return
+            }
             if liveTakeFinalText.isEmpty {
                 liveTakeFinalText = trimmed
             } else if !liveTakeFinalText.contains(trimmed) {
@@ -1390,12 +1405,32 @@ struct UnifiedChatView: View {
         }
     }
 
+    private func deliverHeardPhrase(_ text: String) async {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if isStreaming {
+            voiceEpoch += 1
+            isStreaming = false
+        }
+        if voiceKind == .listening {
+            finalizeLiveUserBubble(text: trimmed)
+            await sendListeningReflection(trimmed)
+        } else {
+            finalizeLiveUserBubble(text: trimmed)
+            await sendMessage(text: trimmed, alreadyAppendedUser: true)
+        }
+        if handsFree, voiceKind != .listening {
+            ensureLiveUserBubble(placeholder: "正在聆听…")
+        }
+    }
+
     private func sendMessage(text: String, alreadyAppendedUser: Bool) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isStreaming else { return }
 
         inputFocused = false
         isStreaming = true
+        let epoch = voiceEpoch
         if alreadyAppendedUser {
             if let idx = messages.lastIndex(where: { $0.role == "user" }) {
                 messages[idx].content = trimmed
@@ -1420,6 +1455,7 @@ struct UnifiedChatView: View {
             }
 
             for try await event in stream {
+                if epoch != voiceEpoch { return }
                 switch event {
                 case let .delta(chunk):
                     appendAssistantChunk(chunk)
@@ -1432,6 +1468,7 @@ struct UnifiedChatView: View {
                     finishStreamingMessage()
                 }
             }
+            if epoch != voiceEpoch { return }
             finishStreamingMessage()
             if aiMode == .companion {
                 await reloadCurrentSessionIfPossible()
@@ -1442,6 +1479,7 @@ struct UnifiedChatView: View {
                 }
             }
         } catch {
+            if epoch != voiceEpoch { return }
             replaceStreamingAssistant(with: "助手暂时不可用，请稍后重试")
             finishStreamingMessage()
             store.errorMessage = error.localizedDescription
@@ -1455,6 +1493,7 @@ struct UnifiedChatView: View {
 
         inputFocused = false
         isStreaming = true
+        let epoch = voiceEpoch
         pendingListenText = ""
         finalizeLiveUserBubble(text: trimmed)
         messages.append(ChatMessage(role: "assistant", content: "", streaming: true))
@@ -1480,6 +1519,7 @@ struct UnifiedChatView: View {
             )
 
             for try await envelope in stream {
+                if epoch != voiceEpoch { return }
                 switch envelope.type {
                 case "delta":
                     if let chunk = envelope.text, !chunk.isEmpty {
@@ -1508,6 +1548,7 @@ struct UnifiedChatView: View {
                     break
                 }
             }
+            if epoch != voiceEpoch { return }
             finishStreamingMessage()
             if let last = messages.last, last.role == "assistant",
                last.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -1523,6 +1564,7 @@ struct UnifiedChatView: View {
                 await refreshSessionChips()
             }
         } catch {
+            if epoch != voiceEpoch { return }
             replaceStreamingAssistant(with: "这一轮没听清，可以再说一次。")
             finishStreamingMessage()
             store.errorMessage = error.localizedDescription

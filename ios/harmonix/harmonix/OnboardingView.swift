@@ -86,6 +86,11 @@ struct OnboardingView: View {
     @State private var draft = ""
     @State private var isStreaming = false
     @State private var isRecording = false
+    @State private var handsFree = false
+    @State private var vadSpeechMs: Double = 0
+    @State private var vadSilenceMs: Double = 0
+    @State private var vadTalking = false
+    @State private var vadBusy = false
     @State private var isTranscribing = false
     @State private var isExtracting = false
     @State private var extractionStage: ExtractionStage = .collecting
@@ -1074,11 +1079,18 @@ struct OnboardingView: View {
     }
 
     private func toggleRecording() async {
-        if isRecording {
-            await stopRecordingAndTranscribe(autoSend: false)
-        } else {
-            await startRecordingIfPossible()
+        if handsFree {
+            handsFree = false
+            if isRecording {
+                await stopRecordingAndTranscribe(autoSend: true)
+            }
+            return
         }
+        handsFree = true
+        vadSpeechMs = 0
+        vadSilenceMs = 0
+        vadTalking = false
+        await startRecordingIfPossible()
     }
 
     private func ensureLiveUserBubble(placeholder: String = "正在聆听…") {
@@ -1111,7 +1123,8 @@ struct OnboardingView: View {
     }
 
     private func startRecordingIfPossible() async {
-        guard !isStreaming && !isTranscribing else { return }
+        guard handsFree || (!isStreaming && !isTranscribing) else { return }
+        guard !isTranscribing else { return }
         let granted = await store.speechService.requestPermission()
         guard granted else {
             store.errorMessage = "未获得麦克风权限"
@@ -1155,6 +1168,42 @@ struct OnboardingView: View {
 
     private func refreshRecordingMeter() {
         waveformPhase += 0.35
+
+        if handsFree && isRecording && !vadBusy {
+            let power = store.speechService.currentAveragePower()
+            let rms = pow(10, Double(power) / 20)
+            let loud = isStreaming
+            let level = loud ? 0.06 : 0.02
+            if rms >= level {
+                vadSpeechMs += 80
+                if vadTalking { vadSilenceMs = 0 }
+            } else if vadTalking {
+                vadSilenceMs += 80
+            } else {
+                vadSpeechMs = 0
+            }
+            let minSpeech = loud ? 420.0 : 260.0
+            if !vadTalking && vadSpeechMs >= minSpeech {
+                vadTalking = true
+                vadSilenceMs = 0
+                if isStreaming {
+                    interruptCurrentStream()
+                }
+            }
+            if vadTalking && vadSilenceMs >= 700 {
+                vadBusy = true
+                vadTalking = false
+                vadSpeechMs = 0
+                vadSilenceMs = 0
+                Task {
+                    await stopRecordingAndTranscribe(autoSend: true)
+                    if handsFree {
+                        await startRecordingIfPossible()
+                    }
+                    vadBusy = false
+                }
+            }
+        }
 
         if isRecording {
             let power = store.speechService.currentAveragePower()

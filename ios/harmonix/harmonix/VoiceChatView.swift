@@ -2304,7 +2304,6 @@ struct VoiceChatView: View {
         case let .final(text):
             let trimmed = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }
-            // Accumulate until explicit「我说完了」— do not auto-commit or auto-reply on silence.
             if listeningUtteranceBuffer.isEmpty {
                 listeningUtteranceBuffer = trimmed
             } else if !listeningUtteranceBuffer.contains(trimmed) {
@@ -2317,6 +2316,9 @@ struct VoiceChatView: View {
             outputLevel = 0
             voiceState = streamingConnected ? .listening : .idle
             applyOrbEvent(streamingConnected ? .userListening : .reset)
+            if !VoiceModePolicy.waitsForUserToFinishBeforeAssistantSpeech(mode: mode) {
+                await finishListeningRecordUtterance()
+            }
 
         case .completed:
             voiceState = streamingConnected ? .listening : .idle
@@ -3255,7 +3257,7 @@ struct VoiceChatView: View {
         return """
         你是合拍语音倾听助手。用户的婚恋画像尚未建立完成。
         本阶段必须专注婚恋与亲密关系：关系期待、择偶、情感、矛盾处理、家庭规划等；禁止无关闲聊。
-        等用户点「我说完了」后再回复：概括要点、表达理解加深，并轻轻引导补齐尚未了解的婚恋档案方面。
+        用户停顿后就回复：概括要点、表达理解加深，并轻轻引导补齐尚未了解的婚恋档案方面。用户随时可以开口打断你。
 
         【建档大纲（绝对不要念出来）】
         1. work_identity — 工作与日常
@@ -3283,7 +3285,7 @@ struct VoiceChatView: View {
     /// Listening voice system role when matching archive is already complete.
     private func buildListeningDailySystemRole(memorySummary: String) -> String {
         return """
-        你是合拍语音倾听助手。等用户点「我说完了」后再回复。
+        你是合拍语音倾听助手。用户停顿后就回复，用户也可以随时开口打断你。
 
         【用户记忆】
         \(memorySummary)

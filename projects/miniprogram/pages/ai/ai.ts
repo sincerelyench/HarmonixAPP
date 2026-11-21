@@ -126,6 +126,8 @@ Page({
   },
 
   _voice: null as VoiceRecorder | null,
+  _chatGen: 0,
+  _chatAbort: null as (() => void) | null,
   _didDefault: false,
   _coveredKeys: [] as string[],
   _coverageTipTimer: null as ReturnType<typeof setTimeout> | null,
@@ -215,28 +217,25 @@ Page({
           this.setData({ liveCaption: show, recording: true })
           this._upsertVoiceBubble(show)
         },
+        onSpeechStart: () => {
+          this._chatGen += 1
+          this._chatAbort?.()
+          this._chatAbort = null
+          if (this.data.loading) this.setData({ loading: false })
+        },
         onTranscript: (text) => {
-          this.setData({ recording: false })
+          this.setData({ recording: true, liveCaption: text })
           if (this.data.voiceKind === 'listening') {
-            const prev = (this.data.pendingListenText || '').trim()
-            const merged = prev ? `${prev}${text}` : text
-            this.setData({
-              pendingListenText: merged,
-              liveCaption: merged,
-            })
-            this._upsertVoiceBubble(merged, { streaming: true })
-            if (this._finishingUtterance) {
-              this._finishingUtterance = false
-              void this._sendListening(merged)
-            }
+            this._upsertVoiceBubble(text, { streaming: false })
+            void this._sendListening(text)
             return
           }
-          this.setData({ pendingListenText: '', liveCaption: text })
+          this.setData({ pendingListenText: '' })
           this._upsertVoiceBubble(text, { streaming: false })
           void this._send(text, { reuseVoiceBubble: true })
         },
         onError: () => {
-          this.setData({ recording: false })
+          if (!this._voice?.isRecording()) this.setData({ recording: false })
           this._dropEmptyVoiceBubble()
           if (this._finishingUtterance) {
             this._finishingUtterance = false
@@ -721,7 +720,9 @@ Page({
   },
 
   async _send(text: string, opts?: { reuseVoiceBubble?: boolean }) {
-    if (this.data.loading || !text.trim()) return
+    if (!text.trim()) return
+    const gen = ++this._chatGen
+    this._chatAbort?.()
     const mode = this.data.aiMode
     const byMode = { ...this.data.messagesByMode }
     let list = [...byMode[mode]]
@@ -792,7 +793,7 @@ Page({
 
     let assistant = ''
     try {
-      const { promise } = streamLlmChat(
+      const { promise, abort } = streamLlmChat(
         mode,
         history.map((m) => ({ role: m.role, content: m.content })),
         (chunk) => {
@@ -805,7 +806,9 @@ Page({
         },
         systemOverride,
       )
+      this._chatAbort = abort
       await promise
+      if (gen !== this._chatGen) return
       if (!assistant) {
         const copy = { ...this.data.messagesByMode }
         const list = [...copy[mode]]
@@ -815,6 +818,7 @@ Page({
       }
       if (mode === 'archive') this._refreshArchiveProgress(this.data.messagesByMode.archive)
     } catch (err) {
+      if (gen !== this._chatGen) return
       const detail =
         err instanceof Error && err.message ? err.message.slice(0, 80) : ''
       const copy = { ...this.data.messagesByMode }
@@ -828,15 +832,18 @@ Page({
       copy[mode] = list
       this.setData({ messagesByMode: copy, messages: list })
     } finally {
-      this.setData({ loading: false })
+      if (gen === this._chatGen) {
+        this._chatAbort = null
+        this.setData({ loading: false })
+      }
     }
   },
 
   /** 倾听模式：总结反馈，写入当前 AI Tab 主对话。 */
   async _sendListening(text: string) {
     if (this.data.voiceKind !== 'listening' || !text.trim()) return
-    if (this.data.loading) return
-    this._stopVoiceQuiet()
+    const gen = ++this._chatGen
+    this._chatAbort?.()
 
     const mode = this.data.aiMode
     const byMode = { ...this.data.messagesByMode }
@@ -882,7 +889,7 @@ Page({
 
     let assistant = ''
     try {
-      const { promise } = streamLlmChat(
+      const { promise, abort } = streamLlmChat(
         mode === 'plan' ? 'companion' : mode,
         history.map((m) => ({ role: m.role, content: m.content })),
         (chunk) => {
@@ -895,7 +902,9 @@ Page({
         },
         system || MODE_SYSTEM_PROMPTS.companion,
       )
+      this._chatAbort = abort
       await promise
+      if (gen !== this._chatGen) return
       if (!assistant) {
         const copy = { ...this.data.messagesByMode }
         const list = [...copy[mode]]
@@ -905,13 +914,17 @@ Page({
       }
       if (mode === 'archive') this._refreshArchiveProgress(this.data.messagesByMode.archive)
     } catch {
+      if (gen !== this._chatGen) return
       const copy = { ...this.data.messagesByMode }
       const list = [...copy[mode]]
       list[list.length - 1] = { role: 'assistant', content: '这一轮没听清，可以再说一次。' }
       copy[mode] = list
       this.setData({ messagesByMode: copy, messages: list })
     } finally {
-      this.setData({ loading: false, pendingListenText: '' })
+      if (gen === this._chatGen) {
+        this._chatAbort = null
+        this.setData({ loading: false, pendingListenText: '' })
+      }
     }
   },
 })

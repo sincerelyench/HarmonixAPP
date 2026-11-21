@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { harmonyTabVisible } from "@/lib/harmony-rules";
 import { BottomNav, fetchHasMutualContact } from "@/components/bottom-nav";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
+import { offerFromRejectionReason } from "@/lib/plan-offer";
 import { cn } from "@/lib/utils";
 import { FEEDBACK_TAG_OPTIONS } from "@/lib/match-inbound";
 import { scoreKeyLabel, matchStatusLabel } from "@/lib/display-labels";
@@ -51,6 +52,7 @@ type ExpressedRow = {
   other_confirmed: boolean;
   other_declined: boolean;
   seen_by_other: boolean;
+  rejection_reason?: string | null;
   wait_deadline?: string | null;
   profile: MatchProfile & { nickname: string };
 };
@@ -140,6 +142,11 @@ export default function MatchPage() {
   const [feedbackText, setFeedbackText] = useState("");
   const [feedbackSelected, setFeedbackSelected] = useState<Set<string>>(new Set());
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [declineTarget, setDeclineTarget] = useState<{ matchId: string; name: string } | null>(
+    null,
+  );
+  const [declineReason, setDeclineReason] = useState("");
+  const savedRejectionRef = useRef<string | null>(null);
 
   // preferences sheet
   const [prefsLoading, setPrefsLoading] = useState(false);
@@ -179,6 +186,21 @@ export default function MatchPage() {
   );
 
   const expressedCount = expressedApi.length + expressedFallback.length;
+
+  useEffect(() => {
+    for (const item of expressedApi) {
+      const offer = offerFromRejectionReason(item.rejection_reason || "");
+      if (!offer || savedRejectionRef.current === offer.focus) continue;
+      savedRejectionRef.current = offer.focus;
+      void fetch(apiPath("/api/profile"), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile: { plan_offer: offer } }),
+      }).catch(() => undefined);
+      break;
+    }
+  }, [expressedApi]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -355,7 +377,7 @@ export default function MatchPage() {
     }
   };
 
-  const declineReceived = async (matchId: string) => {
+  const declineReceived = async (matchId: string, reason: string) => {
     if (pendingDecline.has(matchId)) return;
     setPendingDecline((s) => new Set(s).add(matchId));
     try {
@@ -363,7 +385,11 @@ export default function MatchPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ matchId, action: "decline" }),
+        body: JSON.stringify({
+          matchId,
+          action: "decline",
+          reason: reason.trim() || null,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
@@ -602,6 +628,7 @@ export default function MatchPage() {
                     meta={metaLine(item.profile)}
                     score={item.score}
                     reason={item.ai_reason_text}
+                    rejectionReason={item.rejection_reason || null}
                     stateLabel={
                       item.other_declined
                         ? "已婉拒"
@@ -624,6 +651,7 @@ export default function MatchPage() {
                     meta={metaLine(row.profile)}
                     score={row.score}
                     reason={row.ai_reason_text || null}
+                    rejectionReason={null}
                     stateLabel="等待回应"
                     seen={false}
                     deadline={deadlineLine(row.wait_deadline)}
@@ -656,7 +684,13 @@ export default function MatchPage() {
                   onDecision={() =>
                     router.push(`/match/candidate/${item.requester_user_id}`)
                   }
-                  onDecline={() => void declineReceived(item.match_id)}
+                  onDecline={() => {
+                    setDeclineReason("");
+                    setDeclineTarget({
+                      matchId: item.match_id,
+                      name: item.profile.nickname,
+                    });
+                  }}
                 />
               ))
             )}
@@ -672,6 +706,45 @@ export default function MatchPage() {
       {toast ? (
         <div className="fixed bottom-28 left-1/2 z-[70] -translate-x-1/2 rounded-full bg-white/90 px-4 py-2 text-sm text-[--bg-deep] shadow-lg">
           {toast}
+        </div>
+      ) : null}
+
+      {declineTarget ? (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/55 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-t-3xl border-t border-white/10 bg-[--bg-deep] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+            <h2 className="font-serif text-xl text-[--text-main]">婉拒 {declineTarget.name}</h2>
+            <p className="mt-2 text-xs text-[--text-muted]">
+              可以留一句原因。对方会看到这句话。只有理由里有可以练习的相处方式时，对方的提升计划才会出现。距离、年龄或单纯不合适不会出现。
+            </p>
+            <textarea
+              value={declineReason}
+              onChange={(e) => setDeclineReason(e.target.value)}
+              placeholder="例如：聊天时感觉不太会接话"
+              rows={3}
+              className="mt-4 w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-[--text-main] outline-none placeholder:text-[--text-muted]"
+            />
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                className="flex-1 rounded-xl border border-white/10 py-2 text-sm text-[--text-muted]"
+                onClick={() => setDeclineTarget(null)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="flex-1 rounded-xl bg-[--accent-warm] py-2 text-sm font-semibold text-[--bg-deep]"
+                onClick={() => {
+                  const id = declineTarget.matchId;
+                  const text = declineReason;
+                  setDeclineTarget(null);
+                  void declineReceived(id, text);
+                }}
+              >
+                确认婉拒
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
 
@@ -1149,6 +1222,7 @@ function ExpressedCard({
   meta,
   score,
   reason,
+  rejectionReason,
   stateLabel,
   seen,
   deadline,
@@ -1159,6 +1233,7 @@ function ExpressedCard({
   meta: string;
   score: number | null;
   reason: string | null;
+  rejectionReason: string | null;
   stateLabel: string;
   seen: boolean;
   deadline: { text: string; urgent: boolean } | null;
@@ -1178,6 +1253,9 @@ function ExpressedCard({
         {score != null ? `匹配 ${scoreText(score)} · ` : ""}
         {seen ? "对方已查看" : "等待对方查看"}
       </p>
+      {rejectionReason ? (
+        <p className="mt-2 text-sm text-[--text-main]">对方婉拒时说：{rejectionReason}</p>
+      ) : null}
       {reason ? <p className="mt-2 line-clamp-3 text-sm text-[--text-muted]">{reason}</p> : null}
       <PreferenceChips matched={prefs} />
       {deadline ? (

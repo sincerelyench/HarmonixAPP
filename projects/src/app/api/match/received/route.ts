@@ -39,7 +39,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "缺少 matchId" }, { status: 400 });
     }
     if (action === "decline") {
-      await declineReceivedInterest(user.id, matchId);
+      const reason = typeof body.reason === "string" ? body.reason : null;
+      await declineReceivedInterest(user.id, matchId, reason, user.nickname);
       const received = await listReceivedForUser(user.id);
       return NextResponse.json({
         match_id: matchId,

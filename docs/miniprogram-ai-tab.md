@@ -13,6 +13,8 @@
 
 默认模式：`onboarding_stage` 未完成 → 完善档案；已完成 → 陪伴。
 
+**提升计划 chip 默认不显示。** 出现条件与 ha2 相同，判定在 `miniprogram/utils/planOffer.ts`（与 `backend/app/services/plan_offer.py` 对齐）：建档 / 陪伴 / 理想对象里用户说到自己的缺点或想提升的点，或已表达列表里的婉拒理由含可练习的相处方式。记在本机 `hx_plan_offer_v1`。打开计划时 `POST /improvement/draft` 带 `user_focus`，内容跟这句原话，不写死一套文案。距离、年龄、单纯「不合适」不出现。
+
 档案 UI：onboarding / AI「完善档案」展示六个维度进度（工作与日常、理想关系、处理矛盾、生活方式与价值观、家庭与婚姻期待、自我认识；对齐后端 `TOPIC_LABELS_ZH`）；后端 `covered_topics` 驱动覆盖与 nudge；AI 每次只问一个未覆盖问题。
 
 提升计划：进入时先展示计划导读（为何选 / 怎么执行 / 完成后好处，来自 `rationale` / `how_to_execute` / `expected_outcomes`，可收起）；确认后展示练习任务列表与进度；用户可点选完成（确定性 PATCH，不伪造进度）。

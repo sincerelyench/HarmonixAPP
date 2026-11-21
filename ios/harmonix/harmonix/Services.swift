@@ -924,11 +924,21 @@ final class ImprovementService {
         return try await api.send(req)
     }
 
-    func draft(sessionID: String, selectedKeys: [String]?, force: Bool = false) async throws -> ImprovementSessionResponse {
+    func draft(
+        sessionID: String,
+        selectedKeys: [String]?,
+        force: Bool = false,
+        userFocus: String? = nil
+    ) async throws -> ImprovementSessionResponse {
         let req = try api.makeRequest(
             path: "improvement/draft",
             method: "POST",
-            body: ImprovementDraftRequest(sessionId: sessionID, selectedKeys: selectedKeys, force: force)
+            body: ImprovementDraftRequest(
+                sessionId: sessionID,
+                selectedKeys: selectedKeys,
+                force: force,
+                userFocus: userFocus
+            )
         )
         return try await api.send(req)
     }
@@ -994,6 +1004,10 @@ final class ConversationService {
     }
 }
 
+private struct DeclineReasonBody: Encodable {
+    let reason: String
+}
+
 final class MatchService {
     private let api: APIClient
 
@@ -1045,8 +1059,10 @@ final class MatchService {
         return try await api.send(req)
     }
 
-    func declineMatch(matchID: Int) async throws -> ConfirmMatchResponse {
-        let req = try api.makeRequest(path: "match/\(matchID)/decline", method: "POST")
+    func declineMatch(matchID: Int, reason: String? = nil) async throws -> ConfirmMatchResponse {
+        let trimmed = reason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let body: DeclineReasonBody? = trimmed.isEmpty ? nil : DeclineReasonBody(reason: trimmed)
+        let req = try api.makeRequest(path: "match/\(matchID)/decline", method: "POST", body: body)
         return try await api.send(req)
     }
 

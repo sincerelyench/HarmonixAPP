@@ -169,7 +169,7 @@ Canonical AI surface: `UnifiedChatView` inside `MainTabShellView` (tab “专属
 |------|-------|---------|--------------|
 | `archive` | 完善档案 | Text via `POST /user/onboard-chat`；采集三支柱（自我/理想对象/婚恋优先级）；composer mic，语音一律陪聊（同页）；Onboarding 流程「进入语音」仍可开 `VoiceChatView` realtime | Archive incomplete |
 | `companion` | 陪伴 | Text via `POST /companion/chat`; composer mic，语音一律陪聊（同页，无通话 overlay，无陪聊/倾听切换） | Archive complete |
-| `plan` | 提升计划 (page: 吸引力和关系提升计划) | Embedded `ImprovementPlanView` + `/improvement/*`；初始目标来自自我短板 + 理想对象吸引力特质；**preview → confirm** → tasks | Manual switch only |
+| `plan` | 提升计划 (page: 吸引力和关系提升计划) | Embedded `ImprovementPlanView` + `/improvement/*`。Chip 默认隐藏：用户在建档/陪伴/理想对象里说到自己的缺点或想提升的点，或婉拒理由里有可练习的相处方式，才出现。`POST /improvement/draft` 带 `user_focus`（那句原话）；档案短板只是没有原话时的兜底。**preview → confirm** → tasks | Hidden until that extract |
 | `ideal_girlfriend` | 理想对象 (chip/page by gender: 女/男/对象) | Embedded `IdealGirlfriendView`: 初始人设来自档案 `ideal_partner_profile` → `/ideal-girlfriend/*` chat | Manual switch only |
 
 **iOS AI Tab composer:**
@@ -190,7 +190,7 @@ Canonical AI surface: `UnifiedChatView` inside `MainTabShellView` (tab “专属
 `users.onboarding_stage ∈ {traits_extracted, active, completed, confirmed}`.
 iOS gate: `store.hasCompletedOnboarding` (server-reconciled via `RootRouting` / `AITabRouting`).
 
-Default mode helper: `AITabRouting.defaultMode(archiveComplete:)`. User can switch among the four anytime; explicit 陪伴 uses companion behavior even if archive is still incomplete (backend may soft-steer facets until stage completes).
+Default mode helper: `AITabRouting.defaultMode(archiveComplete:)`. 完善档案 / 陪伴 / 理想对象 stay switchable; 提升计划 stays hidden until `PlanOfferStore` (`hx_plan_offer_v1`). Explicit 陪伴 uses companion behavior even if archive is still incomplete (backend may soft-steer facets until stage completes).
 
 ### Discover / AI Tab — client parity (ha / ha2 / miniprogram)
 
@@ -200,7 +200,7 @@ Canonical AI surface matches iOS `UnifiedChatView` mode switcher:
 |------|-------|------------------|-------------------|-------------|
 | archive | 完善档案 | `POST /user/onboard-chat` + voice `onboarding` | local LLM + archive system prompt | same Harmonix APIs as ha |
 | companion | 陪伴 | `POST /companion/chat` + voice companion / listening_record | local LLM companion prompt + VoiceInput | same Harmonix APIs as ha |
-| plan | 提升计划 | `GET/POST /improvement/*` + `POST /draft` preview + tasks (`PATCH /improvement/tasks/{id}`)；session resume + `today_tasks` / `daily_brief` | local LLM coach + local task checklist after confirm | same Harmonix APIs as ha |
+| plan | 提升计划 | `GET/POST /improvement/*` + `POST /draft` (`user_focus` = 触发原话) preview + tasks；session resume + `today_tasks` / `daily_brief`。Chip 默认隐藏，见上表出现条件 | local LLM coach grounded on `profile.plan_offer.focus`；没有原话才用档案短板任务 | same gate + Harmonix APIs as ha；本机 `hx_plan_offer_v1` |
 | ideal_girlfriend | 理想对象* | `GET/PUT /ideal-girlfriend/profile`, `POST/DELETE /photo`, SSE `/chat` | `ha2_users.profile.ideal_girlfriend`（`POST /api/profile` 合并写入）；本机 `ha2_ideal_gf_profile` 只是照片过大时的副本 | same Harmonix APIs as ha |
 
 \* Chip/page/prompt: `users.gender` male→理想女友 / female→理想男友 / else→理想对象. Mode key stays `ideal_girlfriend`.

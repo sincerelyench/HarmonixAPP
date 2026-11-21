@@ -11,7 +11,7 @@ Purpose: ultra-compact context for agents before coding.
 - 合拍 Tab（iOS 为准）: 合拍候选 / 已表达 / 收到的心动；推荐的人可 **申请聊天**（真实消息，不改 `pending/mutual`，不代对方回复）。照片默认不返回 URL；A¥2000三年保障包或C¥500永久会员可覆盖，否则B¥10/次解锁（已有演示支付，不是新支付商）。有照片时展示状态为「已确认无美颜，与真人一致」（产品标注，不是人脸检测）
 - 心动 tab: **only one 心动对象** at a time; empty state when none; private workspace = real bilateral chat + status strip + next-step AI draft chips + toolbox; never auto-send / impersonate peer; LLM must not score or transition matches
 - Entering a second heartbeat while one is active is rejected (`只能有一个心动对象`); list APIs return at most one active heartbeat
-- AI Tab: ha2 web + miniprogram top chips are 完善档案 | 陪伴 | 提升计划. 虚拟男女友 is inside 陪伴（AI 陪伴 / 虚拟女友或虚拟男友陪伴）；`ideal_girlfriend` thread key stays. iOS still shows 理想对象 as its own chip.
+- AI Tab: ha2 web + miniprogram top chips are 完善档案 | 陪伴, plus 提升计划 only after the gate below. 虚拟男女友 is inside 陪伴（AI 陪伴 / 虚拟女友或虚拟男友陪伴）；`ideal_girlfriend` thread key stays. iOS and root miniprogram still show 理想对象 as its own chip; their 提升计划 chip uses the same gate.
   - Archive incomplete (`onboarding_stage` not in traits_extracted/active/completed/confirmed) → default 完善档案
   - Archive complete → default 陪伴
   - **完善档案三支柱**（必须收集）:
@@ -24,7 +24,9 @@ Purpose: ultra-compact context for agents before coding.
   - 陪伴: companion chat; soft archive steer while incomplete
     - Archive incomplete (`needs_archive_collection`): companion + listening stay 婚恋-focused (关系期待/择偶/情感/矛盾/家庭规划) and collect facets; no unrelated chitchat
     - Archive complete: free-form emotional support / 心理按摩 OK
-  - 提升计划 (chip; page title 吸引力和关系提升计划): discover → **plan preview** → confirm → **tasks + progress** → coaching
+  - 提升计划 (chip; page title 吸引力和关系提升计划): **hidden until a gate**, then discover → **plan preview** → confirm → **tasks + progress** → coaching
+    - **出现**：默认没有这个 chip。出现条件是确定性抽取，不是匹配打分。（1）用户在建档、陪伴或理想对象聊天里说到自己的缺点或想提升的点（只看用户原话；「我性格慢热 / 工作忙」、希望对象怎样、否定句如「没有缺点」不算）。（2）别人拒绝时告诉用户的理由里，有可以练习的相处方式（不太会沟通、总是打断等）。距离、年龄、时机、外貌、没感觉、性格不符、单纯「不合适」不出现。混合理由只留下能练习的那一句。出现后保持；新的合格原话可以更新焦点。
+    - **内容**：计划导读、任务和教练都围着那句原话（ha2 `plan_offer.focus`；Harmonix `POST /improvement/draft` 的 `user_focus`）。按用户这次带来的需求提供练习、解释或同类帮助，不要写死一套无关文案。档案短板任务只在没有这句原话时作兜底。LLM 只抽取、解释、建议，不打分、不排序、不改 `pending → mutual → heartbeat → closed`。
     - **计划导读（why/how/benefits）**：进入提升计划主界面先展示「为何给你这份计划」（`rationale`）、「怎么执行」（`how_to_execute`）、「完成后有什么好处」（`expected_outcomes`）；可「知道了」收起，仍可展开。确认前与 coaching 阶段均可见。
     - **确认前预览**：计划内容（步骤/任务）+ 上述导读字段；`POST /improvement/draft` 生成预览，`POST /improvement/confirm` 才进入 coaching / 今日任务
     - **初始目标/任务血缘**：自我画像短板 + 吸引理想对象所需特质（确定性派生优先；LLM 可润色，不可打匹配分/改状态）

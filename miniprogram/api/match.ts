@@ -50,6 +50,7 @@ export interface ExpressedInterestItem {
   other_confirmed?: boolean
   other_declined?: boolean
   seen_by_other?: boolean
+  rejection_reason?: string | null
   profile?: CandidateProfile
 }
 
@@ -79,8 +80,14 @@ export function confirmMatch(matchId: number): Promise<{ match_id: number; statu
   return apiRequest(`/match/${matchId}/confirm`, { method: 'POST' })
 }
 
-export function declineMatch(matchId: number): Promise<{ match_id: number; status: string }> {
-  return apiRequest(`/match/${matchId}/decline`, { method: 'POST' })
+export function declineMatch(
+  matchId: number,
+  reason?: string | null,
+): Promise<{ match_id: number; status: string }> {
+  return apiRequest(`/match/${matchId}/decline`, {
+    method: 'POST',
+    data: reason ? ({ reason } as unknown as Record<string, unknown>) : undefined,
+  })
 }
 
 export function updateMatchPriority(

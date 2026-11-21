@@ -29,6 +29,7 @@ import {
   dimensionsFromCovered,
   inferCoveredFromMessages,
 } from "@/lib/ai-tab";
+import { growthFocusFromMessages } from "@/lib/plan-offer";
 
 interface ChatStepProps {
   profile: UserProfile;
@@ -74,6 +75,22 @@ export function ChatStep({
   onUpdate,
 }: ChatStepProps) {
   const [messages, setMessages] = useState<Message[]>(initialMessages);
+  const savedGrowthRef = useRef<string | null>(null);
+  useEffect(() => {
+    const focus = growthFocusFromMessages(
+      messages.map((m) => ({ role: m.role, content: m.content })),
+    );
+    if (!focus || savedGrowthRef.current === focus) return;
+    savedGrowthRef.current = focus;
+    void fetch(apiPath("/api/profile"), {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        profile: { plan_offer: { visible: true, source: "chat", focus } },
+      }),
+    }).catch(() => undefined);
+  }, [messages]);
   const [cards, setCards] = useState<CognitiveCard[]>(initialCognitiveCards);
   const [aiState, setAiState] = useState<AIState>("idle");
   const [inputMode, setInputMode] = useState<InputMode>("voice");

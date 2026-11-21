@@ -1,6 +1,6 @@
 from typing import Annotated, cast
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -253,14 +253,30 @@ async def confirm_match(
 @router.post("/{match_id}/decline", response_model=MatchDeclineResponse)
 async def decline_match(
     match_id: int,
+    request: Request,
     current_user_id: Annotated[int, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db_session),
 ) -> MatchDeclineResponse:
     """Decline (pass on) a match. Used from the received-interests feed so the
-    other party sees '已婉拒' in their expressed-interest list."""
+    other party sees '已婉拒' in their expressed-interest list.
+
+    Optional JSON ``reason`` is stored for the other user to read. It does not
+    change ``pending → mutual → heartbeat → closed``.
+    """
+    reason: str | None = None
+    content_type = request.headers.get("content-type", "")
+    if "application/json" in content_type:
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = None
+        if isinstance(payload, dict):
+            raw = payload.get("reason")
+            if isinstance(raw, str) and raw.strip():
+                reason = raw.strip()[:200]
     try:
         status = await match_engine_service.decline_interest(
-            db=db, match_id=match_id, user_id=current_user_id
+            db=db, match_id=match_id, user_id=current_user_id, reason=reason
         )
     except ValueError as exc:
         raise_http_error(

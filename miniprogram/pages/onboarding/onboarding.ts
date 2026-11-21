@@ -15,6 +15,7 @@
 // LLM boundary preserved: no scoring/ranking logic here.
 
 import { store } from '../../store/store'
+import { offerFromGrowthText } from '../../utils/planOffer'
 import {
   onboardUser,
   getOnboardSession,
@@ -261,6 +262,14 @@ Page({
     const aiMsgId = userMsgId + 1
     this._streamingMsgId = aiMsgId
 
+    const growth = offerFromGrowthText(text)
+    if (growth) {
+      try {
+        wx.setStorageSync('hx_plan_offer_v1', growth)
+      } catch {
+        /* ignore */
+      }
+    }
     const prior = this.data.messages.filter((m) => m.id !== userMsgId)
     this.setData({
       messages: [

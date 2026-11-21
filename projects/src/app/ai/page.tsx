@@ -11,7 +11,6 @@ import { createReplySpeaker, playHa2Tts, stopAllPlayback } from "@/lib/browser-t
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import {
   AI_TAB_MODES,
-  AI_TOP_TABS,
   HA2_IDEAL_GF_STORAGE_KEY,
   MODE_SYSTEM_PROMPTS,
   OPENING_MESSAGES,
@@ -37,6 +36,16 @@ import {
   type AITabMode,
   type LocalIdealGfProfile,
 } from "@/lib/ai-tab";
+import {
+  coachingFromFocus,
+  growthFocusFromMessages,
+  offerFromGrowthText,
+  offerFromRejectionReason,
+  readPlanOffer,
+  readRejectionNotices,
+  visibleAiTopTabs,
+  type PlanOffer,
+} from "@/lib/plan-offer";
 import { Sparkles, Loader2, MessageCircle, Mic } from "lucide-react";
 import {
   useVisualViewportLock,
@@ -82,13 +91,17 @@ export default function AITabPage() {
     plan: [{ role: "assistant", content: OPENING_MESSAGES.plan }],
     ideal_girlfriend: [{ role: "assistant", content: OPENING_MESSAGES.ideal_girlfriend }],
   });
+  const [planOffer, setPlanOffer] = useState<PlanOffer | null>(null);
+  const planOfferRef = useRef<PlanOffer | null>(null);
   const [planConfirmed, setPlanConfirmed] = useState(false);
   const [planTasks, setPlanTasks] = useState<LocalPlanTask[]>([]);
   const [planIntroCollapsed, setPlanIntroCollapsed] = useState(false);
-  const planIntro = derivePlanIntroFromLocalProfile(
-    (user?.profile as Record<string, unknown> | undefined) || null,
-    planTasks.length || 3,
-  );
+  const planIntro = planOffer
+    ? coachingFromFocus(planOffer.focus, planOffer.source)
+    : derivePlanIntroFromLocalProfile(
+        (user?.profile as Record<string, unknown> | undefined) || null,
+        planTasks.length || 3,
+      );
   const [idealEditing, setIdealEditing] = useState(true);
   const [idealReady, setIdealReady] = useState(false);
   const [idealDescription, setIdealDescription] = useState("");
@@ -258,6 +271,40 @@ export default function AITabPage() {
     return () => window.clearTimeout(timer);
   }, [user, historyReady, messagesByMode]);
 
+  const rememberOffer = useCallback((offer: PlanOffer) => {
+    if (
+      planOfferRef.current?.focus === offer.focus &&
+      planOfferRef.current.source === offer.source
+    ) {
+      return;
+    }
+    planOfferRef.current = offer;
+    setPlanOffer(offer);
+    void fetch(apiPath("/api/profile"), {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ profile: { plan_offer: offer } }),
+    }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!user || !historyReady) return;
+    const profile = (user.profile as Record<string, unknown> | null) || null;
+    const fromChat = growthFocusFromMessages([
+      ...messagesByModeRef.current.archive,
+      ...messagesByModeRef.current.companion,
+      ...messagesByModeRef.current.ideal_girlfriend,
+    ]);
+    const fromNotice = readRejectionNotices(profile)
+      .map((notice) => offerFromRejectionReason(notice.reason))
+      .find((offer): offer is PlanOffer => offer != null);
+    const next = fromChat
+      ? ({ visible: true, source: "chat", focus: fromChat } satisfies PlanOffer)
+      : fromNotice || readPlanOffer(profile);
+    if (next) rememberOffer(next);
+  }, [user, historyReady, rememberOffer]);
+
   useEffect(() => {
     if (!user || archiveOpeningAppliedRef.current) return;
     const nick = (user.nickname || "").trim();
@@ -392,6 +439,10 @@ export default function AITabPage() {
       opts?: { reuseVoiceBubble?: boolean; spoken?: boolean },
     ) => {
       if (!text.trim() || loading) return;
+      if (mode === "archive" || mode === "companion" || mode === "ideal_girlfriend") {
+        const offer = offerFromGrowthText(text);
+        if (offer) rememberOffer(offer);
+      }
       const myTurn = ++turnRef.current;
       const prevList = messagesByModeRef.current[mode];
       const idx = voiceBubbleIndexRef.current;
@@ -464,12 +515,17 @@ export default function AITabPage() {
               relationship_priorities: portraitSuggestion.relationship_priorities,
             },
           });
-        } else if (mode === "plan" && planTasks.length) {
-          const done = planTasks.filter((t) => t.status === "done").length;
-          const lines = planTasks
-            .map((t) => `${t.status === "done" ? "✓" : "○"} ${t.title}`)
-            .join("\n");
-          system = `${MODE_SYSTEM_PROMPTS.plan}\n\n【任务进度 ${done}/${planTasks.length}】\n${lines}`;
+        } else if (mode === "plan") {
+          const offer = planOfferRef.current;
+          const hint = offer
+            ? `\n\n${coachingFromFocus(offer.focus, offer.source).coachHint}`
+            : "";
+          const progress = planTasks.length
+            ? `\n\n【任务进度 ${planTasks.filter((t) => t.status === "done").length}/${planTasks.length}】\n${planTasks
+                .map((t) => `${t.status === "done" ? "✓" : "○"} ${t.title}`)
+                .join("\n")}`
+            : "";
+          system = `${MODE_SYSTEM_PROMPTS.plan}${hint}${progress}`;
         }
         if (opts?.spoken && mode !== "archive") system = `${system}${VOICE_TURN_SUFFIX}`;
 
@@ -567,6 +623,7 @@ export default function AITabPage() {
       user?.nickname,
       portraitSuggestion,
       noteCoverage,
+      rememberOffer,
     ],
   );
 
@@ -656,7 +713,7 @@ export default function AITabPage() {
       {/* Mode switcher */}
       <div className="shrink-0 px-5 pb-3">
         <div className="flex flex-wrap rounded-full bg-white/5 p-1 gap-0.5">
-          {AI_TOP_TABS.map((mode) => {
+          {visibleAiTopTabs(Boolean(planOffer)).map((mode) => {
             const selected = mode === "companion" ? inCompanion : aiMode === mode;
             return (
               <button
@@ -722,7 +779,7 @@ export default function AITabPage() {
         <div className="mx-5 mb-2 max-h-[28vh] shrink-0 overflow-y-auto rounded-2xl bg-white/5 px-4 py-3">
           <p className="text-sm font-medium text-[#F2EDE5]">{PLAN_PAGE_TITLE}</p>
           <p className="mt-1 text-[11px] text-[#9C95A8]">
-            先了解为何给你这份计划、怎么执行、完成后有什么好处，再确认并打卡。初始任务来自自我短板与理想对象画像。不会改匹配状态。
+            先看这份计划为什么围绕这句话、怎么练、练完有什么变化。内容跟着你说的话，或对方告诉你的拒绝理由走。也可以让助手换成相近的帮助。不会改匹配状态。
           </p>
           <div className="mt-3 rounded-xl bg-white/5 px-3 py-2">
             <div className="flex items-center justify-between gap-2">
@@ -784,9 +841,12 @@ export default function AITabPage() {
             <button
               type="button"
               onClick={() => {
-                const tasks = derivePlanTasksFromLocalProfile(
-                  (user?.profile as Record<string, unknown> | undefined) || null,
-                );
+                const tasks = planOffer
+                  ? coachingFromFocus(planOffer.focus, planOffer.source).tasks
+                  : derivePlanTasksFromLocalProfile(
+                      (user?.profile as Record<string, unknown> | undefined) || null,
+                    );
+                const quote = planOffer ? planOffer.focus.slice(0, 24) : "";
                 setPlanTasks(tasks);
                 setPlanConfirmed(true);
                 setMessagesByMode((prev) => ({
@@ -795,7 +855,9 @@ export default function AITabPage() {
                     ...prev.plan,
                     {
                       role: "assistant",
-                      content: `好，计划已确认。我按你的自我短板与理想对象画像安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
+                      content: quote
+                        ? `好，就按「${quote}」来。这 ${tasks.length} 项是围绕这句话的练习，你也可以直接说想换成哪种帮助。`
+                        : `好，计划已确认。我按你的自我短板与理想对象画像安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
                     },
                   ],
                 }));

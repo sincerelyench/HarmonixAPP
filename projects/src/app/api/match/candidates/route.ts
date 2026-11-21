@@ -10,7 +10,7 @@ import {
 import { ensureHa2UserPersisted, resolveHa2UserFromRequest } from "@/lib/ha2-auth";
 import { withBasePath } from "@/lib/base-path";
 import { getDbPool, ensureHa2Schema } from "@/lib/db";
-import { listReceivedForUser } from "@/lib/match-user-state";
+import { listReceivedForUser, listRejectionNotices } from "@/lib/match-user-state";
 import { FEEDBACK_TAG_OPTIONS } from "@/lib/match-inbound";
 import { photoPresentation, visiblePhotoUrl } from "@/lib/harmony-rules";
 
@@ -46,6 +46,7 @@ export async function GET(request: NextRequest) {
       other_confirmed: boolean;
       other_declined: boolean;
       seen_by_other: boolean;
+      rejection_reason?: string | null;
       wait_deadline: string | null;
       profile: {
         nickname: string;
@@ -103,6 +104,7 @@ export async function GET(request: NextRequest) {
             other_confirmed: row.status === "mutual",
             other_declined: false,
             seen_by_other: row.status === "mutual",
+            rejection_reason: null,
             wait_deadline: row.status === "mutual" ? null : deadlineInDays(5),
             profile: {
               nickname: snap?.nickname || fixture?.nickname || "候选人",
@@ -120,6 +122,45 @@ export async function GET(request: NextRequest) {
         }
       } catch {
         // crush merge is best-effort
+      }
+      try {
+        const notices = await listRejectionNotices(user.id);
+        for (const notice of notices) {
+          const existing = expressed.find(
+            (row) =>
+              row.match_id === notice.match_id ||
+              row.target_user_id === notice.candidate_id ||
+              row.target_user_id === notice.match_id,
+          );
+          if (existing) {
+            existing.rejection_reason = notice.reason;
+            continue;
+          }
+          expressed.push({
+            match_id: notice.match_id,
+            target_user_id: notice.candidate_id || notice.match_id,
+            score: null,
+            ai_reason_text: null,
+            status: "pending",
+            other_confirmed: false,
+            other_declined: true,
+            seen_by_other: true,
+            rejection_reason: notice.reason,
+            wait_deadline: null,
+            profile: {
+              nickname: notice.from_name,
+              age: null,
+              occupation: null,
+              location: null,
+              photo_url: null,
+              matched_preferences: [],
+              risk_flags: [],
+              verification_status: "unverified",
+            },
+          });
+        }
+      } catch {
+        // rejection notices are best-effort
       }
     }
 

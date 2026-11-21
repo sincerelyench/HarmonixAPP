@@ -72,6 +72,7 @@
       >
         <text class="expressed-name">{{item.name}}</text>
         <text class="expressed-state">{{item.stateLabel}}</text>
+        <text wx:if="{{item.rejectionReason}}" class="expressed-reason">对方婉拒时说：{{item.rejectionReason}}</text>
         <text wx:if="{{item.aiReasonText}}" class="expressed-reason">{{item.aiReasonText}}</text>
       </view>
     </view>

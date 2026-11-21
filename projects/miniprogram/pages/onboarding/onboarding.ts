@@ -17,6 +17,7 @@ import {
   inferCoveredFromMessages,
   type DimensionView,
 } from '../../utils/aiTab'
+import { offerFromGrowthText } from '../../utils/planOffer'
 
 interface Msg {
   role: 'user' | 'assistant'
@@ -538,6 +539,17 @@ Page({
     if (this.data.loading) return
     const trimmed = text.trim()
     if (!trimmed) return
+    const growth = offerFromGrowthText(trimmed)
+    if (growth) {
+      const user = store.get('user')
+      if (user) {
+        store.set('user', {
+          ...user,
+          profile: { ...(user.profile || {}), plan_offer: growth },
+        })
+      }
+      void updateProfile({ profile: { plan_offer: growth } }).catch(() => undefined)
+    }
     const gen = ++this._replyGen
     try {
       this._chatAbort?.()

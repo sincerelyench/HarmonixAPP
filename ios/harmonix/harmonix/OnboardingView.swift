@@ -835,6 +835,7 @@ struct OnboardingView: View {
             interruptCurrentStream()
         }
 
+        PlanOfferStore.noteUserText(text)
         draft = ""
         isStreaming = true
         messages.append(ChatMessage(role: "user", content: text))

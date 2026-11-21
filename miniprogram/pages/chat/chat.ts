@@ -1,6 +1,7 @@
 // pages/chat/chat.ts — 心动 tab: real bilateral heartbeat chat + AI sidecar toolbox
 import { store } from '../../store/store'
 import {
+  endHeartbeat,
   listHeartbeatMatches,
   listHeartbeatMessages,
   sendHeartbeatMessage,
@@ -122,6 +123,19 @@ Page({
     } | null
     tabBar?.init?.(2)
     void this._loadConversations()
+  },
+
+  async onEndHeartbeat(e: WechatMiniprogram.TouchEvent) {
+    const reason = e.currentTarget.dataset['reason'] === 'exit' ? 'exit' : 'success'
+    const matchId = this.data.matchId
+    if (!matchId) return
+    try {
+      await endHeartbeat(matchId, reason)
+      showToast(reason === 'success' ? '心动已成功结束' : '已退出心动')
+      await this._loadConversations()
+    } catch (err) {
+      showError(err instanceof Error ? err.message : '结束失败')
+    }
   },
 
   async _loadConversations() {

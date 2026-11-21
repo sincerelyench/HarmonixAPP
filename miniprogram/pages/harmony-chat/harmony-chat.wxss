@@ -1,0 +1,23 @@
+.page { padding: 32rpx 32rpx 180rpx; background: #f4f6fa; min-height: 100vh; }
+.title { display: block; font-size: 40rpx; font-weight: 600; margin-bottom: 12rpx; }
+.notice, .hint { display: block; color: #64748b; font-size: 24rpx; line-height: 1.5; margin-bottom: 12rpx; }
+.bubble {
+  margin-left: auto;
+  max-width: 80%;
+  background: #fff;
+  border-radius: 24rpx;
+  padding: 16rpx 24rpx;
+  margin-bottom: 16rpx;
+  font-size: 28rpx;
+}
+.composer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 16rpx;
+  padding: 16rpx 24rpx calc(16rpx + env(safe-area-inset-bottom));
+  background: #fff;
+}
+.composer input { flex: 1; background: #f4f6fa; border-radius: 16rpx; padding: 12rpx 16rpx; }

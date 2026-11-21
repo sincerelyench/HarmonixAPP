@@ -12,6 +12,7 @@ from app.schemas.decision import (
     HeartbeatConfirmResponse,
 )
 from app.services.event_service import event_service
+from app.services.harmony_rules import apply_heartbeat_end
 from app.services.llm_service import llm_service
 from app.utils.logging import get_logger
 
@@ -250,6 +251,40 @@ class DecisionEngineService:
             row.updated_at = datetime.now(UTC)
 
         await cache_delete(f"matches:{match.user_low}", f"matches:{match.user_high}")
+
+    async def end_heartbeat(
+        self,
+        db: AsyncSession,
+        match_id: int,
+        user_id: int,
+        reason: str,
+    ) -> Match:
+        """Close an active heartbeat. Deterministic: success or one-party exit.
+
+        Status becomes ``closed``. Scores are unchanged. LLM is not called.
+        """
+        match = await db.scalar(select(Match).where(Match.id == match_id))
+        if match is None:
+            raise ValueError("Match not found")
+        if user_id not in {match.user_low, match.user_high}:
+            raise PermissionError("User not in this match")
+
+        parties = []
+        for uid in (match.user_low, match.user_high):
+            parties.append(await db.scalar(select(User).where(User.id == uid)))
+
+        apply_heartbeat_end(match, parties, reason)
+        match.updated_at = datetime.now(UTC)
+        await event_service.log(
+            db,
+            "match.heartbeat_ended",
+            user_id=user_id,
+            target_user_id=match.user_high if user_id == match.user_low else match.user_low,
+            meta={"match_id": match_id, "close_reason": reason},
+        )
+        await db.commit()
+        await cache_delete(f"matches:{match.user_low}", f"matches:{match.user_high}")
+        return match
 
     async def _build_explanation(
         self, db: AsyncSession, match: Match

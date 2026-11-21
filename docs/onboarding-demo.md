@@ -115,7 +115,7 @@ DiscoverPage (AI tab, after intro seen):
 ```
 
 导航结构（临时 4-tab）:
-- 专属AI | 合拍 | 心动 | 我的（合拍与心动同时展示）
+- 专属AI | 合拍 | 心动 | 我的（进入心动后隐藏合拍；结束后恢复）
 - 双方确认至 heartbeat 后跳转心动 tab；无 heartbeat 时心动为空态
 
 合拍页子tab（对齐 iOS）:
@@ -139,7 +139,7 @@ Decision 页改进（P1）:
   - `GET /heartbeat/matches`
   - `GET|POST /heartbeat/{match_id}/messages`
   - `POST /heartbeat/{match_id}/ai-suggestions`（开场白/回复/冷场急救/约会建议/关系推进）
-- 临时 4-tab：合拍与心动同时展示；无 `heartbeat` 时心动为空态；有 `heartbeat` 可进工作台
+- 4-tab：无进行中的心动时合拍与心动都在；有 `heartbeat` 时隐藏合拍并进入心动工作台；成功结束或一方退出后合拍恢复
 - Demo：登录 **103** 或 **104** 可直接看到已 seed 的一位心动对象与示例私聊
 - PDF 工具箱映射：恋爱全案管家→约会建议；挽回/急救→冷场急救；情感资产保险箱仍为缺口（无独立记忆库 API）
 - ha2（`projects/`）心动 Tab 仍走本地 `/api/crush*`，不接 Harmonix heartbeat（见 `docs/ha2-miniprogram.md`）

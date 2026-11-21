@@ -15,6 +15,7 @@ import {
 } from '../../api/match'
 import type { MatchItem, ReceivedInterestItem } from '../../api/match'
 import { confirmHeartbeat } from '../../api/decision'
+import { listHeartbeatMatches } from '../../api/heartbeat'
 import { showError, showSuccess } from '../../utils/toast'
 import { getDisplayName, formatScore, daysRemaining } from '../../utils/format'
 import { logger } from '../../utils/logger'
@@ -125,13 +126,17 @@ Page({
     return getMatches()
       .then((resp) => {
         const matches = resp.matches
-        const hasHeartbeat = matches.some((m) => m.status === 'heartbeat')
-        store.set('hasHeartbeat', hasHeartbeat)
-        const tabBar = this.getTabBar() as unknown as {
-          setHeartbeat?: (v: boolean) => void
-          setData?: (d: object) => void
-        }
-        tabBar?.setHeartbeat?.(hasHeartbeat)
+        void listHeartbeatMatches()
+          .then((hb) => {
+            const hasHeartbeat = (hb.matches || []).length > 0
+            store.set('hasHeartbeat', hasHeartbeat)
+            const tabBar = this.getTabBar() as unknown as {
+              setHeartbeat?: (v: boolean) => void
+            } | null
+            tabBar?.setHeartbeat?.(hasHeartbeat)
+            if (hasHeartbeat) wx.switchTab({ url: '/pages/chat/chat' })
+          })
+          .catch(() => undefined)
 
         const currentOrder = this.data.priorityOrder
         const ids = matches.map((m) => m.id)
@@ -166,6 +171,9 @@ Page({
             computingMatches: false,
           })
         }
+        const tabBar = this.getTabBar() as unknown as {
+          setData?: (d: object) => void
+        } | null
         tabBar?.setData?.({ matchCount: matches.length })
         void this._loadExpressed()
       })
@@ -260,6 +268,12 @@ Page({
         return Promise.all([this._loadBilling(), this._loadMatches()])
       })
       .catch((err) => showError((err as Error).message))
+  },
+
+  onChatTap(e: WechatMiniprogram.CustomEvent) {
+    const matchId = (e.detail as { matchId?: number }).matchId
+    if (!matchId) return
+    wx.navigateTo({ url: `/pages/harmony-chat/harmony-chat?matchId=${matchId}` })
   },
 
   onUnlockTap(e: WechatMiniprogram.CustomEvent) {

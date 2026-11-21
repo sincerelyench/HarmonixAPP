@@ -8,6 +8,8 @@ export interface CandidateProfile {
   occupation?: string | null
   location?: string | null
   photo_url?: string | null
+  photo_presentation?: string | null
+  photo_presentation_label?: string | null
   distance_label?: string | null
   verification_status?: string
   matched_preferences?: string[]
@@ -125,6 +127,36 @@ export function purchaseBillingPlan(planCode: 'guarantee_3y' | 'lifetime') {
     '/match/billing/purchase-plan',
     { method: 'POST', data: { plan_code: planCode, confirm: true } },
   )
+}
+
+export interface HarmonyMessage {
+  id: number
+  match_id: number
+  sender_user_id: number
+  content: string
+  created_at: string
+}
+
+export function requestHarmonyChat(matchId: number) {
+  return apiRequest<{
+    match_id: number
+    status: string
+    chat_open: boolean
+    notice: string
+  }>(`/match/${matchId}/chat-request`, { method: 'POST' })
+}
+
+export function listHarmonyMessages(matchId: number) {
+  return apiRequest<{ match_id: number; messages: HarmonyMessage[]; notice: string }>(
+    `/match/${matchId}/harmony-messages`,
+  )
+}
+
+export function sendHarmonyMessage(matchId: number, content: string) {
+  return apiRequest<HarmonyMessage>(`/match/${matchId}/harmony-messages`, {
+    method: 'POST',
+    data: { content },
+  })
 }
 
 export function purchaseBillingAction(

@@ -342,11 +342,12 @@ If a task conflicts with these docs, update docs first or document exception in 
 
 - Symptom: both sides confirmed 心动 but user remains on Decision/Matches; or TabBar rename 合拍→心动 does not refresh.
 - Root cause (historical): mutually exclusive single middle tab + SwiftUI `tabItem` cache; `selection = .relationship` no-op when already on that tab under a pushed Decision stack.
-- Current temporary product rule (all clients):
-  - Always show **合拍** and **心动** as two separate tabs.
-  - After `confirmHeartbeat` returns `status == heartbeat` (or ha2 mutual), **navigate/select 心动 tab** and dismiss Decision.
-  - One-sided confirm that stays `mutual` may remain on waiting UI.
-  - Do not rely on rename-flip for now.
+- Current product rule (all clients):
+  - Show **合拍** and **心动** as separate tabs while there is no active heartbeat.
+  - Once status is `heartbeat` (ha2: crush `mutual`), **hide 合拍** and select 心动.
+  - Show 合拍 again when there is no active heartbeat: never started, **成功结束** (`close_reason=success`), or **一方退出** (`close_reason=exit`). Both ends are `heartbeat → closed` and are not LLM transitions.
+  - One-sided FastAPI confirm that stays `mutual` does not hide 合拍.
+  - Do not rely on rename-flip.
 
 ### 11a) Mistake: edited root `miniprogram/` while user was on ha2 `projects/miniprogram/`
 

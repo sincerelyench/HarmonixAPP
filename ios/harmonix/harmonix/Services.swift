@@ -1001,6 +1001,25 @@ final class MatchService {
         self.api = api
     }
 
+    func requestHarmonyChat(matchID: Int) async throws -> HarmonyChatStateResponse {
+        let req = try api.makeRequest(path: "match/\(matchID)/chat-request", method: "POST")
+        return try await api.send(req)
+    }
+
+    func listHarmonyMessages(matchID: Int) async throws -> HarmonyChatMessageListResponse {
+        let req = try api.makeRequest(path: "match/\(matchID)/harmony-messages", method: "GET")
+        return try await api.send(req)
+    }
+
+    func sendHarmonyMessage(matchID: Int, content: String) async throws -> HarmonyChatMessageItem {
+        let req = try api.makeRequest(
+            path: "match/\(matchID)/harmony-messages",
+            method: "POST",
+            body: HarmonyChatSendRequest(content: content)
+        )
+        return try await api.send(req)
+    }
+
     func getMatches() async throws -> MatchesResponse {
         let req = try api.makeRequest(path: "match/", method: "GET")
         return try await api.send(req)
@@ -1106,6 +1125,15 @@ final class HeartbeatService {
 
     func listMessages(matchID: Int) async throws -> HeartbeatMessageListResponse {
         let req = try api.makeRequest(path: "heartbeat/\(matchID)/messages", method: "GET")
+        return try await api.send(req)
+    }
+
+    func endHeartbeat(matchID: Int, reason: String) async throws -> HeartbeatEndResponse {
+        let req = try api.makeRequest(
+            path: "heartbeat/\(matchID)/end",
+            method: "POST",
+            body: HeartbeatEndRequest(reason: reason)
+        )
         return try await api.send(req)
     }
 

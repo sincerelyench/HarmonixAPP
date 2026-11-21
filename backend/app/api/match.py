@@ -6,6 +6,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.db.database import get_db_session
 from app.schemas.match import (
+    HarmonyChatMessageItem,
+    HarmonyChatMessageListResponse,
+    HarmonyChatSendRequest,
+    HarmonyChatStateResponse,
     MatchConfirmResponse,
     MatchDeclineResponse,
     MatchFeedbackRequest,
@@ -20,6 +24,7 @@ from app.schemas.match import (
     ReceivedInterestsResponse,
 )
 from app.schemas.match import FeedbackTagsResponse
+from app.services.harmony_chat_service import harmony_chat_service
 from app.services.match_engine import match_engine_service
 from app.services.match_preferences_service import match_preferences_service
 from app.utils.errors import raise_http_error
@@ -137,6 +142,93 @@ async def patch_match_preferences(
             code="MATCH_PREFERENCES_PATCH_FAILED",
             message=str(exc),
         )
+
+
+@router.post("/{match_id}/chat-request", response_model=HarmonyChatStateResponse)
+async def request_harmony_chat(
+    match_id: int,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> HarmonyChatStateResponse:
+    """Apply to chat with a recommended person. Does not change match status."""
+    try:
+        match = await harmony_chat_service.request_chat(
+            db=db, match_id=match_id, user_id=current_user_id
+        )
+    except PermissionError as exc:
+        raise_http_error(status_code=403, code="HARMONY_CHAT_FORBIDDEN", message=str(exc))
+    except ValueError as exc:
+        raise_http_error(status_code=400, code="HARMONY_CHAT_REQUEST_FAILED", message=str(exc))
+    requested = (
+        match.chat_requested_by_low
+        if current_user_id == match.user_low
+        else match.chat_requested_by_high
+    )
+    return HarmonyChatStateResponse(
+        match_id=match.id,
+        status=match.status,
+        chat_requested_by_me=bool(requested),
+        chat_open=harmony_chat_service.chat_open(match),
+        notice="已申请聊天。对方还没回复前，这里只有你发出的消息。",
+    )
+
+
+@router.get("/{match_id}/harmony-messages", response_model=HarmonyChatMessageListResponse)
+async def list_harmony_messages(
+    match_id: int,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> HarmonyChatMessageListResponse:
+    try:
+        rows = await harmony_chat_service.list_messages(
+            db=db, match_id=match_id, user_id=current_user_id
+        )
+    except PermissionError as exc:
+        raise_http_error(status_code=403, code="HARMONY_CHAT_FORBIDDEN", message=str(exc))
+    except ValueError as exc:
+        raise_http_error(status_code=400, code="HARMONY_CHAT_UNAVAILABLE", message=str(exc))
+    return HarmonyChatMessageListResponse(
+        match_id=match_id,
+        chat_open=True,
+        notice="合拍聊天只保存真实用户消息，不会代对方回复。",
+        messages=[
+            HarmonyChatMessageItem(
+                id=row.id,
+                match_id=row.match_id,
+                sender_user_id=row.sender_user_id,
+                content=row.content,
+                created_at=row.created_at,
+            )
+            for row in rows
+        ],
+    )
+
+
+@router.post("/{match_id}/harmony-messages", response_model=HarmonyChatMessageItem)
+async def send_harmony_message(
+    match_id: int,
+    payload: HarmonyChatSendRequest,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> HarmonyChatMessageItem:
+    try:
+        row = await harmony_chat_service.send_message(
+            db=db,
+            match_id=match_id,
+            user_id=current_user_id,
+            content=payload.content,
+        )
+    except PermissionError as exc:
+        raise_http_error(status_code=403, code="HARMONY_CHAT_FORBIDDEN", message=str(exc))
+    except ValueError as exc:
+        raise_http_error(status_code=400, code="HARMONY_CHAT_SEND_FAILED", message=str(exc))
+    return HarmonyChatMessageItem(
+        id=row.id or 0,
+        match_id=row.match_id,
+        sender_user_id=row.sender_user_id,
+        content=row.content,
+        created_at=row.created_at,
+    )
 
 
 @router.post("/{match_id}/confirm", response_model=MatchConfirmResponse)

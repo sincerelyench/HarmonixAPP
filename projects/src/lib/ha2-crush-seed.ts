@@ -53,6 +53,11 @@ export async function ensureDemoMutualCrush(userId: string): Promise<{
     [HA2_DEMO_CRUSH_ID, HA2_DEMO_USER_ID, HA2_DEMO_CANDIDATE_ID],
   );
 
+  // 成功结束 / 一方退出 sets status=closed. Do not put the demo back into 心动.
+  if (existing.rows[0]?.status === "closed") {
+    return { seeded: false, crushId: existing.rows[0].id as string };
+  }
+
   // Only one 心动对象: demote any other mutual crushes for this user.
   await pool.query(
     `UPDATE ha2_crushes

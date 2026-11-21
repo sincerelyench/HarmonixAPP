@@ -322,6 +322,7 @@ export function buildArchiveSystemPrompt(
   nickname: string,
   coveredKeys: string[],
   coveredProbeIds: string[] = [],
+  opts?: { voice?: boolean },
 ): string {
   const covered = new Set(coveredKeys);
   const seenProbes = new Set(coveredProbeIds);
@@ -332,7 +333,9 @@ export function buildArchiveSystemPrompt(
   const pendingZh = pending.map((d) => d.label).join("、");
   const pendingProbes = ARCHIVE_PROBES.filter((probe) => !seenProbes.has(probe.id));
   const nextAsk = pendingProbes[0]?.ask || "细节已经问得很够了，顺着对方还没说完的那一件再听完";
-  const pendingAsks = pendingProbes.map((probe) => probe.ask).join("\n- ");
+  const pendingAsks = opts?.voice
+    ? nextAsk
+    : pendingProbes.map((probe) => probe.ask).join("\n- ");
 
   return `你是「合拍实验室」中的 婚恋咨询师 / 档案顾问，正在引导用户完善匹配档案。
 用户昵称：${nickname || "朋友"}
@@ -372,8 +375,12 @@ export function buildArchiveSystemPrompt(
 2. 每次只问 1 个问题，2–4 句口语化中文。
 3. 细节没问完就继续问下一条，不要因为六个切面都碰到过了就收尾。
 4. 只提炼对话里的理解。不要对候选人打分或排名，不要承诺匹配结果，不要改匹配状态。
-5. 不要重复自我介绍，不要输出元信息、标题或 JSON。`;
+5. 不要重复自我介绍，不要输出元信息、标题或 JSON。${opts?.voice ? VOICE_TURN_SUFFIX : ""}`;
 }
+
+/** Appended on a live voice turn so the model answers before a long essay. */
+export const VOICE_TURN_SUFFIX =
+  "\n\n【语音，立刻开口】用户刚说完，正在等你出声。只用口语：先一句接住，再最多一个短问题。整段不超过两句，不要铺垫，不要列清单，不要报进度。";
 
 export function archiveOpeningMessage(nickname: string): string {
   const name = nickname.trim() || "你";

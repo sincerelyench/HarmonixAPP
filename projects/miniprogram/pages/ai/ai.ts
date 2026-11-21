@@ -24,6 +24,7 @@ import {
   archiveDepthFromMessages,
   archiveOpeningMessage,
   buildArchiveSystemPrompt,
+  VOICE_TURN_SUFFIX,
   defaultAITabMode,
   dimensionsFromCovered,
   hasCompletedOnboarding,
@@ -648,7 +649,7 @@ Page({
       if (!this._immersive || !this._voice?.isRecording()) return
       this.setData({ voicePhase: 'replying' })
       this._voice.stop()
-    }, 1200)
+    }, 450)
   },
 
   _resumeImmersiveListen() {
@@ -740,6 +741,7 @@ Page({
         user?.nickname || '',
         coveredKeys,
         this._probeIds || [],
+        { voice: this._immersive },
       )
     } else if (mode === 'companion') {
       systemOverride = buildCompanionSystemPrompt({
@@ -773,6 +775,9 @@ Page({
         .map((t) => `${t.status === 'done' ? '✓' : '○'} ${t.title}`)
         .join('\n')
       systemOverride = `${MODE_SYSTEM_PROMPTS.plan}\n\n【任务进度 ${prog}】\n${lines}`
+    }
+    if (this._immersive && mode !== 'archive' && systemOverride) {
+      systemOverride = `${systemOverride}${VOICE_TURN_SUFFIX}`
     }
 
     let assistant = ''

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { AIAura } from "@/components/aura";
 import { apiPath } from "@/lib/base-path";
-import { encodeWav, mergeFloat32 } from "@/lib/wav-encode";
+import { downsampleFloat32, encodeWav, mergeFloat32 } from "@/lib/wav-encode";
 
 interface ImmersiveVoiceProps {
   open: boolean;
@@ -45,7 +45,7 @@ interface SpeechRecognitionLike {
 
 const SPEECH_RMS = 0.02;
 const MIN_SPEECH_MS = 280;
-const SILENCE_MS = 1000;
+const SILENCE_MS = 420;
 const MAX_UTTERANCE_MS = 18000;
 const BARGE_ARM_MS = 500;
 
@@ -219,24 +219,25 @@ export function ImmersiveVoice({
 
     const finalize = async () => {
       if (!alive || mode !== "listen" || committing) return;
+      const heardGen = gen;
       committing = true;
       mode = "respond";
-      respondStartedAt = 0;
+      respondStartedAt = Date.now();
       stopRecognition();
+      setPhase("responding");
       const spoken = `${transcript} ${interim}`.replace(/\s+/g, "").trim()
         ? `${transcript} ${interim}`.trim()
         : "";
       const pcm = mergeFloat32(chunks);
       let text = spoken;
       if (!text && pcm.length > sampleRate * 0.35) {
-        setPhase("responding");
         try {
           text = await transcribeWav(pcm, sampleRate);
         } catch {
           text = "";
         }
       }
-      if (!alive) return;
+      if (!alive || heardGen !== gen) return;
       if (!text.trim()) {
         beginListen();
         return;
@@ -420,7 +421,9 @@ export function ImmersiveVoice({
 }
 
 async function transcribeWav(samples: Float32Array, sampleRate: number): Promise<string> {
-  const blob = encodeWav(samples, sampleRate);
+  const rate = sampleRate > 16000 ? 16000 : sampleRate;
+  const audio = rate === sampleRate ? samples : downsampleFloat32(samples, sampleRate, rate);
+  const blob = encodeWav(audio, rate);
   const base64 = await blobToBase64(blob);
   const res = await fetch(apiPath("/api/asr"), {
     method: "POST",

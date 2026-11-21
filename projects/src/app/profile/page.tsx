@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { BottomNav } from "@/components/bottom-nav";
 import { PrivacyBadge } from "@/components/privacy-badge";
-import { useAuth } from "@/lib/auth-context";
+import { useAuth, type AppUser } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
 import { cn } from "@/lib/utils";
 
@@ -17,55 +17,67 @@ interface UserProfile {
   avatarColor: string;
 }
 
+function cardFromAccount(account: AppUser | null | undefined): UserProfile | null {
+  if (!account) return null;
+  const extra =
+    account.profile && typeof account.profile === "object" ? account.profile : {};
+  const gender = account.gender || "unknown";
+  const city = typeof extra.city === "string" ? extra.city : undefined;
+  const occupation = typeof extra.occupation === "string" ? extra.occupation : undefined;
+  return {
+    nickname: account.nickname || "用户",
+    age: account.age || 0,
+    gender,
+    city,
+    occupation,
+    avatarColor:
+      gender === "female"
+        ? "from-[#F5C9A8] to-[#9B7FE8]"
+        : "from-[#7DD3C0] to-[#9B7FE8]",
+  };
+}
+
 export default function ProfilePage() {
   const router = useRouter();
   const { user, signOut } = useAuth();
-  const [profile, setProfile] = useState<UserProfile | null>(null);
+  // Auth user is already loaded on the AI tab. Paint it immediately; refresh from the DB after.
+  const [profile, setProfile] = useState<UserProfile | null>(() => cardFromAccount(user));
   const [sessionCount, setSessionCount] = useState(0);
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [showRestartConfirm, setShowRestartConfirm] = useState(false);
 
   useEffect(() => {
+    const seeded = cardFromAccount(user);
+    if (seeded) setProfile((current) => current ?? seeded);
+  }, [user]);
+
+  useEffect(() => {
     let cancelled = false;
     void (async () => {
       try {
-        const [profileRes, sessionRes] = await Promise.all([
-          fetch(apiPath("/api/profile"), { credentials: "include", cache: "no-store" }),
-          fetch(apiPath("/api/onboarding/save"), { credentials: "include", cache: "no-store" }),
-        ]);
-        if (cancelled) return;
-        if (profileRes.ok) {
-          const data = (await profileRes.json()) as {
-            user?: {
-              nickname?: string | null;
-              age?: number | null;
-              gender?: string | null;
-              profile?: { city?: string; occupation?: string } | null;
-            };
-          };
-          const account = data.user;
-          if (account) {
-            const extra = account.profile && typeof account.profile === "object" ? account.profile : {};
-            const gender = account.gender || "unknown";
-            setProfile({
-              nickname: account.nickname || "用户",
-              age: account.age || 0,
-              gender,
-              city: extra.city,
-              occupation: extra.occupation,
-              avatarColor:
-                gender === "female"
-                  ? "from-[#F5C9A8] to-[#9B7FE8]"
-                  : "from-[#7DD3C0] to-[#9B7FE8]",
-            });
-          }
-        }
-        if (sessionRes.ok) {
-          const data = (await sessionRes.json()) as { sessions?: unknown[] };
-          setSessionCount(Array.isArray(data.sessions) ? data.sessions.length : 0);
-        }
+        const profileRes = await fetch(apiPath("/api/profile"), {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (cancelled || !profileRes.ok) return;
+        const data = (await profileRes.json()) as { user?: AppUser };
+        const card = cardFromAccount(data.user);
+        if (card) setProfile(card);
       } catch {
-        // 账号资料以数据库为准；读失败就保持空态，不再改读本地缓存
+        // 账号资料以数据库为准；读失败就保留已有会话里的档案，不再改读本地缓存
+      }
+    })();
+    void (async () => {
+      try {
+        const sessionRes = await fetch(apiPath("/api/onboarding/save?count=1"), {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (cancelled || !sessionRes.ok) return;
+        const data = (await sessionRes.json()) as { count?: number };
+        setSessionCount(typeof data.count === "number" ? data.count : 0);
+      } catch {
+        // 会话数读失败时保持 0，不挡住档案卡
       }
     })();
     return () => {

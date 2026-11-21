@@ -1,6 +1,7 @@
 "use client";
 
-import { useRouter, usePathname } from "next/navigation";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { apiPath } from "@/lib/base-path";
 
@@ -61,7 +62,6 @@ export async function fetchHasMutualContact(userId: string): Promise<boolean> {
 }
 
 export function BottomNav() {
-  const router = useRouter();
   const pathname = usePathname();
 
   const isActive = (path: string) => {
@@ -77,10 +77,10 @@ export function BottomNav() {
         {TABS.map((tab) => {
           const active = isActive(tab.path);
           return (
-            <button
+            <Link
               key={tab.key}
-              type="button"
-              onClick={() => router.push(tab.path)}
+              href={tab.path}
+              prefetch
               className={cn(
                 "flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl px-2 py-2 transition-all duration-200",
                 active ? "text-[#F5C9A8]" : "text-[#9C95A8] hover:text-[#F2EDE5]",
@@ -92,7 +92,7 @@ export function BottomNav() {
               <span className="max-w-full truncate whitespace-nowrap text-[11px] font-medium tracking-tight">
                 {tab.label}
               </span>
-            </button>
+            </Link>
           );
         })}
       </div>

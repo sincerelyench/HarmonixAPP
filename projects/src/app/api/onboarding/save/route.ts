@@ -219,6 +219,19 @@ export async function GET(request: NextRequest) {
     await ensureHa2Schema();
     const pool = getDbPool();
     const currentUser = await resolveHa2UserFromRequest(request);
+    // Profile tab only needs a count. Do not detoast messages JSON on that path.
+    if (request.nextUrl.searchParams.get("count") === "1") {
+      if (!currentUser) {
+        return NextResponse.json({ count: 0 });
+      }
+      const counted = await pool.query(
+        `SELECT count(*)::int AS count
+         FROM ha2_onboarding_sessions
+         WHERE user_id = $1`,
+        [currentUser.id],
+      );
+      return NextResponse.json({ count: counted.rows[0]?.count ?? 0 });
+    }
     const id = request.nextUrl.searchParams.get("id");
     if (request.nextUrl.searchParams.get("latest") === "1") {
       if (!currentUser) {

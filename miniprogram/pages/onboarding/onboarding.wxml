@@ -17,17 +17,6 @@
   <scroll-view class="msg-scroll" scroll-y scroll-into-view="{{scrollAnchor}}">
     <view class="msg-list">
 
-      <!-- Facet progress only — no extra intro copy under the coverage line -->
-      <view wx:if="{{!sessionLoading}}" class="dim-progress">
-        <view class="dim-row">
-          <text
-            wx:for="{{dimensions}}"
-            wx:key="key"
-            class="dim-chip {{item.covered ? 'covered' : ''}}"
-          >{{item.covered ? '✓ ' : ''}}{{item.label}}</text>
-        </view>
-      </view>
-
       <view wx:if="{{coverageTip}}" class="coverage-tip">
         <text>✧ {{coverageTip}}</text>
       </view>

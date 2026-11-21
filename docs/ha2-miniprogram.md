@@ -23,8 +23,8 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 
 ## Onboarding / 完善档案
 
-- Welcome explains why we collect info + lists six Harmonix facets: 工作与日常、理想关系、处理矛盾、生活方式与价值观、家庭与婚姻期待、自我认识（= backend `TOPIC_LABELS_ZH`).
-- Chat + AI「完善档案」show conversation/archive progress chips (六切面 checklist + %); **first enter is 0% / 0/6** (coverage from user text only, not the assistant opening). Canonical helpers: `projects/src/lib/ai-tab.ts` → mirrored `utils/aiTab.ts`.
+- Welcome is the short counselor intro plus「我会陪你做的事」. Do not list the six facets or archive materials there.
+- Chat + AI「完善档案」show the progress bar and `n/24` only. Do not list facet names or the three-pillar sentence under the bar. **First enter is 0% / 0/24** (coverage from user text only, not the assistant opening). Counting stays in `projects/src/lib/ai-tab.ts` → `utils/aiTab.ts`.
 - 「我说完了 · 生成画像」is always visible in chat but only enabled when local `can_extract` (all 6 facets, or ≥4 facets, or ≥8 user turns). The progress fraction is detail probes `n/24`, not facets/6. Disabled copy:「再聊几轮后可生成画像（细节 n/24）」. Users can generate before 100%.
 - Summary step renders structured cards（自我状态 / 性格标签 / 核心议题 / 成长点 / 理想对象 / 行动计划）— never dump raw JSON.
 - 「确认并进入 AI」uses `POST /onboarding/save` (`action: finish`) + `POST /api/profile`. Generating the portrait already finishes that save (same session `id`, real messages, summary on `ha2_users.profile`) so leaving before confirm does not drop the transcript. Reopen loads `GET /onboarding/save?latest=1` or jumps to AI when the profile is non-empty. Demo user `111@111` is upserted into `ha2_users` so profile updates no longer 404/500.

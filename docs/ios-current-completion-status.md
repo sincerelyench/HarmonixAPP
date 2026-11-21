@@ -26,7 +26,7 @@
    - unified chat positioned as canonical long-term AI conversation surface
    - four switchable modes: 完善档案 / 陪伴 / 提升计划 / 理想对象 (`AITabMode` + `AITabRouting`; plan page 吸引力和关系提升计划；ideal page title by gender: 虚拟理想女友/男友/对象)
    - default mode follows archive completeness (`onboarding_stage` complete stages → 陪伴, else 完善档案)
-   - 完善档案 uses onboard text/voice steering (6 facets)；AI Tab「完善档案」UI 列出六切面进度（工作与日常 / 理想关系 / 处理矛盾 / 生活方式与价值观 / 家庭与婚姻期待 / 自我认识，对齐 `TOPIC_LABELS_ZH`）；陪伴 uses companion; 提升计划 embeds `ImprovementPlanView`（含任务进度）；理想对象 embeds `IdealGirlfriendView`（文案随 `currentUserGender`）
+   - 完善档案 uses onboard text/voice steering (6 facets)；AI Tab「完善档案」只显示进度条和已覆盖切面计数，不列出切面名称，也不介绍三支柱；陪伴 uses companion; 提升计划 embeds `ImprovementPlanView`（含任务进度）；理想对象 embeds `IdealGirlfriendView`（文案随 `currentUserGender`）
    - AI Tab composer: no header「通话」overlay; 输入 + 麦 + 发送; no 陪聊/倾听 switch; SAUC streaming partials into user bubble (file ASR fallback); a finished voice take replies immediately on the same page (Doubao realtime remains for Onboarding「进入语音」)
    - sent bubbles + send action restyled with brand gradient + depth
 - Matches / Decision:

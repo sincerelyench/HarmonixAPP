@@ -27,7 +27,6 @@ import {
   derivePlanTasksFromLocalProfile,
   derivePlanIntroFromLocalProfile,
   deriveSuggestionsFromLocalProfile,
-  dimensionsFromCovered,
   idealGfSummaryMeta,
   idealPartnerCopy,
   inferCoveredFromMessages,
@@ -35,7 +34,6 @@ import {
   isIdealGirlfriendProfileReady,
   mergeIdealGfTagPool,
   type AITabMode,
-  type DimensionView,
   type LocalIdealGfProfile,
 } from "@/lib/ai-tab";
 import { Sparkles, Loader2, MessageCircle, Mic } from "lucide-react";
@@ -106,7 +104,6 @@ export default function AITabPage() {
   const [textDialogOpen, setTextDialogOpen] = useState(false);
   const [liveCaption, setLiveCaption] = useState("");
   const [coverageTip, setCoverageTip] = useState<string | null>(null);
-  const [archiveDims, setArchiveDims] = useState<DimensionView[]>(() => dimensionsFromCovered([]));
   const [archiveProgress, setArchiveProgress] = useState(0);
   const [archiveDetailLabel, setArchiveDetailLabel] = useState("0/24");
   const [immersive, setImmersive] = useState(false);
@@ -132,7 +129,6 @@ export default function AITabPage() {
     const keys = inferCoveredFromMessages(msgs);
     coveredKeysRef.current = keys;
     probeIdsRef.current = depth.probeIds;
-    setArchiveDims(dimensionsFromCovered(keys));
     setArchiveProgress(depth.percent);
     setArchiveDetailLabel(`${depth.done}/${depth.total}`);
   }, []);
@@ -370,7 +366,6 @@ export default function AITabPage() {
       if (mode === "archive") {
         const depth = archiveDepthFromMessages(historyMsgs);
         probeIdsRef.current = depth.probeIds;
-        setArchiveDims(dimensionsFromCovered(nextCovered));
         setArchiveProgress(depth.percent);
         setArchiveDetailLabel(`${depth.done}/${depth.total}`);
       }
@@ -684,19 +679,6 @@ export default function AITabPage() {
               style={{ width: `${archiveProgress}%` }}
             />
           </div>
-          <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1">
-            {archiveDims.map((dim) => (
-              <span
-                key={dim.key}
-                className={`text-[10px] ${dim.covered ? "text-[#7DCEA0]" : "text-[#9C95A8]/55"}`}
-              >
-                {dim.covered ? `✓ ${dim.label}` : dim.label}
-              </span>
-            ))}
-          </div>
-          <p className="mt-2 text-[10px] text-[#6B6578]">
-            三支柱：自我画像 · 理想对象画像 · 婚恋优先级（六切面映射，不打匹配分）
-          </p>
         </div>
       )}
 

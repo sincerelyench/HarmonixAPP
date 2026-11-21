@@ -61,7 +61,7 @@
 - **勿只靠 `onRecognize`**：0.3.5+ 社区反馈 interim 常失效。实现为 ~3s 短 chunk：`onStop` 累加识别字（空则对该 chunk 文件做 `/ai/speech-to-text`）并自动 restart，写入**对话区用户气泡**（根包：Onboarding 主列表 / Discover 语音 overlay 的 `voiceMessages`；ha2：AI Tab / onboarding `messages`）。
 - 点麦后立刻出现「正在聆听…」流式用户气泡（虚线描边 / 略透明）；有字后同气泡更新；这一轮说完后定稿再走 AI 回复。
 - 插件不可用时诚实回退：录音中仅「正在聆听…」，结束后文件 ASR；**不会**伪造识别文字。控制台看 `[liveSpeech] probe` / `[voice] WechatSI chunked live` / `[voice] fallback`。
-- 完善档案：副标题下常驻六维进度芯片（covered ✓ / pending，文案对齐 `TOPIC_LABELS_ZH`）；`covered_topics` 新增时另有短暂 tip「对你的「某方面」了解增加了」。陪伴：不常驻 checklist，仅 tip。
+- 完善档案：进度条和计数（ha2 为 n/24）。不要在进度和正文之间列出六切面名称或三支柱介绍。`covered_topics` 新增时仍有短暂 tip「对你的「某方面」了解增加了」。陪伴：不常驻 checklist，仅 tip。
 
 ## 图标按钮
 

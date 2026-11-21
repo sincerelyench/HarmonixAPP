@@ -18,8 +18,8 @@ Purpose: ultra-compact context for agents before coding.
     1. 自我画像 — 优缺点、大致感情经历、人生故事
     2. 理想对象画像 — 外貌/性格/学历/地域等
     3. 婚恋优先级排序
-  - 完善档案: onboard-chat（同页麦克风，语音一律陪聊）; Onboarding 对话页的麦克风进入沉浸式连续对话（听→答→继续听，说话可打断），不回到文字输入态。iOS 打开 Doubao realtime `VoiceChatView`；ha2 web 用 WAV ASR + 对话 + TTS；小程序用全屏连续语音页。进度条下不放额外介绍文案。
-    - **六切面**（工作与日常 / 理想关系 / 处理矛盾 / 生活方式与价值观 / 家庭与婚姻期待 / 自我认识；= backend `TOPIC_LABELS_ZH`）映射三支柱，仍是进度芯片。ha2 web + 小程序的百分百不是 6/6：每个切面下有 4 个具体细节（共 24），一条实质回答最多记 1 个细节，进度显示 `n/24`。用户可以在未到 100% 时提前生成画像。iOS 进度条仍按服务端已覆盖切面。
+  - 完善档案: onboard-chat（同页麦克风，语音一律陪聊）; Onboarding 对话页的麦克风进入沉浸式连续对话（听→答→继续听，说话可打断），不回到文字输入态。iOS 打开 Doubao realtime `VoiceChatView`；ha2 web 用 WAV ASR + 对话 + TTS；小程序用全屏连续语音页。进度只留进度条和计数。进度和正文之间不要列出切面名称，也不要介绍档案材料（三支柱）。
+    - **六切面**（工作与日常 / 理想关系 / 处理矛盾 / 生活方式与价值观 / 家庭与婚姻期待 / 自我认识；= backend `TOPIC_LABELS_ZH`）仍映射三支柱，只用于计数、提示词和短暂覆盖提示，不在进度条下展示名称。ha2 web + 小程序的百分百不是 6/6：每个切面下有 4 个具体细节（共 24），一条实质回答最多记 1 个细节，进度显示 `n/24`。用户可以在未到 100% 时提前生成画像。iOS 进度条仍按服务端已覆盖切面计数，同样不列出名称。
     - 建档对话：开场先问简单的事。之后先接住对方刚说的那一句，再只问下一个还没听到的具体细节（当时怎么想、后来怎样、现在还怎么影响）。六个切面各问一句不算问完。每次只问一个。LLM 只提炼特质和解释，不打匹配分、不改状态
   - 陪伴: companion chat; soft archive steer while incomplete
     - Archive incomplete (`needs_archive_collection`): companion + listening stay 婚恋-focused (关系期待/择偶/情感/矛盾/家庭规划) and collect facets; no unrelated chitchat

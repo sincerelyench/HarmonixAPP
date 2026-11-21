@@ -299,26 +299,6 @@ struct UnifiedChatView: View {
                 }
             }
             .frame(height: 6)
-
-            // Concrete six facets — labels match backend TOPIC_LABELS_ZH
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 108), alignment: .leading)],
-                alignment: .leading,
-                spacing: 6
-            ) {
-                ForEach(Self.archiveAllTopics, id: \.self) { key in
-                    let label = Self.archiveTopicLabels[key] ?? DisplayLabels.traitKey(key)
-                    let covered = archiveCoveredTopics.contains(key)
-                    Text(covered ? "✓ \(label)" : label)
-                        .font(.system(size: 11, weight: covered ? .semibold : .medium))
-                        .foregroundStyle(covered ? Color(red: 0.02, green: 0.59, blue: 0.41) : HXColor.textTertiary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-
-            Text("三支柱：自我画像 · 理想对象画像 · 婚恋优先级（六切面映射）")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(HXColor.textTertiary)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)

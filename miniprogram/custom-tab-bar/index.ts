@@ -1,7 +1,7 @@
 // custom-tab-bar/index.ts
 //
-// Temporary dual middle tabs (all clients):
-//   专属AI | 合拍 | 心动 | 我的
+// 专属AI | 合拍 | 心动 | 我的
+// 合拍 hides while an active heartbeat exists.
 // Both matches + chat stay in app.json tabBar.list so switchTab works.
 
 import { store } from '../store/store'
@@ -11,6 +11,7 @@ interface TabDef {
   page: string
   icon: string
   iconActive: string
+  hidden?: boolean
 }
 
 const TAB_AI: TabDef = {
@@ -38,8 +39,13 @@ const TAB_PROFILE: TabDef = {
   iconActive: '👤',
 }
 
-/** Always 4 tabs — temporary product direction (not rename-flip). */
 const ALL_TABS: TabDef[] = [TAB_AI, TAB_MATCH, TAB_HEART, TAB_PROFILE]
+
+function tabsFor(hasHeartbeat: boolean): TabDef[] {
+  return ALL_TABS.map((tab) =>
+    tab.page === TAB_MATCH.page ? { ...tab, hidden: hasHeartbeat } : { ...tab },
+  )
+}
 
 Component({
   data: {
@@ -51,23 +57,25 @@ Component({
 
   lifetimes: {
     attached() {
-      this.setData({ hasHeartbeat: store.get('hasHeartbeat') })
+      const hasHeartbeat = store.get('hasHeartbeat')
+      this.setData({ hasHeartbeat, tabs: tabsFor(hasHeartbeat) })
     },
   },
 
   methods: {
     /** Index: 0=AI, 1=合拍, 2=心动, 3=我的 */
     init(index: number) {
+      const hasHeartbeat = store.get('hasHeartbeat')
       this.setData({
         selected: index,
-        hasHeartbeat: store.get('hasHeartbeat'),
-        tabs: ALL_TABS,
+        hasHeartbeat,
+        tabs: tabsFor(hasHeartbeat),
       })
     },
 
     setHeartbeat(hasHeartbeat: boolean) {
       store.set('hasHeartbeat', hasHeartbeat)
-      this.setData({ hasHeartbeat })
+      this.setData({ hasHeartbeat, tabs: tabsFor(hasHeartbeat) })
     },
 
     onTabTap(e: WechatMiniprogram.TouchEvent) {

@@ -5,6 +5,7 @@
     "pages/onboarding/onboarding",
     "pages/onboarding-review/onboarding-review",
     "pages/matches/matches",
+    "pages/harmony-chat/harmony-chat",
     "pages/decision/decision",
     "pages/chat/chat",
     "pages/profile/profile",

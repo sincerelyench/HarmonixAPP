@@ -8,7 +8,7 @@ import { CognitiveTags } from "@/components/cognitive-tags";
 import { ImmersiveVoice } from "@/components/immersive-voice";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { ConversationProgress } from "@/components/conversation-progress";
-import { playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
+import { createReplySpeaker, playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import {
   type CognitiveCard,
@@ -107,6 +107,7 @@ export function ChatStep({
   const prevCardsSnapshotRef = useRef<string>("");
   const initialGreetedRef = useRef(initialMessages.length > 0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const speechRef = useRef<{ cancel: () => void } | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
   const [immersive, setImmersive] = useState(false);
   const [highlightedDims, setHighlightedDims] = useState<Set<CognitiveDimension>>(
@@ -186,7 +187,7 @@ export function ChatStep({
 
   // ===== LLM 流式对话 =====
   const streamAssistantReply = useCallback(
-    async (history: Message[]) => {
+    async (history: Message[], spoken = false) => {
       const id = makeId("a");
       setMessages((ms) => [
         ...ms,
@@ -200,6 +201,7 @@ export function ChatStep({
           profile.nickname,
           covered,
           archiveDepthFromMessages(history).probeIds,
+          { voice: spoken },
         ),
         messages: history
           .filter((m) => !m.streaming)
@@ -224,6 +226,14 @@ export function ChatStep({
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let done = false;
+        const speaker = spoken
+          ? createReplySpeaker({
+              apiPath,
+              audioRef,
+              voice: speakerForUserGender(profile.gender),
+            })
+          : null;
+        if (speaker) speechRef.current = speaker;
         setAiState("speaking");
         while (!done) {
           const { value, done: d } = await reader.read();
@@ -240,6 +250,7 @@ export function ChatStep({
                   const parsed = JSON.parse(data);
                   if (parsed.content) {
                     buffer += parsed.content;
+                    speaker?.push(parsed.content);
                     setMessages((ms) =>
                       ms.map((m) =>
                         m.id === id
@@ -270,10 +281,13 @@ export function ChatStep({
         // 播放 TTS：如果还没被打断（abortRef 还指向这次 controller）才播
         if (buffer.trim() && abortRef.current === controller) {
           try {
-            await playTTS(buffer.trim());
+            if (speaker) await speaker.finish();
+            else await playTTS(buffer.trim());
           } catch {
             // TTS 失败不阻塞
           }
+        } else {
+          speaker?.cancel();
         }
       } catch (e) {
         const aborted =
@@ -302,7 +316,7 @@ export function ChatStep({
       }
       return buffer;
     },
-    [profile.nickname]
+    [profile.nickname, profile.gender]
   );
 
   const scheduleHideHighlight = useCallback(
@@ -423,7 +437,7 @@ export function ChatStep({
   );
 
   const handleUserMessage = useCallback(
-    async (text: string) => {
+    async (text: string, spoken = false) => {
       const trimmed = text.trim();
       if (!trimmed) return;
 
@@ -447,7 +461,7 @@ export function ChatStep({
         return nextHistory;
       });
 
-      await streamAssistantReply(nextHistory);
+      await streamAssistantReply(nextHistory, spoken);
       if (insightTimerRef.current) clearTimeout(insightTimerRef.current);
       insightTimerRef.current = setTimeout(() => {
         void extractInsights([...nextHistory]);
@@ -497,7 +511,8 @@ export function ChatStep({
 
   // ===== 打断 AI：停止流式回复 + 停止 TTS 播放 + 重置状态 =====
   const interruptAssistant = useCallback(() => {
-    // 1) 停止正在播放的 TTS 音频
+    speechRef.current?.cancel();
+    speechRef.current = null;
     stopAllPlayback(audioRef);
     // 2) 中断 LLM 流式请求（如果有）
     abortRef.current?.abort();
@@ -747,7 +762,7 @@ export function ChatStep({
           setImmersive(false);
         }}
         onBargeIn={interruptAssistant}
-        onUtterance={handleUserMessage}
+        onUtterance={(text) => handleUserMessage(text, true)}
         assistantText={assistantLive}
         progress={progress}
         progressLabel={`${depth.done}/${depth.total}`}

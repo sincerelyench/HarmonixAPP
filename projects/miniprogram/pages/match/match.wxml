@@ -56,6 +56,7 @@
             <text class="status">待确认</text>
           </view>
           <text wx:if="{{item.metaText}}" class="muted age">{{item.metaText}}</text>
+          <text wx:if="{{item.photoLabel}}" class="muted age">{{item.photoLabel}}</text>
           <text class="score">{{item.scoreText}} · {{item.rankText}}</text>
           <text wx:if="{{item.reason}}" class="muted reason">{{item.reason}}</text>
         </view>
@@ -71,6 +72,12 @@
           data-nickname="{{item.name}}"
           bindtap="openPay"
         >{{item.applyLabel}}</view>
+        <view
+          class="btn-ghost"
+          data-id="{{item.candidateId}}"
+          data-nickname="{{item.name}}"
+          bindtap="onChat"
+        >申请聊天</view>
         <view class="btn-primary" data-id="{{item.candidateId}}" bindtap="onInterest">确认感兴趣</view>
         <view
           class="btn-ghost"

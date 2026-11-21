@@ -153,8 +153,10 @@ Purpose: compact but actionable architecture and implementation notes for agents
   - "已表达": `GET /api/v1/match/expressed-interests` (+ local confirm fallback)
   - "收到的心动": `GET /api/v1/match/received-interests`
   - Overview metrics + 匹配偏好 + **合拍套餐** (A/B/C demo billing)
-  - Candidate actions: 申请看照片（B） / 确认感兴趣 / 不合适告诉AI
-  - Photo URLs are redacted until A/C membership or per-candidate B unlock (`photo_unlocked`)
+  - Candidate actions: 申请聊天 / 申请看照片（B） / 确认感兴趣 / 不合适告诉AI
+  - 申请聊天 writes a request and real user messages only. It does not change `pending → mutual → heartbeat → closed` and does not invent the other person's reply.
+  - Photo URLs are omitted until A/C membership or per-candidate B unlock (`photo_unlocked`). Existing demo billing is the paywall; no new payment provider.
+  - When a photo exists, `photo_presentation=unretouched_confirmed` and the label「已确认无美颜，与真人一致」. That is a display attestation, not face detection.
   - **ha2** (`projects` web `/match` + `projects/miniprogram` + root mini): same interaction beats as iOS; ha2 uses local crush/fixture received (not FastAPI). 「查看决策」= DecisionView 信息页（非旧大图表达心动壳）。Mini keeps existing visual skin — logic/labels only.
 - Profile page includes authenticity data management section (submitted vs pending items)
 - Decision page shows `mutual` state banner when both sides confirmed interest
@@ -211,7 +213,7 @@ Canonical AI surface matches iOS `UnifiedChatView` mode switcher:
 
 **Voice gap (honest):** Onboarding / dedicated `VoiceChatView` on iOS still uses Doubao realtime WS. iOS AI Tab inline mic uses SAUC streaming ASR (bootstrap credentials still come from a `listening_record` session) for live partials into the chat bubble, then companion/onboard chat; falls back to file ASR +「正在聆听…」if SAUC is unavailable. Web and mini program use file ASR (or WechatSI) + chat. AI 对话不再等「我说完了」才回应。Onboarding `VoiceChatView` 里的「我说完了」只结束当前一句并保持会话，不是陪聊/倾听切换。Full realtime Duplex is not available in WeChat mini program.
 
-**AI Tab voice UX:** iOS stays on the composer mic. ha2 web and ha2 mini open an immersive continuous session when the mic is tapped (not a one-shot recording). Voice is always 陪聊: a pause makes the assistant reply and ask one question, and speech can interrupt the reply. There is no 倾听 mode and no 陪聊/倾听 switch. Entering the page does not start the mic. Text and voice both go to the same chat reply. Progressive speech text streams into the **chat user bubble** (iOS: SAUC partials when `DOUBAO_SAUC_ASR_*` configured; ha2 mini: WechatSI chunks into the same user bubble; ha2 web: Web Speech interim into the same user bubble + file ASR final; file-ASR fallback shows「正在聆听…」then final). Do **not** keep a separate bottom caption card that duplicates the bubble. **Onboarding chat is different:** the mic on ha2 `ChatStep`, ha2 mini onboarding, and root mini onboarding opens an immersive continuous session (listen → reply → keep listening, barge-in while the assistant speaks). It does not stay in the text composer. Committed turns still append to the same transcript; live partials stay on the voice surface. ha2 web uses WAV ASR + chat + TTS, not Doubao realtime WS. iOS Onboarding composer mic opens `VoiceChatView` without a 陪聊/倾听 switch. ha (`frontend/`) VoiceListenOverlay also streams interim into the overlay message list. The archive button「我说完了 · 生成画像」is portrait extraction, not a listening mode.
+**AI Tab voice UX:** iOS stays on the composer mic. ha2 web and ha2 mini open an immersive continuous session when the mic is tapped (not a one-shot recording). Voice is always 陪聊: about 0.4s after the user goes quiet the assistant replies and asks one question, and speech can interrupt the reply. ha2 web speaks the first clause as soon as it is generated (`createReplySpeaker`), instead of waiting for the whole reply and one TTS file. A voice turn asks for at most two short spoken sentences. There is no 倾听 mode and no 陪聊/倾听 switch. Entering the page does not start the mic. Text and voice both go to the same chat reply. Progressive speech text streams into the **chat user bubble** (iOS: SAUC partials when `DOUBAO_SAUC_ASR_*` configured; ha2 mini: WechatSI chunks into the same user bubble; ha2 web: Web Speech interim into the same user bubble + file ASR final; file-ASR fallback shows「正在聆听…」then final). Do **not** keep a separate bottom caption card that duplicates the bubble. **Onboarding chat is different:** the mic on ha2 `ChatStep`, ha2 mini onboarding, and root mini onboarding opens an immersive continuous session (listen → reply → keep listening, barge-in while the assistant speaks). It does not stay in the text composer. Committed turns still append to the same transcript; live partials stay on the voice surface. ha2 web uses WAV ASR + chat + TTS, not Doubao realtime WS. iOS Onboarding composer mic opens `VoiceChatView` without a 陪聊/倾听 switch. ha (`frontend/`) VoiceListenOverlay also streams interim into the overlay message list. The archive button「我说完了 · 生成画像」is portrait extraction, not a listening mode.
 
 **ha2 web chat layout (mobile):** Outer shell once, height bound to `visualViewport.height` (fallback `100dvh`) + `overflow-hidden`; nested onboarding chat uses `h-full min-h-0` (not a second `100dvh`). Header/progress use `env(safe-area-inset-top)` and stay `shrink-0` while only the message list scrolls. Message list is `min-h-0 flex-1 overflow-y-auto` and autoscrolls via `scrollTop` only — never `scrollIntoView`. Composer is `shrink-0` with `calc(gap + env(safe-area-inset-bottom))`; text input sheet pins to visualViewport so the keyboard lifts it. Onboarding voice uses compact mic. Do not use bare `h-screen` + `flex-1` without `min-h-0`. **Welcome / basic-info** use the same shell: scrollable body + sticky CTA footer (never `justify-between` content that grows past the clip); floating `PrivacyBadge` on welcome was clipping the「开始了解我」button — use inline variant on gate steps. ha2 mini onboarding welcome/info: `gate-scroll` + `gate-footer`.
 
@@ -237,7 +239,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 - Calls **ha2 Next APIs** (not Harmonix FastAPI): 默认 `https://yqchen.blog/ha2/api`；本机 `http://127.0.0.1:5001/api`（设置页 / `ha2_api_base`）。东京 HTTP `http://8.216.53.29/ha2/api` 仍可用。
 - Auth: email/login password → `token` in JSON + `Authorization: Bearer` / `X-Ha2-Session` (web keeps httpOnly cookie).
 - **Privacy / WeChat review:** login + register require勾选《用户服务协议》《隐私政策》 before email/account submit; pages at `pages/legal/legal?doc=terms|privacy`; flag `harmonix_privacy_accepted`. Root Harmonix mini: same docs + Intro consent checkboxes; `wx.login` deferred until accepted.
-- Tabs (**temporary dual middle**): 专属AI | 合拍 | 心动 | 我的 — both middle tabs always visible. Details: `docs/ha2-miniprogram.md`.
+- Tabs: 专属AI | 合拍 | 心动 | 我的. 合拍 hides while ha2 crush status is `mutual` (the local 心动). 成功结束 / 我退出 sets `closed` and shows 合拍 again. Details: `docs/ha2-miniprogram.md`.
 - Demo `111@111`: auto-seeds mutual crush「林清」via `ensureDemoMutualCrush` (ha2 local, not FastAPI heartbeat). Crush UI follows PDF toolbox + status strip; AI drafts only.
 - First info step collects nickname, age, gender, and required current city (`profile.city`). City is merged into `ha2_users.profile` and used to rank ha2 match fixtures: same city first. Onboarding summary: structured cards (not JSON dump); generating the portrait persists `POST /onboarding/save` `action: finish` (messages + summary on `ha2_users.profile` and the same `ha2_onboarding_sessions` row). Confirm still calls `/onboarding/save` + `POST /profile`. Reopen restores `GET /onboarding/save?latest=1` or skips to AI when `profile` is non-empty. Explicit redo is `/?redo=1`. Do not wipe local onboarding state while the auth snapshot is still empty. A completed profile must not paint the localStorage transcript before `router.replace("/ai")`. AI tab modes persist in `ha2_ai_threads` via `GET/PUT /api/ai/history`. After the portrait is saved, open 陪伴 (not 完善档案). The companion opening says understanding continues and invites everyday stories, relationship feelings, and past life experiences. If companion has no user turns yet, still stay on 陪伴. Profile / edit / history pages read `GET /api/profile` and `GET /api/onboarding/save`, not `onboarding-profile` localStorage. Empty `messages: []` must not overwrite a stored transcript; profile JSON updates merge.
 - Host deploy: systemd ha2 must use `127.0.0.1` for DB/Redis (not docker DNS `postgres`).
@@ -251,10 +253,11 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 - Login identity: do not `store.reset()` / `clearStorageSync` on launch. Reuse the JWT. Without `WECHAT_*`, `POST /auth/wx_login` treats `code` as `users.openid` (`identity_mode=dev_openid`) — a new code is a new user, so the client stores `harmonix_stable_openid` and resends it. `identity_mode=wechat` uses jscode2session and must not reuse the js code. Seeded demo codes `101`–`115` still hit the same row.
 - Open `miniprogram/` (root Harmonix) or `projects/` (ha2) in DevTools; public `appid` is `touristappid`, real AppID goes in `project.private.config.json` (do not use invalid `__LOCAL_WECHAT_APPID__`).
 - Root + ha2 `app.json` include `plugins.WechatSI` after MP authorization; open with real AppID in `project.private.config.json`. Do **not** declare the plugin on unauthorized / tourist AppIDs — DevTools will refuse to start.
-- Mini program tab mode (**temporary dual middle**, custom tab bar, 4 visible entries):
-  - Always: `专属AI | 合拍 | 心动 | 我的` → `pages/matches` + `pages/chat` (or ha2 `match` + `crush`)
-  - Both pages remain in `app.json` `tabBar.list` so `wx.switchTab` works; 心动 shows empty state when no heartbeat.
-  - After both-side confirm → `wx.switchTab` to 心动; do not auto-bounce between 合拍/心动 on show.
+- Mini program tab mode (custom tab bar; both pages stay in `app.json` `tabBar.list`):
+  - `专属AI | 合拍 | 心动 | 我的` → `pages/matches` + `pages/chat` (or ha2 `match` + `crush`)
+  - Hide 合拍 while `GET /heartbeat/matches` is non-empty (ha2: a `mutual` crush). Show it again after 成功结束 or 一方退出 (`POST /heartbeat/{id}/end` or ha2 `POST /crush` `action=end`).
+  - 心动 shows empty state when no heartbeat.
+  - After both-side confirm → `wx.switchTab` to 心动.
   - `pages/chat` must use real heartbeat APIs (not `/chat/send-demo` or localStorage fake partner replies). AI toolbox fills draft only via `/heartbeat/{id}/ai-suggestions`.
 - Streaming uses `wx.request({ enableChunked: true })`; cancel via `requestTask.abort()` + abort-id guards.
 - Voice recording: prefer WechatSI short-chunk progressive captions into the chat user bubble when plugin available; else `wx.getRecorderManager` → `POST /ai/speech-to-text` (root) or `/asr` (ha2) → chat / `/voice/text-turn`. Do not rely on `onRecognize` alone (broken on 0.3.5+).
@@ -327,10 +330,11 @@ Covers the deterministic scoring algorithm in `backend/app/utils/scoring.py`. No
 - `Onboarding` — refactored to counsellor-paced open dialogue (no fixed 5-step script)
 - `OnboardingReview` — post-extraction confirmation card with editable/deletable trait tags
 - Temporary dual-tab navigation (all active clients — iOS / root miniprogram / web `frontend` / ha2):
-  - Always: `专属AI | 合拍 | 心动 | 我的`（合拍与心动同时展示，暂不互斥改名）
-  - 合拍 = matches / pending→mutual；心动 = heartbeat hub（无 active heartbeat 时 empty state）
-  - After both-side confirm (`status == heartbeat` / ha2 mutual), **navigate to 心动 tab** — do not stay on Decision/Matches
-  - `AppStore.hasHeartbeat` / store flags still track active heartbeat for badges/empty-state, not for hiding tabs
+  - `专属AI | 合拍 | 心动 | 我的`
+  - 合拍 = matches / pending→mutual，可申请聊天；心动 = heartbeat hub（无 active heartbeat 时 empty state）
+  - Active heartbeat hides 合拍. `hasHeartbeat` is that gate, not only a badge.
+  - After both-side confirm (`status == heartbeat` / ha2 mutual), **navigate to 心动 tab**
+  - End with 成功结束 or 一方退出 → `closed`, clear `heartbeat_match_id`, show 合拍 again
 
 ## 9. P1 additions summary (Week 2)
 

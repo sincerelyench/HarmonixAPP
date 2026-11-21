@@ -59,6 +59,7 @@ export default function CrushPage() {
   const [editingVibe, setEditingVibe] = useState(false);
   const [vibeDraft, setVibeDraft] = useState("");
   const [sourceNote, setSourceNote] = useState("ha2_local_crush");
+  const [ending, setEnding] = useState<"success" | "exit" | null>(null);
 
   useEffect(() => {
     try {
@@ -90,6 +91,29 @@ export default function CrushPage() {
       cancelled = true;
     };
   }, [user]);
+
+  const endHeartbeat = async (reason: "success" | "exit") => {
+    if (!user || ending) return;
+    setEnding(reason);
+    try {
+      const res = await fetch(apiPath("/api/crush"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: user.id, action: "end", reason }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        window.alert(data.error || "结束失败");
+        return;
+      }
+      window.dispatchEvent(new Event("ha2-heartbeat"));
+      const list = await fetch(apiPath(`/api/crush?userId=${user.id}`));
+      const next = await list.json();
+      setCrushes(next.crushes || []);
+    } finally {
+      setEnding(null);
+    }
+  };
 
   const mutuals = crushes.filter((c) => c.status === "mutual");
   /** Product: only one 心动对象 */
@@ -185,6 +209,27 @@ export default function CrushPage() {
           </div>
         ) : (
           <>
+            <div className="mb-4 flex gap-2">
+              <button
+                type="button"
+                disabled={ending !== null}
+                onClick={() => void endHeartbeat("success")}
+                className="flex-1 rounded-xl border border-white/10 py-2 text-xs text-[--text-main] disabled:opacity-60"
+              >
+                {ending === "success" ? "处理中..." : "成功结束"}
+              </button>
+              <button
+                type="button"
+                disabled={ending !== null}
+                onClick={() => void endHeartbeat("exit")}
+                className="flex-1 rounded-xl border border-white/10 py-2 text-xs text-[--text-muted] disabled:opacity-60"
+              >
+                {ending === "exit" ? "处理中..." : "我退出"}
+              </button>
+            </div>
+            <p className="mb-4 text-[11px] leading-relaxed text-[#6B6578]">
+              成功结束或一方退出后，心动关闭，合拍会重新出现。这不会改匹配分。
+            </p>
             <h2 className="mb-3 text-sm font-medium text-[--text-muted]">心动对象（仅一位）</h2>
             <div className="mb-6">
               <button

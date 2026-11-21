@@ -7,6 +7,7 @@ export interface MatchProfile {
   occupation?: string | null
   location?: string | null
   photo_url?: string | null
+  photo_presentation_label?: string | null
   matched_preferences?: string[]
   risk_flags?: string[]
   verification_status?: string
@@ -173,6 +174,33 @@ export interface CrushItem {
 
 export function fetchCrushes(userId: string) {
   return apiRequest<{ crushes: CrushItem[] }>(`/crush?userId=${encodeURIComponent(userId)}`)
+}
+
+export function endCrush(userId: string, reason: 'success' | 'exit') {
+  return apiRequest<{ status: string; harmony_tab_visible?: boolean }>('/crush', {
+    method: 'POST',
+    data: { userId, action: 'end', reason },
+  })
+}
+
+export function requestHarmonyChat(candidateId: string) {
+  return apiRequest<{ notice?: string; messages?: HarmonyChatMessage[]; status?: string }>(
+    '/match/chat',
+    { method: 'POST', data: { candidateId, action: 'request' } },
+  )
+}
+
+export function sendHarmonyMessage(candidateId: string, content: string) {
+  return apiRequest<{ notice?: string; messages?: HarmonyChatMessage[]; error?: string }>(
+    '/match/chat',
+    { method: 'POST', data: { candidateId, action: 'send', content } },
+  )
+}
+
+export interface HarmonyChatMessage {
+  id: string
+  content: string
+  created_at: string
 }
 
 export function expressInterest(userId: string, candidateId: string) {

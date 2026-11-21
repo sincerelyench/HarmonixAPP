@@ -7,8 +7,8 @@ Purpose: ultra-compact context for agents before coding.
 - Chinese name: 合拍实验室 / English name: **Harmonix**
 - Domain: serious relationship matching + AI coaching MVP
 - Core path: Intro (4-step, forced on first launch) → Onboarding (counsellor-paced) → OnboardingReview → Matches → mutual confirm → heartbeat
-- Navigation: **temporary dual middle tabs (all clients)** — `专属AI | 合拍 | 心动 | 我的`（合拍与心动同时展示，暂不互斥改名）；one-sided「确认心动」仍为 mutual 时 合拍流程不变；双方确认至 `heartbeat` 后 **跳转心动 tab**
-- 合拍 Tab（iOS 为准）: 合拍候选 / 已表达 / 收到的心动；照片默认锁定，A¥2000三年保障包或C¥500永久会员可覆盖，否则B¥10/次解锁或加对象（演示支付）
+- Navigation: `专属AI | 合拍 | 心动 | 我的`. **合拍 tab hides while a heartbeat is active** (ha2: crush `status=mutual`). It shows again when there is no heartbeat, or after **成功结束** / **一方退出** (`heartbeat → closed`, `close_reason=success|exit`). One-sided confirm that stays `mutual` on FastAPI does not hide 合拍. After both sides reach `heartbeat`, jump to the 心动 tab.
+- 合拍 Tab（iOS 为准）: 合拍候选 / 已表达 / 收到的心动；推荐的人可 **申请聊天**（真实消息，不改 `pending/mutual`，不代对方回复）。照片默认不返回 URL；A¥2000三年保障包或C¥500永久会员可覆盖，否则B¥10/次解锁（已有演示支付，不是新支付商）。有照片时展示状态为「已确认无美颜，与真人一致」（产品标注，不是人脸检测）
 - 心动 tab: **only one 心动对象** at a time; empty state when none; private workspace = real bilateral chat + status strip + next-step AI draft chips + toolbox; never auto-send / impersonate peer; LLM must not score or transition matches
 - Entering a second heartbeat while one is active is rejected (`只能有一个心动对象`); list APIs return at most one active heartbeat
 - AI Tab: ha2 web + miniprogram top chips are 完善档案 | 陪伴, plus 提升计划 only after the gate below. 虚拟男女友 is inside 陪伴（AI 陪伴 / 虚拟女友或虚拟男友陪伴）；`ideal_girlfriend` thread key stays. iOS and root miniprogram still show 理想对象 as its own chip; their 提升计划 chip uses the same gate.
@@ -36,7 +36,7 @@ Purpose: ultra-compact context for agents before coding.
     - **初始人设血缘**：必须来自档案 `ideal_partner_profile`（可补描述/照片）；禁止无关模板人设；no match scoring
     - **v1 根据照片**：上传照片 → COS/MinIO 公开 URL 存 `photo_url` → UI 作虚拟人头像 + system prompt 注明外貌参考（非真人/非换脸视频）；SSE 对话复用 `/ideal-girlfriend/chat`
   - iOS AI Tab：无右上角「通话」全屏入口；composer = 输入 + 麦 + 发送；没有陪聊/倾听切换。ha2 web 与 ha2 小程序点麦克风进入沉浸式连续对话，不留在一次性录音。
-  - **开麦策略**：进入页面不自动开麦。点麦克风才进入沉浸式。语音一律是陪聊：停顿后接话并提问，回复时可以打断，然后继续听。不提供「倾听」（一直听到「我说完了」才回应），界面没有模式切换。Onboarding 对话页同样是沉浸式连续会话；建档里的「我说完了 · 生成画像」仍是生成画像，不是倾听模式。
+  - **开麦策略**：进入页面不自动开麦。点麦克风才进入沉浸式。语音一律是陪聊：安静约 0.4 秒就接话并提问，回复时可以打断，然后继续听。ha2 web 在第一句生成后就开始出声，不等整段回复和整段 TTS。不提供「倾听」（一直听到「我说完了」才回应），界面没有模式切换。Onboarding 对话页同样是沉浸式连续会话；建档里的「我说完了 · 生成画像」仍是生成画像，不是倾听模式。
   - Web/miniprogram: ASR（或 WechatSI）+ chat；iOS AI Tab inline：优先 SAUC 流式 ASR（边说边出字进用户气泡），失败再回退文件 ASR；说完一轮立刻走陪伴或建档回复
   - ha2 mini (`projects/miniprogram`) + root mini (`miniprogram/`): WechatSI 短 chunk 渐进字幕进用户气泡；用已授权真实 AppID
 - **ha2 web TTS**: Doubao speakers + gender-opposite (`speakerForUserGender`: 男→维维 / 女→云舟); client keeps iOS `*_jupiter_bigtts` ids, `/api/tts` maps to HTTP `*_uranus_bigtts`; browser TTS opt-in only (`allowBrowserFallback`)

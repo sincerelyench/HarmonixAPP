@@ -12,6 +12,7 @@ import { withBasePath } from "@/lib/base-path";
 import { getDbPool, ensureHa2Schema } from "@/lib/db";
 import { listReceivedForUser, listRejectionNotices } from "@/lib/match-user-state";
 import { FEEDBACK_TAG_OPTIONS } from "@/lib/match-inbound";
+import { photoPresentation, visiblePhotoUrl } from "@/lib/harmony-rules";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -53,6 +54,8 @@ export async function GET(request: NextRequest) {
         occupation: string | null;
         location: string | null;
         photo_url: string | null;
+        photo_presentation: string | null;
+        photo_presentation_label: string | null;
         matched_preferences: string[];
         risk_flags: string[];
         verification_status: string;
@@ -89,6 +92,7 @@ export async function GET(request: NextRequest) {
           const unlocked = status
             ? isCandidatePhotoUnlocked(status, row.candidate_id)
             : false;
+          const presentation = photoPresentation(photos.length > 0);
           expressed.push({
             match_id: row.id,
             target_user_id: row.candidate_id,
@@ -108,6 +112,8 @@ export async function GET(request: NextRequest) {
               occupation: fixture?.occupation || null,
               location: fixture?.location || null,
               photo_url: unlocked ? photos[0] || null : null,
+              photo_presentation: presentation.photo_presentation,
+              photo_presentation_label: presentation.photo_presentation_label,
               matched_preferences: (fixture?.profile.interests || []).slice(0, 3),
               risk_flags: fixture?.risk_flags || [],
               verification_status: "unverified",
@@ -183,7 +189,10 @@ export async function GET(request: NextRequest) {
 
     const matches = visible.map((c, i) => {
       const unlocked = status ? isCandidatePhotoUnlocked(status, c.id) : false;
-      const photos = c.photos.map((p) => withBasePath(p));
+      const catalogPhotos = c.photos.map((p) => withBasePath(p));
+      const photos = unlocked ? catalogPhotos : [];
+      const photoUrl = visiblePhotoUrl(unlocked, catalogPhotos[0]);
+      const presentation = photoPresentation(catalogPhotos.length > 0);
       const sameCity = Boolean(viewerCity && cityKey(c.location) === viewerCity);
       const score = sameCity ? 0.96 - i * 0.01 : 0.55 + i * 0.04;
       const confirmed = expressedIds.has(c.id);
@@ -213,7 +222,9 @@ export async function GET(request: NextRequest) {
           age: c.age,
           occupation: c.occupation || c.profile.income?.split("，")[0] || null,
           location: c.location || null,
-          photo_url: unlocked ? photos[0] : null,
+          photo_url: photoUrl,
+          photo_presentation: presentation.photo_presentation,
+          photo_presentation_label: presentation.photo_presentation_label,
           distance_label: sameCity ? "同城" : null,
           verification_status: "unverified",
           matched_preferences: (c.profile.interests || []).slice(0, 3),
@@ -222,7 +233,7 @@ export async function GET(request: NextRequest) {
         candidate_id: c.id,
         bio: c.bio,
         photos,
-        photo_preview: photos[0] || null,
+        photo_preview: photoUrl,
       };
     });
 

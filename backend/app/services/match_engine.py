@@ -19,6 +19,7 @@ from app.schemas.match import (
 )
 from app.schemas.user import UserTraitItem
 from app.services.event_service import event_service
+from app.services.harmony_rules import present_match_photo
 from app.utils.logging import get_logger
 from app.utils.profile_embedding import EMBEDDING_SCHEMA_VERSION
 from app.utils.scoring import compute_score
@@ -424,9 +425,11 @@ class MatchEngineService:
             if user_id == match.user_low:
                 confirmed_by_me = match.confirmed_by_low
                 declined_by_me = match.declined_by_low
+                chat_requested_by_me = bool(match.chat_requested_by_low)
             else:
                 confirmed_by_me = match.confirmed_by_high
                 declined_by_me = match.declined_by_high
+                chat_requested_by_me = bool(match.chat_requested_by_high)
 
             results.append(
                 MatchItem(
@@ -440,6 +443,7 @@ class MatchEngineService:
                     wait_deadline=match.wait_deadline,
                     confirmed_by_me=confirmed_by_me,
                     declined_by_me=declined_by_me,
+                    chat_requested_by_me=chat_requested_by_me,
                     profile=profile,
                 )
             )
@@ -451,6 +455,18 @@ class MatchEngineService:
             ttl_seconds=15 * 60,
         )
         return await self._apply_photo_gate(db, user_id, results)
+
+    async def _photo_access(
+        self, db: AsyncSession, user_id: int
+    ) -> tuple[bool, set[int]]:
+        """(membership covers every photo, otherwise the per-candidate unlock set)."""
+        from app.services.match_billing_service import match_billing_service
+
+        membership = await match_billing_service.get_active_membership(db, user_id)
+        if membership is not None:
+            return True, set()
+        unlocked = set(await match_billing_service.list_unlocked_candidate_ids(db, user_id))
+        return False, unlocked
 
     async def _apply_photo_gate(
         self, db: AsyncSession, user_id: int, items: list[MatchItem]
@@ -467,9 +483,7 @@ class MatchEngineService:
         gated: list[MatchItem] = []
         for item in items:
             unlocked = membership is not None or item.candidate_user_id in unlocked_ids
-            profile = item.profile.model_copy()
-            if not unlocked:
-                profile.photo_url = None
+            profile = present_match_photo(item.profile, unlocked=unlocked)
             gated.append(
                 item.model_copy(update={"photo_unlocked": unlocked, "profile": profile})
             )
@@ -901,6 +915,7 @@ class MatchEngineService:
         ]
         requester_users = await self._load_users_batch(db=db, user_ids=requester_ids)
         requester_traits = await self._load_traits_batch(db=db, user_ids=requester_ids)
+        cover_all, unlocked_ids = await self._photo_access(db, user_id)
 
         items: list[ReceivedInterestItem] = []
         for row in match_rows:
@@ -909,11 +924,14 @@ class MatchEngineService:
                 requester_id = row.user_high
             else:
                 requester_id = row.user_low
-            profile = _build_candidate_profile(
-                viewer_location=viewer.location if viewer else None,
-                prefs=prefs,
-                candidate=requester_users.get(requester_id),
-                candidate_traits=requester_traits.get(requester_id, []),
+            profile = present_match_photo(
+                _build_candidate_profile(
+                    viewer_location=viewer.location if viewer else None,
+                    prefs=prefs,
+                    candidate=requester_users.get(requester_id),
+                    candidate_traits=requester_traits.get(requester_id, []),
+                ),
+                unlocked=cover_all or requester_id in unlocked_ids,
             )
             items.append(
                 ReceivedInterestItem(
@@ -968,6 +986,7 @@ class MatchEngineService:
         decline_reasons = await self._load_decline_reasons(
             db, [row.id for row in match_rows]
         )
+        cover_all, unlocked_ids = await self._photo_access(db, user_id)
 
         items: list[ExpressedInterestItem] = []
         for row in match_rows:
@@ -981,11 +1000,14 @@ class MatchEngineService:
                 other_confirmed = row.confirmed_by_low
                 other_declined = row.declined_by_low
                 seen_by_other = row.seen_by_low_at is not None
-            profile = _build_candidate_profile(
-                viewer_location=viewer.location if viewer else None,
-                prefs=prefs,
-                candidate=target_users.get(target_id),
-                candidate_traits=target_traits.get(target_id, []),
+            profile = present_match_photo(
+                _build_candidate_profile(
+                    viewer_location=viewer.location if viewer else None,
+                    prefs=prefs,
+                    candidate=target_users.get(target_id),
+                    candidate_traits=target_traits.get(target_id, []),
+                ),
+                unlocked=cover_all or target_id in unlocked_ids,
             )
             rejection_reason = None
             if other_declined:

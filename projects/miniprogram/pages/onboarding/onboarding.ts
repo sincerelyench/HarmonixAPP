@@ -436,7 +436,7 @@ Page({
       if (!this._immersive || !this._voice?.isRecording()) return
       this.setData({ voicePhase: 'replying' })
       this._voice.stop()
-    }, 1400)
+    }, 450)
   },
 
   _resumeImmersiveListen() {
@@ -602,6 +602,7 @@ Page({
       this.data.nickname,
       coveredKeys,
       archiveDepthFromMessages(historyForPrompt).probeIds,
+      { voice: this._immersive },
     )
 
     let assistant = ''

@@ -7,8 +7,10 @@
       <view wx:if="{{!row.unlocked}}" class="hero-lock">照片已隐藏</view>
     </view>
     <text class="name">{{row.name}} · {{row.profile.age || ''}}岁</text>
+    <text wx:if="{{row.profile.photo_presentation_label}}" class="muted bio">{{row.profile.photo_presentation_label}}</text>
     <text class="muted bio">查看当前关系是否已经进入心动推进阶段。</text>
 
+    <view class="btn-warm" bindtap="openChat">申请聊天</view>
     <view wx:if="{{!row.unlocked}}" class="btn-warm" bindtap="openPay">申请看照片 · ¥{{priceText}}（演示支付）</view>
     <view wx:else class="unlocked-line">已解锁本候选人照片</view>
 

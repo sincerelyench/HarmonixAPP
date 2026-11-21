@@ -151,6 +151,26 @@ export async function ensureHa2Schema(): Promise<void> {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           PRIMARY KEY (user_id, mode)
         );
+
+        ALTER TABLE ha2_crushes ADD COLUMN IF NOT EXISTS close_reason TEXT;
+
+        CREATE TABLE IF NOT EXISTS ha2_harmony_threads (
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          candidate_id TEXT NOT NULL,
+          requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (user_id, candidate_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS ha2_harmony_messages (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          candidate_id TEXT NOT NULL,
+          content TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE INDEX IF NOT EXISTS ha2_harmony_messages_pair_idx
+          ON ha2_harmony_messages(user_id, candidate_id, created_at ASC);
       `);
     })();
   }

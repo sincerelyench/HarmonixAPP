@@ -125,7 +125,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Prevention:
   - 「我说完了」 must keep the session open for AI-led turns (onboarding realtime: Doubao `EndASR`; listening_record: accumulate → `/voice/text-turn` reflection)
   - In full-screen `VoiceChatView` continuous modes (`onboarding` / realtime `listening_record`), hide the secondary composer mic; exit only via close control
-  - ha2 web / ha2 mini：点麦克风进入沉浸式连续对话（`ImmersiveVoice` / 全屏层），不要退回一次性 `VoiceInput`。语音一律是陪聊：停顿后接话并提问，说话可打断。不要再提供「倾听」（一直听到「我说完了」才回应），界面也不要出现陪聊/倾听切换。进入页面不自动开麦。不用 Doubao realtime WS。
+  - ha2 web / ha2 mini：点麦克风进入沉浸式连续对话（`ImmersiveVoice` / 全屏层），不要退回一次性 `VoiceInput`。语音一律是陪聊：安静约 0.4 秒就接话并提问，说话可打断。ha2 web 用 `createReplySpeaker` 分句出声，不要等整段回复和整段 TTS。语音轮最多两句短口语。打断要停掉正在播的句子，并取消还没结束的对话请求。不要再提供「倾听」，界面也不要出现陪聊/倾听切换。进入页面不自动开麦。不用 Doubao realtime WS。
   - iOS AI Tab 仍是 composer 麦，没有陪聊/倾听切换，也没有这个全屏层。说完一轮会立刻回复。
   - **Onboarding 对话麦克风**（ha2 web `ChatStep`、ha2 / 根小程序 onboarding、iOS Onboarding 输入栏麦克风）点按进入**沉浸式连续对话**：听完一句就回复，回复结束后继续听，助手说话时开口可以打断。不要做成「录一句塞进文字输入框」。ha2 web 用 PCM WAV ASR + `/llm/chat` + TTS（不是豆包 realtime WS）。iOS 输入栏麦克风打开 `VoiceChatView` realtime。小程序留在全屏语音页，沿用现有 ASR，每轮回复后自动再听（无豆包 realtime WS）。文字输入仍是单独入口。ha2 web 与小程序进入对话页不要自动打开这场连续会话（仍要点麦克风）。iOS Onboarding 会话就绪后仍可进入 `VoiceChatView`；输入栏麦克风走同一页，不要改回文字录音。进度只留进度条和计数（ha2 为 n/24）。进度条下面不要列出具体要问的切面名称，也不要写介绍档案材料的文字（例如三支柱）。不要改 24 条计数规则。
   - Web / mini program inline voice do not use Doubao realtime WS; use ASR + chat or `/voice/session/open` + `/voice/text-turn`, and still keep the session open after 「我说完了」
@@ -350,11 +350,12 @@ If a task conflicts with these docs, update docs first or document exception in 
 
 - Symptom: both sides confirmed 心动 but user remains on Decision/Matches; or TabBar rename 合拍→心动 does not refresh.
 - Root cause (historical): mutually exclusive single middle tab + SwiftUI `tabItem` cache; `selection = .relationship` no-op when already on that tab under a pushed Decision stack.
-- Current temporary product rule (all clients):
-  - Always show **合拍** and **心动** as two separate tabs.
-  - After `confirmHeartbeat` returns `status == heartbeat` (or ha2 mutual), **navigate/select 心动 tab** and dismiss Decision.
-  - One-sided confirm that stays `mutual` may remain on waiting UI.
-  - Do not rely on rename-flip for now.
+- Current product rule (all clients):
+  - Show **合拍** and **心动** as separate tabs while there is no active heartbeat.
+  - Once status is `heartbeat` (ha2: crush `mutual`), **hide 合拍** and select 心动.
+  - Show 合拍 again when there is no active heartbeat: never started, **成功结束** (`close_reason=success`), or **一方退出** (`close_reason=exit`). Both ends are `heartbeat → closed` and are not LLM transitions.
+  - One-sided FastAPI confirm that stays `mutual` does not hide 合拍.
+  - Do not rely on rename-flip.
 
 ### 11a) Mistake: edited root `miniprogram/` while user was on ha2 `projects/miniprogram/`
 

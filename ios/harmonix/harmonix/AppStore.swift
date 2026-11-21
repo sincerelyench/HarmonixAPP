@@ -293,7 +293,7 @@ final class AppStore {
     }
 
     /// Active heartbeat matches (`GET /heartbeat/matches`, at most one).
-    /// Drives empty-state / badges; tab bar always shows both 合拍 and 心动.
+    /// When one exists, the 合拍 tab is hidden until the heartbeat ends.
     func refreshHeartbeatState() async {
         guard authService.getToken() != nil else {
             setHasHeartbeat(false)

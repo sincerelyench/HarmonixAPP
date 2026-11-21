@@ -1,9 +1,12 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { apiPath } from "@/lib/base-path";
+import { useAuth } from "@/lib/auth-context";
+import { harmonyTabVisible } from "@/lib/harmony-rules";
 
 interface TabItem {
   key: string;
@@ -41,7 +44,7 @@ const ICON_PROFILE = (
   </svg>
 );
 
-/** Temporary dual middle tabs: always 专属AI | 合拍 | 心动 | 我的 */
+/** 专属AI | 合拍 | 心动 | 我的. 合拍 hides while a heartbeat is active. */
 const TABS: TabItem[] = [
   { key: "ai", label: "专属AI", path: "/ai", icon: ICON_AI },
   { key: "match", label: "合拍", path: "/match", icon: ICON_MATCH },
@@ -63,6 +66,29 @@ export async function fetchHasMutualContact(userId: string): Promise<boolean> {
 
 export function BottomNav() {
   const pathname = usePathname();
+  const { user } = useAuth();
+  const [showHarmony, setShowHarmony] = useState(true);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setShowHarmony(true);
+      return;
+    }
+    let cancel = false;
+    const load = () => {
+      void fetchHasMutualContact(user.id).then((active) => {
+        if (!cancel) setShowHarmony(harmonyTabVisible(active));
+      });
+    };
+    load();
+    window.addEventListener("ha2-heartbeat", load);
+    return () => {
+      cancel = true;
+      window.removeEventListener("ha2-heartbeat", load);
+    };
+  }, [user?.id, pathname]);
+
+  const tabs = TABS.filter((tab) => showHarmony || tab.key !== "match");
 
   const isActive = (path: string) => {
     if (path === "/ai") return pathname === "/" || pathname === "/ai";
@@ -74,7 +100,7 @@ export function BottomNav() {
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-white/5 bg-[#0E0B1A]/95 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-xl">
       <div className="mx-auto flex max-w-md items-center justify-around px-4 py-2">
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const active = isActive(tab.path);
           return (
             <Link

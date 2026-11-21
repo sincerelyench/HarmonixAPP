@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { harmonyTabVisible } from "@/lib/harmony-rules";
 import { BottomNav, fetchHasMutualContact } from "@/components/bottom-nav";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { useAuth } from "@/lib/auth-context";
@@ -20,6 +21,7 @@ type MatchProfile = {
   occupation?: string | null;
   location?: string | null;
   photo_url?: string | null;
+  photo_presentation_label?: string | null;
   matched_preferences?: string[];
   risk_flags?: string[];
   verification_status?: string;
@@ -232,9 +234,12 @@ export default function MatchPage() {
     if (!user?.id) return;
     let cancelled = false;
     void (async () => {
-      // Dual-tab IA: stay on 合拍 even when mutual/crush exists.
-      await fetchHasMutualContact(user.id);
+      const inHeartbeat = await fetchHasMutualContact(user.id);
       if (cancelled) return;
+      if (!harmonyTabVisible(inHeartbeat)) {
+        router.replace("/crush");
+        return;
+      }
       try {
         await reload();
       } finally {
@@ -595,6 +600,11 @@ export default function MatchPage() {
                   unlockBusy={paying}
                   onConfirm={() => void confirmInterest(row)}
                   onUnlock={() => void unlockPhoto(row)}
+                  onChat={() =>
+                    router.push(
+                      `/match/chat/${encodeURIComponent(String(row.candidate_id || row.candidate_user_id))}`,
+                    )
+                  }
                   onFeedback={() => openFeedback(row)}
                 />
               ))
@@ -1082,6 +1092,7 @@ function CandidateCard({
   unlockBusy,
   onConfirm,
   onUnlock,
+  onChat,
   onFeedback,
 }: {
   row: MatchRow;
@@ -1093,6 +1104,7 @@ function CandidateCard({
   unlockBusy: boolean;
   onConfirm: () => void;
   onUnlock: () => void;
+  onChat: () => void;
   onFeedback: () => void;
 }) {
   const candId = String(row.candidate_id || row.candidate_user_id);
@@ -1100,7 +1112,7 @@ function CandidateCard({
     row.photo_unlocked || covered || unlockedIds.includes(candId),
   );
   const name = row.profile?.nickname || "候选人";
-  const photo = unlocked ? row.profile?.photo_url || row.photo_preview : row.photo_preview;
+  const photo = unlocked ? row.profile?.photo_url || null : null;
   const deadline = deadlineLine(row.wait_deadline);
   return (
     <div className="mb-4 rounded-2xl border border-white/5 bg-white/[0.03] p-5">
@@ -1133,6 +1145,9 @@ function CandidateCard({
           </div>
           {metaLine(row.profile) ? (
             <p className="mt-0.5 text-xs text-[--text-muted]">{metaLine(row.profile)}</p>
+          ) : null}
+          {row.profile?.photo_presentation_label ? (
+            <p className="mt-0.5 text-[10px] text-[#C4B5A0]">{row.profile.photo_presentation_label}</p>
           ) : null}
           <p className="mt-1 text-sm font-semibold text-[--accent-warm]">
             匹配 {scoreText(row.score)}
@@ -1175,6 +1190,13 @@ function CandidateCard({
             申请看照片 · ¥{price.toFixed(0)}（演示支付）
           </button>
         )}
+        <button
+          type="button"
+          onClick={onChat}
+          className="w-full rounded-xl border border-white/15 py-2.5 text-sm text-[--text-main]"
+        >
+          申请聊天
+        </button>
         <button
           type="button"
           disabled={confirming}

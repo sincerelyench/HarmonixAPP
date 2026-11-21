@@ -1,5 +1,5 @@
 import { store } from '../../store/store'
-import { fetchCrushes, type CrushItem } from '../../api/match'
+import { endCrush, fetchCrushes, type CrushItem } from '../../api/match'
 import { applyContactTab, refreshContactTab } from '../../utils/tabState'
 import { toast } from '../../utils/toast'
 
@@ -21,6 +21,7 @@ Page({
     crushes: [] as ViewCrush[],
     statusMood: '满怀希望',
     tools: AI_TOOLS,
+    ending: false,
   },
 
   onShow() {
@@ -58,6 +59,22 @@ Page({
     } catch (e) {
       this.setData({ loading: false })
       toast(e instanceof Error ? e.message : '加载失败')
+    }
+  },
+
+  async endHeartbeat(e: WechatMiniprogram.TouchEvent) {
+    const reason = e.currentTarget.dataset['reason'] === 'exit' ? 'exit' : 'success'
+    const user = store.get('user')
+    if (!user || this.data.ending) return
+    this.setData({ ending: true })
+    try {
+      await endCrush(user.id, reason)
+      await this.load(user.id)
+      toast(reason === 'success' ? '心动已成功结束，合拍已恢复' : '已退出心动，合拍已恢复')
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '结束失败')
+    } finally {
+      this.setData({ ending: false })
     }
   },
 

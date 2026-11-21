@@ -32,6 +32,7 @@ interface ViewCandidate {
   prefs: string[]
   unlocked: boolean
   photoUrl: string
+  photoLabel: string
   applyLabel: string
   confirming: boolean
 }
@@ -106,7 +107,11 @@ Page({
   },
 
   async bootstrap() {
-    await refreshContactTab(this as never, 1)
+    const inHeartbeat = await refreshContactTab(this as never, 1)
+    if (inHeartbeat) {
+      wx.switchTab({ url: '/pages/crush/crush' })
+      return
+    }
     await this.load()
   },
 
@@ -201,7 +206,6 @@ Page({
     const candId = m.candidate_id || String(m.candidate_user_id)
     const unlocked = Boolean(m.photo_unlocked || covered || unlockedIds.includes(candId))
     const name = m.profile?.nickname || '候选人'
-    const rawPhoto = unlocked ? m.profile?.photo_url || m.photo_preview : m.photo_preview
     const bits: string[] = []
     if (m.profile?.age != null) bits.push(`${m.profile.age}岁`)
     if (m.profile?.occupation) bits.push(m.profile.occupation)
@@ -217,7 +221,8 @@ Page({
       reason: m.ai_reason_text || '',
       prefs: (m.profile?.matched_preferences || []).slice(0, 4),
       unlocked,
-      photoUrl: resolveHa2AssetUrl(rawPhoto || ''),
+      photoUrl: unlocked ? resolveHa2AssetUrl(m.profile?.photo_url || '') : '',
+      photoLabel: m.profile?.photo_presentation_label || '',
       applyLabel: `申请看照片 · ¥${price}（演示支付）`,
       confirming: false,
     }
@@ -346,6 +351,15 @@ Page({
     } catch (err) {
       toast(err instanceof Error ? err.message : '操作失败')
     }
+  },
+
+  onChat(e: WechatMiniprogram.TouchEvent) {
+    const id = String(e.currentTarget.dataset['id'] || '')
+    const name = String(e.currentTarget.dataset['nickname'] || '')
+    if (!id) return
+    wx.navigateTo({
+      url: `/pages/harmony-chat/harmony-chat?candidateId=${encodeURIComponent(id)}&name=${encodeURIComponent(name)}`,
+    })
   },
 
   async onInterest(e: WechatMiniprogram.TouchEvent) {

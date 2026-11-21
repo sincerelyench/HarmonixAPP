@@ -236,6 +236,14 @@ If a task conflicts with these docs, update docs first or document exception in 
   - complete/feedback via deterministic `PATCH /improvement/tasks/{id}` (LLM must not set done)
   - AI failures on confirm → prefer archive-seeded tasks if available; else explicit 503, no fake progress
 
+### 7d) Mistake: 提升计划 chip is always on, or its copy is one fixed script
+
+- Symptom: AI Tab shows 提升计划 before the user has talked about a shortcoming or received a practiceable rejection; or every user gets the same plan text.
+- Prevention:
+  - Hide the chip until `plan_offer` / `hx_plan_offer_v1` is set. Gate is `extract_own_growth_focus` (user turns only) or `judge_rejection_for_growth` (practiceable clause only). Logistics-only rejections stay hidden.
+  - Plan why/how/benefits/tasks quote that excerpt (`user_focus` / `coachingFromFocus`). Do not hardcode one unrelated script. Archive-seeded tasks are the fallback when there is no excerpt.
+  - The gate is deterministic. LLM may explain or suggest. It must not score, rank, or move `pending → mutual → heartbeat → closed`. Do not seed a fake demo rejection to force the chip on.
+
 ### 8) Mistake: P1 sub-tab "收到的心动" backed by wrong endpoint
 
 - Symptom: received-interests list is empty or returns the wrong user's data.

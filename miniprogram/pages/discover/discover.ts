@@ -56,7 +56,37 @@ import {
   isIdealGirlfriendProfileReady,
   type AITabMode,
 } from '../../utils/aiTab'
+import { offerFromGrowthText, type PlanOffer } from '../../utils/planOffer'
 import type { DiscoverTopic } from '../../api/ai'
+
+const PLAN_OFFER_KEY = 'hx_plan_offer_v1'
+
+function readStoredPlanOffer(): PlanOffer | null {
+  try {
+    const raw = wx.getStorageSync(PLAN_OFFER_KEY) as PlanOffer | ''
+    if (raw && typeof raw === 'object' && raw.visible === true && raw.focus) return raw
+  } catch {
+    /* ignore */
+  }
+  return null
+}
+
+function rememberPlanOffer(offer: PlanOffer) {
+  const prev = readStoredPlanOffer()
+  if (prev && prev.focus === offer.focus && prev.source === offer.source) return
+  try {
+    wx.setStorageSync(PLAN_OFFER_KEY, offer)
+  } catch {
+    /* ignore */
+  }
+}
+
+function modeChipsFor(gender: string | null) {
+  const modes = readStoredPlanOffer()
+    ? AI_TAB_MODES
+    : AI_TAB_MODES.filter((mode) => mode !== 'plan')
+  return modes.map((mode) => ({ mode, label: aiTabLabel(mode, gender) }))
+}
 import type { SessionSummary, SessionHistory } from '../../api/companion'
 
 type ChatMessage = { id: number; from: 'ai' | 'user'; text: string; streaming: boolean }
@@ -155,7 +185,7 @@ Page({
 
     aiMode: 'companion' as AITabMode,
     viewerGender: null as string | null,
-    modeChips: AI_TAB_MODES.map((m) => ({ mode: m, label: aiTabLabel(m, null) })),
+    modeChips: modeChipsFor(null),
     planPageTitle: PLAN_PAGE_TITLE,
     archiveComplete: false,
     coveredCount: 0,
@@ -345,15 +375,16 @@ Page({
       const complete = isArchiveComplete(user.onboarding_stage)
       const gender = user.gender ?? null
       const copy = idealPartnerCopy(gender)
-      const mode = this._didApplyDefault
+      let mode = this._didApplyDefault
         ? (this.data.aiMode as AITabMode)
         : defaultAITabMode(complete)
+      if (mode === 'plan' && !readStoredPlanOffer()) mode = defaultAITabMode(complete)
       this._didApplyDefault = true
       this.setData({
         archiveComplete: complete,
         aiMode: mode,
         viewerGender: gender,
-        modeChips: AI_TAB_MODES.map((m) => ({ mode: m, label: aiTabLabel(m, gender) })),
+        modeChips: modeChipsFor(gender),
         idealGfPageTitle: copy.pageTitle,
       })
       await this._loadModeSurface(mode)
@@ -644,6 +675,13 @@ Page({
     const aiMsgId = userMsgId + 1
     const myAbortId = ++this._streamAbortId
     const mode = this.data.aiMode as AITabMode
+    if (mode === 'archive' || mode === 'companion') {
+      const offer = offerFromGrowthText(text)
+      if (offer) {
+        rememberPlanOffer(offer)
+        this.setData({ modeChips: modeChipsFor(this.data.viewerGender) })
+      }
+    }
 
     this.setData({
       chatMessages: [
@@ -775,7 +813,12 @@ Page({
     this.setData({ planDrafting: true })
     try {
       const keys = (focus || []).map((f) => f.key)
-      const drafted = await draftImprovementPlan(sessionId, keys.length ? keys : null, force)
+      const drafted = await draftImprovementPlan(
+        sessionId,
+        keys.length ? keys : null,
+        force,
+        readStoredPlanOffer()?.focus || null,
+      )
       this.setData({
         planPhase: drafted.phase,
         planItems: drafted.plan_items ?? [],

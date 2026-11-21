@@ -48,7 +48,7 @@
 
   <view class="plan-box card" wx:if="{{aiMode === 'plan'}}">
     <text class="plan-title">{{planTitle}}</text>
-    <text class="muted">先了解为何给你这份计划、怎么执行、完成后有什么好处，再确认并打卡。初始任务来自自我短板与理想对象画像。不会改匹配状态。</text>
+    <text class="muted">先看这份计划为什么围绕这句话、怎么练、练完有什么变化。内容跟着你说的话，或对方告诉你的拒绝理由走。也可以让助手换成相近的帮助。不会改匹配状态。</text>
     <view class="plan-intro" wx:if="{{planWhy || planHow || planBenefits.length}}">
       <view class="row-between">
         <text class="plan-intro-title">计划导读</text>

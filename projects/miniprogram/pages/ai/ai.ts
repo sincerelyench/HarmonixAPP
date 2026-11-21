@@ -7,7 +7,6 @@ import { bindKeyboardHeightChange, composerBottomInset, readWindowMetrics } from
 import {
   AI_TAB_LABELS,
   AI_TAB_MODES,
-  AI_TOP_TABS,
   ARCHIVE_DIMENSIONS,
   ARCHIVE_PROBES,
   MODE_SYSTEM_PROMPTS,
@@ -38,6 +37,17 @@ import {
   type IdealPortraitSuggestion,
   type LocalIdealGfProfile,
 } from '../../utils/aiTab'
+import { updateProfile } from '../../api/match'
+import {
+  coachingFromFocus,
+  growthFocusFromMessages,
+  offerFromGrowthText,
+  offerFromRejectionReason,
+  readPlanOffer,
+  readRejectionNotices,
+  visibleAiTopTabs,
+  type PlanOffer,
+} from '../../utils/planOffer'
 
 function labelsForGender(gender: string | null | undefined): Record<AITabMode, string> {
   return {
@@ -69,7 +79,7 @@ function emptyMessages(nickname = ''): Record<AITabMode, Msg[]> {
 Page({
   data: {
     aiMode: 'companion' as AITabMode,
-    modes: AI_TOP_TABS,
+    modes: visibleAiTopTabs(false),
     labels: labelsForGender(null),
     planTitle: PLAN_PAGE_TITLE,
     headerTitle: '助手陪伴',
@@ -142,6 +152,7 @@ Page({
   },
 
   onLoad() {
+    this._planOffer = null as PlanOffer | null
     this._syncKeyboard(0)
     this._offKeyboard = bindKeyboardHeightChange((height) => {
       this._syncKeyboard(height)
@@ -172,6 +183,7 @@ Page({
           this.setData({ messagesByMode: byMode })
         }
       }
+      this._syncPlanOffer()
       const copy = idealPartnerCopy(user.gender)
       this.setData({
         labels: labelsForGender(user.gender),
@@ -313,6 +325,39 @@ Page({
     })
   },
 
+  _rememberOffer(offer: PlanOffer) {
+    const prev = this._planOffer as PlanOffer | null
+    if (prev && prev.focus === offer.focus && prev.source === offer.source) return
+    this._planOffer = offer
+    const user = store.get('user')
+    if (user) {
+      store.set('user', {
+        ...user,
+        profile: { ...(user.profile || {}), plan_offer: offer },
+      })
+    }
+    this.setData({ modes: visibleAiTopTabs(true) })
+    void updateProfile({ profile: { plan_offer: offer } }).catch(() => undefined)
+  },
+
+  _syncPlanOffer() {
+    const profile = store.get('user')?.profile
+    const fromChat = growthFocusFromMessages([
+      ...this.data.messagesByMode.archive,
+      ...this.data.messagesByMode.companion,
+      ...this.data.messagesByMode.ideal_girlfriend,
+    ])
+    const fromNotice = readRejectionNotices(profile)
+      .map((notice) => offerFromRejectionReason(notice.reason))
+      .find((offer): offer is PlanOffer => offer != null)
+    const saved = readPlanOffer(profile)
+    const next = fromChat
+      ? ({ visible: true, source: 'chat', focus: fromChat } satisfies PlanOffer)
+      : fromNotice || saved
+    if (next) this._rememberOffer(next)
+    else this.setData({ modes: visibleAiTopTabs(false) })
+  },
+
   _applyMode(mode: AITabMode) {
     const gender = store.get('user')?.gender
     const copy = idealPartnerCopy(gender)
@@ -345,10 +390,12 @@ Page({
     }
     if (mode === 'plan' && !this.data.planWhy) {
       const profile = (store.get('user')?.profile as Record<string, unknown> | undefined) || null
-      const intro = derivePlanIntroFromLocalProfile(
-        profile,
-        this.data.planTasks.length || 3,
-      )
+      const intro = this._planOffer
+        ? coachingFromFocus(this._planOffer.focus, this._planOffer.source)
+        : derivePlanIntroFromLocalProfile(
+            profile,
+            this.data.planTasks.length || 3,
+          )
       patch.planWhy = intro.why
       patch.planHow = intro.how
       patch.planBenefits = intro.benefits
@@ -601,14 +648,19 @@ Page({
     const mode: AITabMode = 'plan'
     const user = store.get('user')
     const profile = (user?.profile as Record<string, unknown> | undefined) || null
-    const tasks = derivePlanTasksFromLocalProfile(profile)
-    const intro = derivePlanIntroFromLocalProfile(profile, tasks.length)
+    const shaped = this._planOffer
+      ? coachingFromFocus(this._planOffer.focus, this._planOffer.source)
+      : null
+    const tasks = shaped ? shaped.tasks : derivePlanTasksFromLocalProfile(profile)
+    const intro = shaped || derivePlanIntroFromLocalProfile(profile, tasks.length)
     const byMode = { ...this.data.messagesByMode }
     byMode[mode] = [
       ...byMode[mode],
       {
         role: 'assistant',
-        content: `好，计划已确认。我按你的自我短板与理想对象画像安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
+        content: this._planOffer
+          ? `好，就按「${this._planOffer.focus.slice(0, 24)}」来。这 ${tasks.length} 项是围绕这句话的练习，你也可以直接说想换成哪种帮助。`
+          : `好，计划已确认。我按你的自我短板与理想对象画像安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
       },
     ]
     this.setData({
@@ -704,6 +756,10 @@ Page({
   async _send(text: string, opts?: { reuseVoiceBubble?: boolean }) {
     if (this.data.loading || !text.trim()) return
     const mode = this.data.aiMode
+    if (mode === 'archive' || mode === 'companion' || mode === 'ideal_girlfriend') {
+      const offer = offerFromGrowthText(text)
+      if (offer) this._rememberOffer(offer)
+    }
     const byMode = { ...this.data.messagesByMode }
     let list = [...byMode[mode]]
     let history: Msg[]
@@ -767,12 +823,16 @@ Page({
           relationship_priorities: suggestion.relationship_priorities,
         },
       })
-    } else if (mode === 'plan' && this.data.planTasks.length) {
-      const prog = `${this.data.planDone}/${this.data.planTasks.length}`
-      const lines = this.data.planTasks
-        .map((t) => `${t.status === 'done' ? '✓' : '○'} ${t.title}`)
-        .join('\n')
-      systemOverride = `${MODE_SYSTEM_PROMPTS.plan}\n\n【任务进度 ${prog}】\n${lines}`
+    } else if (mode === 'plan') {
+      const hint = this._planOffer
+        ? `\n\n${coachingFromFocus(this._planOffer.focus, this._planOffer.source).coachHint}`
+        : ''
+      const progress = this.data.planTasks.length
+        ? `\n\n【任务进度 ${this.data.planDone}/${this.data.planTasks.length}】\n${this.data.planTasks
+            .map((t) => `${t.status === 'done' ? '✓' : '○'} ${t.title}`)
+            .join('\n')}`
+        : ''
+      systemOverride = `${MODE_SYSTEM_PROMPTS.plan}${hint}${progress}`
     }
 
     let assistant = ''

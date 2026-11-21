@@ -8,6 +8,7 @@ struct UnifiedChatView: View {
     private let streamingAudioCapture = StreamingAudioCapture()
 
     @State private var aiMode: AITabMode = .companion
+    @State private var planVisible = PlanOfferStore.isVisible
     @State private var didApplyDefaultMode = false
 
     @State private var isLoadingSessions = false
@@ -193,6 +194,10 @@ struct UnifiedChatView: View {
             }
         }
         .onAppear {
+            planVisible = PlanOfferStore.isVisible
+            if aiMode == .plan && !planVisible {
+                aiMode = AITabRouting.defaultMode(archiveComplete: store.hasCompletedOnboarding)
+            }
             Task { await reloadCurrentSurfaceIfPossible() }
         }
         .onDisappear {
@@ -243,7 +248,7 @@ struct UnifiedChatView: View {
 
     private var modeSwitcher: some View {
         HStack(spacing: 4) {
-            ForEach(AITabMode.allCases) { mode in
+            ForEach(AITabMode.allCases.filter { planVisible || $0 != .plan }) { mode in
                 Button {
                     guard aiMode != mode else { return }
                     aiMode = mode
@@ -1234,6 +1239,9 @@ struct UnifiedChatView: View {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isStreaming else { return }
 
+        if aiMode == .archive || aiMode == .companion {
+            if PlanOfferStore.noteUserText(trimmed) { planVisible = true }
+        }
         inputFocused = false
         isStreaming = true
         if alreadyAppendedUser {

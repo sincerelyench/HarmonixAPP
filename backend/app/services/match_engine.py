@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.redis import cache_delete, cache_get_json, cache_set_json
 from app.config import get_settings
+from app.models.event import Event
 from app.models.match import Match
 from app.models.user import MatchPreferences, User, UserEmbedding, UserTrait
 from app.schemas.match import (
@@ -964,6 +965,9 @@ class MatchEngineService:
         ]
         target_users = await self._load_users_batch(db=db, user_ids=target_ids)
         target_traits = await self._load_traits_batch(db=db, user_ids=target_ids)
+        decline_reasons = await self._load_decline_reasons(
+            db, [row.id for row in match_rows]
+        )
 
         items: list[ExpressedInterestItem] = []
         for row in match_rows:
@@ -983,6 +987,11 @@ class MatchEngineService:
                 candidate=target_users.get(target_id),
                 candidate_traits=target_traits.get(target_id, []),
             )
+            rejection_reason = None
+            if other_declined:
+                noted = decline_reasons.get(row.id)
+                if noted and noted[0] == target_id:
+                    rejection_reason = noted[1]
             items.append(
                 ExpressedInterestItem(
                     match_id=row.id,
@@ -994,13 +1003,51 @@ class MatchEngineService:
                     other_confirmed=other_confirmed,
                     other_declined=other_declined,
                     seen_by_other=seen_by_other,
+                    rejection_reason=rejection_reason,
                     profile=profile,
                 )
             )
         return items
 
+    async def _load_decline_reasons(
+        self, db: AsyncSession, match_ids: list[int]
+    ) -> dict[int, tuple[int, str]]:
+        """Latest decline reason per match: (decliner user id, text).
+
+        Read-only. Does not score or change match status.
+        """
+        if not match_ids:
+            return {}
+        wanted = {int(i) for i in match_ids}
+        try:
+            rows = await db.scalars(
+                select(Event)
+                .where(Event.event_type == "match.interest_declined")
+                .order_by(Event.id.desc())
+                .limit(400)
+            )
+        except Exception as exc:
+            logger.warning("match.decline_reason_lookup_failed error=%s", exc)
+            return {}
+        found: dict[int, tuple[int, str]] = {}
+        for event in rows:
+            meta = event.event_meta or {}
+            try:
+                match_id = int(meta.get("match_id"))
+            except (TypeError, ValueError):
+                continue
+            if match_id not in wanted or match_id in found:
+                continue
+            reason = meta.get("reason")
+            if not isinstance(reason, str) or not reason.strip():
+                continue
+            if event.user_id is None:
+                continue
+            found[match_id] = (int(event.user_id), reason.strip()[:200])
+        return found
+
     async def decline_interest(
-        self, db: AsyncSession, match_id: int, user_id: int
+        self, db: AsyncSession, match_id: int, user_id: int, reason: str | None = None
     ) -> str:
         """Record that the current user declines (passes on) a match. Used from the
         received-interests feed so the other side sees '已婉拒'.
@@ -1021,11 +1068,16 @@ class MatchEngineService:
         else:
             match.declined_by_high = True
         match.updated_at = datetime.now(UTC)
+        meta: dict[str, Any] = {"match_id": match_id}
+        cleaned_reason = (reason or "").strip()[:200]
+        if cleaned_reason:
+            meta["reason"] = cleaned_reason
         await event_service.log(
             db,
             "match.interest_declined",
             user_id=user_id,
-            meta={"match_id": match_id},
+            target_user_id=match.user_high if user_id == match.user_low else match.user_low,
+            meta=meta,
         )
         await db.commit()
         await cache_delete(f"matches:{match.user_low}", f"matches:{match.user_high}")

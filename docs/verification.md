@@ -55,7 +55,7 @@ Shared backend smoke is the default gate. After client-facing changes, spot-chec
 2. Onboarding extract: success **or** clear AI-unavailable / retry UI (no silent fake traits)
 3. 合拍 list shows ranked cards; confirm both sides → mutual banner
 4. Heartbeat both sides → 心动 tab
-5. 提升计划：确认前可见计划导读（为何选 / 怎么执行 / 完成后好处）与计划内容，再点「确认计划」进入今日任务；导读可收起后仍可展开
+5. 提升计划：AI Tab 一开始没有这个 chip。建档或陪伴里说「我不太会表达，想改进」后出现；「距离太远」这类婉拒不出现，「总是打断」这类才出现。出现后导读围着那句原话。确认前可见计划导读（为何选 / 怎么执行 / 完成后好处）与计划内容，再点「确认计划」进入今日任务；导读可收起后仍可展开
 
 **Miniprogram (`miniprogram/`)**
 
@@ -63,7 +63,7 @@ Shared backend smoke is the default gate. After client-facing changes, spot-chec
 2. Onboard-chat / companion SSE readable Chinese (no mojibake)
 3. 合拍 / 收到的心动 use correct endpoints
 4. Voice overlay: 「我说完了」 keeps session open
-5. 提升计划：确认前可见计划导读（为何选 / 怎么执行 / 完成后好处）后再确认；确认后导读与今日任务仍可恢复
+5. 提升计划：默认没有 chip；用户说到自己的缺点或想提升的点，或婉拒理由可练习时才出现。确认前可见计划导读（为何选 / 怎么执行 / 完成后好处）后再确认；确认后导读与今日任务仍可恢复
 
 ## Related
 

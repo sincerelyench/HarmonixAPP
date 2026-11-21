@@ -102,6 +102,7 @@
         <text class="status warm">{{item.stateLabel}}</text>
       </view>
       <text class="score">{{item.scoreText}}{{item.scoreText ? ' · ' : ''}}{{item.seenText}}</text>
+      <text wx:if="{{item.rejectionReason}}" class="reason">对方婉拒时说：{{item.rejectionReason}}</text>
       <text wx:if="{{item.reason}}" class="muted reason">{{item.reason}}</text>
       <view class="btn-primary" style="margin-top: 20rpx;">查看决策</view>
     </view>

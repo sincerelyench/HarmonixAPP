@@ -8,6 +8,7 @@ import {
   purchaseAction,
   purchasePlan,
   submitMatchFeedback,
+  updateProfile,
   type ExpressedItem,
   type MatchItem,
   type ReceivedItem,
@@ -15,6 +16,7 @@ import {
 import { resolveHa2AssetUrl } from '../../config'
 import { applyContactTab, refreshContactTab } from '../../utils/tabState'
 import { toast } from '../../utils/toast'
+import { offerFromRejectionReason } from '../../utils/planOffer'
 
 type SubTab = 'candidates' | 'expressed' | 'received'
 
@@ -42,6 +44,7 @@ interface ViewExpressed {
   scoreText: string
   seenText: string
   reason: string
+  rejectionReason: string
 }
 
 interface ViewReceived {
@@ -129,6 +132,19 @@ Page({
         this.toViewCandidate(m, i, price, covered, unlockedIds),
       )
       const expressedApi = bundle.expressed || []
+      for (const row of expressedApi) {
+        const offer = offerFromRejectionReason(row.rejection_reason || '')
+        if (!offer) continue
+        const user = store.get('user')
+        if (user) {
+          store.set('user', {
+            ...user,
+            profile: { ...(user.profile || {}), plan_offer: offer },
+          })
+        }
+        void updateProfile({ profile: { plan_offer: offer } }).catch(() => undefined)
+        break
+      }
       const expressed: ViewExpressed[] =
         expressedApi.length > 0
           ? expressedApi.map((e) => this.toViewExpressed(e))
@@ -142,6 +158,7 @@ Page({
                 scoreText: `匹配 ${Math.round(m.score * 100)}%`,
                 seenText: '等待对方查看',
                 reason: m.ai_reason_text || '',
+                rejectionReason: '',
               }))
       const receivedRaw = Array.isArray(bundle.received) ? bundle.received : []
       const received = receivedRaw.map((r) => this.toViewReceived(r))
@@ -219,6 +236,7 @@ Page({
       scoreText: e.score != null ? `匹配 ${Math.round(e.score * 100)}%` : '',
       seenText: e.seen_by_other ? '对方已查看' : '等待对方查看',
       reason: e.ai_reason_text || '',
+      rejectionReason: e.rejection_reason || '',
     }
   },
 
@@ -404,12 +422,25 @@ Page({
   async onDeclineReceived(e: WechatMiniprogram.TouchEvent) {
     const matchId = String(e.currentTarget.dataset['matchId'] || '')
     if (!matchId) return
+    const modal = await new Promise<WechatMiniprogram.ShowModalSuccessCallbackResult>((resolve) => {
+      wx.showModal({
+        title: '婉拒',
+        content: '可以留一句原因，对方会看到。只有能练习的相处方式才会出现提升计划。',
+        editable: true,
+        placeholderText: '例如：聊天时感觉不太会接话',
+        confirmText: '确认婉拒',
+        success: resolve,
+        fail: () => resolve({ confirm: false, cancel: true }),
+      })
+    })
+    if (!modal.confirm) return
+    const reason = (modal.content || '').trim()
     const list = this.data.received.map((r) =>
       r.matchId === matchId ? { ...r, declining: true } : r,
     )
     this.setData({ received: list })
     try {
-      const res = await declineReceived(matchId)
+      const res = await declineReceived(matchId, reason)
       const received = (res.received || []).map((r) => this.toViewReceived(r))
       this.setData({ received, receivedCount: received.length })
       toast(res.notice || '已婉拒', 'success')

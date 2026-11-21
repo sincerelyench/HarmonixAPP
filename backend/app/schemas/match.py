@@ -101,6 +101,9 @@ class ExpressedInterestItem(BaseModel):
     other_declined: bool = False
     # Whether the other side has viewed this expressed interest (read receipt).
     seen_by_other: bool = False
+    # Reason the other side gave when they declined, shown to this user.
+    # Empty when they declined without a reason. Does not change match status.
+    rejection_reason: str | None = None
     profile: CandidateProfile = Field(default_factory=CandidateProfile)
 
 

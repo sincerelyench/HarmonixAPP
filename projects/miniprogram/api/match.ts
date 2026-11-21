@@ -37,6 +37,7 @@ export interface ExpressedItem {
   other_confirmed: boolean
   other_declined: boolean
   seen_by_other: boolean
+  rejection_reason?: string | null
   profile: { nickname: string; age: number | null; photo_url: string | null }
 }
 
@@ -92,12 +93,12 @@ export function fetchReceived() {
   return apiRequest<{ received: ReceivedItem[] }>('/match/received')
 }
 
-export function declineReceived(matchId: string) {
+export function declineReceived(matchId: string, reason?: string | null) {
   return apiRequest<{ match_id: string; status: string; received?: ReceivedItem[]; notice?: string }>(
     '/match/received',
     {
       method: 'POST',
-      data: { matchId, action: 'decline' },
+      data: { matchId, action: 'decline', reason: reason || null },
     },
   )
 }

@@ -415,6 +415,7 @@ class ImprovementSession:
         "coaching_started_at",
         "last_daily_brief_date",
         "today_task_ids",
+        "stated_need",
     )
 
     def __init__(
@@ -438,6 +439,7 @@ class ImprovementSession:
         coaching_started_at: float | None = None,
         last_daily_brief_date: str | None = None,
         today_task_ids: list[str] | None = None,
+        stated_need: str = "",
     ) -> None:
         now = time()
         self.session_id = session_id
@@ -459,6 +461,7 @@ class ImprovementSession:
         self.coaching_started_at = coaching_started_at
         self.last_daily_brief_date = last_daily_brief_date
         self.today_task_ids = list(today_task_ids or [])
+        self.stated_need = (stated_need or "").strip()[:200]
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -481,6 +484,7 @@ class ImprovementSession:
             "coaching_started_at": self.coaching_started_at,
             "last_daily_brief_date": self.last_daily_brief_date,
             "today_task_ids": self.today_task_ids,
+            "stated_need": self.stated_need,
         }
 
     @classmethod
@@ -795,6 +799,13 @@ class ImprovementCoachService:
     ) -> list[dict[str, str]]:
         base = _COACH_SYSTEM if session.phase == "coaching" else _DISCOVER_SYSTEM
         extras: list[str] = []
+        if session.stated_need:
+            extras.append(
+                "【这次要围绕的原话】\n"
+                + session.stated_need
+                + "\n按这句提供练习、解释或相近帮助，不要换成无关的固定文案。"
+                + "不要对候选人打分或改匹配状态。"
+            )
         if db is not None:
             ctx = await self._profile_context(user_id, db)
             if ctx:
@@ -1139,6 +1150,21 @@ class ImprovementCoachService:
                 session.proposed_focus = focus
         return focus
 
+    @staticmethod
+    def _with_stated_need(
+        focus: list[dict[str, str]], stated: str
+    ) -> list[dict[str, str]]:
+        text = (stated or "").strip()
+        if not text:
+            return focus
+        item = {
+            "key": "stated_need",
+            "title": text[:28],
+            "reason": f"用户原话：{text}",
+        }
+        rest = [row for row in focus if row.get("key") != "stated_need"]
+        return [item, *rest]
+
     async def _compose_plan_draft(
         self,
         *,
@@ -1152,9 +1178,18 @@ class ImprovementCoachService:
         profile_ctx = await self._profile_context(session.user_id, db)
         focus_text = "\n".join(f"- {f.get('title')}: {f.get('reason')}" for f in focus)
         archive_tasks = derive_seed_tasks_from_archive(self_bits, ideal_bits)
+        stated = (session.stated_need or "").strip()
+        stated_block = (
+            f"用户这次带来的原话：{stated}\n"
+            "计划必须围绕这句原话提供练习、解释或相近帮助，不要换成与原话无关的固定清单。"
+            "档案短板只作背景。\n\n"
+            if stated
+            else ""
+        )
         prompt = (
             "请根据用户确认前的提升方向，生成可执行的吸引力和关系提升计划预览。"
-            "任务与目标必须延续档案血缘：自我画像短板 + 吸引理想对象所需特质；"
+            "若有「用户这次带来的原话」，以那句为准，按用户需求给练习或相近帮助，不要写死一套文案。"
+            "没有原话时，任务与目标延续档案血缘：自我画像短板 + 吸引理想对象所需特质；"
             "不要换成无关的通用模板清单。"
             "growth_plan 为面向用户的优先级条目（中文短句）。"
             "modules 覆盖：外表形象、情商沟通、日程安排、测验复盘、虚拟恋爱练习（按需取舍）。"
@@ -1164,6 +1199,7 @@ class ImprovementCoachService:
             "expected_outcomes 列出 2–5 条达成计划后的预期改变（可感知、可复盘，勿承诺匹配结果）。"
             "opening_coach_message 是用户确认后的第一句教练开场草稿，需点明已安排任务并邀请从第一项开始。"
             "不要对合拍候选人打分或承诺匹配结果。\n\n"
+            f"{stated_block}"
             f"确认方向：\n{focus_text}\n\n"
             f"{profile_ctx if profile_ctx else '（暂无档案参考）'}\n"
         )
@@ -1175,21 +1211,44 @@ class ImprovementCoachService:
                 session.session_id,
                 exc,
             )
-            if not archive_tasks:
+            if stated:
+                quote = stated[:24]
+                tasks_fallback = [
+                    _empty_task(
+                        f"写下「{quote}」具体发生的一次",
+                        "按这句原话记录经过，不换成别的题目。",
+                    ),
+                    _empty_task(
+                        f"为「{quote}」定一个 10 分钟练习",
+                        "也可以换成相近的帮助，例如复盘或演练。",
+                    ),
+                    _empty_task(
+                        f"复盘「{quote}」",
+                        "写下哪里顺、哪里卡住、下次改哪一句。",
+                    ),
+                ]
+            elif not archive_tasks:
                 raise ValueError("IMPROVEMENT_AI_UNAVAILABLE") from exc
+            else:
+                tasks_fallback = archive_tasks
             growth_plan = [str(f.get("title") or "持续练习") for f in focus]
             return {
                 "growth_plan": growth_plan,
                 "modules": [],
-                "tasks": archive_tasks,
+                "tasks": tasks_fallback,
                 "rationale": self._fallback_rationale(focus),
                 "how_to_execute": self._fallback_how_to_execute(
-                    focus, task_count=len(archive_tasks)
+                    focus, task_count=len(tasks_fallback)
                 ),
                 "expected_outcomes": self._fallback_expected_outcomes(focus),
                 "opening": (
-                    f"好，计划已确认。我按你的自我短板与理想对象画像安排了 "
-                    f"{len(archive_tasks)} 项练习任务。先从第一项开始打卡吧。"
+                    f"好，我们按「{stated[:40]}」来安排 {len(tasks_fallback)} 项练习。"
+                    "你也可以直接说想先练哪一种。"
+                    if stated
+                    else (
+                        f"好，计划已确认。我按你的自我短板与理想对象画像安排了 "
+                        f"{len(tasks_fallback)} 项练习任务。先从第一项开始打卡吧。"
+                    )
                 ),
             }
 
@@ -1261,6 +1320,7 @@ class ImprovementCoachService:
         selected_keys: list[str] | None,
         db: AsyncSession,
         force: bool = False,
+        user_focus: str | None = None,
     ) -> dict[str, Any]:
         """Generate plan preview (why/how/benefits + steps) without entering coaching."""
         session = await _load_session(session_id)
@@ -1268,6 +1328,11 @@ class ImprovementCoachService:
             raise ValueError("IMPROVEMENT_SESSION_NOT_FOUND")
         if session.phase == "coaching":
             raise ValueError("IMPROVEMENT_ALREADY_CONFIRMED")
+
+        stated = (user_focus or "").strip()[:200]
+        if stated and stated != session.stated_need:
+            session.stated_need = stated
+            force = True
 
         if self._has_plan_preview(session) and not force:
             return self.session_view(session)
@@ -1280,8 +1345,9 @@ class ImprovementCoachService:
             ideal_bits=ideal_bits,
             priorities=priorities,
         )
-        if not focus:
+        if not focus and not session.stated_need:
             raise ValueError("NO_FOCUS_TO_CONFIRM")
+        focus = self._with_stated_need(focus, session.stated_need)
 
         payload = await self._compose_plan_draft(
             session=session,
@@ -1318,8 +1384,9 @@ class ImprovementCoachService:
             ideal_bits=ideal_bits,
             priorities=priorities,
         )
-        if not focus:
+        if not focus and not session.stated_need:
             raise ValueError("NO_FOCUS_TO_CONFIRM")
+        focus = self._with_stated_need(focus, session.stated_need)
 
         # Prefer existing preview; only regenerate when missing.
         if not self._has_plan_preview(session):

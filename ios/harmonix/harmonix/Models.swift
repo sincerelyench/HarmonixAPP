@@ -1189,6 +1189,7 @@ struct ExpressedInterestItem: Decodable, Identifiable {
     let otherConfirmed: Bool
     let otherDeclined: Bool
     let seenByOther: Bool
+    let rejectionReason: String?
     let profile: CandidateProfile?
 
     enum CodingKeys: String, CodingKey {
@@ -1201,6 +1202,7 @@ struct ExpressedInterestItem: Decodable, Identifiable {
         case otherConfirmed = "other_confirmed"
         case otherDeclined = "other_declined"
         case seenByOther = "seen_by_other"
+        case rejectionReason = "rejection_reason"
         case profile
     }
 
@@ -1215,6 +1217,7 @@ struct ExpressedInterestItem: Decodable, Identifiable {
         otherConfirmed = try c.decodeIfPresent(Bool.self, forKey: .otherConfirmed) ?? false
         otherDeclined = try c.decodeIfPresent(Bool.self, forKey: .otherDeclined) ?? false
         seenByOther = try c.decodeIfPresent(Bool.self, forKey: .seenByOther) ?? false
+        rejectionReason = try c.decodeIfPresent(String.self, forKey: .rejectionReason)
         profile = try c.decodeIfPresent(CandidateProfile.self, forKey: .profile)
     }
 }
@@ -1853,11 +1856,13 @@ struct ImprovementDraftRequest: Encodable {
     let sessionId: String
     let selectedKeys: [String]?
     let force: Bool
+    let userFocus: String?
 
     enum CodingKeys: String, CodingKey {
         case sessionId = "session_id"
         case selectedKeys = "selected_keys"
         case force
+        case userFocus = "user_focus"
     }
 }
 

@@ -1,0 +1,185 @@
+package app.harmonix.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ProductTest {
+    @Test
+    fun partnerCopyFollowsGender() {
+        assertEquals("虚拟理想女友", Product.partnerCopy("male").pageTitle)
+        assertEquals("理想男友", Product.partnerCopy("女").chip)
+        assertEquals("虚拟理想对象", Product.partnerCopy(null).pageTitle)
+        assertEquals("虚拟理想对象", Product.partnerCopy("other").pageTitle)
+    }
+
+    @Test
+    fun archiveDefaultModeAndExtractGate() {
+        assertEquals(Product.AiMode.Archive, Product.defaultAiMode(false))
+        assertEquals(Product.AiMode.Companion, Product.defaultAiMode(true))
+        assertTrue(Product.isArchiveComplete("traits_extracted"))
+        assertFalse(Product.isArchiveComplete("init"))
+
+        val locked = Product.extractAffordance(false, 2)
+        assertFalse(locked.tappable)
+        assertEquals("再聊几轮后可生成画像（已覆盖 2/6）", locked.label)
+        assertTrue(Product.extractAffordance(true, 4).tappable)
+    }
+
+    @Test
+    fun nudgesAreSuggestionsOnlyAndCapped() {
+        val prompts = Product.nudgePrompts(listOf("work_identity"))
+        assertEquals(2, prompts.size)
+        assertEquals("我期待怎样的亲密关系", prompts[0])
+    }
+
+    @Test
+    fun matchListsStaySeparatedAndHeartbeatIsSingle() {
+        assertTrue(Product.isFreshCandidate("pending", confirmedByMe = false, declinedByMe = false))
+        assertFalse(Product.isFreshCandidate("pending", confirmedByMe = true, declinedByMe = false))
+        assertFalse(Product.isFreshCandidate("mutual", confirmedByMe = false, declinedByMe = false))
+        assertEquals("m1", Product.onlyHeartbeat(listOf("m1", "m2")))
+        assertNull(Product.onlyHeartbeat(emptyList<String>()))
+    }
+
+    @Test
+    fun microphoneNeverStartsByItself() {
+        assertFalse(
+            Product.shouldStartMicrophoneAutomatically(
+                enteredScreen = true,
+                switchedVoiceKind = true,
+                turnFinished = true,
+                overlayOpened = true,
+            ),
+        )
+    }
+
+    @Test
+    fun legalUrlStripsApiPrefix() {
+        assertEquals(
+            "https://yqchen.blog/ha/legal/privacy.html",
+            Product.legalPage("https://yqchen.blog/ha/api/v1", "privacy"),
+        )
+    }
+
+    @Test
+    fun introStageAdvancesOnlyFromInit() {
+        assertTrue(Product.shouldAdvanceIntroStage(null))
+        assertTrue(Product.shouldAdvanceIntroStage("init"))
+        assertFalse(Product.shouldAdvanceIntroStage("active"))
+        assertFalse(Product.shouldAdvanceIntroStage("traits_extracted"))
+    }
+
+    @Test
+    fun portraitLineUsesIdealPartnerFirst() {
+        val line = Product.portraitLine(listOf("温柔", "上海"), listOf("稳定"))
+        assertTrue(line.startsWith("理想对象："))
+        assertFalse(Product.hasIdealPortrait(emptyList()))
+    }
+}
+
+class SseParseTest {
+    @Test
+    fun readsDeltaMetaAndDone() {
+        val raw = """
+            data: {"type":"delta","text":"你好"}
+
+            data: {"type":"meta","session_id":"abc","can_extract":true}
+
+            data: {"type":"done"}
+
+        """.trimIndent()
+        val events = parseSseStream(raw)
+        assertEquals(3, events.size)
+        assertEquals("你好", (events[0] as SseEvent.Delta).text)
+        assertEquals("abc", metaString((events[1] as SseEvent.Meta).raw, "session_id"))
+        assertEquals(true, metaBool((events[1] as SseEvent.Meta).raw, "can_extract"))
+        assertEquals(SseEvent.Done, events[2])
+    }
+
+    @Test
+    fun surfacesStreamError() {
+        val event = parseSseBlock("""data: {"type":"error","message":"AI 暂时不可用，请稍后再试"}""")
+        assertEquals("AI 暂时不可用，请稍后再试", (event as SseEvent.Failure).message)
+    }
+}
+
+class JsonParseTest {
+    @Test
+    fun idealProfileDoesNotInventTags() {
+        val raw = """
+            {
+              "user_id": 1,
+              "description": "",
+              "personality_tags": [],
+              "ready": false,
+              "portrait": {"ideal_partner_profile": ["细腻", "北京"], "relationship_priorities": ["婚姻"]},
+              "suggested_personality_tags": ["细腻"],
+              "suggested_description": "细腻，在北京",
+              "suggested_personality_text": "细腻"
+            }
+        """.trimIndent()
+        val profile = parseIdealProfile(raw)
+        assertEquals(emptyList(), profile.tags)
+        assertEquals(listOf("细腻"), profile.suggestedTags)
+        assertTrue(profile.hasPortrait)
+        assertFalse(profile.ready)
+        assertTrue(profile.portraitLine.contains("细腻"))
+    }
+
+    @Test
+    fun matchesKeepScoreAndHideLockedPhoto() {
+        val raw = """
+            {"user_id":1,"matches":[{
+              "id":9,"candidate_user_id":102,"score":0.86,"status":"pending",
+              "score_breakdown":{"values":0.4},
+              "ai_reason_text":"规则估算：价值观接近",
+              "confirmed_by_me":false,"declined_by_me":false,"photo_unlocked":false,
+              "profile":{"nickname":"小林","age":28,"location":"上海","photo_url":"https://x/a.jpg"}
+            }]}
+        """.trimIndent()
+        val row = parseMatches(raw).single()
+        assertEquals(0.86, row.score)
+        assertEquals("小林", row.nickname)
+        assertNull(row.photoUrl)
+        assertTrue(Product.isFreshCandidate(row.status, row.confirmedByMe, row.declinedByMe))
+    }
+
+    @Test
+    fun expressedAndReceivedStayOnTheirOwnKeys() {
+        val expressed = parseExpressed(
+            """{"expressed":[{"match_id":3,"target_user_id":4,"status":"mutual","other_confirmed":true}]}""",
+        )
+        val received = parseReceived(
+            """{"received":[{"match_id":8,"requester_user_id":5,"status":"pending"}]}""",
+        )
+        assertEquals(3, expressed.single().matchId)
+        assertTrue(expressed.single().otherConfirmed)
+        assertEquals(5, received.single().peerUserId)
+    }
+
+    @Test
+    fun heartbeatListAndErrorBody() {
+        val peers = parseHeartbeatPeers(
+            """{"matches":[{"match_id":1,"peer_user_id":2,"peer_nickname":"阿禾"},{"match_id":9,"peer_user_id":3}]}""",
+        )
+        assertEquals(1, Product.onlyHeartbeat(peers)?.matchId)
+        val (code, message) = apiErrorMessage(
+            400,
+            """{"detail":{"code":"IDEAL_GF_PORTRAIT_INSUFFICIENT","message":"画像不足","request_id":"r"}}""",
+        )
+        assertEquals("IDEAL_GF_PORTRAIT_INSUFFICIENT", code)
+        assertEquals("画像不足", message)
+        assertEquals("服务暂时不可用，请稍后重试", apiErrorMessage(503, "nope").second)
+    }
+
+    @Test
+    fun openingIsAssistantOnly() {
+        val lines = visibleHistory(emptyList(), Product.COMPANION_OPENING)
+        assertEquals(1, lines.size)
+        assertEquals("assistant", lines.single().role)
+        assertTrue(lines.none { it.role == "user" && it.content == "你好" })
+    }
+}

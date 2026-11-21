@@ -52,6 +52,7 @@ backend/app/
 frontend/src/
   pages/         # Onboarding / Matches / Chat / Decision / Verify
   api/           # typed api client
+android/         # Android (Jetpack Compose) sparse client, same API
 backend/scripts/
   seed_demo.py   # 演示数据注入
   smoke_e2e.py   # 端到端烟雾测试

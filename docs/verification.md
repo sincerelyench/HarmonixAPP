@@ -65,6 +65,17 @@ Shared backend smoke is the default gate. After client-facing changes, spot-chec
 4. Voice overlay: 「我说完了」 keeps session open
 5. 提升计划：确认前可见计划导读（为何选 / 怎么执行 / 完成后好处）后再确认；确认后导读与今日任务仍可恢复
 
+**Android (`android/`)**
+
+Logic checks (no device): `cd android && ./gradlew :core:test`
+
+Manual, when an emulator or phone is available:
+
+1. Intro then demo `101~105`; bottom bar is 专属AI | 合拍 | 心动 | 我的
+2. 虚拟理想对象 page stays one description plus chat; portrait missing shows an error, no template persona
+3. Mic starts only after the mic button; 倾听 uses 「我说完了」
+4. 合拍 candidate / expressed / received stay on their own lists; heartbeat keeps one partner
+
 ## Related
 
 - `AGENTS.md` § Fast Verification Checklist

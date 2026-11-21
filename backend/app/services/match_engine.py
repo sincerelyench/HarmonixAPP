@@ -1032,8 +1032,11 @@ class MatchEngineService:
         found: dict[int, tuple[int, str]] = {}
         for event in rows:
             meta = event.event_meta or {}
+            raw_match_id = meta.get("match_id")
+            if isinstance(raw_match_id, bool) or not isinstance(raw_match_id, int | str):
+                continue
             try:
-                match_id = int(meta.get("match_id"))
+                match_id = int(raw_match_id)
             except (TypeError, ValueError):
                 continue
             if match_id not in wanted or match_id in found:

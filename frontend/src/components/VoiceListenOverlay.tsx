@@ -263,7 +263,7 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
       dropEmptyVoiceBubble();
       pushToast("error", "无法打开麦克风");
     }
-  }, [continuous, pushToast, startLiveCaption, dropEmptyVoiceBubble]);
+  }, [pushToast, startLiveCaption, dropEmptyVoiceBubble]);
 
   useEffect(() => {
     let cancelled = false;
@@ -302,7 +302,7 @@ export function VoiceListenOverlay({ mode, title, onClose }: Props) {
       void wavRef.current?.stop().catch(() => undefined);
       wavRef.current = null;
     };
-  }, [mode, continuous, pushToast, stopLiveCaption]);
+  }, [mode, pushToast, stopLiveCaption]);
 
   async function transcribe(blob: Blob): Promise<string> {
     const token = useAppStore.getState().token;

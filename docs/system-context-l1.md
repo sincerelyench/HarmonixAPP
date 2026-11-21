@@ -18,7 +18,7 @@ Purpose: ultra-compact context for agents before coding.
     1. 自我画像 — 优缺点、大致感情经历、人生故事
     2. 理想对象画像 — 外貌/性格/学历/地域等
     3. 婚恋优先级排序
-  - 完善档案: onboard-chat (+ 同页麦/陪聊|倾听); Onboarding 对话页的麦克风进入沉浸式连续对话（听→答→继续听，说话可打断），不回到文字输入态。iOS 打开 Doubao realtime `VoiceChatView`；ha2 web 用 WAV ASR + 对话 + TTS；小程序用全屏连续语音页。进度条下不放额外介绍文案。
+  - 完善档案: onboard-chat（同页麦克风，语音一律陪聊）; Onboarding 对话页的麦克风进入沉浸式连续对话（听→答→继续听，说话可打断），不回到文字输入态。iOS 打开 Doubao realtime `VoiceChatView`；ha2 web 用 WAV ASR + 对话 + TTS；小程序用全屏连续语音页。进度条下不放额外介绍文案。
     - **六切面**（工作与日常 / 理想关系 / 处理矛盾 / 生活方式与价值观 / 家庭与婚姻期待 / 自我认识；= backend `TOPIC_LABELS_ZH`）映射三支柱，仍是进度芯片。ha2 web + 小程序的百分百不是 6/6：每个切面下有 4 个具体细节（共 24），一条实质回答最多记 1 个细节，进度显示 `n/24`。用户可以在未到 100% 时提前生成画像。iOS 进度条仍按服务端已覆盖切面。
     - 建档对话：开场先问简单的事。之后先接住对方刚说的那一句，再只问下一个还没听到的具体细节（当时怎么想、后来怎样、现在还怎么影响）。六个切面各问一句不算问完。每次只问一个。LLM 只提炼特质和解释，不打匹配分、不改状态
   - 陪伴: companion chat; soft archive steer while incomplete
@@ -33,9 +33,9 @@ Purpose: ultra-compact context for agents before coding.
   - 理想对象 (mode key `ideal_girlfriend`): chip/page/prompt follow `users.gender` — male→理想女友, female→理想男友, unknown/other→理想对象
     - **初始人设血缘**：必须来自档案 `ideal_partner_profile`（可补描述/照片）；禁止无关模板人设；no match scoring
     - **v1 根据照片**：上传照片 → COS/MinIO 公开 URL 存 `photo_url` → UI 作虚拟人头像 + system prompt 注明外貌参考（非真人/非换脸视频）；SSE 对话复用 `/ideal-girlfriend/chat`
-  - iOS AI Tab：无右上角「通话」全屏入口；composer = 输入 + 麦 + 发送；下方全局 陪聊|倾听。ha2 web 与 ha2 小程序点麦克风进入沉浸式连续对话，不留在一次性录音。
-  - **开麦策略**：进入页面、切换 陪聊|倾听 都不自动开麦。点麦克风才进入沉浸式。陪聊：停顿后接话并提问，回复时可以打断，然后继续听。倾听：一直听、不在中间插话，用户点「我说完了」才回应。Onboarding 对话页同样是沉浸式连续会话。
-  - Web/miniprogram: ASR（或 WechatSI）+ chat / `/voice/text-turn`；iOS AI Tab inline：优先 SAUC 流式 ASR（边说边出字进用户气泡），失败再回退文件 ASR；「我说完了」结束倾听本轮并保持会话
+  - iOS AI Tab：无右上角「通话」全屏入口；composer = 输入 + 麦 + 发送；没有陪聊/倾听切换。ha2 web 与 ha2 小程序点麦克风进入沉浸式连续对话，不留在一次性录音。
+  - **开麦策略**：进入页面不自动开麦。点麦克风才进入沉浸式。语音一律是陪聊：停顿后接话并提问，回复时可以打断，然后继续听。不提供「倾听」（一直听到「我说完了」才回应），界面没有模式切换。Onboarding 对话页同样是沉浸式连续会话；建档里的「我说完了 · 生成画像」仍是生成画像，不是倾听模式。
+  - Web/miniprogram: ASR（或 WechatSI）+ chat；iOS AI Tab inline：优先 SAUC 流式 ASR（边说边出字进用户气泡），失败再回退文件 ASR；说完一轮立刻走陪伴或建档回复
   - ha2 mini (`projects/miniprogram`) + root mini (`miniprogram/`): WechatSI 短 chunk 渐进字幕进用户气泡；用已授权真实 AppID
 - **ha2 web TTS**: Doubao speakers + gender-opposite (`speakerForUserGender`: 男→维维 / 女→云舟); client keeps iOS `*_jupiter_bigtts` ids, `/api/tts` maps to HTTP `*_uranus_bigtts`; browser TTS opt-in only (`allowBrowserFallback`)
 - Welcome page: **deleted** (P3). Replaced by Intro Step 4 (profile form + ConsentModal).

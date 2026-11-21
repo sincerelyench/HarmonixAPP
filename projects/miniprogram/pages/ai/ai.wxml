@@ -180,11 +180,6 @@
     </scroll-view>
 
     <view class="composer-wrap" style="{{composerPadStyle}}">
-      <view wx:if="{{false && (recording || liveCaption || pendingListenText)}}" class="live-caption">
-        <text class="live-label">{{recording ? '实时识别' : '你刚刚说'}}</text>
-        <text class="live-text">{{liveCaption || pendingListenText || '正在聆听…'}}</text>
-      </view>
-
       <view class="composer">
         <input
           class="input flex"
@@ -223,48 +218,20 @@
         </view>
       </view>
 
-      <view class="voice-kinds">
-        <view
-          class="voice-kind {{voiceKind === 'companion' ? 'on' : ''}}"
-          data-kind="companion"
-          bindtap="switchVoiceKind"
-          aria-role="button"
-          aria-label="陪聊"
-        >陪聊</view>
-        <view
-          class="voice-kind {{voiceKind === 'listening' ? 'on' : ''}}"
-          data-kind="listening"
-          bindtap="switchVoiceKind"
-          aria-role="button"
-          aria-label="倾听"
-        >倾听</view>
-      </view>
-      <text class="muted voice-hint">{{voiceHint}}</text>
-
-      <view
-        wx:if="{{voiceKind === 'listening' && (recording || pendingListenText || (liveCaption && liveCaption !== '正在聆听…')) && !immersive}}"
-        class="btn-primary finish-btn"
-        bindtap="finishUtterance"
-      >我说完了</view>
     </view>
   </block>
 
   <view wx:if="{{immersive}}" class="immersive">
     <view class="immersive-top">
-      <text class="immersive-title">{{voiceKind === 'listening' ? '倾听' : '陪聊'}}</text>
+      <text class="immersive-title">陪聊</text>
       <view class="immersive-close" bindtap="closeImmersive">结束</view>
     </view>
     <view class="immersive-body">
-      <text class="immersive-status">{{voicePhase === 'replying' ? (voiceKind === 'listening' ? '我听完了，先回应你' : '回应中，点麦克风可以打断') : (voiceKind === 'listening' ? '倾听中，我先不打断' : '陪聊中，停一下我会接话，也会问你')}}</text>
+      <text class="immersive-status">{{voicePhase === 'replying' ? '回应中，点麦克风可以打断' : '陪聊中，停一下我会接话，也会问你'}}</text>
       <text wx:if="{{liveCaption && liveCaption !== '正在聆听…'}}" class="immersive-user">{{liveCaption}}</text>
       <text wx:if="{{voicePhase === 'replying' && assistantLine}}" class="immersive-ai">{{assistantLine}}</text>
     </view>
-    <view
-      wx:if="{{voiceKind === 'listening'}}"
-      class="btn-primary finish-btn"
-      bindtap="finishImmersiveListen"
-    >我说完了</view>
-    <view wx:else class="immersive-mic {{recording ? 'rec' : ''}}" bindtap="toggleMic">
+    <view class="immersive-mic {{recording ? 'rec' : ''}}" bindtap="toggleMic">
       <text>{{recording ? '说完这句' : '继续说'}}</text>
     </view>
   </view>

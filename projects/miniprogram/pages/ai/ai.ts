@@ -16,7 +16,6 @@ import {
   aiTabLabel,
   buildCompanionSystemPrompt,
   buildIdealGirlfriendSystemPrompt,
-  buildListeningReflectionPrompt,
   deriveSuggestionsFromLocalProfile,
   derivePlanTasksFromLocalProfile,
   derivePlanIntroFromLocalProfile,
@@ -58,9 +57,6 @@ interface Msg {
   streaming?: boolean
 }
 
-/** Global interaction style under the composer — not a separate overlay. */
-type VoiceKind = 'companion' | 'listening'
-
 function emptyMessages(nickname = ''): Record<AITabMode, Msg[]> {
   return {
     archive: [{ role: 'assistant', content: archiveOpeningMessage(nickname) }],
@@ -68,12 +64,6 @@ function emptyMessages(nickname = ''): Record<AITabMode, Msg[]> {
     plan: [{ role: 'assistant', content: OPENING_MESSAGES.plan }],
     ideal_girlfriend: [{ role: 'assistant', content: OPENING_MESSAGES.ideal_girlfriend }],
   }
-}
-
-function hintForKind(kind: VoiceKind): string {
-  return kind === 'listening'
-    ? '倾听：点话筒后我一直听，不在中间插话。说完再点「我说完了」。'
-    : '陪聊：点话筒进入连续对话。停一下我会接话，也会主动问你。'
 }
 
 Page({
@@ -114,12 +104,9 @@ Page({
     idealGfSummaryMeta: '无标签',
     idealGfPortraitLine: '',
     idealGfHasPortrait: false,
-    voiceKind: 'companion' as VoiceKind,
-    voiceHint: hintForKind('companion'),
     immersive: false,
     voicePhase: 'idle' as 'idle' | 'listening' | 'replying',
     assistantLine: '',
-    pendingListenText: '',
     liveCaption: '',
     coverageTip: '',
     dimensions: dimensionsFromCovered([]) as DimensionView[],
@@ -136,8 +123,6 @@ Page({
   _coveredKeys: [] as string[],
   _probeIds: [] as string[],
   _coverageTipTimer: null as ReturnType<typeof setTimeout> | null,
-  /** Listening: next transcript flush goes to reflection send. */
-  _finishingUtterance: false,
   /** Index of the in-chat streaming user bubble for current voice take. */
   _voiceBubbleIndex: -1,
   _immersive: false,
@@ -204,31 +189,19 @@ Page({
     if (!this._voice) {
       this._voice = createVoiceRecorder({
         onStart: () => {
-          const seed =
-            this.data.voiceKind === 'listening'
-              ? (this.data.pendingListenText || '').trim() || '正在聆听…'
-              : '正在聆听…'
-          this.setData({ recording: true, liveCaption: seed })
-          this._upsertVoiceBubble(seed)
+          this.setData({ recording: true, liveCaption: '正在聆听…', voicePhase: 'listening' })
+          this._upsertVoiceBubble('正在聆听…')
         },
         onInterim: (text) => {
-          let show = (text || '').trim() || '正在聆听…'
-          if (this.data.voiceKind === 'listening') {
-            const prev = (this.data.pendingListenText || '').trim()
-            if (show !== '正在聆听…' && prev && !show.startsWith(prev)) {
-              show = `${prev}${show}`
-            } else if (show === '正在聆听…' && prev) {
-              show = prev
-            }
-          }
+          const show = (text || '').trim() || '正在聆听…'
           this.setData({ liveCaption: show, recording: true, voicePhase: 'listening' })
           if (!this._immersive) this._upsertVoiceBubble(show)
-          if (this._immersive && this.data.voiceKind === 'companion') this._armPauseSend(show)
+          if (this._immersive) this._armPauseSend(show)
         },
         onTranscript: (text) => {
           this._clearPauseTimer()
           this.setData({ recording: false })
-          if (this._immersive && this.data.voiceKind === 'companion') {
+          if (this._immersive) {
             this.setData({ liveCaption: text, voicePhase: 'replying' })
             void this._send(text, { reuseVoiceBubble: false }).then(() => {
               const last = [...(this.data.messages || [])].reverse().find((m) => m.role === 'assistant')
@@ -237,34 +210,13 @@ Page({
             })
             return
           }
-          if (this.data.voiceKind === 'listening') {
-            const prev = (this.data.pendingListenText || '').trim()
-            const merged = prev ? `${prev}${text}` : text
-            this.setData({
-              pendingListenText: merged,
-              liveCaption: merged,
-            })
-            this._upsertVoiceBubble(merged, { streaming: true })
-            if (this._finishingUtterance) {
-              this._finishingUtterance = false
-              this.setData({ voicePhase: 'replying' })
-              void this._sendListening(merged).then(() => {
-                if (this._immersive) this._resumeImmersiveListen()
-              })
-            }
-            return
-          }
-          this.setData({ pendingListenText: '', liveCaption: text })
+          this.setData({ liveCaption: text })
           this._upsertVoiceBubble(text, { streaming: false })
           void this._send(text, { reuseVoiceBubble: true })
         },
         onError: () => {
           this.setData({ recording: false })
           this._dropEmptyVoiceBubble()
-          if (this._finishingUtterance) {
-            this._finishingUtterance = false
-            this._flushListeningUtterance()
-          }
         },
       })
     }
@@ -505,24 +457,6 @@ Page({
     this._applyMode(mode)
   },
 
-  switchVoiceKind(e: WechatMiniprogram.TouchEvent) {
-    const kind = String(e.currentTarget.dataset['kind'] || '') as VoiceKind
-    if (kind !== 'companion' && kind !== 'listening') return
-    // 切换/再点 陪聊|倾听 只改模式，不自动开麦；开麦仅由麦克风按钮
-    if (this.data.voiceKind === kind) return
-    this._finishingUtterance = false
-    this._stopVoiceQuiet()
-    this._dropEmptyVoiceBubble()
-    this._voiceBubbleIndex = -1
-    this.setData({
-      voiceKind: kind,
-      voiceHint: hintForKind(kind),
-      pendingListenText: '',
-      liveCaption: '',
-      recording: false,
-    })
-  },
-
   onDraft(e: { detail: { value: string } }) {
     this.setData({ draft: e.detail.value })
   },
@@ -531,14 +465,6 @@ Page({
     const text = this.data.draft.trim()
     if (!text) return
     this.setData({ draft: '' })
-    if (this.data.voiceKind === 'listening') {
-      // 倾听：文字也可先写入待总结，或直接当一轮总结输入
-      const prev = (this.data.pendingListenText || '').trim()
-      const merged = prev ? `${prev}\n${text}` : text
-      this.setData({ pendingListenText: merged, liveCaption: merged })
-      void this._sendListening(merged)
-      return
-    }
     void this._send(text)
   },
 
@@ -705,30 +631,6 @@ Page({
     this.setData({ planIntroCollapsed: true })
   },
 
-  finishUtterance() {
-    if (this.data.voiceKind !== 'listening') return
-    if (this.data.recording && this._voice) {
-      this._finishingUtterance = true
-      this._voice.stop()
-      return
-    }
-    this._flushListeningUtterance()
-  },
-
-  _flushListeningUtterance() {
-    const pending = (this.data.pendingListenText || '').trim()
-    if (pending) {
-      void this._sendListening(pending)
-      return
-    }
-    const caption = (this.data.liveCaption || '').trim()
-    if (caption && caption !== '正在聆听…') {
-      void this._sendListening(caption)
-      return
-    }
-    toast('请先说话或输入文字')
-  },
-
   _clearPauseTimer() {
     if (this._pauseTimer) {
       clearTimeout(this._pauseTimer)
@@ -738,12 +640,12 @@ Page({
 
   _armPauseSend(text: string) {
     this._clearPauseTimer()
-    if (!this._immersive || this.data.voiceKind !== 'companion') return
+    if (!this._immersive) return
     const spoken = (text || '').trim()
     if (!spoken || spoken === '正在聆听…') return
     this._pauseTimer = setTimeout(() => {
       this._pauseTimer = null
-      if (!this._immersive || this.data.voiceKind !== 'companion' || !this._voice?.isRecording()) return
+      if (!this._immersive || !this._voice?.isRecording()) return
       this.setData({ voicePhase: 'replying' })
       this._voice.stop()
     }, 1200)
@@ -785,25 +687,12 @@ Page({
     })
   },
 
-  finishImmersiveListen() {
-    if (!this._immersive || this.data.voiceKind !== 'listening') return
-    this._finishingUtterance = true
-    this.setData({ voicePhase: 'replying' })
-    if (this._voice?.isRecording()) {
-      this._voice.stop()
-      return
-    }
-    this._flushListeningUtterance()
-    this._resumeImmersiveListen()
-  },
-
   toggleMic() {
     if (!this._voice) return
     if (!this._immersive) {
       this.enterImmersive()
       return
     }
-    if (this.data.voiceKind === 'listening') return
     if (this.data.recording || this._voice.isRecording()) {
       this.setData({ voicePhase: 'replying' })
       this._voice.stop()
@@ -925,89 +814,6 @@ Page({
       this.setData({ messagesByMode: copy, messages: list })
     } finally {
       this.setData({ loading: false })
-    }
-  },
-
-  /** 倾听模式：总结反馈，写入当前 AI Tab 主对话。 */
-  async _sendListening(text: string) {
-    if (this.data.voiceKind !== 'listening' || !text.trim()) return
-    if (this.data.loading) return
-    this._stopVoiceQuiet()
-
-    const mode = this.data.aiMode
-    const byMode = { ...this.data.messagesByMode }
-    let list = [...byMode[mode]]
-    let history: Msg[]
-    if (
-      this._voiceBubbleIndex >= 0 &&
-      this._voiceBubbleIndex < list.length &&
-      list[this._voiceBubbleIndex].role === 'user'
-    ) {
-      list[this._voiceBubbleIndex] = { role: 'user', content: text }
-      history = list.slice(0, this._voiceBubbleIndex + 1)
-      list = [...history, { role: 'assistant', content: '' }]
-      this._voiceBubbleIndex = -1
-    } else {
-      history = [...list, { role: 'user', content: text }]
-      list = [...history, { role: 'assistant', content: '' }]
-    }
-    byMode[mode] = list
-    this.setData({
-      messagesByMode: byMode,
-      messages: list,
-      loading: true,
-      pendingListenText: '',
-      liveCaption: '',
-      scrollInto: `m${list.length - 1}`,
-    })
-    this._noteCoverageFromMessages(history)
-
-    const user = store.get('user')
-    const archiveComplete = isArchiveCompleteFromProfile(user?.profile)
-    const coveredKeys = mode === 'archive' ? inferCoveredFromMessages(history) : []
-    const system =
-      mode === 'archive'
-        ? buildListeningReflectionPrompt({
-            archiveComplete,
-            coveredKeys,
-          })
-        : buildListeningReflectionPrompt({
-            archiveComplete,
-            coveredKeys: this._coveredKeys,
-          })
-
-    let assistant = ''
-    try {
-      const { promise } = streamLlmChat(
-        mode === 'plan' ? 'companion' : mode,
-        history.map((m) => ({ role: m.role, content: m.content })),
-        (chunk) => {
-          assistant += chunk
-          const copy = { ...this.data.messagesByMode }
-          const list = [...copy[mode]]
-          list[list.length - 1] = { role: 'assistant', content: assistant }
-          copy[mode] = list
-          this.setData({ messagesByMode: copy, messages: list, scrollInto: `m${list.length - 1}` })
-        },
-        system || MODE_SYSTEM_PROMPTS.companion,
-      )
-      await promise
-      if (!assistant) {
-        const copy = { ...this.data.messagesByMode }
-        const list = [...copy[mode]]
-        list[list.length - 1] = { role: 'assistant', content: '我在。可以继续说。' }
-        copy[mode] = list
-        this.setData({ messagesByMode: copy, messages: list })
-      }
-      if (mode === 'archive') this._refreshArchiveProgress(this.data.messagesByMode.archive)
-    } catch {
-      const copy = { ...this.data.messagesByMode }
-      const list = [...copy[mode]]
-      list[list.length - 1] = { role: 'assistant', content: '这一轮没听清，可以再说一次。' }
-      copy[mode] = list
-      this.setData({ messagesByMode: copy, messages: list })
-    } finally {
-      this.setData({ loading: false, pendingListenText: '' })
     }
   },
 })

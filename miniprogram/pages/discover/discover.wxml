@@ -304,7 +304,7 @@
         <!-- Companion empty topics -->
         <view wx:if="{{aiMode === 'companion' && chatMessages.length === 0}}" class="empty-block">
           <text class="empty-title">把今天真实的状态说出来</text>
-          <text class="empty-sub">可以直接打字，或点右上角「通话」进入陪聊模式；需要倾听记录时点输入栏旁入口。</text>
+          <text class="empty-sub">可以直接打字，或点右上角「通话」进入陪聊。停一下我会接话，也可以打断我。</text>
           <view wx:if="{{topicsLoading}}" class="topics-skeleton">
             <view class="skeleton-row"></view>
             <view class="skeleton-row"></view>
@@ -366,20 +366,6 @@
           confirm-type="send"
           disabled="{{chatStreaming}}"
         />
-        <view
-          wx:if="{{aiMode === 'companion'}}"
-          class="composer-icon-btn"
-          bindtap="onOpenListening"
-          aria-role="button"
-          aria-label="倾听记录"
-        >
-          <view class="icon-mic composer-mic-icon">
-            <view class="icon-mic-capsule"></view>
-            <view class="icon-mic-arc"></view>
-            <view class="icon-mic-stem"></view>
-            <view class="icon-mic-base"></view>
-          </view>
-        </view>
         <view
           class="composer-send {{(!chatDraft || chatStreaming) ? 'composer-send--disabled' : ''}}"
           bindtap="onChatSend"

@@ -26,6 +26,7 @@ from app.schemas.user import (
 )
 from app.schemas.user import UserTraitItem
 from app.services.onboard_chat_service import onboard_chat_service
+from app.services.personality_portrait import load_personality_portrait
 from app.services.relationship_profile_service import relationship_profile_service
 from app.services.user_modeling import user_modeling_service
 from app.services.user_settings_service import user_settings_service
@@ -40,7 +41,9 @@ _ALLOWED_AVATAR_TYPES = {"image/jpeg", "image/png", "image/heic", "image/webp"}
 
 
 def _build_profile_response(
-    user: User, traits: list[UserTraitItem]
+    user: User,
+    traits: list[UserTraitItem],
+    personality_portrait: str | None = None,
 ) -> UserProfileResponse:
     return UserProfileResponse(
         id=user.id,
@@ -53,7 +56,15 @@ def _build_profile_response(
         verification_status=user.verification_status or "unverified",
         onboarding_stage=user.onboarding_stage,
         traits=traits,
+        personality_portrait=personality_portrait,
     )
+
+
+async def _profile_with_portrait(
+    db: AsyncSession, user: User, traits: list[UserTraitItem]
+) -> UserProfileResponse:
+    portrait = await load_personality_portrait(db, user.id)
+    return _build_profile_response(user, traits, portrait)
 
 
 # ── Counsellor-paced live chat endpoints ─────────────────────────────────────
@@ -242,7 +253,7 @@ async def get_current_user_profile(
             message=str(exc),
         )
 
-    return _build_profile_response(user, traits)
+    return await _profile_with_portrait(db, user, traits)
 
 
 @router.post("/avatar", response_model=AvatarUploadResponse)
@@ -394,7 +405,7 @@ async def get_user(
             message=str(exc),
         )
 
-    return _build_profile_response(user, traits)
+    return await _profile_with_portrait(db, user, traits)
 
 
 @router.patch("/me", response_model=UserProfileResponse)
@@ -415,7 +426,7 @@ async def patch_current_user(
             message=str(exc),
         )
 
-    return _build_profile_response(user, traits)
+    return await _profile_with_portrait(db, user, traits)
 
 
 @router.patch("/{user_id}", response_model=UserProfileResponse)
@@ -443,4 +454,4 @@ async def patch_user(
             message=str(exc),
         )
 
-    return _build_profile_response(user, traits)
+    return await _profile_with_portrait(db, user, traits)

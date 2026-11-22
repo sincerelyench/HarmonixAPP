@@ -29,6 +29,15 @@
       </view>
       <text class="stage-text">{{(onboardingStage === 'active' || onboardingStage === 'confirmed') ? '档案已完成' : '建立中...'}}</text>
 
+      <view class="field">
+        <text class="card-sub">常住城市</text>
+        <picker mode="selector" range="{{cities}}" value="{{cityIndex}}" bindchange="onCityPick">
+          <view class="pill">{{cities[cityIndex] || '请选择'}}</view>
+        </picker>
+        <input wx:if="{{cityOther}}" class="city-input" placeholder="填写常住城市" value="{{customCity}}" bindinput="onCustomCity" />
+        <view class="pill" bindtap="onSaveCity">保存城市</view>
+      </view>
+
       <!-- Pill tags row -->
       <view class="pill-row">
         <view wx:if="{{location}}" class="pill">
@@ -75,88 +84,25 @@
       </view>
     </view>
 
-    <!-- ── AI Portrait card ── -->
     <view class="card">
       <view class="card-header-row">
         <view class="ai-icon-circle brand-gradient">
           <text class="ai-icon-text">✨</text>
         </view>
         <view>
-          <text class="card-title">性格画像</text>
-          <text class="card-sub">心理性格分析</text>
+          <text class="card-title">人格画像</text>
+          <text class="card-sub">按建档、日常陪伴和档案里已经理解到的内容写成</text>
         </view>
       </view>
       <text class="ai-portrait-text">{{aiPortraitText}}</text>
     </view>
 
-    <!-- ── Verify shortcut ── -->
     <view class="card card--row" bindtap="onVerifyTap">
       <view>
-        <text class="card-title">验证状态</text>
-        <text class="card-sub-text">管理你的认证资料</text>
+        <text class="card-title">真实性资料</text>
+        <text class="card-sub-text">照片、工作、房产、外貌、车产、学历、身份证、婚姻、收入。未提交或已提交待审。</text>
       </view>
       <text class="arrow-icon">›</text>
-    </view>
-
-    <!-- ── Authenticity docs ── -->
-    <view class="card auth-card">
-      <view class="card-header-row">
-        <text class="verified-badge-lg">✓</text>
-        <text class="card-title">真实性资料</text>
-      </view>
-      <text class="auth-hint">提交真实资料可显著提升匹配成功率，对方可申请验证。</text>
-
-      <!-- Approved -->
-      <view wx:if="{{approvedCount > 0}}">
-        <text class="doc-section-label">已验证</text>
-        <view wx:for="{{docEntries}}" wx:key="doc_type" wx:if="{{item.status === 'approved'}}">
-          <view class="doc-row">
-            <view class="doc-left">
-              <text class="doc-icon">{{item.icon}}</text>
-              <view>
-                <text class="doc-label">{{item.label}}</text>
-                <text class="doc-hint">{{item.hint}}</text>
-              </view>
-            </view>
-            <view class="status-pill status-pill--approved"><text>已验证</text></view>
-          </view>
-        </view>
-      </view>
-
-      <!-- Pending -->
-      <view wx:if="{{pendingCount > 0}}">
-        <text class="doc-section-label">审核中</text>
-        <view wx:for="{{docEntries}}" wx:key="doc_type" wx:if="{{item.status === 'pending'}}">
-          <view class="doc-row">
-            <view class="doc-left">
-              <text class="doc-icon">{{item.icon}}</text>
-              <text class="doc-label">{{item.label}}</text>
-            </view>
-            <view class="status-pill status-pill--pending"><text>审核中</text></view>
-          </view>
-        </view>
-      </view>
-
-      <!-- Not submitted -->
-      <text class="doc-section-label">待补充</text>
-      <view wx:for="{{docEntries}}" wx:key="doc_type" wx:if="{{item.status === 'none'}}">
-        <view class="doc-row">
-          <view class="doc-left">
-            <text class="doc-icon">{{item.icon}}</text>
-            <view>
-              <text class="doc-label">{{item.label}}</text>
-              <text class="doc-hint">{{item.hint}}</text>
-            </view>
-          </view>
-          <view
-            class="upload-btn"
-            bindtap="onUploadTap"
-            data-doctype="{{item.doc_type}}"
-          >
-            <text>上传</text>
-          </view>
-        </view>
-      </view>
     </view>
 
     <!-- ── Legal ── -->

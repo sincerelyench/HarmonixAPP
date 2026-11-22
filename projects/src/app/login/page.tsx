@@ -6,6 +6,8 @@ import { Eye, EyeOff, User, Lock, Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath, withBasePath } from "@/lib/base-path";
 import { getPostLoginRoute } from "@/lib/onboarding-status";
+import { normalizeCityName } from "@/lib/city";
+import { CityField, selectedCityName } from "@/components/city-field";
 import Link from "next/link";
 
 export default function LoginPage() {
@@ -13,6 +15,8 @@ export default function LoginPage() {
 
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
+  const [city, setCity] = useState("");
+  const [customCity, setCustomCity] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -28,8 +32,13 @@ export default function LoginPage() {
     e.preventDefault();
     setError("");
 
+    const cityName = normalizeCityName(selectedCityName(city, customCity));
     if (!login.trim() || !password) {
       setError("请填写登录名和密码");
+      return;
+    }
+    if (!cityName) {
+      setError("请选择常住城市");
       return;
     }
 
@@ -42,6 +51,7 @@ export default function LoginPage() {
         body: JSON.stringify({
           login: login.trim(),
           password,
+          city: cityName,
         }),
       });
       const data = (await res.json()) as {
@@ -125,6 +135,8 @@ export default function LoginPage() {
               </button>
             </div>
           </div>
+
+          <CityField city={city} customCity={customCity} onCity={setCity} onCustomCity={setCustomCity} />
 
           {/* Error */}
           {error && (

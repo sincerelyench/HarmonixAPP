@@ -8,11 +8,8 @@ struct ProfileView: View {
     @State private var loadFailed = false
     @State private var profile: UserProfileResponse?
     @State private var relationshipProfile: RelationshipProfileResponse?
-    @State private var verifyStatus: VerifyStatusResponse?
-    @State private var sessions: [ConversationSessionItem] = []
-
-    @State private var isEditingBasic = false
-    @State private var isEditingRelationship = false
+    @State private var cityChoice = ""
+    @State private var customCity = ""
     @State private var avatarItem: PhotosPickerItem?
     @State private var isUploadingAvatar = false
     @State private var pendingTraitRefreshCount = 0
@@ -27,11 +24,12 @@ struct ProfileView: View {
                         }
                     } else {
                         headerCard
+                        cityCard
+                        portraitCard
                         archiveOverviewCard
                         traitsCard
                         traitRefreshEntry
                         verifySummaryCard
-                        historyCard
                         NavigationLink {
                             ImprovementPlanView(store: store)
                         } label: {
@@ -46,13 +44,6 @@ struct ProfileView: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(HXSecondaryButtonStyle())
-                        NavigationLink {
-                            VerifyView(store: store)
-                        } label: {
-                            Label("进入可信度管理", systemImage: "checkmark.seal")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(HXPrimaryButtonStyle())
                     }
                 }
                 .padding(HXSpacing.lg)
@@ -70,14 +61,6 @@ struct ProfileView: View {
                             .foregroundStyle(HXColor.accent)
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        isEditingBasic = true
-                    } label: {
-                        Image(systemName: "square.and.pencil")
-                            .foregroundStyle(HXColor.accent)
-                    }
-                }
             }
             .task {
                 await load()
@@ -88,29 +71,6 @@ struct ProfileView: View {
             .onChange(of: avatarItem) { _, newItem in
                 guard let newItem else { return }
                 Task { await uploadAvatar(newItem) }
-            }
-            .sheet(isPresented: $isEditingBasic) {
-                EditBasicInfoSheet(
-                    nickname: profile?.nickname ?? "",
-                    age: profile?.age,
-                    gender: profile?.gender,
-                    location: profile?.location,
-                    occupation: profile?.occupation,
-                    onSave: { patch in
-                        await saveBasicInfo(patch)
-                    }
-                )
-            }
-            .sheet(isPresented: $isEditingRelationship) {
-                EditRelationshipSheet(
-                    selfProfile: relationshipProfile?.selfProfile ?? [],
-                    idealPartner: relationshipProfile?.idealPartnerProfile ?? [],
-                    priorities: relationshipProfile?.relationshipPriorities ?? [],
-                    growth: relationshipProfile?.growthPlan ?? [],
-                    onSave: { patch in
-                        await saveRelationshipProfile(patch)
-                    }
-                )
             }
         }
     }
@@ -172,7 +132,6 @@ struct ProfileView: View {
 
                 HStack(spacing: HXSpacing.md) {
                     summaryChip(title: "档案状态", value: profileStageTitle, icon: "doc.text")
-                    summaryChip(title: "真实性", value: verifyHeadline, icon: "checkmark.shield")
                 }
             }
         }
@@ -212,16 +171,7 @@ struct ProfileView: View {
                 "婚恋档案概览",
                 subtitle: "助手整理的 4 个关系板块",
                 systemImage: "person.text.rectangle"
-            ) {
-                Button {
-                    isEditingRelationship = true
-                } label: {
-                    Text("编辑")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(HXColor.accent)
-                }
-                .buttonStyle(.plain)
-            }
+            )
 
             if hasAnyStructuredContent {
                 VStack(spacing: HXSpacing.md) {
@@ -256,9 +206,7 @@ struct ProfileView: View {
                 HXEmptyState(
                     systemImage: "wand.and.stars",
                     title: "档案还在形成中",
-                    message: "完成更多表达后，这里会展示你当前的婚恋画像和关系方向。",
-                    actionTitle: "手动补充",
-                    action: { isEditingRelationship = true }
+                    message: "完成更多表达后，这里会展示你当前的婚恋画像和关系方向。"
                 )
             }
         }
@@ -310,31 +258,18 @@ struct ProfileView: View {
 
     private var verifySummaryCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HXSectionHeader("可信度管理", systemImage: "checkmark.seal")
+            HXSectionHeader("真实性资料", systemImage: "checkmark.seal")
 
-            Text("合拍不是只看标签。真实照片、学历、收入、视频等资料会持续提升你的资料可信度，也能让对方更放心进入下一步。")
+            Text("照片、工作、房产、外貌、车产、学历、身份证、婚姻、收入。没有接上自动核验时，状态只有未提交和已提交待审。")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
                 .lineSpacing(2)
-
-            HStack(spacing: 10) {
-                verifyStat(
-                    icon: "checkmark.shield.fill",
-                    color: HXColor.statusGreen,
-                    text: "已通过 \(approvedVerifyCount) 项"
-                )
-                verifyStat(
-                    icon: "clock.fill",
-                    color: HXColor.accent,
-                    text: "审核中 \(pendingVerifyCount) 项"
-                )
-            }
 
             NavigationLink {
                 VerifyView(store: store)
             } label: {
                 HStack {
-                    Text("去补充真实性资料")
+                    Text("打开真实性资料")
                         .font(.subheadline.weight(.semibold))
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -347,71 +282,64 @@ struct ProfileView: View {
         .hxElevatedCard()
     }
 
-    private var historyCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HXSectionHeader("会话历史", systemImage: "clock.arrow.circlepath")
+    private let cityOptions = [
+        "北京", "上海", "广州", "深圳", "杭州", "成都", "南京", "武汉", "西安", "重庆",
+        "天津", "苏州", "长沙", "郑州", "青岛", "厦门", "合肥", "福州", "济南", "大连", "其他",
+    ]
 
-            Text("你的 助手陪伴、建档对话与倾听记录都会逐步汇总到这里。清空历史会重新打开建档流程，但不会重新展示引导页。")
+    private var resolvedCity: String {
+        let raw = cityChoice == "其他" ? customCity : cityChoice
+        let city = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: " ", with: "")
+        if city.isEmpty || city == "其他" { return "" }
+        return String(city.prefix(20))
+    }
+
+    private var cityCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HXSectionHeader("常住城市", systemImage: "mappin.and.ellipse")
+            Text("同城排序用这个城市。改城市不会改匹配分数，也不会改关系状态。")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
-                .lineSpacing(2)
-
-            NavigationLink {
-                ChatHistoryView(
-                    sessions: $sessions,
-                    selectedSessionID: nil,
-                    onSelect: { sessionID in
-                        store.pendingSessionID = sessionID
-                    },
-                    onDeleteRisk: { sessionID in
-                        try await store.conversationService.checkDeleteRisk(for: sessionID)
-                    },
-                    onDelete: { sessionID in
-                        do {
-                            _ = try await store.conversationService.deleteSession(sessionID)
-                            sessions.removeAll { $0.sessionId == sessionID }
-                        } catch {
-                            store.errorMessage = error.localizedDescription
-                        }
-                    },
-                    onFetchClearStats: {
-                        try await store.conversationService.getClearStats()
-                    },
-                    onClearAll: {
-                        do {
-                            _ = try await store.conversationService.clearAllSessions()
-                            store.resetOnboardingProgressAfterHistoryClear()
-                            sessions.removeAll()
-                            await load()
-                        } catch {
-                            store.errorMessage = error.localizedDescription
-                        }
-                    },
-                    onError: { message in
-                        store.errorMessage = message
-                    }
-                )
-            } label: {
-                HStack {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(HXColor.accent)
-                    Text("查看全部历史")
-                        .font(.subheadline)
-                        .foregroundStyle(HXColor.textPrimary)
-                    Spacer()
-                    Text("\(sessions.count) 个会话")
-                        .font(.caption)
-                        .foregroundStyle(HXColor.textSecondary)
-                    Image(systemName: "chevron.right")
-                        .font(.caption2)
-                        .foregroundStyle(HXColor.textTertiary)
+            Picker("常住城市", selection: $cityChoice) {
+                Text("请选择").tag("")
+                ForEach(cityOptions, id: \.self) { city in
+                    Text(city).tag(city)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 12))
             }
-            .buttonStyle(.plain)
+            .pickerStyle(.menu)
+            if cityChoice == "其他" {
+                TextField("填写常住城市", text: $customCity)
+                    .textFieldStyle(.roundedBorder)
+            }
+            Button("保存城市") {
+                let city = resolvedCity
+                guard !city.isEmpty else {
+                    store.errorMessage = "请选择常住城市"
+                    return
+                }
+                Task {
+                    await saveBasicInfo(UserProfilePatch(
+                        nickname: nil, gender: nil, age: nil, location: city, occupation: nil
+                    ))
+                    store.cityConfirmedThisLaunch = true
+                    store.knownLocation = city
+                }
+            }
+            .buttonStyle(HXSecondaryButtonStyle())
+        }
+        .hxElevatedCard()
+    }
+
+    private var portraitCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HXSectionHeader("人格画像", subtitle: "按建档、日常陪伴和档案里已经理解到的内容写成", systemImage: "text.quote")
+            Text(profile?.personalityPortrait?.isEmpty == false
+                 ? (profile?.personalityPortrait ?? "")
+                 : "建档、日常陪伴和档案里还没有足够的原话。你开口之后，这里会按已经聊过的内容和档案里理解到的话写成人格画像，而不是只放标签。")
+                .font(.subheadline)
+                .foregroundStyle(HXColor.textSecondary)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .hxElevatedCard()
     }
@@ -428,24 +356,6 @@ struct ProfileView: View {
 
     private var profileStageTitle: String {
         DisplayLabels.onboardingStage(profile?.onboardingStage)
-    }
-
-    private var verifyHeadline: String {
-        if approvedVerifyCount > 0 {
-            return "已通过 \(approvedVerifyCount) 项"
-        }
-        if pendingVerifyCount > 0 {
-            return "有资料审核中"
-        }
-        return "待补充"
-    }
-
-    private var approvedVerifyCount: Int {
-        verifyStatus?.documents.filter { $0.status == "approved" }.count ?? 0
-    }
-
-    private var pendingVerifyCount: Int {
-        verifyStatus?.documents.filter { $0.status == "pending" }.count ?? 0
     }
 
     private var structuredTraitSections: [StructuredReviewSection] {
@@ -504,20 +414,6 @@ struct ProfileView: View {
         .overlay(Capsule().stroke(HXColor.cardStroke, lineWidth: 1))
     }
 
-    private func verifyStat(icon: String, color: Color, text: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.caption)
-                .foregroundStyle(color)
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(HXColor.textSecondary)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(color.opacity(0.10), in: Capsule())
-    }
-
     private var displayName: String {
         if let nickname = profile?.nickname, !nickname.isEmpty {
             return nickname
@@ -552,12 +448,9 @@ struct ProfileView: View {
         do {
             async let userTask = store.userService.me()
             async let relationshipProfileTask = store.userService.relationshipProfile()
-            async let verifyTask = store.verifyService.getStatus()
-            async let sessionsTask = store.conversationService.listSessions(limit: 20)
             profile = try await userTask
             relationshipProfile = try await relationshipProfileTask
-            verifyStatus = try await verifyTask
-            sessions = try await sessionsTask
+            applyCityDraft(from: profile?.location)
             loadFailed = false
         } catch {
             loadFailed = (profile == nil)
@@ -595,12 +488,24 @@ struct ProfileView: View {
                     avatarUrl: response.avatarUrl,
                     verificationStatus: current.verificationStatus,
                     onboardingStage: current.onboardingStage,
-                    traits: current.traits
+                    traits: current.traits,
+                    personalityPortrait: current.personalityPortrait
                 )
             }
             store.showToast("头像已更新")
         } catch {
             store.errorMessage = error.localizedDescription
+        }
+    }
+
+    private func applyCityDraft(from location: String?) {
+        let saved = location ?? ""
+        if cityOptions.contains(saved) {
+            cityChoice = saved
+            customCity = ""
+        } else if !saved.isEmpty {
+            cityChoice = "其他"
+            customCity = saved
         }
     }
 
@@ -612,238 +517,5 @@ struct ProfileView: View {
             store.errorMessage = error.localizedDescription
         }
     }
-
-    private func saveRelationshipProfile(_ patch: RelationshipProfilePatch) async {
-        do {
-            relationshipProfile = try await store.userService.patchRelationshipProfile(patch)
-            store.showToast("关系档案已保存")
-        } catch {
-            store.errorMessage = error.localizedDescription
-        }
-    }
 }
 
-// MARK: - Edit Basic Info Sheet
-
-private struct EditBasicInfoSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var nickname: String
-    @State private var ageText: String
-    @State private var gender: String
-    @State private var location: String
-    @State private var occupation: String
-    @State private var isSaving = false
-
-    let onSave: (UserProfilePatch) async -> Void
-
-    init(
-        nickname: String,
-        age: Int?,
-        gender: String?,
-        location: String?,
-        occupation: String?,
-        onSave: @escaping (UserProfilePatch) async -> Void
-    ) {
-        _nickname = State(initialValue: nickname)
-        _ageText = State(initialValue: age.map(String.init) ?? "")
-        _gender = State(initialValue: gender ?? "")
-        _location = State(initialValue: location ?? "")
-        _occupation = State(initialValue: occupation ?? "")
-        self.onSave = onSave
-    }
-
-    private let genderOptions: [(label: String, value: String)] = [
-        ("女", "female"), ("男", "male"), ("其他", "other"),
-    ]
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("基础资料") {
-                    LabeledProfileField(label: "昵称", text: $nickname, placeholder: "你的昵称")
-                    LabeledProfileField(label: "城市", text: $location, placeholder: "你所在的城市")
-                    LabeledProfileField(label: "职业", text: $occupation, placeholder: "你的职业")
-                    HStack {
-                        Text("年龄")
-                            .foregroundStyle(HXColor.textSecondary)
-                        Spacer()
-                        TextField("年龄", text: $ageText)
-                            .keyboardType(.numberPad)
-                            .multilineTextAlignment(.trailing)
-                            .frame(width: 80)
-                    }
-                }
-
-                Section("性别") {
-                    Picker("性别", selection: $gender) {
-                        Text("未设置").tag("")
-                        ForEach(genderOptions, id: \.value) { option in
-                            Text(option.label).tag(option.value)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(HXColor.pageBackground)
-            .navigationTitle("编辑资料")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task { await save() }
-                    } label: {
-                        if isSaving {
-                            ProgressView()
-                        } else {
-                            Text("保存").fontWeight(.semibold)
-                        }
-                    }
-                    .disabled(isSaving)
-                }
-            }
-        }
-    }
-
-    private func save() async {
-        isSaving = true
-        let trimmedAge = Int(ageText.trimmingCharacters(in: .whitespaces))
-        let patch = UserProfilePatch(
-            nickname: nickname.isEmpty ? nil : nickname,
-            gender: gender.isEmpty ? nil : gender,
-            age: trimmedAge,
-            location: location.isEmpty ? nil : location,
-            occupation: occupation.isEmpty ? nil : occupation
-        )
-        await onSave(patch)
-        isSaving = false
-        dismiss()
-    }
-}
-
-private struct LabeledProfileField: View {
-    let label: String
-    @Binding var text: String
-    var placeholder: String = ""
-
-    var body: some View {
-        HStack {
-            Text(label)
-                .foregroundStyle(HXColor.textSecondary)
-            Spacer()
-            TextField(placeholder, text: $text)
-                .multilineTextAlignment(.trailing)
-        }
-    }
-}
-
-// MARK: - Edit Relationship Sheet
-
-private struct EditRelationshipSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var selfText: String
-    @State private var idealText: String
-    @State private var priorityText: String
-    @State private var growthText: String
-    @State private var isSaving = false
-
-    let onSave: (RelationshipProfilePatch) async -> Void
-
-    init(
-        selfProfile: [String],
-        idealPartner: [String],
-        priorities: [String],
-        growth: [String],
-        onSave: @escaping (RelationshipProfilePatch) async -> Void
-    ) {
-        _selfText = State(initialValue: selfProfile.joined(separator: "\n"))
-        _idealText = State(initialValue: idealPartner.joined(separator: "\n"))
-        _priorityText = State(initialValue: priorities.joined(separator: "\n"))
-        _growthText = State(initialValue: growth.joined(separator: "\n"))
-        self.onSave = onSave
-    }
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("每行填写一条，描述会沉淀进你的长期婚恋档案，并帮助推荐解释更准确。")
-                        .font(.caption)
-                        .foregroundStyle(HXColor.textSecondary)
-
-                    blockEditor(title: "我理解的你", text: $selfText)
-                    blockEditor(title: "理想对象画像", text: $idealText)
-                    blockEditor(title: "婚恋优先级", text: $priorityText)
-                    blockEditor(title: "提升建议", text: $growthText)
-                }
-                .padding(16)
-            }
-            .background(HXColor.pageBackground)
-            .navigationTitle("编辑婚恋档案")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task { await save() }
-                    } label: {
-                        if isSaving {
-                            ProgressView()
-                        } else {
-                            Text("保存").fontWeight(.semibold)
-                        }
-                    }
-                    .disabled(isSaving)
-                }
-            }
-        }
-    }
-
-    private func blockEditor(title: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(HXColor.textPrimary)
-            TextEditor(text: text)
-                .frame(minHeight: 92)
-                .padding(8)
-                .scrollContentBackground(.hidden)
-                .background(
-                    HXColor.cardBackgroundMuted,
-                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(HXColor.cardStroke, lineWidth: 1)
-                )
-        }
-        .hxCard()
-    }
-
-    private func lines(_ text: String) -> [String] {
-        text
-            .split(separator: "\n")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-    }
-
-    private func save() async {
-        isSaving = true
-        let patch = RelationshipProfilePatch(
-            selfProfile: lines(selfText),
-            idealPartnerProfile: lines(idealText),
-            relationshipPriorities: lines(priorityText),
-            growthPlan: lines(growthText)
-        )
-        await onSave(patch)
-        isSaving = false
-        dismiss()
-    }
-}

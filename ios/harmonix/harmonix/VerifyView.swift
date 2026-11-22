@@ -1,36 +1,42 @@
 import PhotosUI
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
-
-private struct VerifyDocMeta {
-    let type: String
-    let title: String
-}
-
-private let verifyDocTypes: [VerifyDocMeta] = [
-    .init(type: "photo", title: "真实照片"),
-    .init(type: "degree", title: "学历证书"),
-    .init(type: "salary", title: "收入证明"),
-    .init(type: "video", title: "视频验证"),
-    .init(type: "id_card", title: "身份证"),
-]
 
 struct VerifyView: View {
     @Bindable var store: AppStore
 
-    @State private var status: VerifyStatusResponse?
+    @State private var sections: [AuthenticitySection] = []
     @State private var isLoading = false
     @State private var uploadingDocType: String?
-    @State private var pickerItem: PhotosPickerItem?
-    @State private var pickerDocType: String?
+    @State private var photoItems: [PhotosPickerItem] = []
+    @State private var imageItem: PhotosPickerItem?
+    @State private var activeDocType: String?
+    @State private var showCamera = false
+    @State private var cameraCapturesVideo = true
+    @State private var showFile = false
+    @State private var educationCode = ""
+
+    private let photoMax = 15
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                headerCard
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("没有自动核验")
+                        .font(.headline)
+                    Text("状态只有未提交和已提交待审。没有接上人脸比对、学信网、身份证或税务核验时，不会显示已通过。")
+                        .font(.subheadline)
+                        .foregroundStyle(HXColor.textSecondary)
+                }
+                .hxElevatedCard()
 
-                ForEach(verifyDocTypes, id: \.type) { meta in
-                    verifyCard(meta)
+                if isLoading && sections.isEmpty {
+                    ProgressView("正在读取真实性资料")
+                }
+
+                ForEach(sections) { section in
+                    sectionCard(section)
                 }
             }
         }
@@ -38,243 +44,356 @@ struct VerifyView: View {
         .background(HXColor.pageBackground)
         .navigationTitle("真实性资料")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await loadStatus() }
-        .refreshable { await loadStatus() }
-        .onChange(of: pickerItem) { _, item in
-            guard let item, let docType = pickerDocType else { return }
-            Task {
-                await upload(item: item, docType: docType)
+        .task { await loadCatalog() }
+        .refreshable { await loadCatalog() }
+        .onChange(of: photoItems) { _, items in
+            guard !items.isEmpty, let docType = activeDocType else { return }
+            Task { await uploadPhotos(items, docType: docType) }
+        }
+        .onChange(of: imageItem) { _, item in
+            guard let item, let docType = activeDocType else { return }
+            Task { await uploadPickerItem(item, docType: docType) }
+        }
+        .sheet(isPresented: $showCamera) {
+            CameraVideoPicker(capturesVideo: cameraCapturesVideo) { url in
+                showCamera = false
+                guard let docType = activeDocType else { return }
+                let ext = cameraCapturesVideo ? "mp4" : "jpg"
+                let copy = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("capture-\(UUID().uuidString).\(ext)")
+                do {
+                    if FileManager.default.fileExists(atPath: copy.path) {
+                        try FileManager.default.removeItem(at: copy)
+                    }
+                    try FileManager.default.copyItem(at: url, to: copy)
+                } catch {
+                    store.errorMessage = "录像没有保存下来"
+                    return
+                }
+                let mime = cameraCapturesVideo ? "video/mp4" : "image/jpeg"
+                let name = cameraCapturesVideo ? "liveness.mp4" : "face.jpg"
+                Task { await uploadFile(copy, docType: docType, mimeType: mime, fileName: name) }
+            } onCancel: {
+                showCamera = false
+            }
+        }
+        .fileImporter(isPresented: $showFile, allowedContentTypes: [.image, .pdf, .movie, .plainText]) { result in
+            switch result {
+            case .success(let url):
+                guard let docType = activeDocType else { return }
+                Task { await uploadImported(url, docType: docType) }
+            case .failure:
+                store.errorMessage = "没有读到文件"
             }
         }
     }
 
-    private var headerCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("让你的资料更值得被认真对待")
-                .font(.system(size: 26, weight: .bold, design: .rounded))
-                .foregroundStyle(HXColor.textPrimary)
-
-            Text("上传真实照片、学历、收入、视频等资料，不只是为了通过审核，更是为了让你的匹配对象更快建立信任。")
+    @ViewBuilder
+    private func sectionCard(_ section: AuthenticitySection) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(section.title).font(.headline)
+                Spacer()
+                Text(section.status)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(HXColor.accent)
+            }
+            Text(section.summary)
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
-                .lineSpacing(3)
-
-            HStack(spacing: 10) {
-                statBadge(icon: "checkmark.shield.fill", color: HXColor.statusGreen, title: "已通过", value: "\(approvedCount) 项")
-                statBadge(icon: "clock.fill", color: HXColor.accent, title: "审核中", value: "\(pendingCount) 项")
+            ForEach(section.steps, id: \.self) { step in
+                Text(step).font(.caption).foregroundStyle(HXColor.textSecondary)
             }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            HXColor.heroGradient,
-            in: RoundedRectangle(cornerRadius: HXRadius.card, style: .continuous)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: HXRadius.card, style: .continuous)
-                .stroke(HXColor.cardStroke, lineWidth: 1)
-        )
-        .shadow(color: HXColor.cardShadow, radius: 16, x: 0, y: 10)
-    }
-
-    private func verifyCard(_ meta: VerifyDocMeta) -> some View {
-        let status = documentStatus(for: meta.type)
-
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(meta.title)
-                        .font(.headline)
-                        .foregroundStyle(HXColor.textPrimary)
-
-                    Text(statusDescription(for: meta.type))
-                        .font(.subheadline)
-                        .foregroundStyle(HXColor.textSecondary)
-                        .lineSpacing(2)
-                }
-
-                Spacer()
-
-                Text(statusBadgeTitle(for: status))
-                    .hxStatusBadge(color: statusBadgeColor(for: status))
+            ForEach(section.submit, id: \.self) { item in
+                Text("提交：\(item)").font(.caption).foregroundStyle(HXColor.textPrimary)
             }
-
-            if let note = documentNote(for: meta.type), !note.isEmpty {
-                Text(note)
-                    .font(.caption)
-                    .foregroundStyle(HXColor.textTertiary)
+            if !section.exampleLines.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    if !section.exampleTitle.isEmpty {
+                        Text(section.exampleTitle).font(.caption.weight(.semibold))
+                    }
+                    ForEach(section.exampleLines, id: \.self) { line in
+                        Text(line).font(.caption)
+                    }
+                    if !section.exampleNote.isEmpty {
+                        Text(section.exampleNote)
+                            .font(.caption2)
+                            .foregroundStyle(HXColor.textTertiary)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 12))
             }
-
-            if uploadingDocType == meta.type {
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("正在上传，请稍候")
-                        .font(.subheadline)
-                        .foregroundStyle(HXColor.textSecondary)
+            ForEach(section.slots) { slot in
+                VStack(alignment: .leading, spacing: 8) {
+                    slotControl(slot, section: section)
+                    savedFiles(slot)
                 }
-            } else {
-                PhotosPicker(selection: bindingForDoc(meta.type), matching: .any(of: [.images, .videos])) {
-                    Text(status == "approved" ? "重新上传" : "上传资料")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(HXSecondaryButtonStyle())
             }
         }
         .hxElevatedCard()
     }
 
-    private func bindingForDoc(_ docType: String) -> Binding<PhotosPickerItem?> {
-        Binding {
-            pickerDocType == docType ? pickerItem : nil
-        } set: { newValue in
-            pickerDocType = docType
-            pickerItem = newValue
+    @ViewBuilder
+    private func slotControl(_ slot: AuthenticitySlot, section: AuthenticitySection) -> some View {
+        let title = "\(slot.action) · \(slot.present ? "已保存" : "未提交")"
+        if uploadingDocType == slot.docType {
+            ProgressView("正在上传")
+        } else if slot.accept == "text" {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(slot.guide)
+                    .font(.caption)
+                    .foregroundStyle(HXColor.textSecondary)
+                TextField("备案表上的在线验证码", text: $educationCode)
+                    .textFieldStyle(.roundedBorder)
+                Button(slot.action) {
+                    Task { await submitCode() }
+                }
+                .buttonStyle(HXSecondaryButtonStyle())
+            }
+        } else if slot.docType == "photo" {
+            let count = section.photoCount ?? 0
+            let room = max(photoMax - count, 0)
+            if room == 0 {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(slot.guide)
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textSecondary)
+                    Button("照片最多 \(photoMax) 张") {
+                        store.errorMessage = "照片最多 \(photoMax) 张"
+                    }
+                    .buttonStyle(HXSecondaryButtonStyle())
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(slot.guide)
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textSecondary)
+                    PhotosPicker(selection: $photoItems, maxSelectionCount: room, matching: .images) {
+                        Text(title).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(HXSecondaryButtonStyle())
+                    .onTapGesture { activeDocType = slot.docType }
+                    .simultaneousGesture(TapGesture().onEnded { activeDocType = slot.docType })
+                }
+            }
+        } else if slot.accept == "video" || slot.accept == "camera" {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(slot.guide)
+                    .font(.caption)
+                    .foregroundStyle(HXColor.textSecondary)
+                Button(title) {
+                    activeDocType = slot.docType
+                    cameraCapturesVideo = slot.accept == "video"
+                    guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+                        store.errorMessage = slot.accept == "video"
+                            ? "这台设备没有摄像头，不能录本人录像，也不会记成已通过"
+                            : "这台设备没有摄像头，不能做人脸识别，也不会记成已通过"
+                        return
+                    }
+                    showCamera = true
+                }
+                .buttonStyle(HXSecondaryButtonStyle())
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(slot.guide)
+                    .font(.caption)
+                    .foregroundStyle(HXColor.textSecondary)
+                if slot.accept == "file" {
+                    Button(title) {
+                        activeDocType = slot.docType
+                        showFile = true
+                    }
+                    .buttonStyle(HXSecondaryButtonStyle())
+                } else {
+                    PhotosPicker(selection: $imageItem, matching: .images) {
+                        Text(title).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(HXSecondaryButtonStyle())
+                    .simultaneousGesture(TapGesture().onEnded { activeDocType = slot.docType })
+                }
+            }
         }
     }
 
-    private func loadStatus() async {
+    private func loadCatalog() async {
         isLoading = true
         defer { isLoading = false }
         do {
-            status = try await store.verifyService.getStatus()
+            sections = try await store.verifyService.getCatalog().sections
         } catch {
             store.errorMessage = error.localizedDescription
         }
     }
 
-    private func upload(item: PhotosPickerItem, docType: String) async {
-        guard uploadingDocType == nil else { return }
-        uploadingDocType = docType
-        defer {
-            uploadingDocType = nil
-            pickerItem = nil
-            pickerDocType = nil
+    private func uploadPhotos(_ items: [PhotosPickerItem], docType: String) async {
+        let room = photoMax - (sections.first { $0.id == "photos" }?.photoCount ?? 0)
+        if items.isEmpty {
+            store.errorMessage = "至少上传 1 张照片"
+            photoItems = []
+            return
         }
+        if items.count > room {
+            store.errorMessage = "照片最多 \(photoMax) 张"
+            photoItems = []
+            return
+        }
+        for item in items {
+            await uploadPickerItem(item, docType: docType)
+        }
+        photoItems = []
+    }
 
+    private func uploadPickerItem(_ item: PhotosPickerItem, docType: String) async {
         do {
-            guard let data = try await item.loadTransferable(type: Data.self) else {
-                store.errorMessage = "无法读取所选文件"
+            guard let data = try await item.loadTransferable(type: Data.self), !data.isEmpty else {
+                store.errorMessage = "至少上传 1 张照片"
                 return
             }
-            let fileType = resolveFileType(from: item)
-            let tempURL = FileManager.default.temporaryDirectory
-                .appendingPathComponent("verify-\(UUID().uuidString)")
-                .appendingPathExtension(fileType.fileExtension)
-            try data.write(to: tempURL)
-            defer { try? FileManager.default.removeItem(at: tempURL) }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("verify-\(UUID().uuidString).jpg")
+            try data.write(to: url)
+            defer { try? FileManager.default.removeItem(at: url) }
+            await uploadFile(url, docType: docType, mimeType: "image/jpeg", fileName: "photo.jpg")
+        } catch {
+            store.errorMessage = error.localizedDescription
+        }
+        imageItem = nil
+    }
 
-            _ = try await store.verifyService.uploadDocument(
-                docType: docType,
-                fileURL: tempURL,
-                mimeType: fileType.mimeType,
-                fileName: "verify.\(fileType.fileExtension)"
-            )
-            await loadStatus()
-            store.showToast("材料已上传，等待审核")
+    private func uploadImported(_ url: URL, docType: String) async {
+        let accessing = url.startAccessingSecurityScopedResource()
+        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+        let ext = url.pathExtension.isEmpty ? "bin" : url.pathExtension
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("verify-\(UUID().uuidString).\(ext)")
+        do {
+            if FileManager.default.fileExists(atPath: copy.path) {
+                try FileManager.default.removeItem(at: copy)
+            }
+            try FileManager.default.copyItem(at: url, to: copy)
+            let mime = UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream"
+            await uploadFile(copy, docType: docType, mimeType: mime, fileName: url.lastPathComponent)
         } catch {
             store.errorMessage = error.localizedDescription
         }
     }
 
-    private func statusText(for docType: String) -> String {
-        let value = status?.documents.first(where: { $0.docType == docType })?.status
-        switch value {
-        case "approved":
-            return "已通过"
-        case "pending":
-            return "审核中"
-        default:
-            return isLoading ? "加载中" : "未上传"
+    @ViewBuilder
+    private func savedFiles(_ slot: AuthenticitySlot) -> some View {
+        ForEach(slot.files ?? []) { file in
+            Button("查看已保存：\(file.name)") {
+                Task { await openSaved(file.id) }
+            }
+            .font(.caption)
         }
     }
 
-    private func documentStatus(for docType: String) -> String {
-        status?.documents.first(where: { $0.docType == docType })?.status ?? "missing"
-    }
-
-    private func documentNote(for docType: String) -> String? {
-        status?.documents.first(where: { $0.docType == docType })?.reviewerNote
-    }
-
-    private func statusDescription(for docType: String) -> String {
-        switch docType {
-        case "photo":
-            return "帮助对方确认你的形象真实可信。"
-        case "degree":
-            return "补充教育背景，让资料更完整。"
-        case "salary":
-            return "增强长期关系中的现实信任感。"
-        case "video":
-            return "最能证明真人状态与表达方式。"
-        case "id_card":
-            return "仅用于平台真实性核验，不会直接展示给他人。"
-        default:
-            return "补充这项资料可以进一步提升可信度。"
+    private func openSaved(_ docId: String) async {
+        do {
+            let url = try await store.verifyService.documentURL(docId: docId)
+            await MainActor.run {
+                UIApplication.shared.open(url)
+            }
+        } catch {
+            store.errorMessage = "没有打开已保存的文件"
         }
     }
 
-    private func statusBadgeTitle(for status: String) -> String {
-        switch status {
-        case "approved":
-            return "已通过"
-        case "pending":
-            return "审核中"
-        default:
-            return isLoading ? "加载中" : "未上传"
+    private func uploadFile(_ url: URL, docType: String, mimeType: String, fileName: String) async {
+        guard uploadingDocType == nil else { return }
+        uploadingDocType = docType
+        defer { uploadingDocType = nil }
+        do {
+            _ = try await store.verifyService.uploadDocument(
+                docType: docType,
+                fileURL: url,
+                mimeType: mimeType,
+                fileName: fileName
+            )
+            store.showToast("已提交，待审")
+            await loadCatalog()
+        } catch {
+            store.errorMessage = error.localizedDescription
         }
     }
 
-    private func statusBadgeColor(for status: String) -> Color {
-        switch status {
-        case "approved":
-            return HXColor.statusGreen
-        case "pending":
-            return HXColor.accent
-        default:
-            return HXColor.statusGray
+    private func submitCode() async {
+        let code = educationCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard code.count >= 4 else {
+            store.errorMessage = "请填写备案表上的在线验证码"
+            return
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("chsi-code.txt")
+        do {
+            try Data(code.utf8).write(to: url)
+            await uploadFile(url, docType: "education_chsi_code", mimeType: "text/plain", fileName: "chsi-code.txt")
+        } catch {
+            store.errorMessage = error.localizedDescription
         }
     }
+}
 
-    private var approvedCount: Int {
-        status?.documents.filter { $0.status == "approved" }.count ?? 0
+private struct CameraVideoPicker: UIViewControllerRepresentable {
+    var capturesVideo: Bool
+    var onPicked: (URL) -> Void
+    var onCancel: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onPicked: onPicked, onCancel: onCancel)
     }
 
-    private var pendingCount: Int {
-        status?.documents.filter { $0.status == "pending" }.count ?? 0
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.cameraDevice = .front
+        picker.delegate = context.coordinator
+        if capturesVideo {
+            picker.mediaTypes = ["public.movie"]
+            picker.videoMaximumDuration = 15
+            picker.videoQuality = .typeMedium
+            picker.cameraCaptureMode = .video
+        } else {
+            picker.mediaTypes = ["public.image"]
+            picker.cameraCaptureMode = .photo
+        }
+        return picker
     }
 
-    private func statBadge(icon: String, color: Color, title: String, value: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: icon)
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(color)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.caption2)
-                    .foregroundStyle(HXColor.textTertiary)
-                Text(value)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(HXColor.textPrimary)
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let onPicked: (URL) -> Void
+        let onCancel: () -> Void
+
+        init(onPicked: @escaping (URL) -> Void, onCancel: @escaping () -> Void) {
+            self.onPicked = onPicked
+            self.onCancel = onCancel
+        }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            if let url = info[.mediaURL] as? URL {
+                onPicked(url)
+            } else if let image = info[.originalImage] as? UIImage,
+                      let data = image.jpegData(compressionQuality: 0.85) {
+                let url = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("face-\(UUID().uuidString).jpg")
+                do {
+                    try data.write(to: url)
+                    onPicked(url)
+                } catch {
+                    onCancel()
+                }
+            } else {
+                onCancel()
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(HXColor.surfaceGlassSecondary, in: Capsule())
-        .overlay(Capsule().stroke(HXColor.cardStroke, lineWidth: 1))
-    }
 
-    private func resolveFileType(from item: PhotosPickerItem) -> (mimeType: String, fileExtension: String) {
-        guard let type = item.supportedContentTypes.first else {
-            return ("image/jpeg", "jpg")
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            onCancel()
         }
-
-        if type.conforms(to: .movie) || type.conforms(to: .video) {
-            return ("video/mp4", "mp4")
-        }
-        if type.conforms(to: .png) {
-            return ("image/png", "png")
-        }
-        return ("image/jpeg", "jpg")
     }
 }

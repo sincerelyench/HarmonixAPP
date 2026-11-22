@@ -19,6 +19,9 @@ final class AppStore {
     var currentUserID: Int?
     /// From `GET /user/me` (`users.gender`); drives ideal-partner copy.
     var currentUserGender: String?
+    /// 本次启动里已经确认过常住城市。进程内有效，下次打开再确认一次。
+    var cityConfirmedThisLaunch = false
+    var knownLocation: String?
     var hasCompletedIntro: Bool
     var hasCompletedOnboarding: Bool
     var needsOnboardingReview: Bool
@@ -235,11 +238,24 @@ final class AppStore {
         return ok
     }
 
-    func completeIntro(nickname: String, age: Int?, gender: String?) async {
+    func confirmCity(_ city: String) async {
         do {
             let profile = try await userService.patchMe(
-                UserProfilePatch(nickname: nickname, gender: gender, age: age, location: nil, occupation: nil)
+                UserProfilePatch(nickname: nil, gender: nil, age: nil, location: city, occupation: nil)
             )
+            cityConfirmedThisLaunch = true
+            syncFlowState(from: profile)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func completeIntro(nickname: String, age: Int?, gender: String?, location: String) async {
+        do {
+            let profile = try await userService.patchMe(
+                UserProfilePatch(nickname: nickname, gender: gender, age: age, location: location, occupation: nil)
+            )
+            cityConfirmedThisLaunch = true
             syncFlowState(from: profile)
         } catch {
             errorMessage = error.localizedDescription
@@ -354,6 +370,7 @@ final class AppStore {
         )
 
         currentUserGender = profile.gender
+        knownLocation = profile.location
         setIntroCompleted(gates.introCompleted)
         setOnboardingCompleted(gates.onboardingCompleted)
 
@@ -394,6 +411,8 @@ final class AppStore {
         authService.clear()
         currentUserID = nil
         currentUserGender = nil
+        knownLocation = nil
+        cityConfirmedThisLaunch = false
         extractedTraits = []
         pendingSessionID = nil
         setIntroCompleted(false)

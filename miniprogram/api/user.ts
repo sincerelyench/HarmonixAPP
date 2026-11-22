@@ -19,6 +19,7 @@ export interface UserProfile {
   location?: string | null
   onboarding_stage: string
   traits: UserTraitItem[]
+  personality_portrait?: string | null
 }
 
 export interface OnboardSessionHistoryItem {

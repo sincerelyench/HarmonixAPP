@@ -9,7 +9,9 @@ import {
   streamOnboardChat,
   getUser,
   getRelationshipProfile,
+  patchUser,
 } from '../../api/user'
+import { CITY_OPTIONS, CITY_OTHER, normalizeCityName, isCityConfirmedThisLaunch, confirmCityThisLaunch } from '../../utils/city'
 import {
   getImprovementSession,
   streamImprovementChat,
@@ -177,6 +179,12 @@ function timeGreeting(): string {
 Page({
   data: {
     userId: 0,
+    showCityGate: false,
+    cities: CITY_OPTIONS,
+    cityIndex: 0,
+    cityPicked: false,
+    cityOther: false,
+    customCity: '',
     greeting: '',
     statusBarHeight: 44,
     navBarHeight: 88,
@@ -284,6 +292,7 @@ Page({
 
   onShow() {
     this.setData({ userId: store.get('currentUserId') })
+    void this.ensureCityThisLaunch()
     const tabBar = this.getTabBar() as unknown as {
       init: (i: number) => void
       setHeartbeat?: (v: boolean) => void
@@ -294,6 +303,51 @@ Page({
     if (this._didApplyDefault && !this.data.voiceOpen) {
       void this._refreshArchiveGate()
     }
+  },
+
+  async ensureCityThisLaunch() {
+    if (isCityConfirmedThisLaunch() || this.data.showCityGate) return
+    const userId = store.get('currentUserId')
+    if (!userId) return
+    try {
+      const profile = await getUser(userId)
+      const saved = profile.location || ''
+      const known = CITY_OPTIONS.indexOf(saved)
+      this.setData({
+        showCityGate: true,
+        cityIndex: known >= 0 ? known : 0,
+        cityPicked: known >= 0,
+        cityOther: known < 0 && !!saved,
+        customCity: known < 0 ? saved : '',
+      })
+    } catch {
+      this.setData({ showCityGate: true })
+    }
+  },
+
+  onCityGatePick(e: { detail: { value: string | number } }) {
+    const index = Number(e.detail.value)
+    const name = CITY_OPTIONS[index] || ''
+    this.setData({ cityIndex: index, cityPicked: true, cityOther: name === CITY_OTHER })
+  },
+
+  onCityGateInput(e: { detail: { value: string } }) {
+    this.setData({ customCity: e.detail.value })
+  },
+
+  onCityGateSave() {
+    const picked = CITY_OPTIONS[this.data.cityIndex] || ''
+    const city = normalizeCityName(picked === CITY_OTHER ? this.data.customCity : picked)
+    if (!city) {
+      wx.showToast({ title: '请选择常住城市', icon: 'none' })
+      return
+    }
+    patchUser({ location: city })
+      .then(() => {
+        confirmCityThisLaunch()
+        this.setData({ showCityGate: false })
+      })
+      .catch(() => wx.showToast({ title: '城市没有保存', icon: 'none' }))
   },
 
   onUnload() {

@@ -1,6 +1,22 @@
 /* pages/discover/discover.wxss — brand coral/white style */
 
 /* ── Page root ── */
+.city-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48rpx;
+}
+.city-gate-card { width: 100%; background: #fff; border-radius: 28rpx; padding: 36rpx; }
+.city-gate-title { display: block; font-size: 36rpx; font-weight: 700; color: #0f172a; }
+.city-gate-sub { display: block; margin-top: 12rpx; font-size: 26rpx; line-height: 1.5; color: #475569; }
+.city-gate-pick { margin-top: 20rpx; padding: 20rpx; border: 1px solid #e2e8f0; border-radius: 16rpx; }
+.city-gate-btn { margin-top: 24rpx; text-align: center; padding: 22rpx; border-radius: 16rpx; background: #fb7185; color: #fff; }
+
 .page-root {
   position: relative;
   width: 100%;

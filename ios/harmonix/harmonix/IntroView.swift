@@ -6,6 +6,8 @@ struct IntroView: View {
     @State private var step = 0
     @State private var nickname = ""
     @State private var ageText = ""
+    @State private var cityChoice = ""
+    @State private var customCity = ""
     @State private var gender: String?
     @State private var showConsent = false
     @State private var showPrivacyInfo = false
@@ -14,7 +16,19 @@ struct IntroView: View {
     @FocusState private var focusedField: Field?
 
     enum Field: Hashable {
-        case nickname, age
+        case nickname, age, city
+    }
+
+    private let cityOptions = [
+        "北京", "上海", "广州", "深圳", "杭州", "成都", "南京", "武汉", "西安", "重庆",
+        "天津", "苏州", "长沙", "郑州", "青岛", "厦门", "合肥", "福州", "济南", "大连", "其他",
+    ]
+
+    private var resolvedCity: String {
+        let raw = cityChoice == "其他" ? customCity : cityChoice
+        let city = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: " ", with: "")
+        if city.isEmpty || city == "其他" { return "" }
+        return String(city.prefix(20))
     }
 
     /// Age is optional; if provided it must be a sensible 18-100.
@@ -107,6 +121,24 @@ struct IntroView: View {
                                 .textFieldStyle(.roundedBorder)
                         }
 
+                        VStack(alignment: .leading, spacing: HXSpacing.sm) {
+                            Text("常住城市*")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(HXColor.textSecondary)
+                            Picker("常住城市", selection: $cityChoice) {
+                                Text("请选择").tag("")
+                                ForEach(cityOptions, id: \.self) { city in
+                                    Text(city).tag(city)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            if cityChoice == "其他" {
+                                TextField("填写常住城市", text: $customCity)
+                                    .focused($focusedField, equals: .city)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+                        }
+
                         // Age input
                         VStack(alignment: .leading, spacing: HXSpacing.sm) {
                             Text("年龄")
@@ -164,7 +196,7 @@ struct IntroView: View {
             .buttonStyle(HXPrimaryButtonStyle())
             .disabled(
                 step == 3 &&
-                (nickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !ageIsValid)
+                (nickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || resolvedCity.isEmpty || !ageIsValid)
             )
             .padding(.bottom, HXSpacing.lg)
         }
@@ -186,7 +218,8 @@ struct IntroView: View {
                     await store.completeIntro(
                         nickname: nickname.trimmingCharacters(in: .whitespacesAndNewlines),
                         age: age,
-                        gender: gender
+                        gender: gender,
+                        location: resolvedCity
                     )
                 }
             }

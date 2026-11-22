@@ -47,6 +47,9 @@ final class AppStoreTests: XCTestCase {
             gender: nil,
             age: nil,
             location: nil,
+            occupation: nil,
+            avatarUrl: nil,
+            verificationStatus: nil,
             onboardingStage: stage,
             traits: []
         )

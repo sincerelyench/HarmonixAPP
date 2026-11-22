@@ -179,10 +179,15 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    const LOCATION_WEIGHT = 0.4;
     const ranked = [...MOCK_MATCH_CANDIDATES].sort((a, b) => {
-      const aSame = viewerCity && cityKey(a.location) === viewerCity ? 0 : 1;
-      const bSame = viewerCity && cityKey(b.location) === viewerCity ? 0 : 1;
-      return aSame - bSame;
+      const locationScore = (location: string | null | undefined) => {
+        if (!viewerCity) return 0.5;
+        return cityKey(location) === viewerCity ? 1 : 0;
+      };
+      const scoreFor = (location: string | null | undefined, index: number) =>
+        LOCATION_WEIGHT * locationScore(location) + (1 - LOCATION_WEIGHT) * (0.72 - index * 0.02);
+      return scoreFor(b.location, 0) - scoreFor(a.location, 0);
     });
     const baseVisible = 3 + (status?.extraMatchSlots ?? 0);
     const visible = ranked.slice(0, Math.min(baseVisible, ranked.length));
@@ -194,7 +199,9 @@ export async function GET(request: NextRequest) {
       const photoUrl = visiblePhotoUrl(unlocked, catalogPhotos[0]);
       const presentation = photoPresentation(catalogPhotos.length > 0);
       const sameCity = Boolean(viewerCity && cityKey(c.location) === viewerCity);
-      const score = sameCity ? 0.96 - i * 0.01 : 0.55 + i * 0.04;
+      const locationScore = !viewerCity ? 0.5 : sameCity ? 1 : 0;
+      const traitScore = Math.max(0, 0.72 - i * 0.02);
+      const score = Math.round((0.4 * locationScore + 0.6 * traitScore) * 10000) / 10000;
       const confirmed = expressedIds.has(c.id);
       const declined = declinedIds.has(c.id);
       return {
@@ -203,6 +210,7 @@ export async function GET(request: NextRequest) {
         score,
         status: "pending",
         score_breakdown: {
+          location: locationScore,
           values: 0.7 + i * 0.05,
           lifestyle: 0.65 + i * 0.04,
           communication: 0.68 + i * 0.03,

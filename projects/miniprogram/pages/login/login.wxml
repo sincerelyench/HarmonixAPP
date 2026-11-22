@@ -11,6 +11,11 @@
     <input class="input" placeholder="输入登录名或邮箱" value="{{login}}" bindinput="onLoginInput" />
     <text class="label">密码</text>
     <input class="input" password="{{!showPwd}}" placeholder="输入密码" value="{{password}}" bindinput="onPwdInput" />
+    <text class="label">常住城市</text>
+    <picker mode="selector" range="{{cities}}" value="{{cityIndex}}" bindchange="onCityPick">
+      <view class="input">{{cities[cityIndex]}}</view>
+    </picker>
+    <input wx:if="{{cityOther}}" class="input" placeholder="填写你的常住城市" value="{{customCity}}" bindinput="onCustomCity" />
 
     <view class="consent-row" bindtap="onToggleAgree">
       <view class="check {{agreed ? 'check--on' : ''}}">{{agreed ? '✓' : ''}}</view>

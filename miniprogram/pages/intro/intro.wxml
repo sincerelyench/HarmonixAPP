@@ -66,6 +66,20 @@
         />
       </view>
 
+      <view class="field-group">
+        <text class="field-label">常住城市</text>
+        <picker mode="selector" range="{{cities}}" value="{{cityIndex}}" bindchange="onCityPick">
+          <view class="text-input">{{cityPicked ? cities[cityIndex] : '请选择常住城市'}}</view>
+        </picker>
+        <input
+          wx:if="{{cityOther}}"
+          class="text-input"
+          placeholder="填写常住城市"
+          value="{{customCity}}"
+          bindinput="onCustomCity"
+        />
+      </view>
+
       <!-- Age -->
       <view class="field-group">
         <text class="field-label">年龄（选填）</text>
@@ -109,8 +123,8 @@
     <!-- Form step: CTA disabled until nickname filled -->
     <button
       wx:else
-      class="btn-primary {{!nickname ? 'btn-disabled' : ''}}"
-      disabled="{{!nickname}}"
+      class="btn-primary {{!nickname || !cityPicked || (cityOther && !customCity) ? 'btn-disabled' : ''}}"
+      disabled="{{!nickname || !cityPicked || (cityOther && !customCity)}}"
       bindtap="onStartStory"
     >开始我的故事 →</button>
   </view>

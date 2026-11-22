@@ -106,6 +106,7 @@ class UserProfileResponse(BaseModel):
     verification_status: str = "unverified"
     onboarding_stage: str
     traits: list[UserTraitItem]
+    personality_portrait: str | None = None
 
 
 class AvatarUploadResponse(BaseModel):

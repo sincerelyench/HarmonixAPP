@@ -1,4 +1,15 @@
 .page { padding: 0 32rpx 160rpx; }
+.block { margin-bottom: 24rpx; padding: 24rpx; }
+.title { display: block; font-size: 30rpx; color: #F2EDE5; margin-bottom: 12rpx; }
+.body { display: block; font-size: 26rpx; line-height: 1.6; color: #F2EDE5; white-space: pre-wrap; }
+.step { display: block; font-size: 24rpx; color: #C9C3D4; margin-top: 8rpx; }
+.status { color: #F5C9A8; font-size: 24rpx; }
+.row-between { display: flex; justify-content: space-between; gap: 16rpx; }
+.input { margin: 12rpx 0; padding: 18rpx 20rpx; border-radius: 16rpx; background: rgba(255,255,255,0.05); color: #F2EDE5; }
+.btn { margin-top: 12rpx; text-align: center; padding: 16rpx; border-radius: 16rpx; background: #F5C9A8; color: #0E0B1A; }
+.slot { margin-top: 12rpx; padding: 16rpx; border-radius: 16rpx; border: 1px solid rgba(255,255,255,0.08); color: #F2EDE5; }
+.example { margin-top: 16rpx; padding: 16rpx; border: 1px dashed rgba(255,255,255,0.15); border-radius: 16rpx; }
+.example-line { display: block; font-size: 24rpx; color: #F2EDE5; margin-top: 6rpx; }
 .header { display: flex; gap: 24rpx; align-items: center; margin: 24rpx 0 28rpx; }
 .avatar {
   width: 112rpx; height: 112rpx; border-radius: 50%;

@@ -1,152 +1,232 @@
-// pages/verify/verify.ts
 import { store } from '../../store/store'
 import { apiRequest, API_BASE_URL } from '../../api/client'
 import { showError, showSuccess } from '../../utils/toast'
-import { logger } from '../../utils/logger'
 
-interface VerifyDoc { doc_type: string; status: string; reviewer_note?: string | null }
-
-interface DocRow {
-  doc_type: string
+interface AuthSlot {
+  key: string
   label: string
-  icon: string
-  hint: string
-  status: string   // 'approved' | 'pending' | 'none'
-  uploading: boolean
+  accept: 'image' | 'video' | 'camera' | 'text' | 'file'
+  doc_type: string
+  present: boolean
+  file_name: string
+  files?: { id: string; name: string; kind?: string }[]
+  action: string
+  guide: string
 }
 
-const DOC_META: Record<string, { label: string; icon: string; hint: string }> = {
-  photo:   { label: '真实照片', icon: '📸', hint: '提升匹配率 +35%' },
-  degree:  { label: '学历证书', icon: '🎓', hint: '学历认证' },
-  salary:  { label: '收入证明', icon: '💼', hint: '财务透明' },
-  video:   { label: '视频验证', icon: '🎥', hint: '真实身份' },
-  id_card: { label: '身份证',   icon: '🪪', hint: '实名认证' },
+interface AuthSection {
+  id: string
+  title: string
+  summary: string
+  status: string
+  steps: string[]
+  submit: string[]
+  example_title: string
+  example_lines: string[]
+  example_note: string
+  photo_count: number | null
+  photo_max: number | null
+  slots: AuthSlot[]
 }
 
-const DOC_ORDER = ['photo', 'degree', 'salary', 'video', 'id_card']
-
-function buildRows(docs: VerifyDoc[]): DocRow[] {
-  const byType: Record<string, VerifyDoc> = {}
-  for (const d of docs) byType[d.doc_type] = d
-  return DOC_ORDER.map((t) => {
-    const meta = DOC_META[t]!
-    const found = byType[t]
-    return {
-      doc_type: t,
-      label: meta.label,
-      icon: meta.icon,
-      hint: meta.hint,
-      status: found ? found.status : 'none',
-      uploading: false,
-    }
-  })
-}
+const PHOTO_MAX = 15
 
 Page({
   data: {
     loading: true,
     error: '',
-    selectedDocType: 'photo',
-    selectedLabel: '真实照片',
+    sections: [] as AuthSection[],
+    code: '',
     uploading: false,
-    rows: [] as DocRow[],
   },
 
-  onLoad(options: { docType?: string }) {
-    if (options.docType && DOC_META[options.docType]) {
-      this.setData({
-        selectedDocType: options.docType,
-        selectedLabel: DOC_META[options.docType]!.label,
-      })
-    }
-    this._loadStatus()
+  onLoad() {
+    this.loadCatalog()
   },
 
-  _loadStatus() {
+  loadCatalog() {
     this.setData({ loading: true, error: '' })
-    apiRequest<{ user_id: number; documents: VerifyDoc[] }>('/verify/status')
-      .then((data) => {
-        const rows = buildRows(data.documents ?? [])
-        this.setData({ loading: false, rows })
+    apiRequest<{ sections: AuthSection[] }>('/verify/catalog')
+      .then((data) => this.setData({ loading: false, sections: data.sections ?? [] }))
+      .catch((err) => this.setData({ loading: false, error: (err as Error).message || '加载失败' }))
+  },
+
+  onCode(e: WechatMiniprogram.Input) {
+    this.setData({ code: e.detail.value })
+  },
+
+  onSubmitCode() {
+    const code = this.data.code.trim()
+    if (code.length < 4) {
+      showError('请填写备案表上的在线验证码')
+      return
+    }
+    const fs = wx.getFileSystemManager()
+    const path = `${wx.env.USER_DATA_PATH}/chsi-code.txt`
+    try {
+      fs.writeFileSync(path, code, 'utf8')
+    } catch {
+      showError('验证码没有写下来')
+      return
+    }
+    this.uploadFile('education_chsi_code', path)
+  },
+
+  onPick(e: WechatMiniprogram.TouchEvent) {
+    const docType = String(e.currentTarget.dataset.doctype || '')
+    const accept = String(e.currentTarget.dataset.accept || 'image')
+    const count = Number(e.currentTarget.dataset.count || 0)
+    if (!docType || this.data.uploading) return
+    if (docType === 'photo') {
+      const room = PHOTO_MAX - count
+      if (room <= 0) {
+        showError(`照片最多 ${PHOTO_MAX} 张`)
+        return
+      }
+      wx.chooseMedia({
+        count: Math.min(room, 9),
+        mediaType: ['image'],
+        sourceType: ['album', 'camera'],
+        success: (res) => {
+          const files = res.tempFiles || []
+          if (files.length < 1) {
+            showError('至少上传 1 张照片')
+            return
+          }
+          if (files.length > room) {
+            showError(`照片最多 ${PHOTO_MAX} 张`)
+            return
+          }
+          void this.uploadMany(docType, files.map((file) => file.tempFilePath))
+        },
       })
-      .catch((err) => {
-        logger.error('verify', `load failed: ${String(err)}`)
-        this.setData({ loading: false, error: (err as Error).message || '加载失败' })
+      return
+    }
+    if (accept === 'camera') {
+      wx.chooseMedia({
+        count: 1,
+        mediaType: ['image'],
+        sourceType: ['camera'],
+        camera: 'front',
+        success: (res) => {
+          const path = res.tempFiles?.[0]?.tempFilePath
+          if (!path) return
+          this.uploadFile(docType, path)
+        },
       })
-  },
-
-  onSelectType(e: WechatMiniprogram.TouchEvent) {
-    const docType = e.currentTarget.dataset.doctype as string
-    const label = DOC_META[docType]?.label ?? docType
-    this.setData({ selectedDocType: docType, selectedLabel: label })
-  },
-
-  onUploadTap(e: WechatMiniprogram.TouchEvent) {
-    const docType = (e.currentTarget.dataset.doctype as string | undefined) ?? this.data.selectedDocType
-    this._pickAndUpload(docType)
-  },
-
-  _pickAndUpload(docType: string) {
+      return
+    }
+    if (accept === 'video') {
+      wx.chooseMedia({
+        count: 1,
+        mediaType: ['video'],
+        sourceType: ['camera'],
+        maxDuration: 15,
+        camera: 'front',
+        success: (res) => {
+          const path = res.tempFiles?.[0]?.tempFilePath
+          if (!path) return
+          this.uploadFile(docType, path)
+        },
+      })
+      return
+    }
+    if (accept === 'file') {
+      wx.chooseMessageFile({
+        count: 1,
+        type: 'file',
+        extension: ['pdf', 'jpg', 'jpeg', 'png'],
+        success: (res) => {
+          const path = res.tempFiles?.[0]?.path
+          if (!path) return
+          this.uploadFile(docType, path)
+        },
+      })
+      return
+    }
     wx.chooseMedia({
       count: 1,
-      mediaType: ['image', 'video'],
+      mediaType: ['image'],
       sourceType: ['album', 'camera'],
       success: (res) => {
-        const tempPath = res.tempFiles[0]?.tempFilePath
-        if (!tempPath) {
-          showError('未选择文件')
-          return
-        }
-        this._uploadFile(docType, tempPath)
-      },
-      fail: () => {
-        // user cancelled — no toast needed
+        const path = res.tempFiles?.[0]?.tempFilePath
+        if (!path) return
+        this.uploadFile(docType, path)
       },
     })
   },
 
-  _uploadFile(docType: string, tempFilePath: string) {
+  async uploadMany(docType: string, paths: string[]) {
+    for (const path of paths) {
+      const ok = await this.uploadFile(docType, path, true)
+      if (!ok) return
+    }
+    showSuccess('已提交，待审')
+    this.loadCatalog()
+  },
+
+  uploadFile(docType: string, tempFilePath: string, quiet = false): Promise<boolean> {
     const token = store.get('token') as string | undefined
     if (!token) {
       showError('请先登录')
-      return
+      return Promise.resolve(false)
     }
-
-    // Mark the row as uploading
-    const rows = this.data.rows.map((r) =>
-      r.doc_type === docType ? { ...r, uploading: true } : r
-    )
-    this.setData({ uploading: true, rows })
-
-    wx.uploadFile({
-      url: `${API_BASE_URL}/verify/upload?doc_type=${encodeURIComponent(docType)}`,
-      filePath: tempFilePath,
-      name: 'file',
-      header: { Authorization: `Bearer ${token}` },
-      success: (res) => {
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          showSuccess('上传成功')
-          this._loadStatus()
-        } else {
+    this.setData({ uploading: true })
+    return new Promise((resolve) => {
+      wx.uploadFile({
+        url: `${API_BASE_URL}/verify/upload?doc_type=${encodeURIComponent(docType)}`,
+        filePath: tempFilePath,
+        name: 'file',
+        header: { Authorization: `Bearer ${token}` },
+        success: (res) => {
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            if (!quiet) {
+              showSuccess('已提交，待审')
+              this.loadCatalog()
+            }
+            resolve(true)
+            return
+          }
           let msg = '上传失败'
           try {
             const parsed = JSON.parse(res.data) as { detail?: string | { message?: string } }
             if (typeof parsed.detail === 'string') msg = parsed.detail
-            else if (typeof parsed.detail === 'object') msg = parsed.detail?.message ?? msg
+            else if (parsed.detail && typeof parsed.detail === 'object') msg = parsed.detail.message || msg
           } catch { /* ignore */ }
           showError(msg)
-        }
-      },
-      fail: (err) => {
-        logger.error('verify', `upload failed: ${JSON.stringify(err)}`)
-        showError('上传失败，请检查网络')
-      },
-      complete: () => {
-        const updatedRows = this.data.rows.map((r) =>
-          r.doc_type === docType ? { ...r, uploading: false } : r
-        )
-        this.setData({ uploading: false, rows: updatedRows })
-      },
+          resolve(false)
+        },
+        fail: () => {
+          showError('上传失败，请检查网络')
+          resolve(false)
+        },
+        complete: () => this.setData({ uploading: false }),
+      })
     })
+  },
+
+  openSaved(e: WechatMiniprogram.TouchEvent) {
+    const id = String(e.currentTarget.dataset.id || '')
+    const kind = String(e.currentTarget.dataset.kind || '')
+    if (!id) return
+    apiRequest<{ url: string }>(`/verify/doc/${id}/url`)
+      .then((data) => {
+        wx.downloadFile({
+          url: data.url,
+          success: (res) => {
+            if (kind === 'image') {
+              wx.previewImage({ urls: [res.tempFilePath], current: res.tempFilePath })
+              return
+            }
+            wx.openDocument({
+              filePath: res.tempFilePath,
+              showMenu: true,
+              fail: () => wx.previewImage({ urls: [res.tempFilePath] }),
+            })
+          },
+          fail: () => showError('没有打开已保存的文件'),
+        })
+      })
+      .catch(() => showError('没有打开已保存的文件'))
   },
 })

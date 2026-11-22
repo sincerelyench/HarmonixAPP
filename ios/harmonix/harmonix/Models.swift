@@ -72,6 +72,8 @@ struct UserProfileResponse: Decodable {
     let verificationStatus: String?
     let onboardingStage: String
     let traits: [UserTraitItem]
+    /// 建档原话写成的人格画像。缺省为空，旧接口也能解码。
+    let personalityPortrait: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -84,6 +86,7 @@ struct UserProfileResponse: Decodable {
         case verificationStatus = "verification_status"
         case onboardingStage = "onboarding_stage"
         case traits
+        case personalityPortrait = "personality_portrait"
     }
 }
 
@@ -1650,6 +1653,59 @@ struct VerifyStatusResponse: Decodable {
         case userId = "user_id"
         case documents
     }
+}
+
+struct AuthStoredFile: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let kind: String?
+}
+
+struct AuthenticitySlot: Decodable, Identifiable {
+    var id: String { key }
+    let key: String
+    let label: String
+    let accept: String
+    let docType: String
+    let present: Bool
+    let fileName: String
+    let action: String
+    let guide: String
+    let files: [AuthStoredFile]?
+
+    enum CodingKeys: String, CodingKey {
+        case key, label, accept, present, action, guide, files
+        case docType = "doc_type"
+        case fileName = "file_name"
+    }
+}
+
+struct AuthenticitySection: Decodable, Identifiable {
+    let id: String
+    let title: String
+    let summary: String
+    let status: String
+    let steps: [String]
+    let submit: [String]
+    let exampleTitle: String
+    let exampleLines: [String]
+    let exampleNote: String
+    let photoCount: Int?
+    let photoMax: Int?
+    let slots: [AuthenticitySlot]
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, summary, status, steps, submit, slots
+        case exampleTitle = "example_title"
+        case exampleLines = "example_lines"
+        case exampleNote = "example_note"
+        case photoCount = "photo_count"
+        case photoMax = "photo_max"
+    }
+}
+
+struct AuthenticityCatalogResponse: Decodable {
+    let sections: [AuthenticitySection]
 }
 
 struct VerifyUploadResponse: Decodable {

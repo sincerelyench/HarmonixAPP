@@ -303,7 +303,7 @@ def test_total_score_equals_weighted_sum_of_breakdown() -> None:
 # ── C5. breakdown 包含所有预期维度 ───────────────────────────────────────────
 
 def test_breakdown_contains_all_expected_keys() -> None:
-    """breakdown 必须包含 WEIGHTS 中的所有 7 个维度键。"""
+    """breakdown 必须包含 WEIGHTS 里的每一个键，包括地点。"""
     a = _traits(0.5, "secure", "direct", "acts", "collaborative", "balanced", 0.7)
     b = _traits(0.5, "secure", "direct", "acts", "collaborative", "balanced", 0.7)
     _, breakdown = compute_score(a, b)
@@ -319,7 +319,7 @@ def test_breakdown_contains_all_expected_keys() -> None:
 ])
 def test_identical_personas_score_high(persona: list[UserTraitItem]) -> None:
     """完全相同的两个 persona 分数应高于 0.7。"""
-    score, _ = compute_score(persona, persona)
+    score, _ = compute_score(persona, persona, "上海", "上海市")
     assert score >= 0.7, f"Identical persona score too low: {score}"
 
 
@@ -483,8 +483,24 @@ def test_random_score_is_symmetric(pair_idx: int) -> None:
 
 @pytest.mark.parametrize("pair_idx", range(500))
 def test_random_breakdown_has_all_keys(pair_idx: int) -> None:
-    """随机对：breakdown 必须包含所有 7 个 WEIGHTS 键。"""
+    """随机对：breakdown 必须包含 WEIGHTS 里的每一个键。"""
     a, b = _RANDOM_PAIRS[pair_idx]
     _, breakdown = compute_score(a, b)
     missing = set(WEIGHTS.keys()) - set(breakdown.keys())
     assert not missing, f"pair {pair_idx}: missing breakdown keys {missing}"
+
+
+def test_location_weight_is_the_largest_and_same_city_scores_higher() -> None:
+    """地点权重大于任何单项特质。同城高于异地，差额就是地点权重。"""
+    assert WEIGHTS["location"] == pytest.approx(0.40)
+    assert WEIGHTS["location"] > max(value for key, value in WEIGHTS.items() if key != "location")
+    assert sum(WEIGHTS.values()) == pytest.approx(1.0)
+    traits = _traits(0.5, "secure", "direct", "acts", "collaborative", "balanced", 0.7)
+    same, same_bd = compute_score(traits, traits, "上海", "上海市")
+    other, other_bd = compute_score(traits, traits, "上海", "北京")
+    missing, missing_bd = compute_score(traits, traits)
+    assert same_bd["location"] == 1.0
+    assert other_bd["location"] == 0.0
+    assert missing_bd["location"] == 0.5
+    assert same - other == pytest.approx(WEIGHTS["location"])
+    assert same > missing > other

@@ -8,21 +8,42 @@ from uuid import uuid4
 
 from minio import Minio
 from minio.error import S3Error
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.models.user import User
 from app.models.verification import UserDocument
 from app.schemas.verification import VerificationStatusItem
+from app.services.face_compare import MATCHED_NOTE, compare_person
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
 # Doc types stored in the private COS bucket (when configured).
-_PRIVATE_DOC_TYPES = frozenset({"id_card", "degree", "salary", "video"})
+_PRIVATE_DOC_TYPES = frozenset({
+    "id_card",
+    "id_face",
+    "degree",
+    "salary",
+    "video",
+    "photo_liveness",
+    "work_wecom",
+    "work_badge",
+    "work_social_security",
+    "property_certificate",
+    "appearance",
+    "vehicle_license",
+    "education_chsi",
+    "education_chsi_code",
+    "marriage",
+    "income_tax_record",
+    "income_tax_detail",
+})
 # Public-facing materials (avatars + profile photos) stay on the default bucket / CDN.
 _PUBLIC_DOC_TYPES = frozenset({"photo"})
+PHOTO_MIN = 1
+PHOTO_MAX = 15
 
 _COS_REF_PREFIX = "cos://"
 
@@ -156,6 +177,19 @@ class VerificationService:
         if user is None:
             raise ValueError("User not found")
 
+        if doc_type == "photo":
+            existing_photos = await db.scalar(
+                select(func.count())
+                .select_from(UserDocument)
+                .where(
+                    UserDocument.user_id == user_id,
+                    UserDocument.doc_type == "photo",
+                    UserDocument.status != "rejected",
+                )
+            )
+            if int(existing_photos or 0) >= PHOTO_MAX:
+                raise ValueError(f"照片最多 {PHOTO_MAX} 张")
+
         object_name = f"{user_id}/{doc_type}/{uuid4().hex}-{filename}"
         file_url = await self._upload_object(
             object_name=object_name,
@@ -165,7 +199,8 @@ class VerificationService:
             is_avatar=False,
         )
 
-        auto_approve = self._auto_approve_enabled()
+        person_photo = doc_type in {"photo", "photo_liveness"}
+        auto_approve = self._auto_approve_enabled() and not person_photo
         now = datetime.now(UTC)
         doc = UserDocument(
             user_id=user_id,
@@ -182,11 +217,15 @@ class VerificationService:
             user.updated_at = now
         await db.commit()
         await db.refresh(doc)
+        if person_photo:
+            await self._record_person_comparison(db, user_id)
+            await db.refresh(doc)
         return doc
 
     @staticmethod
     def _auto_approve_enabled() -> bool:
-        return settings.verification_auto_approve or settings.app_env == "development"
+        # Explicit opt-in only. Development used to mark uploads 已通过 with no reviewer.
+        return bool(settings.verification_auto_approve)
 
     async def upload_avatar(
         self,
@@ -240,6 +279,82 @@ class VerificationService:
             is_avatar=True,
         )
 
+    async def read_object_bytes(self, file_url: str) -> bytes:
+        backend, bucket, key = self.parse_storage_ref(file_url)
+        try:
+            if backend == "minio":
+                def _read_minio() -> bytes:
+                    client = self._get_minio()
+                    resp = client.get_object(bucket or settings.minio_bucket, key)
+                    try:
+                        return resp.read()
+                    finally:
+                        resp.close()
+                        resp.release_conn()
+
+                return await asyncio.to_thread(_read_minio)
+            if backend == "cos":
+                def _read_cos() -> bytes:
+                    client = self._get_cos()
+                    resp = client.get_object(Bucket=bucket, Key=key)
+                    body = resp["Body"]
+                    raw = body.get_raw_stream().read() if hasattr(body, "get_raw_stream") else body.read()
+                    return bytes(raw)
+
+                return await asyncio.to_thread(_read_cos)
+        except Exception:
+            logger.warning("verification.read_object_failed")
+            return b""
+        return b""
+
+    async def _record_person_comparison(self, db: AsyncSession, user_id: int) -> None:
+        rows = list(
+            await db.scalars(
+                select(UserDocument).where(
+                    UserDocument.user_id == user_id,
+                    UserDocument.doc_type.in_(["photo", "photo_liveness"]),
+                    UserDocument.status != "rejected",
+                )
+            )
+        )
+        photos = [row for row in rows if row.doc_type == "photo"]
+        videos = [row for row in rows if row.doc_type == "photo_liveness"]
+        if not (PHOTO_MIN <= len(photos) <= PHOTO_MAX) or not videos:
+            return
+        now = datetime.now(UTC)
+        video = max(videos, key=lambda row: row.updated_at or now)
+        photo_bytes: list[bytes] = []
+        for row in photos:
+            data = await self.read_object_bytes(row.file_url)
+            if not data:
+                self._mark_comparison_pending(photos + [video], "照片或录像没有真正读回来，不能比对，也不能使用。")
+                await db.commit()
+                return
+            photo_bytes.append(data)
+        video_bytes = await self.read_object_bytes(video.file_url)
+        if not video_bytes:
+            self._mark_comparison_pending(photos + [video], "照片或录像没有真正读回来，不能比对，也不能使用。")
+            await db.commit()
+            return
+        result = await asyncio.to_thread(compare_person, photo_bytes, video_bytes)
+        if result.get("matched") is True and result.get("available") is True:
+            for row in photos + [video]:
+                row.status = "approved"
+                row.reviewer_note = MATCHED_NOTE
+                row.updated_at = now
+        else:
+            detail = str(result.get("detail") or "")[:500]
+            self._mark_comparison_pending(photos + [video], detail)
+        await db.commit()
+
+    @staticmethod
+    def _mark_comparison_pending(rows: list[UserDocument], note: str) -> None:
+        now = datetime.now(UTC)
+        for row in rows:
+            row.status = "pending"
+            row.reviewer_note = note[:500]
+            row.updated_at = now
+
     async def get_status(
         self, db: AsyncSession, user_id: int
     ) -> list[VerificationStatusItem]:
@@ -254,6 +369,7 @@ class VerificationService:
         )
         results = [
             VerificationStatusItem(
+                doc_id=row.id,
                 doc_type=row.doc_type,
                 status=row.status,
                 reviewer_note=row.reviewer_note,

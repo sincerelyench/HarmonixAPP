@@ -40,9 +40,11 @@ export type FileSlotKey = Exclude<
 export interface AuthSlotView {
   key: string;
   label: string;
-  accept: "image" | "video" | "text" | "file";
+  accept: "image" | "video" | "camera" | "text" | "file";
   present: boolean;
   fileName: string;
+  action: string;
+  guide: string;
 }
 
 export interface AuthSectionView {
@@ -209,6 +211,8 @@ function slot(
   label: string,
   accept: AuthSlotView["accept"],
   receipt: FileReceipt | null,
+  action: string,
+  guide: string,
 ): AuthSlotView {
   return {
     key,
@@ -216,6 +220,8 @@ function slot(
     accept,
     present: filled(receipt),
     fileName: receipt?.fileName ?? "",
+    action,
+    guide,
   };
 }
 
@@ -245,8 +251,17 @@ export function buildAuthenticityView(state: AuthenticityState): AuthSectionView
           accept: "image",
           present: state.photos.length > 0,
           fileName: state.photos.map((photo) => photo.fileName).join("、"),
+          action: "选择要使用的生活照片",
+          guide: "这一步只收照片，1 到 15 张。日常、出行、和朋友、兴趣都可以。照片要等下面的录像比对之后才能使用；现在没有比对服务，所以不会变成已确认本人。",
         },
-        slot("photoLiveness", "本人录像", "video", state.photoLiveness),
+        slot(
+          "photoLiveness",
+          "本人录像",
+          "video",
+          state.photoLiveness,
+          "打开摄像头，录一段用来比对的录像",
+          "必须打开前置摄像头现录，不能从相册选一段旧视频。录像和上面的照片放在一起比对。没有人脸比对服务时，交齐也只是待审，照片不能当作已核验可用。",
+        ),
       ],
     },
     {
@@ -266,9 +281,9 @@ export function buildAuthenticityView(state: AuthenticityState): AuthSectionView
       photoCount: null,
       photoMax: null,
       slots: [
-        slot("workWecom", "企业微信", "image", state.workWecom),
-        slot("workBadge", "工牌", "image", state.workBadge),
-        slot("workSocial", "社保", "file", state.workSocial),
+        slot("workWecom", "企业微信", "image", state.workWecom, "提交企业微信个人信息截图", "打开企业微信，进入自己的个人信息，截一张能看清姓名和所在企业的图。三种里至少交一种。"),
+        slot("workBadge", "工牌", "image", state.workBadge, "拍摄工牌", "拍工牌，能看清姓名和单位。可以和企业微信或社保一起交，也可以只交这一张。"),
+        slot("workSocial", "社保", "file", state.workSocial, "上传社保参保证明", "上传社保参保证明或参保记录，能看清姓名和参保单位。"),
       ],
     },
     {
@@ -283,7 +298,7 @@ export function buildAuthenticityView(state: AuthenticityState): AuthSectionView
       exampleNote: EXAMPLE_NOTE,
       photoCount: null,
       photoMax: null,
-      slots: [slot("property", "房产证", "image", state.property)],
+      slots: [slot("property", "房产证", "image", state.property, "拍摄房产证", "只收房产证照片，要能看清权利人和坐落。没有不动产登记核验。")],
     },
     {
       id: "appearance",
@@ -297,7 +312,7 @@ export function buildAuthenticityView(state: AuthenticityState): AuthSectionView
       exampleNote: "",
       photoCount: null,
       photoMax: null,
-      slots: [slot("appearance", "样貌照片", "image", state.appearance)],
+      slots: [slot("appearance", "样貌照片", "image", state.appearance, "上传近期样貌照片", "一张能看清当前五官的照片。不打容貌分。照片真人比对在「照片」那一项，不在这里。")],
     },
     {
       id: "vehicle",
@@ -311,7 +326,7 @@ export function buildAuthenticityView(state: AuthenticityState): AuthSectionView
       exampleNote: EXAMPLE_NOTE,
       photoCount: null,
       photoMax: null,
-      slots: [slot("vehicle", "行驶证", "image", state.vehicle)],
+      slots: [slot("vehicle", "行驶证", "image", state.vehicle, "拍摄行驶证", "只收行驶证照片，要能看清号牌号码和所有人。没有车管所核验。")],
     },
     {
       id: "education",
@@ -320,9 +335,9 @@ export function buildAuthenticityView(state: AuthenticityState): AuthSectionView
         "按学信网的常见做法，提交《教育部学历证书电子注册备案表》和表上的在线验证码。这里没有接上学信网，提交后是待审。",
       status: sectionStatus(state, "education"),
       steps: [
-        "打开中国高等教育学生信息网（学信网）www.chsi.com.cn，或打开「学信网」App，登录学信档案。",
-        "在学历查询相关服务里找到《教育部学历证书电子注册备案表》。菜单名称以你打开时看到的为准，找到这份备案表或它的在线验证码即可。",
-        "申请并打开备案表。表上会有在线验证码。",
+        "打开中国高等教育学生信息网 www.chsi.com.cn，或打开「学信网」App，登录后进入学信档案。",
+        "在学历查询里找到《教育部学历证书电子注册备案表》。中间如果还有一层入口，以你打开后看到的名称为准，找到这份备案表或表上的在线验证码即可。",
+        "申请并打开备案表。在线验证码印在这份备案表上。两样都要交：备案表，以及这个验证码。",
       ],
       submit: ["备案表（PDF 或能看清全文的截图、照片）", "备案表上的在线验证码"],
       exampleTitle: "备案表示意",
@@ -331,13 +346,22 @@ export function buildAuthenticityView(state: AuthenticityState): AuthSectionView
       photoCount: null,
       photoMax: null,
       slots: [
-        slot("educationFile", "学历备案表", "file", state.educationFile),
+        slot(
+          "educationFile",
+          "学历备案表",
+          "file",
+          state.educationFile,
+          "上传《教育部学历证书电子注册备案表》",
+          "交 PDF，或一张能看清全文的截图、照片。这不是普通毕业证照片。",
+        ),
         {
           key: "educationCode",
           label: "在线验证码",
           accept: "text",
           present: state.educationCode.length >= 4,
           fileName: state.educationCode,
+          action: "填写备案表上的在线验证码",
+          guide: "验证码在你刚拿到的备案表上。只填这串码，不要另写一份说明。",
         },
       ],
     },
@@ -358,8 +382,8 @@ export function buildAuthenticityView(state: AuthenticityState): AuthSectionView
       photoCount: null,
       photoMax: null,
       slots: [
-        slot("idCard", "身份证人像面", "image", state.idCard),
-        slot("idFace", "人脸材料", "video", state.idFace),
+        slot("idCard", "身份证人像面", "image", state.idCard, "先上传身份证人像面", "拍或上传人像面，能看清姓名和公民身份号码。先做这一步，再做人脸。"),
+        slot("idFace", "人脸识别", "camera", state.idFace, "再打开摄像头做人脸识别", "必须打开前置摄像头拍正脸，不能从相册选。没有身份证核验和活体检测，两步都交了也只是待审。"),
       ],
     },
     {
@@ -374,7 +398,7 @@ export function buildAuthenticityView(state: AuthenticityState): AuthSectionView
       exampleNote: "",
       photoCount: null,
       photoMax: null,
-      slots: [slot("marriage", "婚姻状态材料", "file", state.marriage)],
+      slots: [slot("marriage", "婚姻状态材料", "file", state.marriage, "上传婚姻状态材料", "上传你愿意提交的婚姻登记材料照片或扫描件。没有民政核验。")],
     },
     {
       id: "income",
@@ -404,8 +428,8 @@ export function buildAuthenticityView(state: AuthenticityState): AuthSectionView
       photoCount: null,
       photoMax: null,
       slots: [
-        slot("incomeTaxRecord", "纳税记录", "file", state.incomeTaxRecord),
-        slot("incomeTaxDetail", "收入纳税明细", "file", state.incomeTaxDetail),
+        slot("incomeTaxRecord", "纳税记录", "file", state.incomeTaxRecord, "上传「个人所得税」App 里的纳税记录", "只收「纳税记录」这一份。上面要能看清纳税人名称、记录期间、收入合计、纳税金额。"),
+        slot("incomeTaxDetail", "收入纳税明细", "file", state.incomeTaxDetail, "上传「个人所得税」App 里的收入纳税明细", "只收「收入纳税明细」，不要用别的收入证明代替。两份都交了才是待审。下面的四行是示意，不是税务截图。"),
       ],
     },
   ];

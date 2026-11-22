@@ -13,6 +13,7 @@ struct VerifyView: View {
     @State private var imageItem: PhotosPickerItem?
     @State private var activeDocType: String?
     @State private var showCamera = false
+    @State private var cameraCapturesVideo = true
     @State private var showFile = false
     @State private var educationCode = ""
 
@@ -54,11 +55,12 @@ struct VerifyView: View {
             Task { await uploadPickerItem(item, docType: docType) }
         }
         .sheet(isPresented: $showCamera) {
-            CameraVideoPicker { url in
+            CameraVideoPicker(capturesVideo: cameraCapturesVideo) { url in
                 showCamera = false
                 guard let docType = activeDocType else { return }
+                let ext = cameraCapturesVideo ? "mp4" : "jpg"
                 let copy = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("liveness-\(UUID().uuidString).mp4")
+                    .appendingPathComponent("capture-\(UUID().uuidString).\(ext)")
                 do {
                     if FileManager.default.fileExists(atPath: copy.path) {
                         try FileManager.default.removeItem(at: copy)
@@ -68,7 +70,9 @@ struct VerifyView: View {
                     store.errorMessage = "录像没有保存下来"
                     return
                 }
-                Task { await uploadFile(copy, docType: docType, mimeType: "video/mp4", fileName: "liveness.mp4") }
+                let mime = cameraCapturesVideo ? "video/mp4" : "image/jpeg"
+                let name = cameraCapturesVideo ? "liveness.mp4" : "face.jpg"
+                Task { await uploadFile(copy, docType: docType, mimeType: mime, fileName: name) }
             } onCancel: {
                 showCamera = false
             }
@@ -130,54 +134,84 @@ struct VerifyView: View {
 
     @ViewBuilder
     private func slotControl(_ slot: AuthenticitySlot, section: AuthenticitySection) -> some View {
-        let title = "\(slot.label) · \(slot.present ? "已提交待审" : "未提交")"
+        let title = "\(slot.action) · \(slot.present ? "已提交待审" : "未提交")"
         if uploadingDocType == slot.docType {
             ProgressView("正在上传")
         } else if slot.accept == "text" {
-            TextField("在线验证码", text: $educationCode)
-                .textFieldStyle(.roundedBorder)
-            Button("提交验证码") {
-                Task { await submitCode() }
+            VStack(alignment: .leading, spacing: 8) {
+                Text(slot.guide)
+                    .font(.caption)
+                    .foregroundStyle(HXColor.textSecondary)
+                TextField("备案表上的在线验证码", text: $educationCode)
+                    .textFieldStyle(.roundedBorder)
+                Button(slot.action) {
+                    Task { await submitCode() }
+                }
+                .buttonStyle(HXSecondaryButtonStyle())
             }
-            .buttonStyle(HXSecondaryButtonStyle())
         } else if slot.docType == "photo" {
             let count = section.photoCount ?? 0
             let room = max(photoMax - count, 0)
             if room == 0 {
-                Button("照片最多 \(photoMax) 张") {
-                    store.errorMessage = "照片最多 \(photoMax) 张"
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(slot.guide)
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textSecondary)
+                    Button("照片最多 \(photoMax) 张") {
+                        store.errorMessage = "照片最多 \(photoMax) 张"
+                    }
+                    .buttonStyle(HXSecondaryButtonStyle())
                 }
-                .buttonStyle(HXSecondaryButtonStyle())
             } else {
-                PhotosPicker(selection: $photoItems, maxSelectionCount: room, matching: .images) {
-                    Text(title).frame(maxWidth: .infinity)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(slot.guide)
+                        .font(.caption)
+                        .foregroundStyle(HXColor.textSecondary)
+                    PhotosPicker(selection: $photoItems, maxSelectionCount: room, matching: .images) {
+                        Text(title).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(HXSecondaryButtonStyle())
+                    .onTapGesture { activeDocType = slot.docType }
+                    .simultaneousGesture(TapGesture().onEnded { activeDocType = slot.docType })
+                }
+            }
+        } else if slot.accept == "video" || slot.accept == "camera" {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(slot.guide)
+                    .font(.caption)
+                    .foregroundStyle(HXColor.textSecondary)
+                Button(title) {
+                    activeDocType = slot.docType
+                    cameraCapturesVideo = slot.accept == "video"
+                    guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+                        store.errorMessage = slot.accept == "video"
+                            ? "这台设备没有摄像头，不能录本人录像，也不会记成已通过"
+                            : "这台设备没有摄像头，不能做人脸识别，也不会记成已通过"
+                        return
+                    }
+                    showCamera = true
                 }
                 .buttonStyle(HXSecondaryButtonStyle())
-                .onTapGesture { activeDocType = slot.docType }
-                .simultaneousGesture(TapGesture().onEnded { activeDocType = slot.docType })
             }
-        } else if slot.accept == "video" {
-            Button(title) {
-                activeDocType = slot.docType
-                guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
-                    store.errorMessage = "这台设备没有摄像头，不能录本人录像，也不会记成已通过"
-                    return
-                }
-                showCamera = true
-            }
-            .buttonStyle(HXSecondaryButtonStyle())
-        } else if slot.accept == "file" {
-            Button(title) {
-                activeDocType = slot.docType
-                showFile = true
-            }
-            .buttonStyle(HXSecondaryButtonStyle())
         } else {
-            PhotosPicker(selection: $imageItem, matching: .images) {
-                Text(title).frame(maxWidth: .infinity)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(slot.guide)
+                    .font(.caption)
+                    .foregroundStyle(HXColor.textSecondary)
+                if slot.accept == "file" {
+                    Button(title) {
+                        activeDocType = slot.docType
+                        showFile = true
+                    }
+                    .buttonStyle(HXSecondaryButtonStyle())
+                } else {
+                    PhotosPicker(selection: $imageItem, matching: .images) {
+                        Text(title).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(HXSecondaryButtonStyle())
+                    .simultaneousGesture(TapGesture().onEnded { activeDocType = slot.docType })
+                }
             }
-            .buttonStyle(HXSecondaryButtonStyle())
-            .simultaneousGesture(TapGesture().onEnded { activeDocType = slot.docType })
         }
     }
 
@@ -277,6 +311,7 @@ struct VerifyView: View {
 }
 
 private struct CameraVideoPicker: UIViewControllerRepresentable {
+    var capturesVideo: Bool
     var onPicked: (URL) -> Void
     var onCancel: () -> Void
 
@@ -287,12 +322,17 @@ private struct CameraVideoPicker: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let picker = UIImagePickerController()
         picker.sourceType = .camera
-        picker.mediaTypes = ["public.movie"]
         picker.cameraDevice = .front
-        picker.videoMaximumDuration = 15
-        picker.videoQuality = .typeMedium
-        picker.cameraCaptureMode = .video
         picker.delegate = context.coordinator
+        if capturesVideo {
+            picker.mediaTypes = ["public.movie"]
+            picker.videoMaximumDuration = 15
+            picker.videoQuality = .typeMedium
+            picker.cameraCaptureMode = .video
+        } else {
+            picker.mediaTypes = ["public.image"]
+            picker.cameraCaptureMode = .photo
+        }
         return picker
     }
 
@@ -313,6 +353,16 @@ private struct CameraVideoPicker: UIViewControllerRepresentable {
         ) {
             if let url = info[.mediaURL] as? URL {
                 onPicked(url)
+            } else if let image = info[.originalImage] as? UIImage,
+                      let data = image.jpegData(compressionQuality: 0.85) {
+                let url = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("face-\(UUID().uuidString).jpg")
+                do {
+                    try data.write(to: url)
+                    onPicked(url)
+                } catch {
+                    onCancel()
+                }
             } else {
                 onCancel()
             }

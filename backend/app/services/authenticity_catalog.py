@@ -57,7 +57,16 @@ def section_status(docs: list[StoredDoc], section_id: str) -> str:
     return "未提交"
 
 
-def _slot(key: str, label: str, accept: str, doc_type: str, docs: list[StoredDoc]) -> dict[str, object]:
+def _slot(
+    key: str,
+    label: str,
+    accept: str,
+    doc_type: str,
+    docs: list[StoredDoc],
+    *,
+    action: str,
+    guide: str,
+) -> dict[str, object]:
     count = _active(docs, doc_type)
     return {
         "key": key,
@@ -66,6 +75,8 @@ def _slot(key: str, label: str, accept: str, doc_type: str, docs: list[StoredDoc
         "doc_type": doc_type,
         "present": count > 0,
         "file_name": f"已提交 {count} 份" if count else "",
+        "action": action,
+        "guide": guide,
     }
 
 
@@ -89,8 +100,16 @@ def build_sections(docs: list[StoredDoc]) -> list[dict[str, object]]:
             "photo_count": photos,
             "photo_max": PHOTO_MAX,
             "slots": [
-                _slot("photos", "生活照片", "image", "photo", docs),
-                _slot("photoLiveness", "本人录像", "video", "photo_liveness", docs),
+                _slot(
+                    "photos", "生活照片", "image", "photo", docs,
+                    action="选择要使用的生活照片",
+                    guide="这一步只收照片，1 到 15 张。日常、出行、和朋友、兴趣都可以。照片要等下面的录像比对之后才能使用；现在没有比对服务，所以不会变成已确认本人。",
+                ),
+                _slot(
+                    "photoLiveness", "本人录像", "video", "photo_liveness", docs,
+                    action="打开摄像头，录一段用来比对的录像",
+                    guide="必须打开前置摄像头现录，不能从相册选一段旧视频。录像和上面的照片放在一起比对。没有人脸比对服务时，交齐也只是待审，照片不能当作已核验可用。",
+                ),
             ],
         },
         {
@@ -110,9 +129,21 @@ def build_sections(docs: list[StoredDoc]) -> list[dict[str, object]]:
             "photo_count": None,
             "photo_max": None,
             "slots": [
-                _slot("workWecom", "企业微信", "image", "work_wecom", docs),
-                _slot("workBadge", "工牌", "image", "work_badge", docs),
-                _slot("workSocial", "社保", "file", "work_social_security", docs),
+                _slot(
+                    "workWecom", "企业微信", "image", "work_wecom", docs,
+                    action="提交企业微信个人信息截图",
+                    guide="打开企业微信，进入自己的个人信息，截一张能看清姓名和所在企业的图。三种里至少交一种。",
+                ),
+                _slot(
+                    "workBadge", "工牌", "image", "work_badge", docs,
+                    action="拍摄工牌",
+                    guide="拍工牌，能看清姓名和单位。可以和企业微信或社保一起交，也可以只交这一张。",
+                ),
+                _slot(
+                    "workSocial", "社保", "file", "work_social_security", docs,
+                    action="上传社保参保证明",
+                    guide="上传社保参保证明或参保记录，能看清姓名和参保单位。",
+                ),
             ],
         },
         {
@@ -127,7 +158,13 @@ def build_sections(docs: list[StoredDoc]) -> list[dict[str, object]]:
             "example_note": EXAMPLE_NOTE,
             "photo_count": None,
             "photo_max": None,
-            "slots": [_slot("property", "房产证", "image", "property_certificate", docs)],
+            "slots": [
+                _slot(
+                    "property", "房产证", "image", "property_certificate", docs,
+                    action="拍摄房产证",
+                    guide="只收房产证照片，要能看清权利人和坐落。没有不动产登记核验。",
+                )
+            ],
         },
         {
             "id": "appearance",
@@ -141,7 +178,13 @@ def build_sections(docs: list[StoredDoc]) -> list[dict[str, object]]:
             "example_note": "",
             "photo_count": None,
             "photo_max": None,
-            "slots": [_slot("appearance", "样貌照片", "image", "appearance", docs)],
+            "slots": [
+                _slot(
+                    "appearance", "样貌照片", "image", "appearance", docs,
+                    action="上传近期样貌照片",
+                    guide="一张能看清当前五官的照片。不打容貌分。照片真人比对在「照片」那一项，不在这里。",
+                )
+            ],
         },
         {
             "id": "vehicle",
@@ -155,7 +198,13 @@ def build_sections(docs: list[StoredDoc]) -> list[dict[str, object]]:
             "example_note": EXAMPLE_NOTE,
             "photo_count": None,
             "photo_max": None,
-            "slots": [_slot("vehicle", "行驶证", "image", "vehicle_license", docs)],
+            "slots": [
+                _slot(
+                    "vehicle", "行驶证", "image", "vehicle_license", docs,
+                    action="拍摄行驶证",
+                    guide="只收行驶证照片，要能看清号牌号码和所有人。没有车管所核验。",
+                )
+            ],
         },
         {
             "id": "education",
@@ -163,9 +212,9 @@ def build_sections(docs: list[StoredDoc]) -> list[dict[str, object]]:
             "summary": "按学信网的常见做法，提交《教育部学历证书电子注册备案表》和表上的在线验证码。这里没有接上学信网，提交后是待审。",
             "status": section_status(docs, "education"),
             "steps": [
-                "打开中国高等教育学生信息网（学信网）www.chsi.com.cn，或打开「学信网」App，登录学信档案。",
-                "在学历查询相关服务里找到《教育部学历证书电子注册备案表》。菜单名称以你打开时看到的为准，找到这份备案表或它的在线验证码即可。",
-                "申请并打开备案表。表上会有在线验证码。",
+                "打开中国高等教育学生信息网 www.chsi.com.cn，或打开「学信网」App，登录后进入学信档案。",
+                "在学历查询里找到《教育部学历证书电子注册备案表》。中间如果还有一层入口，以你打开后看到的名称为准，找到这份备案表或表上的在线验证码即可。",
+                "申请并打开备案表。在线验证码印在这份备案表上。两样都要交：备案表，以及这个验证码。",
             ],
             "submit": ["备案表（PDF 或能看清全文的截图、照片）", "备案表上的在线验证码"],
             "example_title": "备案表示意",
@@ -179,8 +228,16 @@ def build_sections(docs: list[StoredDoc]) -> list[dict[str, object]]:
             "photo_count": None,
             "photo_max": None,
             "slots": [
-                _slot("educationFile", "学历备案表", "file", "education_chsi", docs),
-                _slot("educationCode", "在线验证码", "text", "education_chsi_code", docs),
+                _slot(
+                    "educationFile", "学历备案表", "file", "education_chsi", docs,
+                    action="上传《教育部学历证书电子注册备案表》",
+                    guide="交 PDF，或一张能看清全文的截图、照片。这不是普通毕业证照片。",
+                ),
+                _slot(
+                    "educationCode", "在线验证码", "text", "education_chsi_code", docs,
+                    action="填写备案表上的在线验证码",
+                    guide="验证码在你刚拿到的备案表上。只填这串码，不要另写一份说明。",
+                ),
             ],
         },
         {
@@ -199,8 +256,16 @@ def build_sections(docs: list[StoredDoc]) -> list[dict[str, object]]:
             "photo_count": None,
             "photo_max": None,
             "slots": [
-                _slot("idCard", "身份证人像面", "image", "id_card", docs),
-                _slot("idFace", "人脸材料", "video", "id_face", docs),
+                _slot(
+                    "idCard", "身份证人像面", "image", "id_card", docs,
+                    action="先上传身份证人像面",
+                    guide="拍或上传人像面，能看清姓名和公民身份号码。先做这一步，再做人脸。",
+                ),
+                _slot(
+                    "idFace", "人脸识别", "camera", "id_face", docs,
+                    action="再打开摄像头做人脸识别",
+                    guide="必须打开前置摄像头拍正脸，不能从相册选。没有身份证核验和活体检测，两步都交了也只是待审。",
+                ),
             ],
         },
         {
@@ -215,7 +280,13 @@ def build_sections(docs: list[StoredDoc]) -> list[dict[str, object]]:
             "example_note": "",
             "photo_count": None,
             "photo_max": None,
-            "slots": [_slot("marriage", "婚姻状态材料", "file", "marriage", docs)],
+            "slots": [
+                _slot(
+                    "marriage", "婚姻状态材料", "file", "marriage", docs,
+                    action="上传婚姻状态材料",
+                    guide="上传你愿意提交的婚姻登记材料照片或扫描件。没有民政核验。",
+                )
+            ],
         },
         {
             "id": "income",
@@ -244,8 +315,16 @@ def build_sections(docs: list[StoredDoc]) -> list[dict[str, object]]:
             "photo_count": None,
             "photo_max": None,
             "slots": [
-                _slot("incomeTaxRecord", "纳税记录", "file", "income_tax_record", docs),
-                _slot("incomeTaxDetail", "收入纳税明细", "file", "income_tax_detail", docs),
+                _slot(
+                    "incomeTaxRecord", "纳税记录", "file", "income_tax_record", docs,
+                    action="上传「个人所得税」App 里的纳税记录",
+                    guide="只收「纳税记录」这一份。上面要能看清纳税人名称、记录期间、收入合计、纳税金额。",
+                ),
+                _slot(
+                    "incomeTaxDetail", "收入纳税明细", "file", "income_tax_detail", docs,
+                    action="上传「个人所得税」App 里的收入纳税明细",
+                    guide="只收「收入纳税明细」，不要用别的收入证明代替。两份都交了才是待审。下面的四行是示意，不是税务截图。",
+                ),
             ],
         },
     ]

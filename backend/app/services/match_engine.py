@@ -351,13 +351,19 @@ class MatchEngineService:
                 continue
             if _violates_dealbreakers(prefs, candidate_traits):
                 continue
-            score, breakdown = compute_score(my_traits, candidate_traits)
+            score, breakdown = compute_score(
+                my_traits,
+                candidate_traits,
+                user.location,
+                candidate.location if candidate else None,
+            )
             rank_bonus = _preference_rank_bonus(prefs, candidate, candidate_traits)
             ranked.append((candidate_id, score, breakdown, rank_bonus))
 
-        # Rank by compatibility score PLUS the deterministic preference bonus so
-        # location / priority-tag preferences influence ORDER. The displayed score
-        # stays the pure compatibility score (the bonus is ranking-only).
+        # Rank by the deterministic score. Location is already the heaviest
+        # factor inside that score. The preference bonus only nudges preferred
+        # cities and priority tags; it is not a second score and the LLM does
+        # not set either number.
         ranked.sort(key=lambda x: x[1] + x[3], reverse=True)
         top = ranked[:10]
 

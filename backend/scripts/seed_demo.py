@@ -511,9 +511,10 @@ STYLE_COMPAT = {
 }
 
 WEIGHTS = {
-    "attachment": 0.25, "extroversion": 0.15, "communication": 0.15,
-    "love_language": 0.1, "conflict": 0.15, "financial": 0.1,
-    "marriage_priority": 0.1,
+    "location": 0.40,
+    "attachment": 0.15, "extroversion": 0.09, "communication": 0.09,
+    "love_language": 0.06, "conflict": 0.09, "financial": 0.06,
+    "marriage_priority": 0.06,
 }
 
 
@@ -531,7 +532,16 @@ def _num(a: float, b: float) -> float:
     return max(0.0, 1.0 - abs(a - b))
 
 
-def compute_score(a: dict, b: dict) -> tuple[float, dict[str, float]]:
+def _city_key(value: str | None) -> str:
+    if not value:
+        return ""
+    city = value.strip().split(",")[0].split("，")[0].strip().replace(" ", "")
+    if city.endswith("市") and len(city) > 1:
+        city = city[:-1]
+    return city
+
+
+def compute_score(a: dict, b: dict, a_location: str | None = None, b_location: str | None = None) -> tuple[float, dict[str, float]]:
     att = ATTACHMENT_MATRIX.get(a["attachment_style"], ATTACHMENT_MATRIX["secure"]).get(
         b["attachment_style"], 0.6
     )
@@ -542,7 +552,13 @@ def compute_score(a: dict, b: dict) -> tuple[float, dict[str, float]]:
     fin = _style("financial_attitude", a["financial_attitude"], b["financial_attitude"])
     mp  = _num(a["marriage_priority"], b["marriage_priority"])
 
+    left, right = _city_key(a_location), _city_key(b_location)
+    if not left or not right:
+        location = 0.5
+    else:
+        location = 1.0 if left == right else 0.0
     breakdown = {
+        "location": round(location, 4),
         "attachment": round(att, 4), "extroversion": round(ext, 4),
         "communication": round(com, 4), "love_language": round(ll, 4),
         "conflict": round(con, 4), "financial": round(fin, 4),
@@ -568,6 +584,7 @@ def build_reason(score: float, breakdown: dict[str, float]) -> str:
         "conflict": "冲突处理",
         "financial": "金钱观",
         "marriage_priority": "婚姻优先级",
+        "location": "常住城市",
     }
     factors = "、".join(f"{label.get(k, k)} {v:.0%}" for k, v in top)
     pct = int(round(score * 100))
@@ -699,12 +716,18 @@ async def main() -> None:
         # ── 6. Pre-compute and insert matches (all unique pairs) ───────────
         print("Computing match scores and inserting matches...")
         ids = demo_ids
+        location_by_user = {u["id"]: u.get("location") for u in DEMO_USERS}
         inserted_matches: dict[tuple[int, int], int] = {}  # (low, high) → match_id
         for i, uid_a in enumerate(ids):
             for uid_b in ids[i + 1:]:
                 user_low = min(uid_a, uid_b)
                 user_high = max(uid_a, uid_b)
-                score, breakdown = compute_score(trait_by_user[uid_a], trait_by_user[uid_b])
+                score, breakdown = compute_score(
+                    trait_by_user[uid_a],
+                    trait_by_user[uid_b],
+                    location_by_user.get(uid_a),
+                    location_by_user.get(uid_b),
+                )
                 reason = build_reason(score, breakdown)
                 row = await conn.fetchrow(
                     """

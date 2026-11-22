@@ -5,10 +5,12 @@ import { showError, showSuccess } from '../../utils/toast'
 interface AuthSlot {
   key: string
   label: string
-  accept: 'image' | 'video' | 'text' | 'file'
+  accept: 'image' | 'video' | 'camera' | 'text' | 'file'
   doc_type: string
   present: boolean
   file_name: string
+  action: string
+  guide: string
 }
 
 interface AuthSection {
@@ -99,12 +101,52 @@ Page({
       })
       return
     }
+    if (accept === 'camera') {
+      wx.chooseMedia({
+        count: 1,
+        mediaType: ['image'],
+        sourceType: ['camera'],
+        camera: 'front',
+        success: (res) => {
+          const path = res.tempFiles?.[0]?.tempFilePath
+          if (!path) return
+          this.uploadFile(docType, path)
+        },
+      })
+      return
+    }
+    if (accept === 'video') {
+      wx.chooseMedia({
+        count: 1,
+        mediaType: ['video'],
+        sourceType: ['camera'],
+        maxDuration: 15,
+        camera: 'front',
+        success: (res) => {
+          const path = res.tempFiles?.[0]?.tempFilePath
+          if (!path) return
+          this.uploadFile(docType, path)
+        },
+      })
+      return
+    }
+    if (accept === 'file') {
+      wx.chooseMessageFile({
+        count: 1,
+        type: 'file',
+        extension: ['pdf', 'jpg', 'jpeg', 'png'],
+        success: (res) => {
+          const path = res.tempFiles?.[0]?.path
+          if (!path) return
+          this.uploadFile(docType, path)
+        },
+      })
+      return
+    }
     wx.chooseMedia({
       count: 1,
-      mediaType: accept === 'video' ? ['video'] : ['image'],
-      sourceType: accept === 'video' ? ['camera'] : ['album', 'camera'],
-      maxDuration: 15,
-      camera: 'front',
+      mediaType: ['image'],
+      sourceType: ['album', 'camera'],
       success: (res) => {
         const path = res.tempFiles?.[0]?.tempFilePath
         if (!path) return

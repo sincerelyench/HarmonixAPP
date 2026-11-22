@@ -1663,9 +1663,11 @@ struct AuthenticitySlot: Decodable, Identifiable {
     let docType: String
     let present: Bool
     let fileName: String
+    let action: String
+    let guide: String
 
     enum CodingKeys: String, CodingKey {
-        case key, label, accept, present
+        case key, label, accept, present, action, guide
         case docType = "doc_type"
         case fileName = "file_name"
     }

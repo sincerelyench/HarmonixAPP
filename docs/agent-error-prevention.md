@@ -168,7 +168,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - 专属 AI 各模式对话写入 `ha2_ai_threads`（`/api/ai/history`）。画像保存后进入「陪伴」，开场说明会继续了解用户，并邀请他讲故事、感情和过往经历。陪伴里还没有用户发言时，不要因为建档对话还在就把人送回「完善档案」
   - `/api/onboarding/save` 不得用空 `messages` 覆盖已有对话；画像 JSON 用合并，不要整份替换掉已存字段
   - ha2 第一次填资料（网页 `BasicInfoStep`、小程序 onboarding info）必须收常住城市，写入 `ha2_users.profile.city`。合拍候选按同城优先排序，这是确定性排序，不是 LLM 打分
-  - 常住城市要在登录、注册和「我的」三处都能选。ha2 写入 `profile.city`；Harmonix 写入 `users.location`。同城排序用已有字段，不要改打分权重，也不要让 LLM 改 `pending → mutual → heartbeat → closed`
+  - 常住城市要在登录、注册和「我的」三处都能选。ha2 写入 `profile.city`；Harmonix 写入 `users.location`。地点是确定性匹配分里最重的因素（`location` 权重 0.40）。不要只做同城排序，也不要让 LLM 打这个分或改 `pending → mutual → heartbeat → closed`
   - 「我的」人格画像引用建档原话（ha2 写入 `profile.personalityPortrait`，Harmonix `GET /user/me` 的 `personality_portrait`）。不要只放标签，不要打分，不要改关系状态
   - 「我的」只保留一处真实性资料。状态只有「未提交」「已提交待审」。开发环境不要自动通过，除非显式设置 `VERIFICATION_AUTO_APPROVE=true`。照片 1–15 张且有本人录像才算已提交；没有人脸比对服务时不要把照片标成可用或已核验
   - ha2「理想对象 / 理想女友」卡片只占一行摘要。编辑表单限制在大约 28dvh 内滚动，对话文字留在卡片下面，不要用整块资料把消息挤出屏幕

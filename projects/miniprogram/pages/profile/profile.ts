@@ -10,9 +10,11 @@ import { CITY_OPTIONS, CITY_OTHER, normalizeCityName } from '../../utils/city'
 interface AuthSlot {
   key: string
   label: string
-  accept: 'image' | 'video' | 'text' | 'file'
+  accept: 'image' | 'video' | 'camera' | 'text' | 'file'
   present: boolean
   fileName: string
+  action: string
+  guide: string
 }
 
 interface AuthSection {
@@ -170,6 +172,20 @@ Page({
       })
       return
     }
+    if (accept === 'camera') {
+      wx.chooseMedia({
+        count: 1,
+        mediaType: ['image'],
+        sourceType: ['camera'],
+        camera: 'front',
+        success: (res) => {
+          const file = res.tempFiles?.[0]?.tempFilePath
+          if (!file) return
+          void this.submitFiles('set-file', key, [file])
+        },
+      })
+      return
+    }
     if (accept === 'video') {
       wx.chooseMedia({
         count: 1,
@@ -179,6 +195,19 @@ Page({
         camera: 'front',
         success: (res) => {
           const file = res.tempFiles?.[0]?.tempFilePath
+          if (!file) return
+          void this.submitFiles('set-file', key, [file])
+        },
+      })
+      return
+    }
+    if (accept === 'file') {
+      wx.chooseMessageFile({
+        count: 1,
+        type: 'file',
+        extension: ['pdf', 'jpg', 'jpeg', 'png'],
+        success: (res) => {
+          const file = res.tempFiles?.[0]?.path
           if (!file) return
           void this.submitFiles('set-file', key, [file])
         },

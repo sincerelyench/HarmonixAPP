@@ -88,14 +88,17 @@ STYLE_COMPATIBILITY: dict[str, dict[str, float]] = {
     },
 }
 
+# Location is the heaviest factor. The other weights are the previous
+# trait weights scaled by 0.6 so the total stays 1. LLM does not set these.
 WEIGHTS: dict[str, float] = {
-    "attachment": 0.25,
-    "extroversion": 0.15,
-    "communication": 0.15,
-    "love_language": 0.1,
-    "conflict": 0.15,
-    "financial": 0.1,
-    "marriage_priority": 0.1,
+    "location": 0.40,
+    "attachment": 0.15,
+    "extroversion": 0.09,
+    "communication": 0.09,
+    "love_language": 0.06,
+    "conflict": 0.09,
+    "financial": 0.06,
+    "marriage_priority": 0.06,
 }
 
 
@@ -148,8 +151,28 @@ def _attachment_score(a_style: str, b_style: str) -> float:
     return row[other]
 
 
+def _city_key(value: str | None) -> str:
+    if not value:
+        return ""
+    city = value.strip().split(",")[0].split("，")[0].strip().replace(" ", "")
+    if city.endswith("市") and len(city) > 1:
+        city = city[:-1]
+    return city
+
+
+def location_factor(a_location: str | None, b_location: str | None) -> float:
+    """1 when both cities match, 0 when they differ, 0.5 when either is missing."""
+    left, right = _city_key(a_location), _city_key(b_location)
+    if not left or not right:
+        return 0.5
+    return 1.0 if left == right else 0.0
+
+
 def compute_score(
-    a_traits: list[UserTraitItem], b_traits: list[UserTraitItem]
+    a_traits: list[UserTraitItem],
+    b_traits: list[UserTraitItem],
+    a_location: str | None = None,
+    b_location: str | None = None,
 ) -> tuple[float, dict[str, float]]:
     a = _trait_map(a_traits)
     b = _trait_map(b_traits)
@@ -188,6 +211,7 @@ def compute_score(
     )
 
     breakdown = {
+        "location": round(location_factor(a_location, b_location), 4),
         "attachment": round(attachment, 4),
         "extroversion": round(extroversion, 4),
         "communication": round(communication, 4),

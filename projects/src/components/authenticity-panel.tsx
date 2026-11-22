@@ -87,7 +87,7 @@ export function AuthenticityPanel() {
               {section.exampleNote && <p className="mt-2 text-[11px] text-[#9C95A8]">{section.exampleNote}</p>}
             </div>
           )}
-          <div className="mt-3 space-y-2">
+          <div className="mt-3 space-y-3">
             {section.slots.map((item) => (
               <SlotControl
                 key={item.key}
@@ -125,27 +125,63 @@ function SlotControl({
 
   if (slot.accept === "text") {
     return (
-      <div className="flex gap-2">
-        <input
-          value={code}
-          onChange={(event) => setCode(event.target.value)}
-          placeholder={slot.label}
-          maxLength={40}
-          className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-[#F2EDE5] outline-none"
-        />
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void onRun({ op: "set-education-code", code })}
-          className="rounded-lg bg-[#F5C9A8] px-3 py-2 text-xs text-[#0E0B1A] disabled:opacity-50"
-        >
-          {busy ? "提交中" : "提交验证码"}
-        </button>
+      <div className="rounded-lg border border-white/10 px-3 py-2">
+        <p className="text-xs leading-relaxed text-[#C9C3D4]">{slot.guide}</p>
+        <div className="mt-2 flex gap-2">
+          <input
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+            placeholder="备案表上的在线验证码"
+            maxLength={40}
+            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-[#F2EDE5] outline-none"
+          />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void onRun({ op: "set-education-code", code })}
+            className="rounded-lg bg-[#F5C9A8] px-3 py-2 text-xs text-[#0E0B1A] disabled:opacity-50"
+          >
+            {busy ? "提交中" : slot.action}
+          </button>
+        </div>
       </div>
     );
   }
 
-  const accept = slot.accept === "video" ? "video/*" : slot.accept === "image" ? "image/*" : "image/*,application/pdf";
+  const accept = slot.accept === "image" ? "image/*" : "image/*,application/pdf";
+  const capture = slot.accept === "image" && (slot.key === "property" || slot.key === "vehicle" || slot.key === "workBadge")
+    ? "environment"
+    : undefined;
+
+  async function captureFace() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      onError("当前浏览器打不开摄像头，不能做人脸识别，也不会记成已通过");
+      return;
+    }
+    let stream: MediaStream | null = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+      const video = document.createElement("video");
+      video.srcObject = stream;
+      video.muted = true;
+      await video.play();
+      await new Promise((resolve) => window.setTimeout(resolve, 600));
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      canvas.getContext("2d")?.drawImage(video, 0, 0);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg"));
+      if (!blob || blob.size <= 0) {
+        onError("没有拍到正脸");
+        return;
+      }
+      await onRun({ op: "set-file", slot: slot.key, fileName: "人脸识别.jpg", size: blob.size });
+    } catch {
+      onError("没有打开摄像头，人脸识别没有提交");
+    } finally {
+      stream?.getTracks().forEach((track) => track.stop());
+    }
+  }
 
   async function recordFromCamera() {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -180,30 +216,40 @@ function SlotControl({
     }
   }
 
+  if (slot.accept === "video" || slot.accept === "camera") {
+    return (
+      <div className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#F2EDE5]">
+        <p className="leading-relaxed text-[#C9C3D4]">{slot.guide}</p>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void (slot.accept === "camera" ? captureFace() : recordFromCamera())}
+          className="mt-2 rounded-md bg-[#F5C9A8] px-2 py-1 text-[11px] text-[#0E0B1A] disabled:opacity-50"
+        >
+          {busy ? "提交中" : slot.action}
+        </button>
+        <p className="mt-1 text-[11px] text-[#9C95A8]">
+          {slot.present ? "已提交待审" : "未提交"}
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <label className="flex items-center justify-between gap-3 rounded-lg border border-white/10 px-3 py-2 text-xs text-[#F2EDE5]">
-      <span>
-        {slot.label}
-        {slot.present ? ` · 已选择 ${slot.fileName || "文件"}` : " · 未选择"}
-        {sectionId === "photos" && slot.key === "photos" && photoCount !== null
-          ? ` · ${photoCount}/${PHOTO_MAX}`
-          : ""}
-      </span>
-        <span className="flex items-center gap-2">
-          {slot.accept === "video" && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void recordFromCamera()}
-              className="rounded-md bg-[#F5C9A8] px-2 py-1 text-[11px] text-[#0E0B1A] disabled:opacity-50"
-            >
-              打开摄像头录像
-            </button>
-          )}
-          <input
+    <label className="block rounded-lg border border-white/10 px-3 py-2 text-xs text-[#F2EDE5]">
+      <p className="leading-relaxed text-[#C9C3D4]">{slot.guide}</p>
+      <span className="mt-2 flex items-center justify-between gap-3">
+        <span>
+          {slot.action}
+          {slot.present ? " · 已提交待审" : " · 未提交"}
+          {sectionId === "photos" && slot.key === "photos" && photoCount !== null
+            ? ` · ${photoCount}/${PHOTO_MAX}`
+            : ""}
+        </span>
+        <input
             type="file"
             accept={accept}
-            capture={slot.accept === "video" ? "user" : undefined}
+            capture={capture}
             multiple={slot.key === "photos"}
             disabled={busy}
             className="max-w-[8rem] text-[11px]"

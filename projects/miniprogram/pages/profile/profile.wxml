@@ -49,12 +49,15 @@
       <text class="muted" wx:if="{{item.exampleNote}}">{{item.exampleNote}}</text>
     </view>
     <view wx:for="{{item.slots}}" wx:for-item="slot" wx:key="key">
-      <view wx:if="{{slot.accept === 'text'}}">
-        <input class="input" placeholder="{{slot.label}}" data-key="{{slot.key}}" bindinput="onCodeInput" />
-        <view class="btn" data-key="{{slot.key}}" bindtap="submitCode">提交{{slot.label}}</view>
-      </view>
-      <view wx:else class="slot" data-key="{{slot.key}}" data-accept="{{slot.accept}}" data-count="{{item.photoCount}}" bindtap="onPickSlot">
-        <text>{{slot.label}} · {{slot.present ? '已选择，待审' : '未提交'}}</text>
+      <view class="slot">
+        <text class="step">{{slot.guide}}</text>
+        <view wx:if="{{slot.accept === 'text'}}">
+          <input class="input" placeholder="备案表上的在线验证码" data-key="{{slot.key}}" bindinput="onCodeInput" />
+          <view class="btn" data-key="{{slot.key}}" bindtap="submitCode">{{slot.action}}</view>
+        </view>
+        <view wx:else class="btn" data-key="{{slot.key}}" data-accept="{{slot.accept}}" data-count="{{item.photoCount}}" bindtap="onPickSlot">
+          <text>{{slot.action}} · {{slot.present ? '已提交待审' : '未提交'}}</text>
+        </view>
       </view>
     </view>
   </view>

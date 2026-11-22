@@ -143,6 +143,7 @@
   color: #475569;
   line-height: 1.7;
   font-style: italic;
+  white-space: pre-wrap;
 }
 
 /* Goals */

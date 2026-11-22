@@ -19,6 +19,21 @@ def test_portrait_quotes_the_user_and_does_not_score() -> None:
     assert compose_personality_portrait(user_lines=["太短"]) is None
 
 
+def test_portrait_includes_companion_days_and_archive_understanding() -> None:
+    text = compose_personality_portrait(
+        user_lines=["建档时我说想要稳定的回应"],
+        companion_lines=["这周陪聊里我提到周末会自己做饭给朋友"],
+        understood_notes=["档案里理解到你在亲密关系里希望被稳定回应，而不是只靠猜"],
+    )
+    assert text is not None
+    assert "日常陪伴里，你已经说过这些话" in text
+    assert "周末会自己做饭给朋友" in text
+    assert "档案里已经理解到这些" in text
+    assert "希望被稳定回应" in text
+    assert "不打匹配分" in text
+    assert compose_personality_portrait(understood_notes=["secure", "耐心"]) is None
+
+
 def test_photo_section_needs_count_and_video_and_never_says_passed() -> None:
     only_photo = [StoredDoc("photo", "approved")]
     assert section_status(only_photo, "photos") == "未提交"

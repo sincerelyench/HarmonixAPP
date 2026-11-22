@@ -91,7 +91,7 @@
         </view>
         <view>
           <text class="card-title">人格画像</text>
-          <text class="card-sub">按建档里已经说过的话写成</text>
+          <text class="card-sub">按建档、日常陪伴和档案里已经理解到的内容写成</text>
         </view>
       </view>
       <text class="ai-portrait-text">{{aiPortraitText}}</text>

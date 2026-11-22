@@ -21,7 +21,7 @@
 
   <view class="card block">
     <text class="title">人格画像</text>
-    <text class="body">{{portrait || '建档对话里还没有足够的原话。你开口之后，这里会按你已经说过的内容写成人格画像，而不是只放标签。'}}</text>
+    <text class="body">{{portrait || '建档、日常陪伴和档案里还没有足够的原话。你开口之后，这里会按已经聊过的内容和档案里理解到的话写成人格画像，而不是只放标签。'}}</text>
   </view>
 
   <view class="card block">

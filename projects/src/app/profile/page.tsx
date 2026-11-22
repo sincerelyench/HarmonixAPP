@@ -223,7 +223,7 @@ export default function ProfilePage() {
           </div>
           <div className="border-t border-white/5 px-4 py-3">
             <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#F2EDE5]">
-              {portrait || "建档对话里还没有足够的原话。你开口之后，这里会按你已经说过的内容写成人格画像，而不是只放标签。"}
+              {portrait || "建档、日常陪伴和档案里还没有足够的原话。你开口之后，这里会按已经聊过的内容和档案里理解到的话写成人格画像，而不是只放标签。"}
             </p>
           </div>
         </div>

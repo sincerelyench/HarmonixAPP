@@ -137,7 +137,7 @@ Page({
         const personalityTags = buildPersonalityTags(traits)
         const textTags = buildTextTags(traits)
         const aiPortraitText = profile.personality_portrait
-          || '建档对话里还没有足够的原话。你开口之后，这里会按你已经说过的内容写成人格画像，而不是只放标签。'
+          || '建档、日常陪伴和档案里还没有足够的原话。你开口之后，这里会按已经聊过的内容和档案里理解到的话写成人格画像，而不是只放标签。'
         const savedCity = profile.location || ''
         const known = CITY_OPTIONS.indexOf(savedCity)
 

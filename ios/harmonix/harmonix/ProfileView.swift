@@ -332,13 +332,14 @@ struct ProfileView: View {
 
     private var portraitCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HXSectionHeader("人格画像", subtitle: "按建档里已经说过的话写成", systemImage: "text.quote")
+            HXSectionHeader("人格画像", subtitle: "按建档、日常陪伴和档案里已经理解到的内容写成", systemImage: "text.quote")
             Text(profile?.personalityPortrait?.isEmpty == false
                  ? (profile?.personalityPortrait ?? "")
-                 : "建档对话里还没有足够的原话。你开口之后，这里会按你已经说过的内容写成人格画像，而不是只放标签。")
+                 : "建档、日常陪伴和档案里还没有足够的原话。你开口之后，这里会按已经聊过的内容和档案里理解到的话写成人格画像，而不是只放标签。")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
                 .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .hxElevatedCard()
     }

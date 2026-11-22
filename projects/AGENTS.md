@@ -40,7 +40,6 @@ src/
 │   ├── privacy-badge.tsx              # 隐私提示
 │   ├── bottom-nav.tsx                 # 底部导航栏（专属AI | 合拍 | 心动 | 我的）
 │   ├── onboarding-flow.tsx            # 4 步状态机
-│   ├── text-input-dialog.tsx          # 文字输入兜底
 │   └── steps/
 │       ├── welcome-step.tsx
 │       ├── basic-info-step.tsx

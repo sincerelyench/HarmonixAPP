@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ImmersiveVoice } from "@/components/immersive-voice";
-import { TextInputDialog } from "@/components/text-input-dialog";
 import { BottomNav } from "@/components/bottom-nav";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
@@ -46,7 +45,7 @@ import {
   visibleAiTopTabs,
   type PlanOffer,
 } from "@/lib/plan-offer";
-import { Sparkles, Loader2, MessageCircle, Mic } from "lucide-react";
+import { Sparkles, Loader2, Mic, Send } from "lucide-react";
 import {
   useVisualViewportLock,
   visualViewportShellStyle,
@@ -115,7 +114,7 @@ export default function AITabPage() {
   const [idealSaveHint, setIdealSaveHint] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
-  const [textDialogOpen, setTextDialogOpen] = useState(false);
+  const [draft, setDraft] = useState("");
   const [liveCaption, setLiveCaption] = useState("");
   const [coverageTip, setCoverageTip] = useState<string | null>(null);
   const [archiveProgress, setArchiveProgress] = useState(0);
@@ -648,14 +647,12 @@ export default function AITabPage() {
     [aiMode, dropEmptyVoiceBubble],
   );
 
-  const submitText = useCallback(
-    (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed) return;
-      void sendMessage(trimmed);
-    },
-    [sendMessage],
-  );
+  const submitDraft = useCallback(() => {
+    const trimmed = draft.trim();
+    if (!trimmed || loading) return;
+    setDraft("");
+    void sendMessage(trimmed);
+  }, [draft, loading, sendMessage]);
 
   if (authLoading || !user || !historyReady) {
     return (
@@ -1182,19 +1179,30 @@ export default function AITabPage() {
                   : "calc(5.5rem + var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)))",
             }}
           >
-            <div className="flex items-end gap-3">
-              <button
-                type="button"
-                onClick={() => setTextDialogOpen(true)}
-                className="flex h-10 flex-1 items-center gap-2 rounded-full bg-white/[0.06] px-4 text-sm text-[#9C95A8]"
-              >
-                <MessageCircle className="h-4 w-4" />
-                {aiMode === "archive"
-                  ? "说说真实想法…"
-                  : aiMode === "ideal_girlfriend"
-                    ? "和你的理想对象聊聊…"
-                    : "输入消息..."}
-              </button>
+            <div className="flex items-end gap-2">
+              <input
+                type="text"
+                value={draft}
+                enterKeyHint="send"
+                maxLength={500}
+                placeholder={
+                  aiMode === "archive"
+                    ? "说说真实想法…"
+                    : aiMode === "ideal_girlfriend"
+                      ? "和你的理想对象聊聊…"
+                      : "输入消息..."
+                }
+                aria-label="输入消息"
+                className="h-10 min-w-0 flex-1 rounded-full bg-white/[0.06] px-4 text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8] focus:ring-1 focus:ring-[#F5C9A8]/50"
+                onChange={(e) => setDraft(e.target.value.slice(0, 500))}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing) return;
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    submitDraft();
+                  }
+                }}
+              />
               <button
                 type="button"
                 disabled={loading}
@@ -1206,6 +1214,15 @@ export default function AITabPage() {
                 aria-label="进入连续对话"
               >
                 <Mic className="h-5 w-5" />
+              </button>
+              <button
+                type="button"
+                disabled={loading || draft.trim().length === 0}
+                onClick={submitDraft}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5C9A8] text-[#0E0B1A] disabled:bg-white/[0.06] disabled:text-[#9C95A8]"
+                aria-label="发送"
+              >
+                <Send className="h-4 w-4" />
               </button>
             </div>
           </div>
@@ -1219,12 +1236,6 @@ export default function AITabPage() {
           </div>
         </div>
       )}
-
-      <TextInputDialog
-        open={textDialogOpen}
-        onOpenChange={setTextDialogOpen}
-        onSubmit={submitText}
-      />
 
       <ImmersiveVoice
         open={immersive}

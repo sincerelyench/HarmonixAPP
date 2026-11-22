@@ -8,6 +8,7 @@ import {
   type AuthOp,
   type FileSlotKey,
 } from "@/lib/authenticity";
+import { dropMissingFiles, refreshPhotoComparison } from "@/lib/authenticity-files";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,26 +31,13 @@ const FILE_SLOTS = new Set<FileSlotKey>([
 
 function readOp(body: Record<string, unknown>): AuthOp | null {
   const op = body.op;
-  if (op === "add-photo") {
-    return {
-      op,
-      fileName: String(body.fileName ?? ""),
-      size: Number(body.size),
-    };
-  }
   if (op === "remove-photo") {
     return { op, index: Number(body.index) };
   }
-  if (op === "set-file" || op === "clear-file") {
+  if (op === "clear-file") {
     const slot = body.slot;
     if (typeof slot !== "string" || !FILE_SLOTS.has(slot as FileSlotKey)) return null;
-    if (op === "clear-file") return { op, slot: slot as FileSlotKey };
-    return {
-      op,
-      slot: slot as FileSlotKey,
-      fileName: String(body.fileName ?? ""),
-      size: Number(body.size),
-    };
+    return { op, slot: slot as FileSlotKey };
   }
   if (op === "set-education-code") {
     return { op, code: String(body.code ?? "") };
@@ -90,7 +78,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "请先登录" }, { status: 401 });
     }
     await ensureHa2UserPersisted(currentUser);
-    const state = await loadState(currentUser.id);
+    const loaded = await dropMissingFiles(currentUser.id, await loadState(currentUser.id));
+    const state = await refreshPhotoComparison(currentUser.id, loaded);
+    await saveState(currentUser.id, state);
     return NextResponse.json({ sections: buildAuthenticityView(state) });
   } catch (error) {
     console.error("[authenticity] GET error:", error);
@@ -110,17 +100,21 @@ export async function POST(request: NextRequest) {
     if (!body) {
       return NextResponse.json({ error: "请求体无效" }, { status: 400 });
     }
+    if (body.op === "add-photo" || body.op === "set-file") {
+      return NextResponse.json({ error: "请上传文件本身，不能只提交文件名" }, { status: 400 });
+    }
     const op = readOp(body);
     if (!op) {
       return NextResponse.json({ error: "无法识别的提交" }, { status: 400 });
     }
-    const current = await loadState(persisted.id);
+    const current = await dropMissingFiles(persisted.id, await loadState(persisted.id));
     const applied = applyAuthenticityOp(current, op);
     if (applied.error) {
       return NextResponse.json({ error: applied.error }, { status: 400 });
     }
-    await saveState(persisted.id, applied.state);
-    return NextResponse.json({ sections: buildAuthenticityView(applied.state) });
+    const state = await refreshPhotoComparison(persisted.id, applied.state);
+    await saveState(persisted.id, state);
+    return NextResponse.json({ sections: buildAuthenticityView(state) });
   } catch (error) {
     console.error("[authenticity] POST error:", error);
     return NextResponse.json({ error: "保存真实性资料失败" }, { status: 500 });

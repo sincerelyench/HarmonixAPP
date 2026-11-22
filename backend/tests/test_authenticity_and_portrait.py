@@ -5,6 +5,8 @@ from __future__ import annotations
 import pytest
 
 from app.services.authenticity_catalog import StoredDoc, section_status
+from app.services.face_compare import compare_person
+from app.services.media_bytes import sniff_media
 from app.services.personality_portrait import compose_personality_portrait
 from app.services.verification_service import VerificationService, verification_service
 
@@ -22,6 +24,11 @@ def test_photo_section_needs_count_and_video_and_never_says_passed() -> None:
     assert section_status(only_photo, "photos") == "未提交"
     ready = [StoredDoc("photo", "approved"), StoredDoc("photo_liveness", "pending")]
     assert section_status(ready, "photos") == "已提交待审"
+    matched = [
+        StoredDoc("photo", "approved", reviewer_note="人脸比对确认是同一人"),
+        StoredDoc("photo_liveness", "approved", reviewer_note="人脸比对确认是同一人"),
+    ]
+    assert section_status(matched, "photos") == "比对通过"
     too_many = [StoredDoc("photo", "pending") for _ in range(16)]
     too_many.append(StoredDoc("photo_liveness", "pending"))
     assert section_status(too_many, "photos") == "未提交"
@@ -33,6 +40,16 @@ def test_photo_section_needs_count_and_video_and_never_says_passed() -> None:
         )
         == "已提交待审"
     )
+
+
+def test_face_compare_without_a_service_is_not_a_pass(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.services.face_compare.settings.face_compare_url", "")
+    result = compare_person([b"photo"], b"video")
+    assert result["matched"] is False
+    assert result["available"] is False
+    jpeg = b"\xff\xd8\xff" + b"\x00" * 16
+    assert sniff_media(jpeg) == "image/jpeg"
+    assert sniff_media(b"not-a-file!!!!") is None
 
 
 def test_auto_approve_stays_off_unless_the_flag_is_set(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -17,6 +17,7 @@ from app.schemas.verification import (
     VerificationUploadResponse,
 )
 from app.services.authenticity_catalog import StoredDoc, build_sections
+from app.services.media_bytes import media_allowed, sniff_media
 from app.services.verification_service import verification_service
 from app.utils.errors import raise_http_error
 
@@ -87,15 +88,18 @@ async def upload_document(
 
     content_type = (file.content_type or "application/octet-stream").split(";")[0].strip().lower()
     allowed = _ALLOWED_MIME.get(doc_type)
-    if allowed is not None and content_type not in allowed:
+    text_code = doc_type == "education_chsi_code" and content_type == "text/plain"
+    sniffed = None if text_code else sniff_media(payload)
+    if text_code:
+        content_type = "text/plain"
+    elif allowed is None or not media_allowed(allowed, sniffed):
         raise_http_error(
             status_code=400,
             code="VERIFY_MIME_UNSUPPORTED",
-            message=(
-                f"Unsupported content type '{content_type}' for doc_type '{doc_type}'. "
-                f"Allowed: {', '.join(sorted(allowed))}"
-            ),
+            message="文件内容不是这一项要的图片、PDF 或录像，没有保存",
         )
+    else:
+        content_type = sniffed or content_type
 
     try:
         doc = await verification_service.upload_document(
@@ -144,7 +148,7 @@ async def get_catalog(
     current_user_id: Annotated[int, Depends(get_current_user)],
     db: AsyncSession = Depends(get_db_session),
 ) -> dict[str, object]:
-    """Authenticity sections for 我的. Status is 未提交 or 已提交待审 only."""
+    """Authenticity sections for 我的. Photos are 比对通过 only after a real face compare."""
     try:
         documents = await verification_service.get_status(db=db, user_id=current_user_id)
     except ValueError as exc:
@@ -154,7 +158,13 @@ async def get_catalog(
             message=str(exc),
         )
     stored = [
-        StoredDoc(doc_type=item.doc_type, status=item.status)
+        StoredDoc(
+            doc_type=item.doc_type,
+            status=item.status,
+            doc_id=str(item.doc_id),
+            reviewer_note=item.reviewer_note or "",
+            file_name=f"已保存的文件 {item.doc_id}",
+        )
         for item in documents
     ]
     return {"sections": build_sections(stored)}

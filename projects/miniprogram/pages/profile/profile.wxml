@@ -56,7 +56,10 @@
           <view class="btn" data-key="{{slot.key}}" bindtap="submitCode">{{slot.action}}</view>
         </view>
         <view wx:else class="btn" data-key="{{slot.key}}" data-accept="{{slot.accept}}" data-count="{{item.photoCount}}" bindtap="onPickSlot">
-          <text>{{slot.action}} · {{slot.present ? '已提交待审' : '未提交'}}</text>
+          <text>{{slot.action}} · {{slot.present ? '已保存' : '未提交'}}</text>
+        </view>
+        <view wx:for="{{slot.files}}" wx:for-item="file" wx:key="id" data-id="{{file.id}}" bindtap="openSaved">
+          <text class="step">查看已保存：{{file.name}}</text>
         </view>
       </view>
     </view>

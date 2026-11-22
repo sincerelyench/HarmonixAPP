@@ -5,6 +5,48 @@ import { apiPath } from "@/lib/base-path";
 import type { AuthSectionView, AuthSlotView } from "@/lib/authenticity";
 import { PHOTO_MAX } from "@/lib/authenticity";
 
+async function postUpload(slotKey: string, file: Blob, fileName: string, op: "add-photo" | "set-file") {
+  const form = new FormData();
+  form.set("op", op);
+  if (op === "set-file") form.set("slot", slotKey);
+  form.set("file", file, fileName);
+  const response = await fetch(apiPath("/api/profile/authenticity/upload"), {
+    method: "POST",
+    credentials: "include",
+    body: form,
+  });
+  const data = (await response.json()) as { error?: string; sections?: AuthSectionView[] };
+  if (!response.ok) throw new Error(data.error || "上传失败");
+  return data.sections ?? [];
+}
+
+function SavedFiles({ files }: { files: AuthSlotView["files"] }) {
+  if (!files.length) return null;
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      {files.map((file) => (
+        <a
+          key={file.id}
+          href={apiPath(`/api/profile/authenticity/file/${file.id}`)}
+          target="_blank"
+          rel="noreferrer"
+          className="text-[11px] text-[#F5C9A8] underline"
+        >
+          {file.mime.startsWith("image/") ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={apiPath(`/api/profile/authenticity/file/${file.id}`)}
+              alt={file.name}
+              className="mb-1 h-16 w-16 rounded object-cover"
+            />
+          ) : null}
+          查看已保存：{file.name}
+        </a>
+      ))}
+    </div>
+  );
+}
+
 async function postOp(body: Record<string, unknown>) {
   const response = await fetch(apiPath("/api/profile/authenticity"), {
     method: "POST",
@@ -41,6 +83,18 @@ export function AuthenticityPanel() {
       cancelled = true;
     };
   }, []);
+
+  async function upload(slotKey: string, file: Blob, fileName: string, op: "add-photo" | "set-file") {
+    setBusy(slotKey);
+    setError("");
+    try {
+      setSections(await postUpload(slotKey, file, fileName, op));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "上传失败");
+    } finally {
+      setBusy("");
+    }
+  }
 
   async function run(slotKey: string, body: Record<string, unknown>) {
     setBusy(slotKey);
@@ -97,6 +151,7 @@ export function AuthenticityPanel() {
                 busy={busy === item.key}
                 onError={setError}
                 onRun={(body) => run(item.key, body)}
+                onUpload={(file, fileName, op) => upload(item.key, file, fileName, op)}
               />
             ))}
           </div>
@@ -113,6 +168,7 @@ function SlotControl({
   busy,
   onError,
   onRun,
+  onUpload,
 }: {
   sectionId: string;
   slot: AuthSlotView;
@@ -120,6 +176,7 @@ function SlotControl({
   busy: boolean;
   onError: (message: string) => void;
   onRun: (body: Record<string, unknown>) => Promise<void>;
+  onUpload: (file: Blob, fileName: string, op: "add-photo" | "set-file") => Promise<void>;
 }) {
   const [code, setCode] = useState(slot.accept === "text" ? slot.fileName : "");
 
@@ -175,7 +232,7 @@ function SlotControl({
         onError("没有拍到正脸");
         return;
       }
-      await onRun({ op: "set-file", slot: slot.key, fileName: "人脸识别.jpg", size: blob.size });
+      await onUpload(blob, "人脸识别.jpg", "set-file");
     } catch {
       onError("没有打开摄像头，人脸识别没有提交");
     } finally {
@@ -208,7 +265,7 @@ function SlotControl({
         onError("没有录到画面");
         return;
       }
-      await onRun({ op: "set-file", slot: slot.key, fileName: "摄像头录像.webm", size: blob.size });
+      await onUpload(blob, "摄像头录像.webm", "set-file");
     } catch {
       onError("没有打开摄像头，录像没有提交");
     } finally {
@@ -229,8 +286,9 @@ function SlotControl({
           {busy ? "提交中" : slot.action}
         </button>
         <p className="mt-1 text-[11px] text-[#9C95A8]">
-          {slot.present ? "已提交待审" : "未提交"}
+          {slot.present ? "已保存" : "未提交"}
         </p>
+        <SavedFiles files={slot.files} />
       </div>
     );
   }
@@ -241,7 +299,7 @@ function SlotControl({
       <span className="mt-2 flex items-center justify-between gap-3">
         <span>
           {slot.action}
-          {slot.present ? " · 已提交待审" : " · 未提交"}
+          {slot.present ? " · 已保存" : " · 未提交"}
           {sectionId === "photos" && slot.key === "photos" && photoCount !== null
             ? ` · ${photoCount}/${PHOTO_MAX}`
             : ""}
@@ -269,17 +327,18 @@ function SlotControl({
                       onError("至少上传 1 张照片");
                       return;
                     }
-                    await onRun({ op: "add-photo", fileName: file.name, size: file.size });
+                    await onUpload(file, file.name, "add-photo");
                   }
                 })();
                 return;
               }
               const file = files[0];
               if (!file || file.size <= 0) return;
-              void onRun({ op: "set-file", slot: slot.key, fileName: file.name, size: file.size });
+              void onUpload(file, file.name, "set-file");
             }}
           />
         </span>
+        <SavedFiles files={slot.files} />
     </label>
   );
 }

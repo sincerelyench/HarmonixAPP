@@ -1,17 +1,27 @@
 /**
- * 真实性资料 for ha2. There is no review channel here, so a section is only
- * 「未提交」 or 「已提交待审」. Nothing in this module marks a document verified.
+ * 真实性资料 for ha2. A stored file needs a real file id from the upload
+ * table. Photo use is allowed only after a face-compare service returns a
+ * match. With no service, the section stays 「已提交待审」.
  */
 
 export const PHOTO_MIN = 1;
 export const PHOTO_MAX = 15;
 
-export type AuthStatus = "未提交" | "已提交待审";
+export type AuthStatus = "未提交" | "已提交待审" | "比对通过";
 
 export interface FileReceipt {
+  fileId: string;
   fileName: string;
   size: number;
+  mime: string;
   submittedAt: string;
+}
+
+export interface PhotoComparison {
+  available: boolean;
+  matched: boolean;
+  detail: string;
+  checkedAt: string;
 }
 
 export interface AuthenticityState {
@@ -30,6 +40,7 @@ export interface AuthenticityState {
   marriage: FileReceipt | null;
   incomeTaxRecord: FileReceipt | null;
   incomeTaxDetail: FileReceipt | null;
+  photoComparison: PhotoComparison | null;
 }
 
 export type FileSlotKey = Exclude<
@@ -43,6 +54,7 @@ export interface AuthSlotView {
   accept: "image" | "video" | "camera" | "text" | "file";
   present: boolean;
   fileName: string;
+  files: { id: string; name: string; mime: string }[];
   action: string;
   guide: string;
 }
@@ -81,6 +93,7 @@ export function emptyAuthenticity(): AuthenticityState {
     marriage: null,
     incomeTaxRecord: null,
     incomeTaxDetail: null,
+    photoComparison: null,
   };
 }
 
@@ -110,25 +123,42 @@ export function parseAuthenticity(raw: unknown): AuthenticityState {
     base.photos = record.photos.map(asReceipt).filter((item): item is FileReceipt => item !== null).slice(0, PHOTO_MAX);
   }
   base.educationCode = typeof record.educationCode === "string" ? record.educationCode.trim().slice(0, 40) : "";
+  base.photoComparison = asComparison(record.photoComparison);
   return base;
+}
+
+function asComparison(raw: unknown): PhotoComparison | null {
+  if (!raw || typeof raw !== "object") return null;
+  const record = raw as Record<string, unknown>;
+  if (typeof record.detail !== "string" || !record.detail.trim()) return null;
+  const available = record.available === true;
+  return {
+    available,
+    matched: available && record.matched === true,
+    detail: record.detail.trim().slice(0, 300),
+    checkedAt: typeof record.checkedAt === "string" ? record.checkedAt : "",
+  };
 }
 
 function asReceipt(raw: unknown): FileReceipt | null {
   if (!raw || typeof raw !== "object") return null;
   const record = raw as Record<string, unknown>;
+  const fileId = typeof record.fileId === "string" ? record.fileId.trim() : "";
   const fileName = typeof record.fileName === "string" ? record.fileName.trim() : "";
   const size = typeof record.size === "number" ? record.size : Number(record.size);
-  if (!fileName || !Number.isFinite(size) || size <= 0) return null;
+  const mime = typeof record.mime === "string" ? record.mime.trim() : "";
+  if (!fileId || !fileName || !mime || !Number.isFinite(size) || size <= 0) return null;
   const submittedAt = typeof record.submittedAt === "string" ? record.submittedAt : new Date().toISOString();
-  return { fileName: fileName.slice(0, 120), size: Math.round(size), submittedAt };
+  return { fileId: fileId.slice(0, 80), fileName: fileName.slice(0, 120), size: Math.round(size), mime: mime.slice(0, 80), submittedAt };
 }
 
 export type AuthOp =
-  | { op: "add-photo"; fileName: string; size: number }
+  | { op: "add-photo"; fileName: string; size: number; fileId: string; mime: string }
   | { op: "remove-photo"; index: number }
-  | { op: "set-file"; slot: FileSlotKey; fileName: string; size: number }
+  | { op: "set-file"; slot: FileSlotKey; fileName: string; size: number; fileId: string; mime: string }
   | { op: "clear-file"; slot: FileSlotKey }
-  | { op: "set-education-code"; code: string };
+  | { op: "set-education-code"; code: string }
+  | { op: "set-comparison"; comparison: PhotoComparison | null };
 
 export function applyAuthenticityOp(
   state: AuthenticityState,
@@ -140,10 +170,11 @@ export function applyAuthenticityOp(
     photos: state.photos.map((photo) => ({ ...photo })),
   };
   if (op.op === "add-photo") {
-    const receipt = asReceipt({ fileName: op.fileName, size: op.size, submittedAt: now });
+    const receipt = asReceipt({ fileName: op.fileName, size: op.size, fileId: op.fileId, mime: op.mime, submittedAt: now });
     if (!receipt) return { state, error: "请选择一张照片" };
     if (next.photos.length >= PHOTO_MAX) return { state, error: `照片最多 ${PHOTO_MAX} 张` };
     next.photos = [...next.photos, receipt];
+    next.photoComparison = null;
     return { state: next, error: null };
   }
   if (op.op === "remove-photo") {
@@ -151,16 +182,23 @@ export function applyAuthenticityOp(
       return { state, error: "没有这张照片" };
     }
     next.photos = next.photos.filter((_, index) => index !== op.index);
+    next.photoComparison = null;
     return { state: next, error: null };
   }
   if (op.op === "set-file") {
-    const receipt = asReceipt({ fileName: op.fileName, size: op.size, submittedAt: now });
+    const receipt = asReceipt({ fileName: op.fileName, size: op.size, fileId: op.fileId, mime: op.mime, submittedAt: now });
     if (!receipt) return { state, error: "请选择要提交的文件" };
     next[op.slot] = receipt;
+    if (op.slot === "photoLiveness") next.photoComparison = null;
     return { state: next, error: null };
   }
   if (op.op === "clear-file") {
     next[op.slot] = null;
+    if (op.slot === "photoLiveness") next.photoComparison = null;
+    return { state: next, error: null };
+  }
+  if (op.op === "set-comparison") {
+    next.photoComparison = op.comparison;
     return { state: next, error: null };
   }
   next.educationCode = op.code.trim().slice(0, 40);
@@ -173,12 +211,17 @@ function filled(slot: FileReceipt | null): boolean {
 
 export function sectionStatus(state: AuthenticityState, id: string): AuthStatus {
   switch (id) {
-    case "photos":
-      return state.photos.length >= PHOTO_MIN &&
+    case "photos": {
+      const ready =
+        state.photos.length >= PHOTO_MIN &&
         state.photos.length <= PHOTO_MAX &&
-        filled(state.photoLiveness)
-        ? "已提交待审"
-        : "未提交";
+        filled(state.photoLiveness);
+      if (!ready) return "未提交";
+      if (state.photoComparison?.available === true && state.photoComparison.matched === true) {
+        return "比对通过";
+      }
+      return "已提交待审";
+    }
     case "work":
       return filled(state.workWecom) || filled(state.workBadge) || filled(state.workSocial)
         ? "已提交待审"
@@ -220,6 +263,7 @@ function slot(
     accept,
     present: filled(receipt),
     fileName: receipt?.fileName ?? "",
+    files: receipt ? [{ id: receipt.fileId, name: receipt.fileName, mime: receipt.mime }] : [],
     action,
     guide,
   };
@@ -230,8 +274,9 @@ export function buildAuthenticityView(state: AuthenticityState): AuthSectionView
     {
       id: "photos",
       title: "照片",
-      summary:
-        "最多 15 张，至少 1 张。建议上传生活里多种多样的照片。使用前要打开摄像头录一段录像，和这些照片放在一起比对。当前没有人脸比对服务，提交后只是待审，不会变成已确认本人，也不能把照片当作已核验可用。",
+      summary: state.photoComparison?.matched
+        ? "比对服务确认这些生活照片和本人录像是同一人。这些照片可以使用。"
+        : "最多 15 张，至少 1 张。建议用这些照片体现自己的生活。比对确认是本人之后，这些照片才能使用。没有比对服务时不会标成已通过。",
       status: sectionStatus(state, "photos"),
       steps: [
         "选择 1 到 15 张照片。日常、出行、和朋友、兴趣都可以，不要只有同一角度的证件照。",
@@ -240,8 +285,12 @@ export function buildAuthenticityView(state: AuthenticityState): AuthSectionView
       ],
       submit: ["生活照片 1–15 张", "一段本人录像"],
       exampleTitle: "张数",
-      exampleLines: [`已选 ${state.photos.length} 张，上限 ${PHOTO_MAX} 张`, state.photoLiveness ? "已提交录像，待审" : "还没有录像"],
-      exampleNote: "没有比对服务时，这里不会出现「已确认本人」。",
+      exampleLines: [
+        `已保存 ${state.photos.length} 张，上限 ${PHOTO_MAX} 张`,
+        state.photoLiveness ? "录像已保存" : "还没有录像",
+        state.photoComparison?.detail || "还没有和真人比对",
+      ],
+      exampleNote: "没有比对服务时，这里不会出现「比对通过」，照片也不能使用。",
       photoCount: state.photos.length,
       photoMax: PHOTO_MAX,
       slots: [
@@ -251,8 +300,9 @@ export function buildAuthenticityView(state: AuthenticityState): AuthSectionView
           accept: "image",
           present: state.photos.length > 0,
           fileName: state.photos.map((photo) => photo.fileName).join("、"),
+          files: state.photos.map((photo) => ({ id: photo.fileId, name: photo.fileName, mime: photo.mime })),
           action: "选择要使用的生活照片",
-          guide: "这一步只收照片，1 到 15 张。日常、出行、和朋友、兴趣都可以。照片要等下面的录像比对之后才能使用；现在没有比对服务，所以不会变成已确认本人。",
+          guide: "这一步只收照片，1 到 15 张。用日常、出行、和朋友、兴趣的照片体现自己的生活。照片要等本人录像比对确认是同一人之后才能使用。没有比对服务时不会标成已通过。",
         },
         slot(
           "photoLiveness",

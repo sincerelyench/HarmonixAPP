@@ -9,6 +9,7 @@ interface AuthSlot {
   doc_type: string
   present: boolean
   file_name: string
+  files?: { id: string; name: string; kind?: string }[]
   action: string
   guide: string
 }
@@ -202,5 +203,30 @@ Page({
         complete: () => this.setData({ uploading: false }),
       })
     })
+  },
+
+  openSaved(e: WechatMiniprogram.TouchEvent) {
+    const id = String(e.currentTarget.dataset.id || '')
+    const kind = String(e.currentTarget.dataset.kind || '')
+    if (!id) return
+    apiRequest<{ url: string }>(`/verify/doc/${id}/url`)
+      .then((data) => {
+        wx.downloadFile({
+          url: data.url,
+          success: (res) => {
+            if (kind === 'image') {
+              wx.previewImage({ urls: [res.tempFilePath], current: res.tempFilePath })
+              return
+            }
+            wx.openDocument({
+              filePath: res.tempFilePath,
+              showMenu: true,
+              fail: () => wx.previewImage({ urls: [res.tempFilePath] }),
+            })
+          },
+          fail: () => showError('没有打开已保存的文件'),
+        })
+      })
+      .catch(() => showError('没有打开已保存的文件'))
   },
 })

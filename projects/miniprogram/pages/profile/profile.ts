@@ -1,8 +1,7 @@
 import { logout } from '../../api/auth'
 import { fetchProfile, updateProfile } from '../../api/match'
-import { apiRequest } from '../../api/client'
+import { apiRequest, uploadAuthenticityFile, API_BASE_URL } from '../../api/client'
 import { store } from '../../store/store'
-import { API_BASE_URL } from '../../config'
 import { refreshContactTab } from '../../utils/tabState'
 import { toast } from '../../utils/toast'
 import { CITY_OPTIONS, CITY_OTHER, normalizeCityName } from '../../utils/city'
@@ -13,6 +12,7 @@ interface AuthSlot {
   accept: 'image' | 'video' | 'camera' | 'text' | 'file'
   present: boolean
   fileName: string
+  files?: { id: string; name: string; mime: string }[]
   action: string
   guide: string
 }
@@ -245,20 +245,41 @@ Page({
           toast(op === 'add-photo' ? '至少上传 1 张照片' : '文件是空的')
           return
         }
-        const fileName = path.split('/').pop() || '材料'
-        const res = await apiRequest<{ sections: AuthSection[] }>('/profile/authenticity', {
-          method: 'POST',
-          data: op === 'add-photo'
-            ? { op, fileName, size }
-            : { op, slot, fileName, size },
-        })
+        const res = await uploadAuthenticityFile<{ sections: AuthSection[] }>(path, op === 'add-photo' ? { op } : { op, slot })
         sections = res.sections ?? sections
       }
       this.setData({ sections })
-      toast('已提交，待审')
+      toast('已保存。没有比对通过之前，照片还不能使用')
     } catch (err) {
       toast(err instanceof Error ? err.message : '没有提交')
     }
+  },
+
+  openSaved(e: WechatMiniprogram.TouchEvent) {
+    const id = String(e.currentTarget.dataset.id || '')
+    if (!id) return
+    const token = store.get('token')
+    wx.downloadFile({
+      url: `${API_BASE_URL}/profile/authenticity/file/${id}`,
+      header: token ? { Authorization: `Bearer ${token}`, 'X-Ha2-Session': token } : {},
+      success: (res) => {
+        if (res.statusCode >= 400) {
+          toast('没有打开已保存的文件')
+          return
+        }
+        wx.previewImage({
+          urls: [res.tempFilePath],
+          fail: () => {
+            wx.openDocument({
+              filePath: res.tempFilePath,
+              showMenu: true,
+              fail: () => toast('没有打开已保存的文件'),
+            })
+          },
+        })
+      },
+      fail: () => toast('没有打开已保存的文件'),
+    })
   },
 
   goSettings() {

@@ -20,7 +20,7 @@ Purpose: compact but actionable architecture and implementation notes for agents
   - **我的（ha2 网页 / ha2 小程序 / 根小程序 / iOS，同一处）：**
     - 人格画像：从建档对话里用户已经说过的话整理出来。ha2 落在 `ha2_users.profile.personalityPortrait`；Harmonix 在 `GET /user/me` 返回 `personality_portrait`。只整理原话，不打分、不改匹配状态。
     - 常住城市：登录、注册、「我的」都要能选。ha2 用 `profile.city`；Harmonix 用 `users.location`。这个城市是确定性匹配分里最重的一项（权重 0.40），不是只做同城排序。LLM 不打这个分，也不改关系状态。
-    - 真实性资料只有一处，九项：照片（1–15 张 + 本人录像）、工作、房产、外貌、车产、学历、身份证、婚姻、收入。状态只显示「未提交」或「已提交待审」。`VERIFICATION_AUTO_APPROVE` 默认关闭。目录：ha2 `GET/POST /api/profile/authenticity`，Harmonix `GET /api/v1/verify/catalog`。
+    - 真实性资料只有一处，九项：照片（1–15 张生活照 + 本人录像）、工作、房产、外貌、车产、学历、身份证、婚姻、收入。上传会保存文件本身，主人可以再打开。照片只有人脸比对服务确认是同一人后才显示「比对通过」并允许使用；没接上服务时是「已提交待审」。`FACE_COMPARE_URL` 为空就不比对通过。`VERIFICATION_AUTO_APPROVE` 默认关闭。目录：ha2 `GET /api/profile/authenticity`、`POST /api/profile/authenticity/upload`，Harmonix `GET /api/v1/verify/catalog`。
   - **Data lineage (mandatory):**
     - 提升计划初始目标/任务 ← `self_profile` 短板 + 吸引 `ideal_partner_profile` 所需特质（`improvement_coach_service.derive_seed_focus_from_archive`；LLM 可润色，不可打分/改匹配状态）
     - 虚拟理想对象初始人设 ← `ideal_partner_profile`（`ideal_girlfriend_service.derive_suggestions_from_portrait`；优先级/自我仅作辅助）

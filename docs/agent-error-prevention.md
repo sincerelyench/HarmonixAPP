@@ -170,7 +170,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - ha2 第一次填资料（网页 `BasicInfoStep`、小程序 onboarding info）必须收常住城市，写入 `ha2_users.profile.city`。合拍候选按同城优先排序，这是确定性排序，不是 LLM 打分
   - 常住城市要在登录、注册和「我的」三处都能选。ha2 写入 `profile.city`；Harmonix 写入 `users.location`。地点是确定性匹配分里最重的因素（`location` 权重 0.40）。不要只做同城排序，也不要让 LLM 打这个分或改 `pending → mutual → heartbeat → closed`
   - 「我的」人格画像引用建档原话（ha2 写入 `profile.personalityPortrait`，Harmonix `GET /user/me` 的 `personality_portrait`）。不要只放标签，不要打分，不要改关系状态
-  - 「我的」只保留一处真实性资料。状态只有「未提交」「已提交待审」。开发环境不要自动通过，除非显式设置 `VERIFICATION_AUTO_APPROVE=true`。照片 1–15 张且有本人录像才算已提交；没有人脸比对服务时不要把照片标成可用或已核验
+  - 「我的」只保留一处真实性资料。文件要真的上传并保存，能再打开。状态是「未提交」或「已提交待审」。照片 1–15 张，用来体现生活；和本人录像都保存后才做比对。只有 `FACE_COMPARE_URL` 返回 `{"matched": true}` 才显示「比对通过」，照片才能使用。没有比对服务时不要标成已通过。`VERIFICATION_AUTO_APPROVE` 默认关闭，且不能把照片标成已通过。
   - ha2「理想对象 / 理想女友」卡片只占一行摘要。编辑表单限制在大约 28dvh 内滚动，对话文字留在卡片下面，不要用整块资料把消息挤出屏幕
 
 ### 5f) Mistake: ha2 onboarding chat shows「暂时无法回复」during deploy

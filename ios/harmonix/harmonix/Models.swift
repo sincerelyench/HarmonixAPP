@@ -1655,6 +1655,12 @@ struct VerifyStatusResponse: Decodable {
     }
 }
 
+struct AuthStoredFile: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let kind: String?
+}
+
 struct AuthenticitySlot: Decodable, Identifiable {
     var id: String { key }
     let key: String
@@ -1665,9 +1671,10 @@ struct AuthenticitySlot: Decodable, Identifiable {
     let fileName: String
     let action: String
     let guide: String
+    let files: [AuthStoredFile]?
 
     enum CodingKeys: String, CodingKey {
-        case key, label, accept, present, action, guide
+        case key, label, accept, present, action, guide, files
         case docType = "doc_type"
         case fileName = "file_name"
     }

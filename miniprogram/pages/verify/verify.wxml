@@ -3,7 +3,7 @@
   <view wx:elif="{{error}}" class="card"><text>{{error}}</text></view>
   <scroll-view wx:else scroll-y class="page-scroll">
     <text class="page-title">真实性资料</text>
-    <text class="hint">没有自动核验。状态只有未提交和已提交待审，不会显示已通过。</text>
+    <text class="hint">文件会保存下来，可以再打开。没有比对服务时不会显示比对通过，照片还不能使用。</text>
     <view class="card" wx:for="{{sections}}" wx:key="id">
       <view class="row">
         <text class="title">{{item.title}}</text>
@@ -24,7 +24,10 @@
           <view class="btn" bindtap="onSubmitCode">{{slot.action}}</view>
         </view>
         <view wx:else class="btn" data-doctype="{{slot.doc_type}}" data-accept="{{slot.accept}}" data-count="{{item.photo_count}}" bindtap="onPick">
-          <text>{{slot.action}} · {{slot.present ? '已提交待审' : '未提交'}}</text>
+          <text>{{slot.action}} · {{slot.present ? '已保存' : '未提交'}}</text>
+        </view>
+        <view wx:for="{{slot.files}}" wx:for-item="file" wx:key="id" data-id="{{file.id}}" data-kind="{{file.kind}}" bindtap="openSaved">
+          <text class="line">查看已保存：{{file.name}}</text>
         </view>
       </block>
     </view>

@@ -113,6 +113,16 @@ class Settings(BaseSettings):
         default=False,
         validation_alias=_env_alias("verification_auto_approve", "VERIFICATION_AUTO_APPROVE"),
     )
+    # Optional face-compare HTTP service. Empty means photos stay 已提交待审.
+    # A pass requires the service to return JSON {"matched": true}.
+    face_compare_url: str = Field(
+        default="",
+        validation_alias=_env_alias("face_compare_url", "FACE_COMPARE_URL"),
+    )
+    face_compare_key: str = Field(
+        default="",
+        validation_alias=_env_alias("face_compare_key", "FACE_COMPARE_KEY"),
+    )
 
     # Doubao Speech file ASR (used by POST /ai/speech-to-text)
     doubao_speech_api_key: str = Field(

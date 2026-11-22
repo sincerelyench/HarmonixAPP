@@ -290,3 +290,36 @@ export function streamChat(
     },
   }
 }
+
+export function uploadAuthenticityFile<T>(
+  filePath: string,
+  formData: Record<string, string>,
+): Promise<T> {
+  const url = `${_CONFIGURED_BASE}/profile/authenticity/upload`
+  return new Promise((resolve, reject) => {
+    wx.uploadFile({
+      url,
+      filePath,
+      name: 'file',
+      formData,
+      header: authHeaders(),
+      success(res) {
+        let data: { error?: string } = {}
+        try {
+          data = JSON.parse(res.data) as { error?: string }
+        } catch {
+          reject(new ApiError(res.statusCode, '上传没有保存'))
+          return
+        }
+        if (res.statusCode >= 400) {
+          reject(new ApiError(res.statusCode, data.error || '上传没有保存'))
+          return
+        }
+        resolve(data as T)
+      },
+      fail(err) {
+        reject(new ApiError(0, err.errMsg || '上传没有保存'))
+      },
+    })
+  })
+}

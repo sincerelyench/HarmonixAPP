@@ -1,7 +1,8 @@
 """Authenticity sections shown on 我的.
 
-Statuses are only 「未提交」 and 「已提交待审」. This catalog does not mark a
-document verified, even if an older row was auto-approved.
+Statuses are 「未提交」 or 「已提交待审」. Photos become 「比对通过」 only when
+a face-compare service wrote the confirmation note. An older auto-approved
+row does not count.
 """
 
 from __future__ import annotations
@@ -14,10 +15,16 @@ PHOTO_MAX = 15
 EXAMPLE_NOTE = "下面是示意，不是官方页面截图。按钮名称以你打开 App 或网站时看到的为准。"
 
 
+PERSON_MATCH_NOTE = "人脸比对确认是同一人"
+
+
 @dataclass(frozen=True)
 class StoredDoc:
     doc_type: str
     status: str
+    doc_id: str = ""
+    reviewer_note: str = ""
+    file_name: str = ""
 
 
 def _active(docs: list[StoredDoc], doc_type: str) -> int:
@@ -28,15 +35,29 @@ def _pending(ok: bool) -> str:
     return "已提交待审" if ok else "未提交"
 
 
+def _person_matched(docs: list[StoredDoc]) -> bool:
+    return any(
+        doc.doc_type in {"photo", "photo_liveness"}
+        and doc.status == "approved"
+        and doc.reviewer_note.startswith(PERSON_MATCH_NOTE)
+        for doc in docs
+    )
+
+
 def section_status(docs: list[StoredDoc], section_id: str) -> str:
     photos = _active(docs, "photo")
     if section_id == "photos":
-        return _pending(PHOTO_MIN <= photos <= PHOTO_MAX and _active(docs, "photo_liveness") > 0)
+        ready = PHOTO_MIN <= photos <= PHOTO_MAX and _active(docs, "photo_liveness") > 0
+        if not ready:
+            return "未提交"
+        if _person_matched(docs):
+            return "比对通过"
+        return "已提交待审"
     if section_id == "work":
         return _pending(
-            _active(docs, "work_wecom")
-            or _active(docs, "work_badge")
-            or _active(docs, "work_social_security")
+            _active(docs, "work_wecom") > 0
+            or _active(docs, "work_badge") > 0
+            or _active(docs, "work_social_security") > 0
         )
     if section_id == "property":
         return _pending(_active(docs, "property_certificate") > 0)
@@ -68,25 +89,51 @@ def _slot(
     guide: str,
 ) -> dict[str, object]:
     count = _active(docs, doc_type)
+    files = [
+        {"id": doc.doc_id, "name": doc.file_name or "已保存的文件", "kind": _file_kind(doc.doc_type)}
+        for doc in docs
+        if doc.doc_type == doc_type and doc.status != "rejected" and doc.doc_id
+    ]
     return {
         "key": key,
         "label": label,
         "accept": accept,
         "doc_type": doc_type,
         "present": count > 0,
-        "file_name": f"已提交 {count} 份" if count else "",
+        "file_name": f"已保存 {count} 份" if count else "",
+        "files": files,
         "action": action,
         "guide": guide,
     }
 
 
+def _file_kind(doc_type: str) -> str:
+    if doc_type in {
+        "photo",
+        "work_wecom",
+        "work_badge",
+        "property_certificate",
+        "appearance",
+        "vehicle_license",
+    }:
+        return "image"
+    if doc_type in {"photo_liveness", "video"}:
+        return "video"
+    return "file"
+
+
 def build_sections(docs: list[StoredDoc]) -> list[dict[str, object]]:
     photos = _active(docs, "photo")
+    matched = _person_matched(docs)
     return [
         {
             "id": "photos",
             "title": "照片",
-            "summary": "最多 15 张，至少 1 张。建议上传生活里多种多样的照片。使用前要打开摄像头录一段录像，和这些照片放在一起比对。当前没有人脸比对服务，提交后只是待审，不会变成已确认本人，也不能把照片当作已核验可用。",
+            "summary": (
+                "比对服务确认这些生活照片和本人录像是同一人。这些照片可以使用。"
+                if matched
+                else "最多 15 张，至少 1 张。建议用这些照片体现自己的生活。比对确认是本人之后，这些照片才能使用。没有比对服务时不会标成已通过。"
+            ),
             "status": section_status(docs, "photos"),
             "steps": [
                 "选择 1 到 15 张照片。日常、出行、和朋友、兴趣都可以，不要只有同一角度的证件照。",
@@ -96,14 +143,14 @@ def build_sections(docs: list[StoredDoc]) -> list[dict[str, object]]:
             "submit": ["生活照片 1–15 张", "一段本人录像"],
             "example_title": "张数",
             "example_lines": [f"已提交 {photos} 张，上限 {PHOTO_MAX} 张"],
-            "example_note": "没有比对服务时，这里不会出现「已确认本人」。",
+            "example_note": "没有比对服务时，这里不会出现「比对通过」，照片也不能使用。",
             "photo_count": photos,
             "photo_max": PHOTO_MAX,
             "slots": [
                 _slot(
                     "photos", "生活照片", "image", "photo", docs,
                     action="选择要使用的生活照片",
-                    guide="这一步只收照片，1 到 15 张。日常、出行、和朋友、兴趣都可以。照片要等下面的录像比对之后才能使用；现在没有比对服务，所以不会变成已确认本人。",
+                    guide="这一步只收照片，1 到 15 张。用日常、出行、和朋友、兴趣的照片体现自己的生活。照片要等本人录像比对确认是同一人之后才能使用。没有比对服务时不会标成已通过。",
                 ),
                 _slot(
                     "photoLiveness", "本人录像", "video", "photo_liveness", docs,

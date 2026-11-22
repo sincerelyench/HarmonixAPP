@@ -50,6 +50,9 @@ async function updateUserProfile(request: NextRequest) {
     const { userId: _u, nickname: _n, age: _a, gender: _g, ...rest } = body;
     return Object.keys(rest).length > 0 ? rest : null;
   })() : null);
+  if (profile && "authenticity" in profile) {
+    delete profile.authenticity;
+  }
   const profileJson =
     profile && Object.keys(profile).length > 0 ? JSON.stringify(profile) : null;
 

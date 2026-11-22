@@ -36,6 +36,7 @@ class VerificationUploadResponse(BaseModel):
 
 
 class VerificationStatusItem(BaseModel):
+    doc_id: int
     doc_type: str
     status: str
     reviewer_note: str | None

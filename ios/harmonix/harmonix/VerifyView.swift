@@ -126,7 +126,10 @@ struct VerifyView: View {
                 .background(HXColor.cardBackgroundMuted, in: RoundedRectangle(cornerRadius: 12))
             }
             ForEach(section.slots) { slot in
-                slotControl(slot, section: section)
+                VStack(alignment: .leading, spacing: 8) {
+                    slotControl(slot, section: section)
+                    savedFiles(slot)
+                }
             }
         }
         .hxElevatedCard()
@@ -134,7 +137,7 @@ struct VerifyView: View {
 
     @ViewBuilder
     private func slotControl(_ slot: AuthenticitySlot, section: AuthenticitySection) -> some View {
-        let title = "\(slot.action) · \(slot.present ? "已提交待审" : "未提交")"
+        let title = "\(slot.action) · \(slot.present ? "已保存" : "未提交")"
         if uploadingDocType == slot.docType {
             ProgressView("正在上传")
         } else if slot.accept == "text" {
@@ -273,6 +276,27 @@ struct VerifyView: View {
             await uploadFile(copy, docType: docType, mimeType: mime, fileName: url.lastPathComponent)
         } catch {
             store.errorMessage = error.localizedDescription
+        }
+    }
+
+    @ViewBuilder
+    private func savedFiles(_ slot: AuthenticitySlot) -> some View {
+        ForEach(slot.files ?? []) { file in
+            Button("查看已保存：\(file.name)") {
+                Task { await openSaved(file.id) }
+            }
+            .font(.caption)
+        }
+    }
+
+    private func openSaved(_ docId: String) async {
+        do {
+            let url = try await store.verifyService.documentURL(docId: docId)
+            await MainActor.run {
+                UIApplication.shared.open(url)
+            }
+        } catch {
+            store.errorMessage = "没有打开已保存的文件"
         }
     }
 

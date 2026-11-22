@@ -9,15 +9,61 @@
     </view>
   </view>
 
+  <view class="card block">
+    <text class="title">常住城市</text>
+    <picker mode="selector" range="{{cities}}" value="{{cityIndex}}" bindchange="onCityPick">
+      <view class="input">{{cities[cityIndex]}}</view>
+    </picker>
+    <input wx:if="{{cityOther}}" class="input" placeholder="填写你的常住城市" value="{{customCity}}" bindinput="onCustomCity" />
+    <view class="btn" bindtap="saveCity">保存城市</view>
+    <text class="muted" wx:if="{{cityMessage}}">{{cityMessage}}</text>
+  </view>
+
+  <view class="card block">
+    <text class="title">人格画像</text>
+    <text class="body">{{portrait || '建档对话里还没有足够的原话。你开口之后，这里会按你已经说过的内容写成人格画像，而不是只放标签。'}}</text>
+  </view>
+
+  <view class="card block">
+    <text class="title">真实性资料</text>
+    <text class="muted">这里没有自动核验。提交后是已提交待审，不会显示已通过。</text>
+  </view>
+
+  <view class="card block" wx:for="{{sections}}" wx:key="id">
+    <view class="row-between">
+      <text class="title">{{item.title}}</text>
+      <text class="status">{{item.status}}</text>
+    </view>
+    <text class="body">{{item.summary}}</text>
+    <view wx:for="{{item.steps}}" wx:for-item="step" wx:key="*this">
+      <text class="step">{{step}}</text>
+    </view>
+    <view wx:for="{{item.submit}}" wx:for-item="need" wx:key="*this">
+      <text class="step">提交：{{need}}</text>
+    </view>
+    <view wx:if="{{item.exampleLines.length}}" class="example">
+      <text class="muted" wx:if="{{item.exampleTitle}}">{{item.exampleTitle}}</text>
+      <view wx:for="{{item.exampleLines}}" wx:for-item="line" wx:key="*this">
+        <text class="example-line">{{line}}</text>
+      </view>
+      <text class="muted" wx:if="{{item.exampleNote}}">{{item.exampleNote}}</text>
+    </view>
+    <view wx:for="{{item.slots}}" wx:for-item="slot" wx:key="key">
+      <view wx:if="{{slot.accept === 'text'}}">
+        <input class="input" placeholder="{{slot.label}}" data-key="{{slot.key}}" bindinput="onCodeInput" />
+        <view class="btn" data-key="{{slot.key}}" bindtap="submitCode">提交{{slot.label}}</view>
+      </view>
+      <view wx:else class="slot" data-key="{{slot.key}}" data-accept="{{slot.accept}}" data-count="{{item.photoCount}}" bindtap="onPickSlot">
+        <text>{{slot.label}} · {{slot.present ? '已选择，待审' : '未提交'}}</text>
+      </view>
+    </view>
+  </view>
+
   <view class="menu">
     <view class="row card" bindtap="goSettings">设置</view>
     <view class="row card" bindtap="goOnboarding">重新完善档案</view>
     <view class="row card" bindtap="goLegal" data-doc="terms">用户服务协议</view>
     <view class="row card" bindtap="goLegal" data-doc="privacy">隐私政策</view>
     <view class="row card danger" bindtap="onLogout">退出登录</view>
-  </view>
-
-  <view class="card tip muted">
-    API：{{apiBase}}
   </view>
 </view>

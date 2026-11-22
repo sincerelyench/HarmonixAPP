@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { getDbPool, ensureHa2Schema } from "@/lib/db";
 import { ensureHa2UserPersisted, resolveHa2UserFromRequest } from "@/lib/ha2-auth";
+import { composePersonalityPortrait, type PortraitMessage, type PortraitSummary } from "@/lib/personality-portrait";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,12 +29,13 @@ interface SaveSessionBody {
   summary?: unknown;
 }
 
-function storedProfile(summary: unknown, cityName: string): string | null {
+function storedProfile(summary: unknown, cityName: string, portrait: string | null): string | null {
   const base =
     summary && typeof summary === "object" && !Array.isArray(summary)
       ? { ...(summary as Record<string, unknown>) }
       : {};
   if (cityName) base.city = cityName;
+  if (portrait) base.personalityPortrait = portrait;
   return Object.keys(base).length > 0 ? JSON.stringify(base) : null;
 }
 
@@ -153,7 +155,14 @@ export async function POST(request: NextRequest) {
           updatePayload.nickname,
           updatePayload.age,
           updatePayload.gender,
-          storedProfile(updatePayload.profile, city),
+          storedProfile(
+            updatePayload.profile,
+            city,
+            composePersonalityPortrait(
+              updatePayload.messages as PortraitMessage[],
+              (updatePayload.profile ?? null) as PortraitSummary | null,
+            ),
+          ),
         ],
       );
     }
@@ -183,7 +192,14 @@ export async function POST(request: NextRequest) {
           updatePayload.status,
           JSON.stringify(updatePayload.messages),
           JSON.stringify(updatePayload.cognitiveCards),
-          storedProfile(updatePayload.profile, city),
+          storedProfile(
+            updatePayload.profile,
+            city,
+            composePersonalityPortrait(
+              updatePayload.messages as PortraitMessage[],
+              (updatePayload.profile ?? null) as PortraitSummary | null,
+            ),
+          ),
         ],
       );
       return NextResponse.json({ id: sessionId });
@@ -204,7 +220,14 @@ export async function POST(request: NextRequest) {
         updatePayload.status ?? "in_progress",
         JSON.stringify(updatePayload.messages),
         JSON.stringify(updatePayload.cognitiveCards),
-        storedProfile(updatePayload.profile, city),
+        storedProfile(
+          updatePayload.profile,
+          city,
+          composePersonalityPortrait(
+            updatePayload.messages as PortraitMessage[],
+            (updatePayload.profile ?? null) as PortraitSummary | null,
+          ),
+        ),
       ],
     );
     return NextResponse.json({ id: createdId });

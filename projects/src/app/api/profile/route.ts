@@ -5,6 +5,7 @@ import {
   resolveHa2UserFromRequest,
   type Ha2User,
 } from "@/lib/ha2-auth";
+import { composePersonalityPortrait, type PortraitMessage, type PortraitSummary } from "@/lib/personality-portrait";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -124,6 +125,34 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ user: currentUser });
       }
       return NextResponse.json({ error: "用户不存在" }, { status: 404 });
+    }
+
+    const session = await pool.query(
+      `SELECT messages, profile
+       FROM ha2_onboarding_sessions
+       WHERE user_id = $1
+       ORDER BY updated_at DESC
+       LIMIT 1`,
+      [user.id],
+    );
+    const row = session.rows[0] as { messages?: unknown; profile?: unknown } | undefined;
+    const portrait = composePersonalityPortrait(
+      Array.isArray(row?.messages) ? (row.messages as PortraitMessage[]) : [],
+      row?.profile && typeof row.profile === "object" ? (row.profile as PortraitSummary) : null,
+    );
+    if (portrait) {
+      const profile =
+        user.profile && typeof user.profile === "object" && !Array.isArray(user.profile)
+          ? { ...(user.profile as Record<string, unknown>), personalityPortrait: portrait }
+          : { personalityPortrait: portrait };
+      user.profile = profile;
+      await pool.query(
+        `UPDATE ha2_users
+         SET profile = COALESCE(profile, '{}'::jsonb) || jsonb_build_object('personalityPortrait', $2::text),
+             updated_at = NOW()
+         WHERE id = $1`,
+        [user.id, portrait],
+      );
     }
 
     return NextResponse.json({ user });

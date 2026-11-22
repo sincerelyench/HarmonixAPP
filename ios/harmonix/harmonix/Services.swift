@@ -1242,6 +1242,11 @@ final class VerifyService {
         return try await api.send(req)
     }
 
+    func getCatalog() async throws -> AuthenticityCatalogResponse {
+        let req = try api.makeRequest(path: "verify/catalog", method: "GET")
+        return try await api.send(req)
+    }
+
     func uploadDocument(docType: String, fileURL: URL, mimeType: String, fileName: String) async throws -> VerifyUploadResponse {
         let encoded = docType.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? docType
         return try await api.uploadFile(

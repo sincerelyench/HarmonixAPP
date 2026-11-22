@@ -106,8 +106,9 @@ class Settings(BaseSettings):
     admin_review_key: str = Field(
         default="change-me", validation_alias=_env_alias("admin_review_key", "ADMIN_REVIEW_KEY")
     )
-    # When true, verification documents are auto-approved on upload (no manual review).
-    # Auto-approve is also implicitly on in development so the demo flow can resolve to 已通过.
+    # When true, verification documents are auto-approved on upload.
+    # Leave this off unless a real reviewer path is intentionally bypassed.
+    # Development no longer implies 已通过 — 我的 only shows 未提交 / 已提交待审.
     verification_auto_approve: bool = Field(
         default=False,
         validation_alias=_env_alias("verification_auto_approve", "VERIFICATION_AUTO_APPROVE"),

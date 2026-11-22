@@ -6,6 +6,11 @@
   <input class="input" placeholder="email@example.com" value="{{email}}" bindinput="onEmail" />
   <text class="label">密码（至少 6 位）</text>
   <input class="input" password value="{{password}}" bindinput="onPwd" />
+  <text class="label">常住城市</text>
+  <picker mode="selector" range="{{cities}}" value="{{cityIndex}}" bindchange="onCityPick">
+    <view class="input">{{cities[cityIndex]}}</view>
+  </picker>
+  <input wx:if="{{cityOther}}" class="input" placeholder="填写你的常住城市" value="{{customCity}}" bindinput="onCustomCity" />
 
   <view class="consent-row" bindtap="onToggleAgree">
     <view class="check {{agreed ? 'check--on' : ''}}">{{agreed ? '✓' : ''}}</view>

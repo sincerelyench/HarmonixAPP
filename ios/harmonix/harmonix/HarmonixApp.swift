@@ -75,9 +75,92 @@ struct RootView: View {
             Text(localizedErrorMessage(store.errorMessage))
         }
         .hxToast($store.toast)
+        .sheet(isPresented: cityGatePresented) {
+            CityConfirmSheet(store: store)
+                .interactiveDismissDisabled()
+        }
     }
 
-    private func localizedErrorMessage(_ message: String?) -> String {
+    private var cityGatePresented: Binding<Bool> {
+        Binding(
+            get: {
+                store.isBootstrapped
+                    && store.rootRoute != .intro
+                    && store.rootRoute != .loading
+                    && !store.cityConfirmedThisLaunch
+            },
+            set: { _ in }
+        )
+    }
+}
+
+private struct CityConfirmSheet: View {
+    @Bindable var store: AppStore
+    @State private var cityChoice = ""
+    @State private var customCity = ""
+    @State private var saving = false
+
+    private let cityOptions = [
+        "北京", "上海", "广州", "深圳", "杭州", "成都", "南京", "武汉", "西安", "重庆",
+        "天津", "苏州", "长沙", "郑州", "青岛", "厦门", "合肥", "福州", "济南", "大连", "其他",
+    ]
+
+    private var resolvedCity: String {
+        let raw = cityChoice == "其他" ? customCity : cityChoice
+        let city = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: " ", with: "")
+        if city.isEmpty || city == "其他" { return "" }
+        return String(city.prefix(20))
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("每次登录都要确认常住城市。同城排序会用到它，不会因此改匹配分数或关系状态。")
+                    .font(.subheadline)
+                    .foregroundStyle(HXColor.textSecondary)
+                Picker("常住城市", selection: $cityChoice) {
+                    Text("请选择").tag("")
+                    ForEach(cityOptions, id: \.self) { city in
+                        Text(city).tag(city)
+                    }
+                }
+                .pickerStyle(.menu)
+                if cityChoice == "其他" {
+                    TextField("填写常住城市", text: $customCity)
+                        .textFieldStyle(.roundedBorder)
+                }
+                Button {
+                    saving = true
+                    Task {
+                        await store.confirmCity(resolvedCity)
+                        saving = false
+                    }
+                } label: {
+                    Text(saving ? "正在保存" : "确认")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(HXPrimaryButtonStyle())
+                .disabled(resolvedCity.isEmpty || saving)
+                Spacer()
+            }
+            .padding(20)
+            .navigationTitle("确认常住城市")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium])
+        .onAppear {
+            let saved = store.knownLocation ?? ""
+            if cityOptions.contains(saved) {
+                cityChoice = saved
+            } else if !saved.isEmpty {
+                cityChoice = "其他"
+                customCity = saved
+            }
+        }
+    }
+}
+
+private func localizedErrorMessage(_ message: String?) -> String {
         let raw = message ?? ""
         let lower = raw.lowercased()
         if raw.contains("ASR_UNAVAILABLE") {
@@ -101,5 +184,4 @@ struct RootView: View {
             }
         }
         return raw
-    }
 }

@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from minio import Minio
 from minio.error import S3Error
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -20,9 +20,28 @@ logger = logging.getLogger(__name__)
 settings = get_settings()
 
 # Doc types stored in the private COS bucket (when configured).
-_PRIVATE_DOC_TYPES = frozenset({"id_card", "degree", "salary", "video"})
+_PRIVATE_DOC_TYPES = frozenset({
+    "id_card",
+    "id_face",
+    "degree",
+    "salary",
+    "video",
+    "photo_liveness",
+    "work_wecom",
+    "work_badge",
+    "work_social_security",
+    "property_certificate",
+    "appearance",
+    "vehicle_license",
+    "education_chsi",
+    "education_chsi_code",
+    "marriage",
+    "income_tax_record",
+    "income_tax_detail",
+})
 # Public-facing materials (avatars + profile photos) stay on the default bucket / CDN.
 _PUBLIC_DOC_TYPES = frozenset({"photo"})
+PHOTO_MAX = 15
 
 _COS_REF_PREFIX = "cos://"
 
@@ -156,6 +175,19 @@ class VerificationService:
         if user is None:
             raise ValueError("User not found")
 
+        if doc_type == "photo":
+            existing_photos = await db.scalar(
+                select(func.count())
+                .select_from(UserDocument)
+                .where(
+                    UserDocument.user_id == user_id,
+                    UserDocument.doc_type == "photo",
+                    UserDocument.status != "rejected",
+                )
+            )
+            if int(existing_photos or 0) >= PHOTO_MAX:
+                raise ValueError(f"照片最多 {PHOTO_MAX} 张")
+
         object_name = f"{user_id}/{doc_type}/{uuid4().hex}-{filename}"
         file_url = await self._upload_object(
             object_name=object_name,
@@ -186,7 +218,8 @@ class VerificationService:
 
     @staticmethod
     def _auto_approve_enabled() -> bool:
-        return settings.verification_auto_approve or settings.app_env == "development"
+        # Explicit opt-in only. Development used to mark uploads 已通过 with no reviewer.
+        return bool(settings.verification_auto_approve)
 
     async def upload_avatar(
         self,

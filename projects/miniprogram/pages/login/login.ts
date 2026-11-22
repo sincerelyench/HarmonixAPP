@@ -4,11 +4,16 @@ import { hasCompletedOnboarding } from '../../utils/aiTab'
 import { HA2_DEMO_LOGIN, HA2_DEMO_PASSWORD } from '../../config'
 import { toast } from '../../utils/toast'
 import { isPrivacyAccepted, setPrivacyAccepted } from '../../utils/legalContent'
+import { CITY_OPTIONS, CITY_OTHER, normalizeCityName } from '../../utils/city'
 
 Page({
   data: {
     login: '',
     password: '',
+    cities: [...CITY_OPTIONS, CITY_OTHER],
+    cityIndex: 0,
+    cityOther: false,
+    customCity: '',
     showPwd: false,
     loading: false,
     error: '',
@@ -29,6 +34,21 @@ Page({
 
   onPwdInput(e: { detail: { value: string } }) {
     this.setData({ password: e.detail.value })
+  },
+
+  onCityPick(e: { detail: { value: string } }) {
+    const index = Number(e.detail.value)
+    const name = this.data.cities[index] || ''
+    this.setData({ cityIndex: index, cityOther: name === CITY_OTHER, customCity: name === CITY_OTHER ? this.data.customCity : '' })
+  },
+
+  onCustomCity(e: { detail: { value: string } }) {
+    this.setData({ customCity: e.detail.value })
+  },
+
+  _cityName() {
+    const picked = this.data.cities[this.data.cityIndex] || ''
+    return normalizeCityName(picked === CITY_OTHER ? this.data.customCity : picked)
   },
 
   onToggleAgree() {
@@ -60,13 +80,18 @@ Page({
     }
     const loginName = this.data.login.trim()
     const password = this.data.password
+    const city = this._cityName()
     if (!loginName || !password) {
       this.setData({ error: '请填写登录名和密码' })
       return
     }
+    if (!city) {
+      this.setData({ error: '请选择常住城市' })
+      return
+    }
     this.setData({ loading: true, error: '' })
     try {
-      const res = await login(loginName, password)
+      const res = await login(loginName, password, city)
       if (!res.session?.user || !res.token) {
         this.setData({ error: '登录失败：服务未返回会话令牌，请确认后端已部署最新 auth' })
         return

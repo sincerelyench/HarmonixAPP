@@ -2,11 +2,16 @@ import { register } from '../../api/auth'
 import { store } from '../../store/store'
 import { toast } from '../../utils/toast'
 import { setPrivacyAccepted } from '../../utils/legalContent'
+import { CITY_OPTIONS, CITY_OTHER, normalizeCityName } from '../../utils/city'
 
 Page({
   data: {
     email: '',
     password: '',
+    cities: [...CITY_OPTIONS, CITY_OTHER],
+    cityIndex: 0,
+    cityOther: false,
+    customCity: '',
     loading: false,
     error: '',
     agreed: false,
@@ -17,6 +22,16 @@ Page({
   },
   onPwd(e: { detail: { value: string } }) {
     this.setData({ password: e.detail.value })
+  },
+
+  onCityPick(e: { detail: { value: string } }) {
+    const index = Number(e.detail.value)
+    const name = this.data.cities[index] || ''
+    this.setData({ cityIndex: index, cityOther: name === CITY_OTHER })
+  },
+
+  onCustomCity(e: { detail: { value: string } }) {
+    this.setData({ customCity: e.detail.value })
   },
 
   onToggleAgree() {
@@ -39,8 +54,14 @@ Page({
     }
     const email = this.data.email.trim().toLowerCase()
     const password = this.data.password
+    const picked = this.data.cities[this.data.cityIndex] || ''
+    const city = normalizeCityName(picked === CITY_OTHER ? this.data.customCity : picked)
     if (!email || !password) {
       this.setData({ error: '请填写邮箱和密码' })
+      return
+    }
+    if (!city) {
+      this.setData({ error: '请选择常住城市' })
       return
     }
     if (password.length < 6) {
@@ -49,7 +70,7 @@ Page({
     }
     this.setData({ loading: true, error: '' })
     try {
-      const res = await register(email, password)
+      const res = await register(email, password, city)
       if (!res.session?.user || !res.token) {
         this.setData({ error: '注册成功但未返回令牌，请升级后端 auth' })
         return

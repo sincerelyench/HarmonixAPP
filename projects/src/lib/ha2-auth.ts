@@ -208,17 +208,36 @@ export async function ensureHa2UserPersisted(user: Ha2User): Promise<Ha2User> {
   return created;
 }
 
-export async function createHa2User(email: string, password: string): Promise<Ha2User> {
+export async function createHa2User(
+  email: string,
+  password: string,
+  city?: string | null,
+): Promise<Ha2User> {
   await ensureHa2Schema();
   const pool = getDbPool();
   const userId = randomUUID();
+  const profile = city ? { city } : {};
   const result = await pool.query(
-    `INSERT INTO ha2_users (id, email, password_hash)
-     VALUES ($1, $2, $3)
+    `INSERT INTO ha2_users (id, email, password_hash, profile)
+     VALUES ($1, $2, $3, $4::jsonb)
      RETURNING id, email, nickname, age, gender, profile`,
-    [userId, email.trim().toLowerCase(), hashPassword(password)],
+    [userId, email.trim().toLowerCase(), hashPassword(password), JSON.stringify(profile)],
   );
   return normalizeUser(result.rows[0]);
+}
+
+export async function saveHa2City(userId: string, city: string): Promise<Ha2User | null> {
+  await ensureHa2Schema();
+  const pool = getDbPool();
+  const result = await pool.query(
+    `UPDATE ha2_users
+     SET profile = COALESCE(profile, '{}'::jsonb) || jsonb_build_object('city', $2::text),
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING id, email, nickname, age, gender, profile`,
+    [userId, city],
+  );
+  return result.rows[0] ? normalizeUser(result.rows[0]) : null;
 }
 
 export async function verifyHa2User(identifier: string, password: string): Promise<Ha2User | null> {

@@ -1,4 +1,16 @@
 <view class="page-root">
+  <view wx:if="{{showCityGate}}" class="city-gate" catchtap="">
+    <view class="city-gate-card">
+      <text class="city-gate-title">确认常住城市</text>
+      <text class="city-gate-sub">每次登录都要确认。同城排序用这个城市，不会因此改匹配分数或关系状态。</text>
+      <picker mode="selector" range="{{cities}}" value="{{cityIndex}}" bindchange="onCityGatePick">
+        <view class="city-gate-pick">{{cityPicked ? cities[cityIndex] : '请选择常住城市'}}</view>
+      </picker>
+      <input wx:if="{{cityOther}}" class="city-gate-pick" placeholder="填写常住城市" value="{{customCity}}" bindinput="onCityGateInput" />
+      <view class="city-gate-btn" bindtap="onCityGateSave">确认</view>
+    </view>
+  </view>
+
 
   <!-- Main AI Tab surface -->
   <view class="main-bg" wx:if="{{!voiceOpen}}">

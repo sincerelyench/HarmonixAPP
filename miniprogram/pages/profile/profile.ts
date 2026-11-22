@@ -1,12 +1,12 @@
 // pages/profile/profile.ts
 import { store } from '../../store/store'
-import { getUser } from '../../api/user'
+import { getUser, patchUser } from '../../api/user'
 import type { UserProfile, UserTraitItem } from '../../api/user'
 import { apiRequest } from '../../api/client'
 import { logger } from '../../utils/logger'
 import { getDisplayName, formatTraitKey } from '../../utils/format'
 import { showError, showSuccess } from '../../utils/toast'
-
+import { CITY_OPTIONS, CITY_OTHER, normalizeCityName } from '../../utils/city'
 interface VerifyDoc { doc_type: string; status: string; reviewer_note?: string | null }
 
 interface TraitBar { label: string; value: number }
@@ -87,12 +87,16 @@ Page({
     userId: 101,
     displayName: '',
     age: 28,
-    location: '上海, 中国',
+    location: '',
     onboardingStage: '',
     traitBars: [] as TraitBar[],
     personalityTags: [] as PersonalityTag[],
     textTags: [] as string[],
     aiPortraitText: '',
+    cities: CITY_OPTIONS,
+    cityIndex: 0,
+    cityOther: false,
+    customCity: '',
     selectedGoal: 0,
     goals: RELATIONSHIP_GOALS,
     docEntries: [] as DocEntry[],
@@ -132,9 +136,10 @@ Page({
         const traitBars = buildTraitBars(traits)
         const personalityTags = buildPersonalityTags(traits)
         const textTags = buildTextTags(traits)
-        const aiPortraitText = textTags.length > 0
-          ? `基于你的性格特质分析，你展现出${textTags.slice(0, 3).join('、')}等特点。`
-          : '完成档案建立后，将为你生成个性化的性格画像。'
+        const aiPortraitText = profile.personality_portrait
+          || '建档对话里还没有足够的原话。你开口之后，这里会按你已经说过的内容写成人格画像，而不是只放标签。'
+        const savedCity = profile.location || ''
+        const known = CITY_OPTIONS.indexOf(savedCity)
 
         const docs = verifyData.documents ?? []
         const docEntries = buildDocEntries(docs)
@@ -145,12 +150,15 @@ Page({
           loading: false,
           displayName: profile.nickname || this.data.displayName,
           age: profile.age ?? 28,
-          location: profile.location ?? '上海, 中国',
+          location: profile.location || '未填写',
           onboardingStage: profile.onboarding_stage,
           traitBars,
           personalityTags,
           textTags,
           aiPortraitText,
+          cityIndex: known >= 0 ? known : CITY_OPTIONS.indexOf(CITY_OTHER),
+          cityOther: known < 0 && !!savedCity,
+          customCity: known < 0 ? savedCity : '',
           docEntries,
           approvedCount,
           pendingCount,
@@ -173,6 +181,28 @@ Page({
     showSuccess(`已选择：${goalText}`)
     // TODO: persist goal to backend when PATCH /user/me gains a relationship_goal field.
     logger.info('profile', `goal selected: ${goalText}`)
+  },
+
+  onCityPick(e: { detail: { value: string | number } }) {
+    const index = Number(e.detail.value)
+    const name = CITY_OPTIONS[index] || ''
+    this.setData({ cityIndex: index, cityOther: name === CITY_OTHER })
+  },
+
+  onCustomCity(e: { detail: { value: string } }) {
+    this.setData({ customCity: e.detail.value })
+  },
+
+  onSaveCity() {
+    const picked = CITY_OPTIONS[this.data.cityIndex] || ''
+    const city = normalizeCityName(picked === CITY_OTHER ? this.data.customCity : picked)
+    if (!city) {
+      showError('请选择常住城市')
+      return
+    }
+    patchUser({ location: city })
+      .then(() => showSuccess('常住城市已保存'))
+      .catch((err) => showError((err as Error).message || '城市没有保存'))
   },
 
   onVerifyTap() {

@@ -6,6 +6,8 @@ import { Eye, EyeOff, Mail, Lock, Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
 import { getPostLoginRoute } from "@/lib/onboarding-status";
+import { normalizeCityName } from "@/lib/city";
+import { CityField, selectedCityName } from "@/components/city-field";
 import Link from "next/link";
 
 export default function RegisterPage() {
@@ -15,6 +17,8 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [city, setCity] = useState("");
+  const [customCity, setCustomCity] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -29,8 +33,13 @@ export default function RegisterPage() {
     e.preventDefault();
     setError("");
 
+    const cityName = normalizeCityName(selectedCityName(city, customCity));
     if (!email.trim() || !password || !confirmPassword) {
       setError("请填写所有字段");
+      return;
+    }
+    if (!cityName) {
+      setError("请选择常住城市");
       return;
     }
 
@@ -53,6 +62,7 @@ export default function RegisterPage() {
         body: JSON.stringify({
           email: email.trim(),
           password,
+          city: cityName,
         }),
       });
       const data = (await res.json()) as { error?: string; session?: unknown };
@@ -147,6 +157,8 @@ export default function RegisterPage() {
               />
             </div>
           </div>
+
+          <CityField city={city} customCity={customCity} onCity={setCity} onCustomCity={setCustomCity} />
 
           {/* Error */}
           {error && (

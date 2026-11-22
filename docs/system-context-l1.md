@@ -35,7 +35,7 @@ Purpose: ultra-compact context for agents before coding.
   - 理想对象 (mode key `ideal_girlfriend`): chip/page/prompt follow `users.gender` — male→理想女友, female→理想男友, unknown/other→理想对象
     - **初始人设血缘**：必须来自档案 `ideal_partner_profile`（可补描述/照片）；禁止无关模板人设；no match scoring
     - **v1 根据照片**：上传照片 → COS/MinIO 公开 URL 存 `photo_url` → UI 作虚拟人头像 + system prompt 注明外貌参考（非真人/非换脸视频）；SSE 对话复用 `/ideal-girlfriend/chat`
-  - iOS AI Tab：无右上角「通话」全屏入口；composer = 输入 + 麦 + 发送；没有陪聊/倾听切换。ha2 web 与 ha2 小程序点麦克风进入沉浸式连续对话，不留在一次性录音。
+  - iOS AI Tab：无右上角「通话」全屏入口；composer = 输入 + 麦 + 发送；没有陪聊/倾听切换。ha2 web 与 ha2 小程序点麦克风进入沉浸式连续对话，不留在一次性录音。ha2 web 专属 AI 的文字在页面底部输入框直接打字发送，不要再弹出第二层输入框。
   - **开麦策略**：进入页面不自动开麦。点麦克风才进入沉浸式。语音一律是陪聊：安静约 0.4 秒就接话并提问，回复时可以打断，然后继续听。ha2 web 在第一句生成后就开始出声，不等整段回复和整段 TTS。不提供「倾听」（一直听到「我说完了」才回应），界面没有模式切换。Onboarding 对话页同样是沉浸式连续会话；建档里的「我说完了 · 生成画像」仍是生成画像，不是倾听模式。
   - Web/miniprogram: ASR（或 WechatSI）+ chat；iOS AI Tab inline：优先 SAUC 流式 ASR（边说边出字进用户气泡），失败再回退文件 ASR；说完一轮立刻走陪伴或建档回复
   - ha2 mini (`projects/miniprogram`) + root mini (`miniprogram/`): WechatSI 短 chunk 渐进字幕进用户气泡；用已授权真实 AppID

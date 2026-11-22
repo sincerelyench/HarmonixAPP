@@ -74,7 +74,6 @@ pnpm start   # 或 coze start
 │   │   ├── voice-input.tsx                         # 麦克风录制 + ASR + 波形
 │   │   ├── message-list.tsx                        # 聊天气泡
 │   │   ├── privacy-badge.tsx                       # 隐私浮签（带眼睛图标）
-│   │   ├── text-input-dialog.tsx                   # 文字输入兜底
 │   │   ├── steps/
 │   │   │   ├── welcome-step.tsx                    # 步骤 1：AI 欢迎
 │   │   │   ├── basic-info-step.tsx                 # 步骤 2：基础信息

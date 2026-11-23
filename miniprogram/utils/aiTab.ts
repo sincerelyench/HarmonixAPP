@@ -270,3 +270,9 @@ export function archiveExtractButtonLabel(
   const total = detail?.total ?? ARCHIVE_PROBES.length
   return `再聊几轮后可生成画像（细节 ${done}/${total}）`
 }
+
+/** Shown when 陪伴 has no saved turns yet. Invites stories; does not send the user back to 完善档案. */
+export const COMPANION_OPENING =
+  '档案先记下了。接下来在陪伴里，我会一直了解你。你讲得越多，我的回应就越贴你。日常想说的时候，就在这里讲你的故事、一段感情，或者以前的经历。你想从哪一件讲起？'
+
+export const LAND_COMPANION_KEY = 'hx_land_companion'

@@ -4,6 +4,7 @@ import { getUser } from '../../api/user'
 import type { UserTraitItem } from '../../api/user'
 import { showSuccess } from '../../utils/toast'
 import { logger } from '../../utils/logger'
+import { LAND_COMPANION_KEY } from '../../utils/aiTab'
 
 // ── Enum value → Chinese label ────────────────────────────────────────────────
 const ENUM_ZH: Record<string, string> = {
@@ -229,7 +230,8 @@ Page({
         // Non-fatal
       }
       showSuccess('档案已确认 ✨')
-      wx.switchTab({ url: '/pages/matches/matches' })
+      wx.setStorageSync(LAND_COMPANION_KEY, '1')
+      wx.switchTab({ url: '/pages/discover/discover' })
     })()
   },
 

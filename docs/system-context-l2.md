@@ -106,7 +106,7 @@ Purpose: compact but actionable architecture and implementation notes for agents
   4. `OnboardingReview` — 3 个叙事章节：我理解的你 / 你期待怎样的关系 / 接下来可以做什么
      - 底层对齐档案三支柱：自我画像 / 理想对象画像 / 婚恋优先级（另存 growth_plan 供提升计划）
      - 用户可选择“基本准确”直接确认，或进入“我要修改”后编辑/删除标签
-     - "确认并查看合拍对象 →" → `Matches`
+     - Web review confirm still continues toward matches. Root miniprogram uses「确认，去陪伴里继续聊」and opens 专属AI 陪伴.
 
 - **Welcome page is deleted** (was used before P3). `/welcome` route now redirects to `/intro`.
 
@@ -253,7 +253,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 
 - User may explicitly request mini program work (overrides default “ignore miniprogram”).
 - Native Harmonix mini program lives under `miniprogram/` (TypeScript, custom tab bar). ha2 port: `projects/miniprogram/`.
-- AI Tab three modes + 倾听/陪聊 voice overlays are on `pages/discover/` (see `docs/miniprogram-ai-tab.md`).
+- AI Tab three modes + companion voice are on `pages/discover/` (see `docs/miniprogram-ai-tab.md`). After onboarding review confirm, root mini opens 专属AI 陪伴 (`hx_land_companion`), resumes the latest companion thread or shows the story invitation, and does not return to 完善档案 just because the archive transcript still exists. The virtual-partner editor stays a short card above that chat. Login after intro shows the city picker and writes `users.location`.
 - API base (`miniprogram/config.ts`): **develop 默认** `http://127.0.0.1:8000/ha/api/v1`；trial/release 用东京 CVM `http://8.216.53.29/ha/api/v1`。可用 `wx.setStorageSync('harmonix_api_base', ...)` 覆盖。DevTools 须「不校验合法域名」。历史域名 `https://yqchen.blog` 若 ICP 未备案会被拦截。
 - Login identity: do not `store.reset()` / `clearStorageSync` on launch. Reuse the JWT. Without `WECHAT_*`, `POST /auth/wx_login` treats `code` as `users.openid` (`identity_mode=dev_openid`) — a new code is a new user, so the client stores `harmonix_stable_openid` and resends it. `identity_mode=wechat` uses jscode2session and must not reuse the js code. Seeded demo codes `101`–`115` still hit the same row.
 - Open `miniprogram/` (root Harmonix) or `projects/` (ha2) in DevTools; public `appid` is `touristappid`, real AppID goes in `project.private.config.json` (do not use invalid `__LOCAL_WECHAT_APPID__`).

@@ -54,6 +54,8 @@ import {
   isArchiveComplete,
   isIdealGirlfriendProfileReady,
   visibleAiTopTabs,
+  COMPANION_OPENING,
+  LAND_COMPANION_KEY,
   type AITabMode,
 } from '../../utils/aiTab'
 import { offerFromGrowthText, type PlanOffer } from '../../utils/planOffer'
@@ -305,14 +307,43 @@ Page({
     }
     tabBar?.init?.(0)
     tabBar?.setHeartbeat?.(store.get('hasHeartbeat'))
+    const chips = modeChipsFor(this.data.viewerGender)
+    if (chips.length !== (this.data.modeChips || []).length) {
+      this.setData({ modeChips: chips })
+    }
+    if (this._pullLandFlag()) {
+      this._didApplyDefault = true
+      this.setData({ aiMode: 'companion' })
+      void this._loadModeSurface('companion')
+      return
+    }
     // Refresh archive completeness after extract / review return
     if (this._didApplyDefault && !this.data.voiceOpen) {
       void this._refreshArchiveGate()
     }
   },
 
+  _openedCompanion: false,
+
+  /** One-shot. Later reads stay true so bootstrap does not send the user back to 完善档案. */
+  _pullLandFlag(): boolean {
+    try {
+      if (wx.getStorageSync(LAND_COMPANION_KEY) !== '1') return false
+      wx.removeStorageSync(LAND_COMPANION_KEY)
+      this._openedCompanion = true
+      return true
+    } catch {
+      return false
+    }
+  },
+
   async ensureCityThisLaunch() {
     if (isCityConfirmedThisLaunch() || this.data.showCityGate) return
+    if (!isPrivacyAccepted() || !wx.getStorageSync(INTRO_STORAGE_KEY)) return
+    const app = getApp<IAppOption>()
+    if (typeof app.waitForLogin === 'function') {
+      try { await app.waitForLogin() } catch { /* still try below */ }
+    }
     const userId = store.get('currentUserId')
     if (!userId) return
     try {
@@ -426,9 +457,11 @@ Page({
       const complete = isArchiveComplete(user.onboarding_stage)
       const gender = user.gender ?? null
       const copy = idealPartnerCopy(gender)
-      let mode = this._didApplyDefault
-        ? (this.data.aiMode as AITabMode)
-        : defaultAITabMode(complete)
+      let mode = this._openedCompanion || this._pullLandFlag()
+        ? 'companion'
+        : this._didApplyDefault
+          ? (this.data.aiMode as AITabMode)
+          : defaultAITabMode(complete)
       if (mode === 'plan' && !readStoredPlanOffer()) mode = defaultAITabMode(complete)
       this._didApplyDefault = true
       this.setData({
@@ -471,6 +504,42 @@ Page({
       })
   },
 
+  async _loadCompanionThread() {
+    const opening: ChatMessage = { id: 0, from: 'ai', text: COMPANION_OPENING, streaming: false }
+    try {
+      const list = await listCompanionSessions()
+      const latest = list[0]
+      if (!latest) {
+        this.setData({
+          sessions: [],
+          sessionsLoaded: true,
+          chatSessionId: null,
+          chatMessages: [opening],
+        })
+        return
+      }
+      const data = await getCompanionSession(latest.session_id)
+      const msgs: ChatMessage[] = (data.history || []).map((h, i) => ({
+        id: i,
+        from: h.role === 'assistant' ? 'ai' : 'user',
+        text: h.content,
+        streaming: false,
+      }))
+      this.setData({
+        sessions: list,
+        sessionsLoaded: true,
+        chatSessionId: latest.session_id,
+        chatMessages: msgs.length > 0 ? msgs : [opening],
+      })
+      this._scrollToBottom()
+    } catch {
+      this.setData({
+        sessionsLoaded: true,
+        chatMessages: [opening],
+      })
+    }
+  },
+
   async _loadModeSurface(mode: AITabMode) {
     this._streamAbortId++
     this._chatCancel?.()
@@ -502,12 +571,7 @@ Page({
 
     if (mode === 'companion') {
       this._loadTopics()
-      try {
-        const list = await listCompanionSessions()
-        this.setData({ sessions: list, sessionsLoaded: true })
-      } catch {
-        this.setData({ sessionsLoaded: true })
-      }
+      await this._loadCompanionThread()
       return
     }
 

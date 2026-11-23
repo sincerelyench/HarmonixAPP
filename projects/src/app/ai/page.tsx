@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { AiBotStrip } from "@/components/ai-bot-strip";
 import { ImmersiveVoice } from "@/components/immersive-voice";
 import { BottomNav } from "@/components/bottom-nav";
 import { useAuth } from "@/lib/auth-context";
@@ -14,7 +15,8 @@ import {
   MODE_SYSTEM_PROMPTS,
   OPENING_MESSAGES,
   PLAN_PAGE_TITLE,
-  aiTabLabel,
+  aiBotSubtitle,
+  aiBotTitle,
   archiveDepthFromMessages,
   archiveOpeningMessage,
   archiveTopicLabel,
@@ -32,6 +34,7 @@ import {
   isArchiveCompleteFromProfile,
   isIdealGirlfriendProfileReady,
   mergeIdealGfTagPool,
+  visibleAiBots,
   type AITabMode,
   type LocalIdealGfProfile,
 } from "@/lib/ai-tab";
@@ -42,7 +45,6 @@ import {
   offerFromRejectionReason,
   readPlanOffer,
   readRejectionNotices,
-  visibleAiTopTabs,
   type PlanOffer,
 } from "@/lib/plan-offer";
 import { Sparkles, Loader2, Mic, Send } from "lucide-react";
@@ -89,6 +91,9 @@ export default function AITabPage() {
     companion: [{ role: "assistant", content: OPENING_MESSAGES.companion }],
     plan: [{ role: "assistant", content: OPENING_MESSAGES.plan }],
     ideal_girlfriend: [{ role: "assistant", content: OPENING_MESSAGES.ideal_girlfriend }],
+    dating_steward: [{ role: "assistant", content: OPENING_MESSAGES.dating_steward }],
+    message_coach: [{ role: "assistant", content: OPENING_MESSAGES.message_coach }],
+    emotion_care: [{ role: "assistant", content: OPENING_MESSAGES.emotion_care }],
   });
   const [planOffer, setPlanOffer] = useState<PlanOffer | null>(null);
   const planOfferRef = useRef<PlanOffer | null>(null);
@@ -250,6 +255,22 @@ export default function AITabPage() {
   }, [user, archiveComplete, didDefault, historyReady]);
 
   useEffect(() => {
+    if (!user || !didDefault) return;
+    const showIdeal =
+      deriveSuggestionsFromLocalProfile(
+        (user.profile as Record<string, unknown> | null | undefined) ?? null,
+      ).has_portrait || idealReady;
+    const visible = visibleAiBots({
+      archiveComplete,
+      planVisible: Boolean(planOfferRef.current),
+      idealReady: showIdeal,
+    });
+    if (visible.some((bot) => bot.id === aiMode)) return;
+    const fallback = defaultAITabMode(archiveComplete);
+    setAiMode(visible.some((bot) => bot.id === fallback) ? fallback : "archive");
+  }, [user, archiveComplete, didDefault, aiMode, idealReady, planOffer]);
+
+  useEffect(() => {
     if (!user || !historyReady || !allowPersistRef.current) return;
     const timer = window.setTimeout(() => {
       const threads: Record<string, { role: string; content: string }[]> = {};
@@ -294,6 +315,9 @@ export default function AITabPage() {
       ...messagesByModeRef.current.archive,
       ...messagesByModeRef.current.companion,
       ...messagesByModeRef.current.ideal_girlfriend,
+      ...messagesByModeRef.current.dating_steward,
+      ...messagesByModeRef.current.message_coach,
+      ...messagesByModeRef.current.emotion_care,
     ]);
     const fromNotice = readRejectionNotices(profile)
       .map((notice) => offerFromRejectionReason(notice.reason))
@@ -438,7 +462,14 @@ export default function AITabPage() {
       opts?: { reuseVoiceBubble?: boolean; spoken?: boolean },
     ) => {
       if (!text.trim() || loading) return;
-      if (mode === "archive" || mode === "companion" || mode === "ideal_girlfriend") {
+      if (
+        mode === "archive" ||
+        mode === "companion" ||
+        mode === "ideal_girlfriend" ||
+        mode === "dating_steward" ||
+        mode === "message_coach" ||
+        mode === "emotion_care"
+      ) {
         const offer = offerFromGrowthText(text);
         if (offer) rememberOffer(offer);
       }
@@ -669,10 +700,20 @@ export default function AITabPage() {
       : [];
 
   const idealCopy = idealPartnerCopy(user.gender);
-
-  const inCompanion = aiMode === "companion" || aiMode === "ideal_girlfriend";
-  const headerTitle =
-    aiMode === "archive" ? "完善档案" : aiMode === "plan" ? "提升计划" : "助手陪伴";
+  const showIdealBot =
+    portraitSuggestion.has_portrait ||
+    idealReady ||
+    isIdealGirlfriendProfileReady({
+      description: idealDescription,
+      personality_tags: idealTags,
+      personality_text: idealPersonalityText,
+    });
+  const headerTitle = aiBotTitle(aiMode, user.gender);
+  const headerSub =
+    aiMode === "plan"
+      ? PLAN_PAGE_TITLE
+      : aiBotSubtitle(aiMode, user.gender) ||
+        (aiMode === "archive" ? "围绕六个方面慢慢了解你" : "专属助手");
 
   return (
     <div
@@ -692,68 +733,21 @@ export default function AITabPage() {
           <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
             <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
           </div>
-          <div>
-            <h1 className="text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
-            <p className="text-[11px] text-[#9C95A8]">
-              {aiMode === "plan"
-                ? PLAN_PAGE_TITLE
-                : aiMode === "archive"
-                  ? "围绕六个方面慢慢了解你"
-                  : aiMode === "ideal_girlfriend"
-                    ? `${idealCopy.companionLabel}陪伴`
-                    : "AI 陪伴"}
-            </p>
+          <div className="min-w-0">
+            <h1 className="truncate text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
+            <p className="truncate text-[11px] text-[#9C95A8]">{headerSub}</p>
           </div>
         </div>
       </header>
 
-      {/* Mode switcher */}
-      <div className="shrink-0 px-5 pb-3">
-        <div className="flex flex-wrap rounded-full bg-white/5 p-1 gap-0.5">
-          {visibleAiTopTabs(Boolean(planOffer)).map((mode) => {
-            const selected = mode === "companion" ? inCompanion : aiMode === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => {
-                  if (mode === "companion" && inCompanion) return;
-                  switchMode(mode);
-                }}
-                className={`min-w-[28%] flex-1 rounded-full py-2 text-xs font-medium transition ${
-                  selected ? "bg-[#F5C9A8] text-[#0E0B1A]" : "text-[#9C95A8]"
-                }`}
-              >
-                {aiTabLabel(mode, user.gender)}
-              </button>
-            );
-          })}
-        </div>
-        {inCompanion && (
-          <div className="mt-2 flex gap-2">
-            <button
-              type="button"
-              onClick={() => switchMode("companion")}
-              className={`flex-1 rounded-full py-1.5 text-xs font-medium ${
-                aiMode === "companion" ? "bg-white/15 text-[#F2EDE5]" : "bg-white/5 text-[#9C95A8]"
-              }`}
-            >
-              AI 陪伴
-            </button>
-            <button
-              type="button"
-              onClick={() => switchMode("ideal_girlfriend")}
-              className={`flex-1 rounded-full py-1.5 text-xs font-medium ${
-                aiMode === "ideal_girlfriend"
-                  ? "bg-white/15 text-[#F2EDE5]"
-                  : "bg-white/5 text-[#9C95A8]"
-              }`}
-            >
-              {idealCopy.companionLabel}陪伴
-            </button>
-          </div>
-        )}
-      </div>
+      <AiBotStrip
+        gender={user.gender}
+        selected={aiMode}
+        onSelect={switchMode}
+        archiveComplete={archiveComplete}
+        planVisible={Boolean(planOffer)}
+        idealReady={showIdealBot}
+      />
 
       {aiMode === "archive" && (
         <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3">

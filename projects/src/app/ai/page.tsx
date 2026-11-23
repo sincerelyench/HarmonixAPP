@@ -712,17 +712,12 @@ export default function AITabPage() {
     >
       {surface === "hub" ? (
         <>
-          <header
-            className="relative z-10 flex shrink-0 items-center gap-3 px-5 pb-2"
+          <div
+            className="shrink-0"
             style={{
               paddingTop: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))",
             }}
-          >
-            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
-              <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
-            </div>
-            <p className="text-[11px] text-[#9C95A8]">合拍实验室 · AI</p>
-          </header>
+          />
           <AiBotHub
             gender={user.gender}
             nickname={user.nickname}
@@ -737,7 +732,7 @@ export default function AITabPage() {
       ) : (
         <>
       <header
-        className="relative z-10 flex shrink-0 items-center gap-2 px-3 pb-3"
+        className="relative z-10 flex shrink-0 items-center gap-2 px-4 pb-3"
         style={{ paddingTop: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))" }}
       >
         <button
@@ -749,12 +744,14 @@ export default function AITabPage() {
           <ChevronLeft className="h-5 w-5" />
         </button>
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
-            <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10">
+            <Sparkles className="h-4 w-4 text-[#F5C9A8]" />
           </div>
           <div className="min-w-0">
-            <h1 className="truncate text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
-            <p className="truncate text-[11px] text-[#9C95A8]">{headerSub}</p>
+            <h1 className="truncate font-serif text-base font-medium text-[--text-main]">
+              {headerTitle}
+            </h1>
+            <p className="truncate text-[11px] text-[--text-muted]">{headerSub}</p>
           </div>
         </div>
       </header>

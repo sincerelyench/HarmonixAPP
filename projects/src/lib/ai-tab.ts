@@ -1,6 +1,6 @@
 /** AI Tab mode helpers — canonical for ha2 web + mirrored by projects/miniprogram/utils/aiTab.ts.
  * Mode key `ideal_girlfriend` stays; UI/prompt copy follows viewer gender.
- * ha2 web AI Tab uses a Grokbot-style hub: one main bot + sub-bots (see AI_BOT_CATALOG).
+ * ha2 web AI Tab: bot-block hub (Grokbot layout only; ha2 visual tokens). See AI_BOT_CATALOG.
  */
 
 export type AITabMode =

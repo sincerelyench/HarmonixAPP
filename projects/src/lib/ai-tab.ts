@@ -1,117 +1,19 @@
 /** AI Tab mode helpers — canonical for ha2 web + mirrored by projects/miniprogram/utils/aiTab.ts.
  * Mode key `ideal_girlfriend` stays; UI/prompt copy follows viewer gender.
- * ha2 web AI Tab: bot-block hub (Grokbot layout only; ha2 visual tokens). See AI_BOT_CATALOG.
  */
 
-export type AITabMode =
-  | "archive"
-  | "companion"
-  | "plan"
-  | "ideal_girlfriend"
-  | "dating_steward"
-  | "message_coach"
-  | "emotion_care";
+export type AITabMode = "archive" | "companion" | "plan" | "ideal_girlfriend";
 
 export const AI_TAB_MODES: AITabMode[] = [
   "archive",
   "companion",
   "plan",
   "ideal_girlfriend",
-  "dating_steward",
-  "message_coach",
-  "emotion_care",
 ];
 
-/** Legacy top-tab list (miniprogram / older switchers). Web hub uses AI_BOT_CATALOG. */
+/** Top tabs. Virtual partner stays inside 陪伴, not its own tab. */
 export const AI_TOP_TABS: AITabMode[] = ["archive", "companion", "plan"];
 
-/** Bot hub entry — main bot is archive; others are sub-bots. */
-export type AiBotVisibility = "always" | "plan_offer";
-
-export type AiBotDef = {
-  id: AITabMode;
-  kind: "main" | "sub";
-  /** Static title; ideal_girlfriend title is resolved via idealPartnerCopy at render. */
-  title: string;
-  subtitle: string;
-  visibility: AiBotVisibility;
-};
-
-/**
- * Recommended ha2 web AI hub bots.
- * Implemented MVP: 恋爱管家 / 表达助手 / 情绪疏导.
- * Optional later (not shipped): 边界顾问、约会复盘.
- */
-export const AI_BOT_CATALOG: AiBotDef[] = [
-  {
-    id: "archive",
-    kind: "main",
-    title: "对你的了解",
-    subtitle: "建档、画像与持续理解你是谁",
-    visibility: "always",
-  },
-  {
-    id: "companion",
-    kind: "sub",
-    title: "陪聊",
-    subtitle: "日常心事、感情与经历，轻轻陪着聊",
-    visibility: "always",
-  },
-  {
-    id: "ideal_girlfriend",
-    kind: "sub",
-    title: "虚拟对象",
-    subtitle: "按理想画像演练相处与沟通",
-    visibility: "always",
-  },
-  {
-    id: "plan",
-    kind: "sub",
-    title: "吸引力提升",
-    subtitle: "围绕你说的短板或可练习的拒绝理由",
-    visibility: "plan_offer",
-  },
-  {
-    id: "dating_steward",
-    kind: "sub",
-    title: "恋爱管家",
-    subtitle: "约会节奏、见面准备与相处流程提醒",
-    visibility: "always",
-  },
-  {
-    id: "message_coach",
-    kind: "sub",
-    title: "表达助手",
-    subtitle: "起草消息、换个说法，不替你发",
-    visibility: "always",
-  },
-  {
-    id: "emotion_care",
-    kind: "sub",
-    title: "情绪疏导",
-    subtitle: "婚恋焦虑时先稳住情绪，再慢慢想",
-    visibility: "always",
-  },
-];
-
-export function visibleAiBots(planVisible: boolean): AiBotDef[] {
-  return AI_BOT_CATALOG.filter(
-    (bot) => bot.visibility === "always" || (bot.visibility === "plan_offer" && planVisible),
-  );
-}
-
-export function aiBotTitle(mode: AITabMode, gender?: string | null): string {
-  if (mode === "ideal_girlfriend") return idealPartnerCopy(gender).companionLabel;
-  const hit = AI_BOT_CATALOG.find((b) => b.id === mode);
-  return hit?.title ?? AI_TAB_LABELS[mode];
-}
-
-export function aiBotSubtitle(mode: AITabMode, gender?: string | null): string {
-  if (mode === "ideal_girlfriend") {
-    return `按理想画像，与「${idealPartnerCopy(gender).roleLabel}」演练相处`;
-  }
-  return AI_BOT_CATALOG.find((b) => b.id === mode)?.subtitle ?? "";
-}
 export type IdealPartnerRole = "girlfriend" | "boyfriend" | "partner";
 
 export function resolveIdealPartnerRole(
@@ -163,19 +65,17 @@ export function idealPartnerCopy(gender: string | null | undefined): {
 }
 
 export const AI_TAB_LABELS: Record<AITabMode, string> = {
-  archive: "对你的了解",
-  companion: "陪聊",
-  plan: "吸引力提升",
+  archive: "完善档案",
+  companion: "陪伴",
+  plan: "提升计划",
   ideal_girlfriend: "理想对象",
-  dating_steward: "恋爱管家",
-  message_coach: "表达助手",
-  emotion_care: "情绪疏导",
 };
 
 export function aiTabLabel(mode: AITabMode, gender?: string | null): string {
   if (mode === "ideal_girlfriend") return idealPartnerCopy(gender).chipLabel;
   return AI_TAB_LABELS[mode];
 }
+
 export const PLAN_PAGE_TITLE = "吸引力和关系提升计划";
 /** @deprecated Prefer idealPartnerCopy(gender).pageTitle */
 export const IDEAL_GF_PAGE_TITLE = "虚拟理想对象";
@@ -503,7 +403,7 @@ export function defaultAITabMode(archiveComplete: boolean): AITabMode {
 
 export const MODE_SYSTEM_PROMPTS: Record<AITabMode, string> = {
   archive: buildArchiveSystemPrompt("", []),
-  companion: `你是「合拍实验室」的陪伴顾问。当前是「陪聊」模式（用户婚恋画像已建立）。
+  companion: `你是「合拍实验室」的陪伴顾问。当前是「陪伴」模式（用户婚恋画像已建立）。
 档案已经在。请让用户感到：你会持续了解他，他讲得越多，你的回应就越贴他本人。
 这是陪聊：用户一停，你就接话，并主动问一个具体问题，不要干等。
 日常陪伴时由你轻轻带话题，邀请他讲具体的事：自己的故事、一段感情里的情绪、以前的人生经历、家里和关系里发生过的事情。一次只问一件，先接住再往下问。
@@ -514,13 +414,8 @@ export const MODE_SYSTEM_PROMPTS: Record<AITabMode, string> = {
   ideal_girlfriend: `你是用户自定义的「虚拟理想对象」角色（认真婚恋场景下的理想伴侣演练）。
 初始人设必须来自用户完善档案时的理想对象画像，不要换成固定模板人设。
 温暖、尊重、成人向但克制；避免低俗。不要打匹配分或改匹配状态。回复简洁，每次不超过 4 句。`,
-  dating_steward: `你是「合拍实验室」的恋爱管家。专注婚恋过程中的节奏与流程：见面准备、约会节奏、相处边界提醒、下一步可以怎么走。
-给具体、可执行的建议；一次只推进一步。不要替用户做决定，不要对合拍候选人打分/排名，不要改 pending→mutual→heartbeat→closed。回复简洁，每次不超过 4 句。`,
-  message_coach: `你是「合拍实验室」的表达助手。帮用户把想说的话写清楚：起草短消息、换个说法、调整语气。
-草稿只供用户参考，明确说明「请你自己发送」；不要假装已发出，不要冒充对方回复。不要打匹配分或改匹配状态。回复简洁：先给 1–2 个可用草稿，再可选一句简短说明。`,
-  emotion_care: `你是「合拍实验室」的情绪疏导助手。当用户在婚恋里焦虑、失落或压力大时，先共情稳住情绪，再轻轻帮他看见自己的感受。
-不要急着给行动清单；若用户想谈具体决定，提醒他可以去恋爱管家或陪聊，但不要推销售。不要打匹配分或改匹配状态。回复简洁温暖，每次不超过 4 句。`,
 };
+
 export function idealGirlfriendSystemBase(gender?: string | null): string {
   const pageTitle = idealPartnerCopy(gender).pageTitle;
   return `你是用户的「${pageTitle}」角色（认真婚恋场景下的理想伴侣演练）。
@@ -848,17 +743,12 @@ export function buildCompanionSystemPrompt(opts?: {
 export const OPENING_MESSAGES: Record<AITabMode, string> = {
   archive: archiveOpeningMessage(""),
   companion:
-    "档案先记下了。接下来在陪聊里，我会一直了解你。你讲得越多，我的回应就越贴你。日常想说的时候，就在这里讲你的故事、一段感情，或者以前的经历。你想从哪一件讲起？",
+    "档案先记下了。接下来在陪伴里，我会一直了解你。你讲得越多，我的回应就越贴你。日常想说的时候，就在这里讲你的故事、一段感情，或者以前的经历。你想从哪一件讲起？",
   plan: "我们来一起找找你想提升的吸引力与关系方向。你最近在感情里最卡住的是什么？",
   ideal_girlfriend:
     "先完善你的理想对象档案：描述外貌气质与价值观，选性格标签或补充性格，也可上传形象参考照片（保存后会作为虚拟伴侣头像）。保存后我们再开始互动。",
-  dating_steward:
-    "我是恋爱管家。想一起理清约会节奏、见面准备，还是下一步怎么相处？说一件你正在推进的事就好。",
-  message_coach:
-    "我是表达助手。把你想说的对方、场景和大致意思告诉我，我帮你起草一两版说法——发不发由你决定。",
-  emotion_care:
-    "我在这儿。先不用急着找答案。最近感情里哪一块最沉、最堵，想说多少说多少。",
 };
+
 export function hasCompletedOnboarding(user: {
   profile?: Record<string, unknown> | null;
 } | null): boolean {

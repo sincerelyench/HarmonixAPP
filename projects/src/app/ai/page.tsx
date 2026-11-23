@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AiBotHub } from "@/components/ai-bot-hub";
 import { ImmersiveVoice } from "@/components/immersive-voice";
 import { BottomNav } from "@/components/bottom-nav";
 import { useAuth } from "@/lib/auth-context";
@@ -15,8 +14,7 @@ import {
   MODE_SYSTEM_PROMPTS,
   OPENING_MESSAGES,
   PLAN_PAGE_TITLE,
-  aiBotSubtitle,
-  aiBotTitle,
+  aiTabLabel,
   archiveDepthFromMessages,
   archiveOpeningMessage,
   archiveTopicLabel,
@@ -44,9 +42,11 @@ import {
   offerFromRejectionReason,
   readPlanOffer,
   readRejectionNotices,
+  visibleAiTopTabs,
   type PlanOffer,
 } from "@/lib/plan-offer";
-import { ChevronLeft, Sparkles, Loader2, Mic, Send } from "lucide-react";import {
+import { Sparkles, Loader2, Mic, Send } from "lucide-react";
+import {
   useVisualViewportLock,
   visualViewportShellStyle,
 } from "@/hooks/use-visual-viewport-lock";
@@ -81,8 +81,6 @@ export default function AITabPage() {
     .filter(Boolean)
     .join(" · ");
   const [aiMode, setAiMode] = useState<AITabMode>("companion");
-  const [surface, setSurface] = useState<"hub" | "chat">("hub");
-  const [suggestedMode, setSuggestedMode] = useState<AITabMode>("archive");
   const [didDefault, setDidDefault] = useState(false);
   const [historyReady, setHistoryReady] = useState(false);
   const allowPersistRef = useRef(false);
@@ -91,9 +89,6 @@ export default function AITabPage() {
     companion: [{ role: "assistant", content: OPENING_MESSAGES.companion }],
     plan: [{ role: "assistant", content: OPENING_MESSAGES.plan }],
     ideal_girlfriend: [{ role: "assistant", content: OPENING_MESSAGES.ideal_girlfriend }],
-    dating_steward: [{ role: "assistant", content: OPENING_MESSAGES.dating_steward }],
-    message_coach: [{ role: "assistant", content: OPENING_MESSAGES.message_coach }],
-    emotion_care: [{ role: "assistant", content: OPENING_MESSAGES.emotion_care }],
   });
   const [planOffer, setPlanOffer] = useState<PlanOffer | null>(null);
   const planOfferRef = useRef<PlanOffer | null>(null);
@@ -249,11 +244,9 @@ export default function AITabPage() {
   useEffect(() => {
     if (!user || !historyReady || didDefault) return;
     const mode = defaultAITabMode(archiveComplete);
-    setSuggestedMode(mode);
     setAiMode(mode);
-    setSurface("hub");
     setDidDefault(true);
-    // Hub 默认落地；不默认开麦。
+    // 不默认开麦：仅用户点麦克风才开始聆听。
   }, [user, archiveComplete, didDefault, historyReady]);
 
   useEffect(() => {
@@ -301,9 +294,6 @@ export default function AITabPage() {
       ...messagesByModeRef.current.archive,
       ...messagesByModeRef.current.companion,
       ...messagesByModeRef.current.ideal_girlfriend,
-      ...messagesByModeRef.current.dating_steward,
-      ...messagesByModeRef.current.message_coach,
-      ...messagesByModeRef.current.emotion_care,
     ]);
     const fromNotice = readRejectionNotices(profile)
       .map((notice) => offerFromRejectionReason(notice.reason))
@@ -395,8 +385,10 @@ export default function AITabPage() {
   }, [user, aiMode, user?.profile]);
 
   useEffect(() => {
-    refreshArchiveProgress(messagesByMode.archive);
-  }, [messagesByMode.archive, refreshArchiveProgress]);
+    if (aiMode === "archive") {
+      refreshArchiveProgress(messagesByMode.archive);
+    }
+  }, [aiMode, messagesByMode.archive, refreshArchiveProgress]);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -446,14 +438,7 @@ export default function AITabPage() {
       opts?: { reuseVoiceBubble?: boolean; spoken?: boolean },
     ) => {
       if (!text.trim() || loading) return;
-      if (
-        mode === "archive" ||
-        mode === "companion" ||
-        mode === "ideal_girlfriend" ||
-        mode === "dating_steward" ||
-        mode === "message_coach" ||
-        mode === "emotion_care"
-      ) {
+      if (mode === "archive" || mode === "companion" || mode === "ideal_girlfriend") {
         const offer = offerFromGrowthText(text);
         if (offer) rememberOffer(offer);
       }
@@ -651,26 +636,16 @@ export default function AITabPage() {
     setLoading(false);
   }, []);
 
-  const openBot = useCallback(
+  const switchMode = useCallback(
     (mode: AITabMode) => {
+      if (mode === aiMode) return;
       dropEmptyVoiceBubble(aiMode);
       voiceBubbleIndexRef.current = -1;
       setLiveCaption("");
-      setImmersive(false);
       setAiMode(mode);
-      setSurface("chat");
     },
     [aiMode, dropEmptyVoiceBubble],
   );
-
-  const backToHub = useCallback(() => {
-    interruptAssistant();
-    dropEmptyVoiceBubble(aiMode);
-    voiceBubbleIndexRef.current = -1;
-    setLiveCaption("");
-    setImmersive(false);
-    setSurface("hub");
-  }, [aiMode, dropEmptyVoiceBubble, interruptAssistant]);
 
   const submitDraft = useCallback(() => {
     const trimmed = draft.trim();
@@ -694,11 +669,10 @@ export default function AITabPage() {
       : [];
 
   const idealCopy = idealPartnerCopy(user.gender);
-  const headerTitle = aiBotTitle(aiMode, user.gender);
-  const headerSub =
-    aiMode === "plan"
-      ? PLAN_PAGE_TITLE
-      : aiBotSubtitle(aiMode, user.gender) || "专属助手";
+
+  const inCompanion = aiMode === "companion" || aiMode === "ideal_girlfriend";
+  const headerTitle =
+    aiMode === "archive" ? "完善档案" : aiMode === "plan" ? "提升计划" : "助手陪伴";
 
   return (
     <div
@@ -710,53 +684,79 @@ export default function AITabPage() {
         ["--ha2-keyboard-inset" as string]: `${viewport.keyboardInset}px`,
       }}
     >
-      {surface === "hub" ? (
-        <>
-          <div
-            className="shrink-0"
-            style={{
-              paddingTop: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))",
-            }}
-          />
-          <AiBotHub
-            gender={user.gender}
-            nickname={user.nickname}
-            planVisible={Boolean(planOffer)}
-            suggestedMode={suggestedMode}
-            archiveProgress={archiveProgress}
-            archiveDetailLabel={archiveDetailLabel}
-            onOpenBot={openBot}
-          />
-          <BottomNav />
-        </>
-      ) : (
-        <>
       <header
-        className="relative z-10 flex shrink-0 items-center gap-2 px-4 pb-3"
+        className="relative z-10 flex shrink-0 items-center justify-between gap-3 px-5 pb-3"
         style={{ paddingTop: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))" }}
       >
-        <button
-          type="button"
-          onClick={backToHub}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#F5C9A8] hover:bg-white/5"
-          aria-label="返回助手列表"
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </button>
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10">
-            <Sparkles className="h-4 w-4 text-[#F5C9A8]" />
+        <div className="flex items-center gap-3">
+          <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
+            <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
           </div>
-          <div className="min-w-0">
-            <h1 className="truncate font-serif text-base font-medium text-[--text-main]">
-              {headerTitle}
-            </h1>
-            <p className="truncate text-[11px] text-[--text-muted]">{headerSub}</p>
+          <div>
+            <h1 className="text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
+            <p className="text-[11px] text-[#9C95A8]">
+              {aiMode === "plan"
+                ? PLAN_PAGE_TITLE
+                : aiMode === "archive"
+                  ? "围绕六个方面慢慢了解你"
+                  : aiMode === "ideal_girlfriend"
+                    ? `${idealCopy.companionLabel}陪伴`
+                    : "AI 陪伴"}
+            </p>
           </div>
         </div>
       </header>
 
-      {aiMode === "archive" && (        <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3">
+      {/* Mode switcher */}
+      <div className="shrink-0 px-5 pb-3">
+        <div className="flex flex-wrap rounded-full bg-white/5 p-1 gap-0.5">
+          {visibleAiTopTabs(Boolean(planOffer)).map((mode) => {
+            const selected = mode === "companion" ? inCompanion : aiMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => {
+                  if (mode === "companion" && inCompanion) return;
+                  switchMode(mode);
+                }}
+                className={`min-w-[28%] flex-1 rounded-full py-2 text-xs font-medium transition ${
+                  selected ? "bg-[#F5C9A8] text-[#0E0B1A]" : "text-[#9C95A8]"
+                }`}
+              >
+                {aiTabLabel(mode, user.gender)}
+              </button>
+            );
+          })}
+        </div>
+        {inCompanion && (
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              onClick={() => switchMode("companion")}
+              className={`flex-1 rounded-full py-1.5 text-xs font-medium ${
+                aiMode === "companion" ? "bg-white/15 text-[#F2EDE5]" : "bg-white/5 text-[#9C95A8]"
+              }`}
+            >
+              AI 陪伴
+            </button>
+            <button
+              type="button"
+              onClick={() => switchMode("ideal_girlfriend")}
+              className={`flex-1 rounded-full py-1.5 text-xs font-medium ${
+                aiMode === "ideal_girlfriend"
+                  ? "bg-white/15 text-[#F2EDE5]"
+                  : "bg-white/5 text-[#9C95A8]"
+              }`}
+            >
+              {idealCopy.companionLabel}陪伴
+            </button>
+          </div>
+        )}
+      </div>
+
+      {aiMode === "archive" && (
+        <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3">
           <div className="flex items-center justify-between text-[10px] text-[#9C95A8]">
             <span>对话进度</span>
             <span>
@@ -1190,13 +1190,7 @@ export default function AITabPage() {
                     ? "说说真实想法…"
                     : aiMode === "ideal_girlfriend"
                       ? "和你的理想对象聊聊…"
-                      : aiMode === "message_coach"
-                        ? "想对谁说什么…"
-                        : aiMode === "dating_steward"
-                          ? "说说你正在推进的约会…"
-                          : aiMode === "emotion_care"
-                            ? "现在心里最沉的是…"
-                            : "输入消息..."
+                      : "输入消息..."
                 }
                 aria-label="输入消息"
                 className="h-10 min-w-0 flex-1 rounded-full bg-white/[0.06] px-4 text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8] focus:ring-1 focus:ring-[#F5C9A8]/50"
@@ -1263,8 +1257,6 @@ export default function AITabPage() {
       />
 
       <BottomNav />
-        </>
-      )}
     </div>
   );
 }

@@ -56,7 +56,7 @@ Purpose: ultra-compact context for agents before coding.
 - Data: PostgreSQL + pgvector, Redis, MinIO (local/dev) or Tencent COS when `COS_SECRET_ID`/`COS_SECRET_KEY` set; presigned via `GET /verify/doc/{doc_id}/url`
 - Frontend: React + TypeScript (`frontend/src`)
 - iOS app: native iOS client (active client track)
-- Mini Program: native WeChat + TypeScript (`miniprogram/`, active client track in parallel with iOS); ha2 port at `projects/miniprogram/` (ha2 Next `/ha2/api`, see `docs/ha2-miniprogram.md`)
+- Mini Program: **default「小程序」= `projects/miniprogram/`** (ha2 Next `/ha2/api`, AppID `wx45ce1339ec73aa2b`, see `docs/ha2-miniprogram.md`); root `miniprogram/` is the Harmonix FastAPI client (same AppID possible — distinguish by `projectname` / pages). Both active alongside iOS.
 - Tokyo CVM `8.216.53.29` (native, no Docker; shared with iPitch/Keel): FastAPI `127.0.0.1:18000` via `/ha/api/`; web `/ha/`; ha2 `/ha2` → `:15000`. Do not bind `:8000`.
 - Active debug: iOS real device + miniprogram (network assumptions must follow each client’s constraints)
 - AI providers: Doubao only (Ark for chat/embedding, Speech for ASR/realtime)

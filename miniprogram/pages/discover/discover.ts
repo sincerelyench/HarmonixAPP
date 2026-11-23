@@ -38,6 +38,9 @@ import { getLlmHealth } from '../../api/system'
 import { INTRO_STORAGE_KEY } from '../../utils/constants'
 import { isPrivacyAccepted } from '../../utils/legalContent'
 import { createVoiceRecorder, type VoiceRecorder } from '../../utils/voice'
+import { createBargeInMonitor, type BargeInMonitor } from '../../utils/bargeIn'
+import { createReplySpeaker, stopAllTtsPlayback } from '../../utils/tts'
+import { speakerForUserGender } from '../../utils/ttsSpeaker'
 import {
   ARCHIVE_ALL_TOPICS,
   ARCHIVE_TOPIC_LABELS,
@@ -274,6 +277,8 @@ Page({
     // Immersive companion voice. Not a listen/companion switch.
     voiceOpen: false,
     voicePhase: 'idle' as 'idle' | 'listening' | 'replying',
+    /** True while energy barge-in monitor is armed (开口可打断). */
+    voiceBargeArmed: false,
   },
 
   _streamAbortId: 0,
@@ -281,6 +286,8 @@ Page({
   _voiceRecorder: null as VoiceRecorder | null,
   _voiceImmersive: false,
   _pauseTimer: null as ReturnType<typeof setTimeout> | null,
+  _replySpeaker: null as null | ReturnType<typeof createReplySpeaker>,
+  _bargeMonitor: null as BargeInMonitor | null,
   _didApplyDefault: false,
   _skipCoverageTip: true,
   _coveredTopics: [] as string[],
@@ -348,14 +355,18 @@ Page({
     if (!userId) return
     try {
       const profile = await getUser(userId)
-      const saved = profile.location || ''
-      const known = CITY_OPTIONS.indexOf(saved)
+      const saved = (profile.location || '').trim()
+      // Align with ha2: only gate when city is missing (not every launch).
+      if (saved) {
+        confirmCityThisLaunch()
+        return
+      }
       this.setData({
         showCityGate: true,
-        cityIndex: known >= 0 ? known : 0,
-        cityPicked: known >= 0,
-        cityOther: known < 0 && !!saved,
-        customCity: known < 0 ? saved : '',
+        cityIndex: 0,
+        cityPicked: false,
+        cityOther: false,
+        customCity: '',
       })
     } catch {
       this.setData({ showCityGate: true })
@@ -390,6 +401,8 @@ Page({
   onUnload() {
     this._voiceImmersive = false
     this._clearPauseTimer()
+    this._stopReplyAudio()
+    this._stopBargeMonitor()
     this._streamAbortId++
     this._chatCancel?.()
     this._chatCancel = null
@@ -796,6 +809,16 @@ Page({
       }
     }
 
+    this._stopReplyAudio()
+    const speakVoice =
+      this._voiceImmersive &&
+      (mode === 'archive' || mode === 'companion' || mode === 'ideal_girlfriend')
+    const speaker = speakVoice
+      ? createReplySpeaker({ voice: speakerForUserGender(this.data.viewerGender) })
+      : null
+    this._replySpeaker = speaker
+    if (speakVoice) this._startBargeMonitor()
+
     this.setData({
       chatMessages: [
         ...this.data.chatMessages,
@@ -804,6 +827,9 @@ Page({
       ],
       chatDraft: '',
       chatStreaming: true,
+      ...(this._voiceImmersive
+        ? { voicePhase: 'replying' as const, voiceBargeArmed: true }
+        : {}),
     })
     this._scrollToBottom()
 
@@ -817,6 +843,7 @@ Page({
         chatMessages: msgs,
         ...(this.data.voiceOpen ? { assistantLine: ai?.text || '', voicePhase: 'replying' as const } : {}),
       })
+      if (speaker && this._streamAbortId === myAbortId) speaker.push(chunk)
       this._scrollToBottom()
     }
     const onDone = () => {
@@ -827,10 +854,28 @@ Page({
       const patch: Record<string, unknown> = { chatStreaming: false, chatMessages: msgs }
       if (mode === 'archive') Object.assign(patch, archiveBarFromMessages(msgs))
       this.setData(patch)
-      if (this._voiceImmersive) this._resumeImmersiveListen()
+      const finishAndListen = async () => {
+        if (speaker && this._replySpeaker === speaker) {
+          try {
+            await speaker.finish()
+          } catch {
+            /* ignore */
+          }
+          if (this._replySpeaker === speaker) this._replySpeaker = null
+        }
+        this._stopBargeMonitor()
+        if (this._streamAbortId !== myAbortId) return
+        if (this._voiceImmersive) this._resumeImmersiveListen()
+      }
+      void finishAndListen()
     }
     const onError = (errMsg: string) => {
       if (this._streamAbortId !== myAbortId) return
+      if (speaker && this._replySpeaker === speaker) {
+        speaker.cancel()
+        this._replySpeaker = null
+      }
+      this._stopBargeMonitor()
       const msgs = this.data.chatMessages.map((m) =>
         m.id === aiMsgId ? { ...m, text: errMsg, streaming: false } : m,
       )
@@ -1333,6 +1378,40 @@ Page({
     }
   },
 
+  _stopReplyAudio() {
+    try {
+      this._replySpeaker?.cancel()
+    } catch {
+      /* ignore */
+    }
+    this._replySpeaker = null
+    stopAllTtsPlayback()
+  },
+
+  _stopBargeMonitor() {
+    try {
+      this._bargeMonitor?.stop()
+    } catch {
+      /* ignore */
+    }
+    if (this.data.voiceBargeArmed) this.setData({ voiceBargeArmed: false })
+  },
+
+  _startBargeMonitor() {
+    this._stopBargeMonitor()
+    if (!this._voiceImmersive) return
+    if (!this._bargeMonitor) {
+      this._bargeMonitor = createBargeInMonitor(() => {
+        if (!this._voiceImmersive) return
+        if (!this.data.chatStreaming && !this._replySpeaker) return
+        this._interruptReply()
+        this._resumeImmersiveListen()
+      })
+    }
+    this._bargeMonitor.start()
+    this.setData({ voiceBargeArmed: true })
+  },
+
   _armPauseSend(text: string) {
     this._clearPauseTimer()
     if (!this._voiceImmersive) return
@@ -1350,7 +1429,7 @@ Page({
     if (this._voiceRecorder) return this._voiceRecorder
     this._voiceRecorder = createVoiceRecorder({
       onStart: () => {
-        this.setData({ voicePhase: 'listening', voiceLiveCaption: '正在聆听…' })
+        this.setData({ voicePhase: 'listening', voiceLiveCaption: '正在聆听…', voiceBargeArmed: false })
       },
       onInterim: (text) => {
         if (!this._voiceImmersive) return
@@ -1381,9 +1460,14 @@ Page({
 
   _resumeImmersiveListen() {
     if (!this._voiceImmersive || this.data.chatStreaming) return
+    this._stopBargeMonitor()
     const recorder = this._ensureVoiceRecorder()
     if (recorder.isRecording()) return
-    this.setData({ voicePhase: 'listening', voiceLiveCaption: '正在聆听…' })
+    this.setData({
+      voicePhase: 'listening',
+      voiceLiveCaption: '正在聆听…',
+      voiceBargeArmed: false,
+    })
     recorder.start()
   },
 
@@ -1391,14 +1475,16 @@ Page({
     this._streamAbortId++
     this._chatCancel?.()
     this._chatCancel = null
+    this._stopReplyAudio()
+    this._stopBargeMonitor()
     this.data.chatStreaming = false
-    this.setData({ chatStreaming: false, voicePhase: 'listening' })
+    this.setData({ chatStreaming: false, voicePhase: 'listening', voiceBargeArmed: false })
   },
 
   enterImmersive() {
     if (this.data.aiMode === 'plan') return
     if (this.data.chatStreaming && !this._voiceImmersive) return
-    if (this._voiceImmersive && this.data.chatStreaming) {
+    if (this._voiceImmersive && (this.data.chatStreaming || this._replySpeaker)) {
       this._interruptReply()
       this._resumeImmersiveListen()
       return
@@ -1420,6 +1506,7 @@ Page({
       voicePhase: 'listening',
       voiceLiveCaption: '正在聆听…',
       assistantLine: '',
+      voiceBargeArmed: false,
     })
     this._ensureVoiceRecorder().start()
   },
@@ -1442,6 +1529,7 @@ Page({
       voicePhase: 'idle',
       voiceLiveCaption: '',
       assistantLine: '',
+      voiceBargeArmed: false,
     })
   },
 })

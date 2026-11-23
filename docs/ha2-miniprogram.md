@@ -62,7 +62,8 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 
 - iOS Doubao speakers only (`VoiceToneOption`): 维维 / 小荷 / 云舟 / 小天 (`*_jupiter_bigtts`, realtime dialog).
 - Realtime bootstrap default: `zh_female_vv_jupiter_bigtts` via `DOUBAO_TTS_SPEAKER` / `DOUBAO_REALTIME_TTS_SPEAKER`.
-- **ha2 web** `/api/tts`: pass `voice` from `speakerForUserGender` — **男用户→维维** / **女用户→云舟**（unknown→维维）. Server maps jupiter→HTTP TTS 2.0 uranus (`toHttpTtsSpeaker`; 云舟→`zh_male_m191_uranus_bigtts`). Browser TTS is opt-in only — never default. Remaining delta vs iOS: HTTP unidirectional vs realtime dialog, plus web gender-opposite vs iOS user-picked tone. Mini program has not wired TTS playback yet.
+- **ha2 web** `/api/tts`: pass `voice` from `speakerForUserGender` — **男用户→维维** / **女用户→云舟**（unknown→维维）. Server maps jupiter→HTTP TTS 2.0 uranus (`toHttpTtsSpeaker`; 云舟→`zh_male_m191_uranus_bigtts`). Browser TTS is opt-in only — never default. Remaining delta vs iOS: HTTP unidirectional vs realtime dialog, plus web gender-opposite vs iOS user-picked tone.
+- **ha2 mini**（`projects/miniprogram`）：沉浸式陪聊已接同一 `/tts`（`utils/tts.ts` `createReplySpeaker`，首句出声；性别对调同 web）。回应阶段用 RecorderManager PCM 帧能量打断（`utils/bargeIn.ts`），失败时仍可点麦。未配置 Doubao realtime App-Id/Token 时 TTS 静默失败，界面退回纯文字。**「小程序」默认指本包，不是仓库根 `miniprogram/`。**
 
 ## AI Tab UI
 
@@ -72,7 +73,7 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 - Mode chips「完善档案 / 陪伴 / 理想对象*」。**提升计划默认不在**；用户在建档或陪伴里说到自己的缺点或想提升的点，或合拍婉拒理由里有可练习的相处方式，才出现。焦点写在 `profile.plan_offer`（`{visible, source: chat|match_feedback, focus}`）。chip/标题随 `user.gender`（男→理想女友 / 女→理想男友 / 其他→理想对象）。
 - 「理想对象」建档表单在 `disableScroll` 页内用 **固定高度 `scroll-view`**（`height:0; flex:1`），可上下滑动看完描述/标签/照片；摘要描述不再 2 行截断。Web 编辑卡 `max-h + overflow-y-auto`。
 - 「提升计划」出现后，导读和任务围着触发那句原话（`coachingFromFocus`）；没有原话才退回档案短板模板（`derivePlanIntroFromLocalProfile` / `derivePlanTasksFromLocalProfile`）。「理想对象」`localStorage` key `ha2_ideal_gf_profile`（web+mini 同 helpers：`projects/src/lib/ai-tab.ts`）。
-- **ha2 web**（`projects/src/app/ai/page.tsx`）语音开麦策略与 mini 一致（点麦才听）；web 另接 `/api/tts`（`voice` = `speakerForUserGender`：男→维维 / 女→云舟；jupiter→uranus 服务端映射；浏览器 TTS 仅 `allowBrowserFallback`）。mini 尚未接线 TTS。
+- **ha2 web**（`projects/src/app/ai/page.tsx`）与 **ha2 mini**（`pages/ai`、`pages/onboarding`）语音开麦策略一致（点麦才听）。两端沉浸式均接 `/tts`（`voice` = `speakerForUserGender`：男→维维 / 女→云舟；jupiter→uranus 服务端映射）。web 浏览器 TTS 仅 `allowBrowserFallback`；mini 用 InnerAudioContext，无浏览器兜底。
 
 ## 心动 tab（PDF「Matching/Heartbeat」+ 工具箱）
 

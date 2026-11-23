@@ -1,6 +1,9 @@
 import { store } from '../../store/store'
 import { streamLlmChat } from '../../api/ai'
 import { createVoiceRecorder, type VoiceRecorder } from '../../utils/voice'
+import { createBargeInMonitor, type BargeInMonitor } from '../../utils/bargeIn'
+import { createReplySpeaker, stopAllTtsPlayback } from '../../utils/tts'
+import { speakerForUserGender } from '../../utils/ttsSpeaker'
 import { refreshContactTab } from '../../utils/tabState'
 import { toast } from '../../utils/toast'
 import { bindKeyboardHeightChange, composerBottomInset, readWindowMetrics } from '../../utils/windowMetrics'
@@ -117,6 +120,7 @@ Page({
     idealGfHasPortrait: false,
     immersive: false,
     voicePhase: 'idle' as 'idle' | 'listening' | 'replying',
+    voiceBargeArmed: false,
     assistantLine: '',
     liveCaption: '',
     coverageTip: '',
@@ -139,6 +143,10 @@ Page({
   _immersive: false,
   _pauseTimer: null as ReturnType<typeof setTimeout> | null,
   _offKeyboard: null as (() => void) | null,
+  _replySpeaker: null as null | ReturnType<typeof createReplySpeaker>,
+  _bargeMonitor: null as BargeInMonitor | null,
+  _chatAbort: null as null | (() => void),
+  _replyGen: 0,
 
   _syncKeyboard(height?: number) {
     const kb = height ?? this.data.keyboardHeight
@@ -228,8 +236,10 @@ Page({
           void this._send(text, { reuseVoiceBubble: true })
         },
         onError: () => {
+          this._clearPauseTimer()
           this.setData({ recording: false })
           this._dropEmptyVoiceBubble()
+          if (this._immersive) this._resumeImmersiveListen()
         },
       })
     }
@@ -279,6 +289,9 @@ Page({
   },
 
   onUnload() {
+    this._immersive = false
+    this._clearPauseTimer()
+    this._interruptReply()
     this._stopVoiceQuiet()
     if (this._coverageTipTimer) clearTimeout(this._coverageTipTimer)
     this._offKeyboard?.()
@@ -287,7 +300,7 @@ Page({
 
   _stopVoiceQuiet() {
     try {
-      this._voice?.stop()
+      this._voice?.cancel()
     } catch {
       /* ignore */
     }
@@ -691,6 +704,53 @@ Page({
     }
   },
 
+  _stopReplyAudio() {
+    try {
+      this._replySpeaker?.cancel()
+    } catch {
+      /* ignore */
+    }
+    this._replySpeaker = null
+    stopAllTtsPlayback()
+  },
+
+  _stopBargeMonitor() {
+    try {
+      this._bargeMonitor?.stop()
+    } catch {
+      /* ignore */
+    }
+    if (this.data.voiceBargeArmed) this.setData({ voiceBargeArmed: false })
+  },
+
+  _startBargeMonitor() {
+    this._stopBargeMonitor()
+    if (!this._immersive) return
+    if (!this._bargeMonitor) {
+      this._bargeMonitor = createBargeInMonitor(() => {
+        if (!this._immersive) return
+        if (!this.data.loading && !this._replySpeaker) return
+        this._interruptReply()
+        this._resumeImmersiveListen()
+      })
+    }
+    this._bargeMonitor.start()
+    this.setData({ voiceBargeArmed: true })
+  },
+
+  _interruptReply() {
+    this._replyGen += 1
+    try {
+      this._chatAbort?.()
+    } catch {
+      /* ignore */
+    }
+    this._chatAbort = null
+    this._stopReplyAudio()
+    this._stopBargeMonitor()
+    this.setData({ loading: false, voicePhase: 'listening', voiceBargeArmed: false })
+  },
+
   _armPauseSend(text: string) {
     this._clearPauseTimer()
     if (!this._immersive) return
@@ -706,8 +766,14 @@ Page({
 
   _resumeImmersiveListen() {
     if (!this._immersive || this.data.loading || !this._voice) return
+    this._stopBargeMonitor()
     if (this._voice.isRecording()) return
-    this.setData({ voicePhase: 'listening', recording: true, liveCaption: '正在聆听…' })
+    this.setData({
+      voicePhase: 'listening',
+      recording: true,
+      liveCaption: '正在聆听…',
+      voiceBargeArmed: false,
+    })
     this._voice.start()
   },
 
@@ -719,6 +785,7 @@ Page({
       voicePhase: 'listening',
       liveCaption: '正在聆听…',
       assistantLine: '',
+      voiceBargeArmed: false,
     })
     if (!this._voice.isRecording()) this._voice.start()
   },
@@ -726,6 +793,7 @@ Page({
   closeImmersive() {
     this._immersive = false
     this._clearPauseTimer()
+    this._interruptReply()
     try {
       this._voice?.cancel()
     } catch {
@@ -737,6 +805,7 @@ Page({
       recording: false,
       liveCaption: '',
       voicePhase: 'idle',
+      voiceBargeArmed: false,
     })
   },
 
@@ -746,7 +815,13 @@ Page({
       this.enterImmersive()
       return
     }
+    if (this.data.loading || this._replySpeaker) {
+      this._interruptReply()
+      this._resumeImmersiveListen()
+      return
+    }
     if (this.data.recording || this._voice.isRecording()) {
+      this._clearPauseTimer()
       this.setData({ voicePhase: 'replying' })
       this._voice.stop()
       return
@@ -780,16 +855,36 @@ Page({
       this._voiceBubbleIndex = -1
     }
     byMode[mode] = list
+
+    const gen = ++this._replyGen
+    try {
+      this._chatAbort?.()
+    } catch {
+      /* ignore */
+    }
+    this._stopReplyAudio()
+    const speakVoice =
+      this._immersive &&
+      (mode === 'archive' || mode === 'companion' || mode === 'ideal_girlfriend')
+    const user = store.get('user')
+    const speaker = speakVoice
+      ? createReplySpeaker({ voice: speakerForUserGender(user?.gender) })
+      : null
+    this._replySpeaker = speaker
+    if (speakVoice) this._startBargeMonitor()
+
     this.setData({
       messagesByMode: byMode,
       messages: list,
       loading: true,
       liveCaption: '',
       scrollInto: `m${list.length - 1}`,
+      ...(this._immersive
+        ? { voicePhase: 'replying' as const, voiceBargeArmed: true, assistantLine: '' }
+        : {}),
     })
     if (mode === 'archive' || mode === 'companion') this._noteCoverageFromMessages(history)
 
-    const user = store.get('user')
     const coveredKeys = mode === 'archive' ? inferCoveredFromMessages(history) : []
     let systemOverride: string | undefined
     if (mode === 'archive') {
@@ -807,6 +902,8 @@ Page({
     } else if (mode === 'ideal_girlfriend') {
       if (!this.data.idealGfReady) {
         toast('请先完善理想对象档案')
+        this._stopReplyAudio()
+        this._stopBargeMonitor()
         this.setData({ loading: false })
         return
       }
@@ -842,43 +939,71 @@ Page({
 
     let assistant = ''
     try {
-      const { promise } = streamLlmChat(
+      const { promise, abort } = streamLlmChat(
         mode,
         history.map((m) => ({ role: m.role, content: m.content })),
         (chunk) => {
+          if (gen !== this._replyGen) return
           assistant += chunk
           const copy = { ...this.data.messagesByMode }
-          const list = [...copy[mode]]
-          list[list.length - 1] = { role: 'assistant', content: assistant }
-          copy[mode] = list
-          this.setData({ messagesByMode: copy, messages: list, scrollInto: `m${list.length - 1}` })
+          const nextList = [...copy[mode]]
+          nextList[nextList.length - 1] = { role: 'assistant', content: assistant }
+          copy[mode] = nextList
+          this.setData({
+            messagesByMode: copy,
+            messages: nextList,
+            scrollInto: `m${nextList.length - 1}`,
+            ...(this._immersive
+              ? { assistantLine: assistant, voicePhase: 'replying' as const }
+              : {}),
+          })
+          if (speaker && gen === this._replyGen) speaker.push(chunk)
         },
         systemOverride,
       )
+      this._chatAbort = abort
       await promise
+      if (gen !== this._replyGen) return
       if (!assistant) {
         const copy = { ...this.data.messagesByMode }
-        const list = [...copy[mode]]
-        list[list.length - 1] = { role: 'assistant', content: '抱歉，我暂时无法回复，请稍后再试。' }
-        copy[mode] = list
-        this.setData({ messagesByMode: copy, messages: list })
+        const nextList = [...copy[mode]]
+        nextList[nextList.length - 1] = { role: 'assistant', content: '抱歉，我暂时无法回复，请稍后再试。' }
+        copy[mode] = nextList
+        this.setData({ messagesByMode: copy, messages: nextList })
       }
       if (mode === 'archive') this._refreshArchiveProgress(this.data.messagesByMode.archive)
+      if (speaker && this._replySpeaker === speaker) {
+        try {
+          await speaker.finish()
+        } catch {
+          /* ignore */
+        }
+        if (this._replySpeaker === speaker) this._replySpeaker = null
+      }
     } catch (err) {
+      if (gen !== this._replyGen) return
+      if (speaker && this._replySpeaker === speaker) {
+        speaker.cancel()
+        this._replySpeaker = null
+      }
       const detail =
         err instanceof Error && err.message ? err.message.slice(0, 80) : ''
       const copy = { ...this.data.messagesByMode }
-      const list = [...copy[mode]]
-      list[list.length - 1] = {
+      const nextList = [...copy[mode]]
+      nextList[nextList.length - 1] = {
         role: 'assistant',
         content: detail
           ? `抱歉，暂时无法回复：${detail}`
           : '抱歉，我暂时无法回复，请稍后再试。',
       }
-      copy[mode] = list
-      this.setData({ messagesByMode: copy, messages: list })
+      copy[mode] = nextList
+      this.setData({ messagesByMode: copy, messages: nextList })
     } finally {
-      this.setData({ loading: false })
+      if (gen === this._replyGen) {
+        this._chatAbort = null
+        this._stopBargeMonitor()
+        this.setData({ loading: false })
+      }
     }
   },
 })

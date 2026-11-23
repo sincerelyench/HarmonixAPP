@@ -158,7 +158,7 @@
   <!-- Immersive continuous voice — not the text composer -->
   <view wx:if="{{immersive}}" class="voice-overlay">
     <view class="voice-overlay-inner">
-      <text class="voice-overlay-text">{{voicePhase === 'replying' ? '回应中，点一下可以打断' : '陪聊中，停一下我会接话，也会问你'}}</text>
+      <text class="voice-overlay-text">{{voicePhase === 'replying' ? (voiceBargeArmed ? '回应中，开口就能打断' : '回应中，点一下可以打断') : '陪聊中，停一下我会接话，也会问你'}}</text>
       <text class="voice-overlay-caption">{{voiceLiveCaption || '正在聆听…'}}</text>
       <text wx:if="{{voicePhase === 'replying' && assistantLine}}" class="voice-overlay-caption">{{assistantLine}}</text>
       <view class="voice-overlay-actions">

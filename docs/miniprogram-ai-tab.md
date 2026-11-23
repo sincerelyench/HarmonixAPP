@@ -1,5 +1,7 @@
 # WeChat Mini Program — AI Tab
 
+> 产品口语「小程序」默认指 **`projects/miniprogram/`**（ha2）。本文档描述的是仓库根 **`miniprogram/`**（Harmonix FastAPI 客户端），仅在任务点名根包时使用。
+
 根小程序 AI Tab 与 ha2 网页对齐，入口为 `miniprogram/pages/discover/`（`app.json` tabBar 第一项「专属AI」）。顶栏是 完善档案 | 陪伴，提升计划只在门槛之后出现。虚拟女友或男友在陪伴里面，不单独占顶栏。
 
 ## 能力

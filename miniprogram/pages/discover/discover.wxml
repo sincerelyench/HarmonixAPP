@@ -425,7 +425,7 @@
       <view class="voice-close" bindtap="closeImmersive"><text>结束</text></view>
       <view class="voice-titles">
         <text class="voice-title">陪聊</text>
-        <text class="voice-hint">{{voicePhase === 'replying' ? '回应中，点麦克风可以打断' : '陪聊中，停一下我会接话，也会问你'}}</text>
+        <text class="voice-hint">{{voicePhase === 'replying' ? (voiceBargeArmed ? '回应中，开口就能打断' : '回应中，点麦克风可以打断') : '陪聊中，停一下我会接话，也会问你'}}</text>
       </view>
       <view style="width: 96rpx;"></view>
     </view>

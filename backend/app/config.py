@@ -235,6 +235,30 @@ class Settings(BaseSettings):
             "DOUBAO_TTS_SPEAKER",
         ),
     )
+    # Unidirectional HTTP TTS (miniprogram / non-realtime clients).
+    # Uses same App-Id / Access-Token as realtime; resource differs from dialog WS.
+    doubao_tts_synthesize_url: str = Field(
+        default="https://openspeech.bytedance.com/api/v3/tts/unidirectional",
+        validation_alias=_env_alias(
+            "doubao_tts_synthesize_url",
+            "DOUBAO_TTS_SYNTHESIZE_URL",
+        ),
+    )
+    doubao_tts_resource_id: str = Field(
+        default="seed-tts-2.0",
+        validation_alias=_env_alias(
+            "doubao_tts_resource_id",
+            "DOUBAO_TTS_RESOURCE_ID",
+            "DOUBAO_REALTIME_TTS_RESOURCE_ID",
+        ),
+    )
+    doubao_tts_timeout_seconds: float = Field(
+        default=30.0,
+        validation_alias=_env_alias(
+            "doubao_tts_timeout_seconds",
+            "DOUBAO_TTS_TIMEOUT_SECONDS",
+        ),
+    )
 
     # SAUC streaming ASR (listening_record mode, 大模型流式语音识别)
     doubao_sauc_asr_ws_url: str = Field(

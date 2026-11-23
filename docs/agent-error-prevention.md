@@ -362,12 +362,13 @@ If a task conflicts with these docs, update docs first or document exception in 
 
 ### 11a) Mistake: edited root `miniprogram/` while user was on ha2 `projects/miniprogram/`
 
-- Symptom: screenshot still shows「录/麦/发/通话」text buttons after icon CSS landed in `miniprogram/pages/discover`.
-- Root cause: dark AI 陪伴 UI +「文字 + 语音随时聊」is **ha2** (`projects/miniprogram/pages/ai/`), not root Harmonix discover (light theme).
+- Symptom: screenshot still shows「录/麦/发/通话」text buttons after icon CSS landed in `miniprogram/pages/discover`; or TTS/语音改在根包后用户仍说「还是不一样」。
+- Root cause: dark AI 陪伴 UI +「文字 + 语音随时聊」is **ha2** (`projects/miniprogram/pages/ai/`), not root Harmonix discover (light theme). 用户本机常开 `…/harmonix/projects/miniprogram`。
 - Prevention:
-  - Match screenshot copy/theme to package before editing: dark peach → `projects/miniprogram`; light coral → root `miniprogram/`.
-  - Dual-track: if task says「小程序」and screenshot is ambiguous, confirm which package or fix both.
-  - ha2 AI Tab / onboarding chat: interim ASR streams into the **chat user bubble** (not a separate caption strip). Web Speech / WechatSI when available; else「正在聆听…」until file ASR final — never fake interim.
+  - **「小程序」默认 = `projects/miniprogram/`**（`projectname: ha2-miniprogram`，pages 首项 `pages/ai/ai`）。只有任务点名根包 / FastAPI / `harmonix-miniprogram` 才改仓库根 `miniprogram/`。
+  - Match screenshot copy/theme to package before editing: dark peach → `projects/miniprogram`; light coral → root `miniprogram/`. AppID 可能相同（`wx45ce1339ec73aa2b`）— 用 `projectname` / 首页路径区分。
+  - Dual-track: if task says「小程序」and screenshot is ambiguous, prefer ha2 mini; confirm only if still unclear.
+  - ha2 AI Tab / onboarding chat: interim ASR streams into the **chat user bubble** (not a separate caption strip). Web Speech / WechatSI when available; else「正在聆听…」until file ASR final — never fake interim. Immersive reply uses `/tts` + energy barge-in (same as web first-clause TTS).
 
 ### 12) Mistake: editing Intro flow without treating it as an atomic unit
 

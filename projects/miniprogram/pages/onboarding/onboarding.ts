@@ -3,6 +3,9 @@ import { streamLlmChat, saveOnboarding, getLatestOnboarding, llmSummary } from '
 import { hasCompletedOnboarding } from '../../utils/aiTab'
 import { updateProfile } from '../../api/match'
 import { createVoiceRecorder } from '../../utils/voice'
+import { createBargeInMonitor, type BargeInMonitor } from '../../utils/bargeIn'
+import { createReplySpeaker, stopAllTtsPlayback } from '../../utils/tts'
+import { speakerForUserGender } from '../../utils/ttsSpeaker'
 import { toast } from '../../utils/toast'
 import { bindKeyboardHeightChange, composerBottomInset, readWindowMetrics } from '../../utils/windowMetrics'
 import {
@@ -236,6 +239,7 @@ Page({
     liveCaption: '',
     immersive: false,
     voicePhase: 'idle' as 'idle' | 'listening' | 'replying',
+    voiceBargeArmed: false,
     assistantLine: '',
     scrollInto: '',
     summary: emptySummaryView(),
@@ -259,6 +263,8 @@ Page({
   _pauseTimer: null as ReturnType<typeof setTimeout> | null,
   _replyGen: 0,
   _chatAbort: null as null | (() => void),
+  _replySpeaker: null as null | ReturnType<typeof createReplySpeaker>,
+  _bargeMonitor: null as BargeInMonitor | null,
   _summaryRaw: null as Record<string, unknown> | null,
   _sessionId: '' as string,
   _restored: false,
@@ -426,6 +432,40 @@ Page({
     }
   },
 
+  _stopReplyAudio() {
+    try {
+      this._replySpeaker?.cancel()
+    } catch {
+      /* ignore */
+    }
+    this._replySpeaker = null
+    stopAllTtsPlayback()
+  },
+
+  _stopBargeMonitor() {
+    try {
+      this._bargeMonitor?.stop()
+    } catch {
+      /* ignore */
+    }
+    if (this.data.voiceBargeArmed) this.setData({ voiceBargeArmed: false })
+  },
+
+  _startBargeMonitor() {
+    this._stopBargeMonitor()
+    if (!this._immersive) return
+    if (!this._bargeMonitor) {
+      this._bargeMonitor = createBargeInMonitor(() => {
+        if (!this._immersive) return
+        if (!this.data.loading && !this._replySpeaker) return
+        this._interruptReply()
+        this._resumeImmersiveListen()
+      })
+    }
+    this._bargeMonitor.start()
+    this.setData({ voiceBargeArmed: true })
+  },
+
   _armPauseSend(text: string) {
     this._clearPauseTimer()
     if (!this._immersive) return
@@ -441,15 +481,26 @@ Page({
 
   _resumeImmersiveListen() {
     if (!this._immersive || this.data.loading || !this._voice) return
+    this._stopBargeMonitor()
     if (this._voice.isRecording()) return
-    this.setData({ voicePhase: 'listening', recording: true, liveCaption: '正在聆听…' })
+    this.setData({
+      voicePhase: 'listening',
+      recording: true,
+      liveCaption: '正在聆听…',
+      voiceBargeArmed: false,
+    })
     this._voice.start()
   },
 
   enterImmersive() {
     if (!this._voice || this.data.loading) return
     this._immersive = true
-    this.setData({ immersive: true, voicePhase: 'listening', liveCaption: '正在聆听…' })
+    this.setData({
+      immersive: true,
+      voicePhase: 'listening',
+      liveCaption: '正在聆听…',
+      voiceBargeArmed: false,
+    })
     if (!this._voice.isRecording()) this._voice.start()
   },
 
@@ -468,6 +519,7 @@ Page({
       recording: false,
       liveCaption: '',
       voicePhase: 'idle',
+      voiceBargeArmed: false,
     })
   },
 
@@ -477,7 +529,7 @@ Page({
       this.enterImmersive()
       return
     }
-    if (this.data.loading) {
+    if (this.data.loading || this._replySpeaker) {
       this._interruptReply()
       this._resumeImmersiveListen()
       return
@@ -532,7 +584,9 @@ Page({
       /* ignore */
     }
     this._chatAbort = null
-    this.setData({ loading: false, voicePhase: 'listening' })
+    this._stopReplyAudio()
+    this._stopBargeMonitor()
+    this.setData({ loading: false, voicePhase: 'listening', voiceBargeArmed: false })
   },
 
   async _send(text: string, opts?: { reuseVoiceBubble?: boolean }) {
@@ -556,6 +610,7 @@ Page({
     } catch {
       /* ignore */
     }
+    this._stopReplyAudio()
 
     let next: Msg[]
     if (opts?.reuseVoiceBubble && this._voiceBubbleIndex >= 0) {
@@ -582,10 +637,19 @@ Page({
       ]
     }
 
+    const speaker = this._immersive
+      ? createReplySpeaker({
+          voice: speakerForUserGender(this.data.gender || store.get('user')?.gender),
+        })
+      : null
+    this._replySpeaker = speaker
+    if (this._immersive) this._startBargeMonitor()
+
     this.setData({
       messages: next,
       loading: true,
       voicePhase: this._immersive ? 'replying' : this.data.voicePhase,
+      voiceBargeArmed: !!this._immersive,
       assistantLine: '',
       scrollInto: `m${next.length - 1}`,
       liveCaption: '',
@@ -620,6 +684,7 @@ Page({
             assistantLine: assistant,
             scrollInto: `m${copy.length - 1}`,
           })
+          if (speaker && gen === this._replyGen) speaker.push(chunk)
         },
         system,
       )
@@ -636,8 +701,20 @@ Page({
       this.setData({ messages: copy, assistantLine: line })
       this._refreshProgress(copy)
       void this._persistDraft(copy)
+      if (speaker && this._replySpeaker === speaker) {
+        try {
+          await speaker.finish()
+        } catch {
+          /* ignore */
+        }
+        if (this._replySpeaker === speaker) this._replySpeaker = null
+      }
     } catch (err) {
       if (gen !== this._replyGen) return
+      if (speaker && this._replySpeaker === speaker) {
+        speaker.cancel()
+        this._replySpeaker = null
+      }
       const detail =
         err instanceof Error && err.message
           ? err.message.slice(0, 80)
@@ -655,6 +732,7 @@ Page({
     } finally {
       if (gen === this._replyGen) {
         this._chatAbort = null
+        this._stopBargeMonitor()
         this.setData({ loading: false })
       }
     }

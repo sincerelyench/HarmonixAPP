@@ -25,7 +25,6 @@
     <view class="info-section">
       <view class="name-row">
         <text class="name-text">#{{userId}}, {{age}}</text>
-        <text class="verified-badge">✓</text>
       </view>
       <text class="stage-text">{{(onboardingStage === 'active' || onboardingStage === 'confirmed') ? '档案已完成' : '建立中...'}}</text>
 
@@ -39,15 +38,9 @@
       </view>
 
       <!-- Pill tags row -->
-      <view class="pill-row">
-        <view wx:if="{{location}}" class="pill">
+      <view class="pill-row" wx:if="{{location}}">
+        <view class="pill">
           <text>{{location}}</text>
-        </view>
-        <view wx:for="{{personalityTags}}" wx:key="text" class="pill">
-          <text>{{item.text}}</text>
-        </view>
-        <view wx:for="{{textTags}}" wx:key="index" wx:if="{{index < 2}}" class="pill">
-          <text>{{item}}</text>
         </view>
       </view>
     </view>
@@ -68,19 +61,6 @@
         >
           <text>{{item}}</text>
         </view>
-      </view>
-    </view>
-
-    <!-- ── Trait progress bars ── -->
-    <view wx:if="{{traitBars.length > 0}}" class="card">
-      <text class="section-label">性格维度</text>
-      <view class="trait-grid">
-        <trait-progress-bar
-          wx:for="{{traitBars}}"
-          wx:key="label"
-          label="{{item.label}}"
-          value="{{item.value}}"
-        />
       </view>
     </view>
 

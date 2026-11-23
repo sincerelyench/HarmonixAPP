@@ -194,7 +194,7 @@
       <view class="immersive-close" bindtap="closeImmersive">结束</view>
     </view>
     <view class="immersive-body">
-      <text class="immersive-status">{{voicePhase === 'replying' ? '回应中，点麦克风可以打断' : '连续对话 · 直接说就好'}}</text>
+      <text class="immersive-status">{{voicePhase === 'replying' ? '回应中，点麦克风可以打断' : '陪聊中，停一下我会接话，也会问你'}}</text>
       <text wx:if="{{liveCaption}}" class="immersive-user">{{liveCaption}}</text>
       <text wx:if="{{voicePhase === 'replying' && assistantLine}}" class="immersive-ai">{{assistantLine}}</text>
     </view>

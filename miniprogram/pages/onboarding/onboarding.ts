@@ -27,6 +27,13 @@ import { ApiError } from '../../api/client'
 import { showError, showSuccess } from '../../utils/toast'
 import { logger } from '../../utils/logger'
 import { createVoiceRecorder, type VoiceRecorder } from '../../utils/voice'
+import {
+  archiveCanExtract,
+  archiveDepthFromMessages,
+  archiveExtractButtonLabel,
+  countUserArchiveMessages,
+  inferCoveredFromMessages,
+} from '../../utils/aiTab'
 
 interface Message {
   id: number
@@ -88,6 +95,10 @@ Page({
     sessionLoading: true,
     sessionId: null as string | null,
     canExtract: false,
+    progressPercent: 0,
+    detailDone: 0,
+    detailTotal: 24,
+    extractLabel: '再聊几轮后可生成画像（细节 0/24）',
     messageCount: 0,
     extracting: false,
     extractionStage: 'collecting' as 'collecting' | 'extracting' | 'preparing',
@@ -177,7 +188,6 @@ Page({
       .then((info) => {
         this.setData({
           sessionId: info.session_id,
-          canExtract: info.can_extract,
           messageCount: info.message_count,
           sessionLoading: false,
           coveredTopics: info.covered_topics ?? [],
@@ -186,15 +196,15 @@ Page({
         this._updateNudgeChips(info.covered_topics ?? [])
 
         // If backend returned full history (session resume), reconstruct all bubbles
+        let nextMessages = this.data.messages
         if (info.history && info.history.length > 0) {
-          const restored = this._historyToMessages(info.history)
-          this.setData({ messages: restored })
+          nextMessages = this._historyToMessages(info.history)
         } else if (info.opening_message && info.opening_message !== fallbackMsg.text) {
-          // Brand-new session with a personalised opening
-          this.setData({
-            messages: [{ id: Date.now(), from: 'ai', text: info.opening_message }],
-          })
+          nextMessages = [{ id: Date.now(), from: 'ai', text: info.opening_message }]
         }
+        this.data.messages = nextMessages
+        this.setData({ messages: nextMessages })
+        this._refreshArchiveUi(nextMessages)
         this._scrollToBottom()
       })
       .catch((err) => {
@@ -203,6 +213,25 @@ Page({
         this.setData({ sessionLoading: false })
         this._scrollToBottom()
       })
+  },
+
+  _refreshArchiveUi(messages: Message[] = this.data.messages) {
+    const mapped = messages.map((message) => ({
+      from: message.from,
+      text: message.text,
+      streaming: message.streaming,
+    }))
+    const depth = archiveDepthFromMessages(mapped)
+    const covered = inferCoveredFromMessages(mapped)
+    const users = countUserArchiveMessages(mapped)
+    const canExtract = archiveCanExtract(covered, users)
+    this.setData({
+      canExtract,
+      progressPercent: depth.percent,
+      detailDone: depth.done,
+      detailTotal: depth.total,
+      extractLabel: archiveExtractButtonLabel(canExtract, depth),
+    })
   },
 
   // ── Nudge chips ───────────────────────────────────────────────────────────
@@ -301,10 +330,7 @@ Page({
       },
       // onMeta
       (meta: OnboardChatMeta) => {
-        this.setData({
-          canExtract: meta.can_extract,
-          messageCount: meta.message_count,
-        })
+        this.setData({ messageCount: meta.message_count })
         if (Array.isArray(meta.covered_topics)) {
           this._updateNudgeChips(meta.covered_topics)
         }
@@ -314,7 +340,9 @@ Page({
         const msgs = this.data.messages.map((m) =>
           m.id === aiMsgId ? { ...m, streaming: false } : m
         )
+        this.data.messages = msgs
         this.setData({ messages: msgs, isStreaming: false, voicePhase: this._immersive ? 'listening' : 'idle' })
+        this._refreshArchiveUi(msgs)
         this._streamingMsgId = null
         this._streamCancel = null
         this._stopCursor()
@@ -424,7 +452,7 @@ Page({
       if (!this._immersive || !this._voiceRecorder?.isRecording()) return
       this.setData({ voicePhase: 'replying' })
       this._voiceRecorder.stop()
-    }, 1400)
+    }, 450)
   },
 
   _resumeImmersiveListen() {
@@ -445,6 +473,7 @@ Page({
     }
     if (this.data.isStreaming) {
       this._abortStream()
+      this.data.isStreaming = false
       this.setData({ isStreaming: false, voicePhase: 'listening' })
       this._resumeImmersiveListen()
       return

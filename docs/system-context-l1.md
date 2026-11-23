@@ -11,7 +11,7 @@ Purpose: ultra-compact context for agents before coding.
 - 合拍 Tab（iOS 为准）: 合拍候选 / 已表达 / 收到的心动；推荐的人可 **申请聊天**（真实消息，不改 `pending/mutual`，不代对方回复）。照片默认不返回 URL；A¥2000三年保障包或C¥500永久会员可覆盖，否则B¥10/次解锁（已有演示支付，不是新支付商）。有照片时展示状态为「已确认无美颜，与真人一致」（产品标注，不是人脸检测）
 - 心动 tab: **only one 心动对象** at a time; empty state when none; private workspace = real bilateral chat + status strip + next-step AI draft chips + toolbox; never auto-send / impersonate peer; LLM must not score or transition matches
 - Entering a second heartbeat while one is active is rejected (`只能有一个心动对象`); list APIs return at most one active heartbeat
-- AI Tab: ha2 web + miniprogram top chips are 完善档案 | 陪伴, plus 提升计划 only after the gate below. 虚拟男女友 is inside 陪伴（AI 陪伴 / 虚拟女友或虚拟男友陪伴）；`ideal_girlfriend` thread key stays. iOS and root miniprogram still show 理想对象 as its own chip; their 提升计划 chip uses the same gate.
+- AI Tab: ha2 web、ha2 小程序、根小程序顶栏是 完善档案 | 陪伴，提升计划只在门槛之后出现。虚拟男女友在陪伴里面（AI 陪伴 / 虚拟女友或虚拟男友陪伴）；`ideal_girlfriend` 线程键保留。iOS 仍把理想对象放在自己的 chip 上；各端提升计划用同一套门槛。
   - Archive incomplete (`onboarding_stage` not in traits_extracted/active/completed/confirmed) → default 完善档案
   - Archive complete → default 陪伴
   - **完善档案三支柱**（必须收集）:
@@ -19,7 +19,7 @@ Purpose: ultra-compact context for agents before coding.
     2. 理想对象画像 — 外貌/性格/学历/地域等
     3. 婚恋优先级排序
   - 完善档案: onboard-chat（同页麦克风，语音一律陪聊）; Onboarding 对话页的麦克风进入沉浸式连续对话（听→答→继续听，说话可打断），不回到文字输入态。iOS 打开 Doubao realtime `VoiceChatView`；ha2 web 用 WAV ASR + 对话 + TTS；小程序用全屏连续语音页。进度只留进度条和计数。进度和正文之间不要列出切面名称，也不要介绍档案材料（三支柱）。
-    - **六切面**（工作与日常 / 理想关系 / 处理矛盾 / 生活方式与价值观 / 家庭与婚姻期待 / 自我认识；= backend `TOPIC_LABELS_ZH`）仍映射三支柱，只用于计数、提示词和短暂覆盖提示，不在进度条下展示名称。ha2 web + 小程序的百分百不是 6/6：每个切面下有 4 个具体细节（共 24），一条实质回答最多记 1 个细节，进度显示 `n/24`。用户可以在未到 100% 时提前生成画像。iOS 进度条仍按服务端已覆盖切面计数，同样不列出名称。
+    - **六切面**（工作与日常 / 理想关系 / 处理矛盾 / 生活方式与价值观 / 家庭与婚姻期待 / 自我认识；= backend `TOPIC_LABELS_ZH`）仍映射三支柱，只用于计数、提示词和短暂覆盖提示，不在进度条下展示名称。ha2 web、ha2 小程序、根小程序的百分百不是 6/6：每个切面下有 4 个具体细节（共 24），一条实质回答最多记 1 个细节，进度显示 `n/24`。用户可以在未到 100% 时提前生成画像。iOS 进度条仍按服务端已覆盖切面计数，同样不列出名称。
     - 建档对话：开场先问简单的事。之后先接住对方刚说的那一句，再只问下一个还没听到的具体细节（当时怎么想、后来怎样、现在还怎么影响）。六个切面各问一句不算问完。每次只问一个。LLM 只提炼特质和解释，不打匹配分、不改状态
   - 陪伴: companion chat; soft archive steer while incomplete
     - Archive incomplete (`needs_archive_collection`): companion + listening stay 婚恋-focused (关系期待/择偶/情感/矛盾/家庭规划) and collect facets; no unrelated chitchat

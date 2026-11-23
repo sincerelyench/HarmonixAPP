@@ -98,7 +98,7 @@ App launch
   - [跳过] always available → back to Discover
   - iOS: 在“会话历史”点击“清空全部历史”后，会同步清掉聊天历史、人格画像、embedding 和记忆，并重新进入 `/onboarding`，但不会重新走 `/intro`
   - Extract button appears: covered_topics >= 4 OR message_count >= 8
-  - ha2 (`projects/` web + mini): progress starts at **0% / 0/24** detail probes (user text only). The bar and count stay; facet names and the three-pillar intro are not shown under the bar. 「我说完了 · 生成画像」stays disabled until local `can_extract` (all 6 facets, or ≥4 topics, or ≥8 user messages) with copy「再聊几轮后可生成画像（细节 n/24）」. 100% needs all 24 probes; generating earlier stays allowed.
+  - ha2 (`projects/` web + mini) and root `miniprogram/` onboarding + AI archive: progress starts at **0% / 0/24** detail probes (user text only). The bar and count stay; facet names and the three-pillar intro are not shown under the bar. 「我说完了 · 生成画像」stays disabled until local `can_extract` (all 6 facets, or ≥4 topics with ≥4 user turns, or ≥8 user messages) with copy「再聊几轮后可生成画像（细节 n/24）」. 100% needs all 24 probes; generating earlier stays allowed.
   - On successful extraction → /onboarding-review
 
 /onboarding-review (提炼-确认-可编辑):

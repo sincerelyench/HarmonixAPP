@@ -582,6 +582,26 @@
 }
 .mode-chip--active .mode-chip-text { font-weight: 700; }
 
+.companion-fns {
+  display: flex;
+  gap: 12rpx;
+  padding: 0 24rpx 12rpx;
+}
+.companion-fn {
+  flex: 1;
+  text-align: center;
+  padding: 12rpx 0;
+  border-radius: 999rpx;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 24rpx;
+}
+.companion-fn.on {
+  background: #ffffff;
+  color: #1e293b;
+  font-weight: 700;
+}
+
 .call-btn {
   width: 72rpx;
   height: 72rpx;

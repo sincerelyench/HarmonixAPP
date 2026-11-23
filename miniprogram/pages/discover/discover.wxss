@@ -662,12 +662,12 @@
   flex-shrink: 0;
 }
 .plan-card--ig-edit {
-  flex: 1;
-  min-height: 0;
+  flex-shrink: 0;
+  max-height: 32vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  margin-bottom: calc(16rpx + 110rpx + env(safe-area-inset-bottom));
+  margin-bottom: 12rpx;
 }
 .plan-title { font-size: 28rpx; font-weight: 700; color: #1e293b; display: block; }
 .plan-sub { font-size: 22rpx; color: #94a3b8; margin-top: 8rpx; display: block; line-height: 1.5; }
@@ -791,9 +791,9 @@
 .plan-title-row .plan-title { flex: 1; min-width: 0; }
 .ig-editor {
   margin-top: 8rpx;
-  flex: 1;
-  height: 0;
-  min-height: 280rpx;
+  height: 240rpx;
+  max-height: 28vh;
+  min-height: 0;
   box-sizing: border-box;
 }
 .ig-editor-inner {

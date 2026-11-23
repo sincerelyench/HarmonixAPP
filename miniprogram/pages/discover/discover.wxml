@@ -302,8 +302,8 @@
       </block>
     </view>
 
-    <!-- 建档编辑时隐藏对话与输入，避免表单与 composer 抢高度 -->
-    <block wx:if="{{aiMode !== 'ideal_girlfriend' || !idealGfEditing}}">
+    <!-- 虚拟对象编辑卡限高，对话和输入留在卡片下面 -->
+    <block>
       <scroll-view
         class="page-scroll"
         scroll-y

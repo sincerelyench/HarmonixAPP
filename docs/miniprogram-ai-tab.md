@@ -11,7 +11,7 @@
 | plan | 提升计划 | `GET/POST /improvement/*` + `PATCH /improvement/tasks/{id}` | 无实时语音（文字教练 + 任务打卡） |
 | ideal_girlfriend | 虚拟女友/男友（在陪伴内） | `GET/PUT /ideal-girlfriend/profile`、`POST/DELETE /photo`、SSE `/chat` | 同一套陪聊。文案随 `users.gender`（男→女友 / 女→男友 / 其他→对象） |
 
-默认模式：`onboarding_stage` 未完成 → 完善档案；已完成 → 陪伴。
+默认模式：`onboarding_stage` 未完成 → 完善档案；已完成 → 陪伴。画像确认后进入陪伴，并带上最近一次日常陪伴；还没有用户发言时显示开场，邀请讲故事、感情和过往经历，不会因为建档对话还在就把人送回完善档案。
 
 **提升计划 chip 默认不显示。** 出现条件与 ha2 相同，判定在 `miniprogram/utils/planOffer.ts`（与 `backend/app/services/plan_offer.py` 对齐）：建档 / 陪伴 / 理想对象里用户说到自己的缺点或想提升的点，或已表达列表里的婉拒理由含可练习的相处方式。记在本机 `hx_plan_offer_v1`。打开计划时 `POST /improvement/draft` 带 `user_focus`，内容跟这句原话，不写死一套文案。距离、年龄、单纯「不合适」不出现。
 
@@ -19,7 +19,7 @@
 
 提升计划：进入时先展示计划导读（为何选 / 怎么执行 / 完成后好处，来自 `rationale` / `how_to_execute` / `expected_outcomes`，可收起）；确认后展示练习任务列表与进度；用户可点选完成（确定性 PATCH，不伪造进度）。
 
-虚拟理想对象（mode key `ideal_girlfriend`）放在陪伴里，不占顶栏：先填写描述 + 性格（标签/文本），可选 `chooseMedia` 上传形象参考照片（COS/MinIO HTTPS URL），保存后以照片为虚拟人头像进入 SSE 对话。v1「根据照片」= 头像展示 + prompt 外貌参考（非真人、非换脸）。文案随当前用户性别切换。建档编辑时隐藏对话区与输入栏；表单必须用**固定高度** `scroll-view`（`height:0; flex:1`）才能上下滑动。
+虚拟理想对象（mode key `ideal_girlfriend`）放在陪伴里，不占顶栏：先填写描述 + 性格（标签/文本），可选 `chooseMedia` 上传形象参考照片（COS/MinIO HTTPS URL），保存后以照片为虚拟人头像进入 SSE 对话。v1「根据照片」= 头像展示 + prompt 外貌参考（非真人、非换脸）。文案随当前用户性别切换。编辑卡最高约 32vh，表单在卡内滚动，对话和输入留在卡片下面。
 
 语音路径（微信无 Doubao realtime WS）：输入栏麦克风或右上角通话都进入同一场陪聊。识别用 WechatSI 短 chunk 或文件 ASR，回复走当前模式的对话接口（建档 `onboard-chat`、陪伴 `companion/chat`、虚拟对象 `ideal-girlfriend/chat`），不走倾听记录，也不等「我说完了」。停顿约 0.4 秒就接话；回应时再点麦克风会取消这一轮并继续听。档案维度新增时短暂 tip「对你的「某方面」了解增加了」。ASR 解析优先完整 `result.text`，避免与 `utterances` 拼接造成重复；客户端再做一次 normalize。
 

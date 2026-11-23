@@ -74,7 +74,7 @@
 
     <!-- CTAs -->
     <view class="cta-section">
-      <button class="btn-primary" bindtap="onConfirm">确认并查看合拍对象 →</button>
+      <button class="btn-primary" bindtap="onConfirm">确认，去陪伴里继续聊 →</button>
       <button class="btn-ghost" bindtap="onGoProfile">先去完善档案</button>
     </view>
   </view>

@@ -115,6 +115,7 @@ Page({
     isRecording: false,
     isTranscribing: false,
     voiceLiveCaption: '',
+    assistantLine: '',
     immersive: false,
     voicePhase: 'idle' as 'idle' | 'listening' | 'replying',
     // scroll-into-view anchor (toggled to force re-scroll after each setData)
@@ -325,7 +326,11 @@ Page({
         const msgs = this.data.messages.map((m) =>
           m.id === aiMsgId ? { ...m, text: m.text + chunk } : m
         )
-        this.setData({ messages: msgs })
+        const ai = msgs.find((m) => m.id === aiMsgId)
+        this.setData({
+          messages: msgs,
+          ...(this._immersive ? { assistantLine: ai?.text || '', voicePhase: 'replying' as const } : {}),
+        })
         this._scrollToBottom()
       },
       // onMeta
@@ -459,7 +464,7 @@ Page({
     if (!this._immersive || this.data.isStreaming || this.data.extracting) return
     const recorder = this._ensureVoiceRecorder()
     if (recorder.isRecording()) return
-    this.setData({ voicePhase: 'listening', isRecording: true, voiceLiveCaption: '正在聆听…' })
+    this.setData({ voicePhase: 'listening', isRecording: true, voiceLiveCaption: '正在聆听…', assistantLine: '' })
     recorder.start()
   },
 

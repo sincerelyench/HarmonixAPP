@@ -153,6 +153,8 @@ export async function GET(request: NextRequest) {
               occupation: null,
               location: null,
               photo_url: null,
+              photo_presentation: null,
+              photo_presentation_label: null,
               matched_preferences: [],
               risk_flags: [],
               verification_status: "unverified",

@@ -45,7 +45,7 @@ export interface AuthenticityState {
 
 export type FileSlotKey = Exclude<
   keyof AuthenticityState,
-  "photos" | "educationCode"
+  "photos" | "educationCode" | "photoComparison"
 >;
 
 export interface AuthSlotView {
@@ -410,6 +410,7 @@ export function buildAuthenticityView(state: AuthenticityState): AuthSectionView
           accept: "text",
           present: state.educationCode.length >= 4,
           fileName: state.educationCode,
+          files: [],
           action: "填写备案表上的在线验证码",
           guide: "验证码在你刚拿到的备案表上。只填这串码，不要另写一份说明。",
         },

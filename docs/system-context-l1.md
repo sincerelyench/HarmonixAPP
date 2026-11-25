@@ -11,8 +11,8 @@ Purpose: ultra-compact context for agents before coding.
 - 合拍 Tab（iOS 为准）: 合拍候选 / 已表达 / 收到的心动；推荐的人可 **申请聊天**（真实消息，不改 `pending/mutual`，不代对方回复）。照片默认不返回 URL；A¥2000三年保障包或C¥500永久会员可覆盖，否则B¥10/次解锁（已有演示支付，不是新支付商）。有照片时展示状态为「已确认无美颜，与真人一致」（产品标注，不是人脸检测）
 - 心动 tab: **only one 心动对象** at a time; empty state when none; private workspace = real bilateral chat + status strip + next-step AI draft chips + toolbox; never auto-send / impersonate peer; LLM must not score or transition matches
 - Entering a second heartbeat while one is active is rejected (`只能有一个心动对象`); list APIs return at most one active heartbeat
-- AI Tab: **ha2 web**（`projects/src/app/ai`）用 **横向 bot 选择**（icon + 名称，Grokbot 摆布；**只改布局，不换皮肤**，仍走 `globals.css` / `DESIGN.md`）。目录见 `AI_BOT_CATALOG`：完善档案（常驻）→ 档案完成后出现「陪伴」→ 有理想画像材料时出现虚拟对象；吸引力提升仅 `plan_offer` 门槛后出现；信息获取类（恋爱管家 / 表达助手 / 情绪疏导）常驻。点选进入各自对话。合拍 / 心动 / 我的不变。**ha2 小程序、根小程序**顶栏仍是 完善档案 | 陪伴，提升计划只在门槛之后出现；虚拟男女友在陪伴里面。iOS 仍把理想对象放在自己的 chip 上；各端提升计划用同一套门槛。
-  - Archive incomplete → 默认「完善档案」；Archive complete → 默认「陪伴」（ha2 web 横向条同步露出陪伴入口）
+- AI Tab: **ha2 web**（`projects/src/app/ai`）用 **左右布局**（左 bot 侧栏 / 右对话区，Grokbot 摆布；**只改布局，不换皮肤**，仍走 `globals.css` / `DESIGN.md`）。桌面固定左栏；窄屏侧栏可折叠为抽屉。目录见 `AI_BOT_CATALOG`：完善档案（常驻）→ 档案完成后出现「陪伴」→ 有理想画像材料时出现虚拟对象；吸引力提升仅 `plan_offer` 门槛后出现；信息获取类（恋爱管家 / 表达助手 / 情绪疏导）常驻。点选进入各自对话。合拍 / 心动 / 我的不变。**ha2 小程序、根小程序**顶栏仍是 完善档案 | 陪伴，提升计划只在门槛之后出现；虚拟男女友在陪伴里面。iOS 仍把理想对象放在自己的 chip 上；各端提升计划用同一套门槛。
+  - Archive incomplete → 默认「完善档案」；Archive complete → 默认「陪伴」（ha2 web 左侧栏同步露出陪伴入口）
   - **完善档案三支柱**（必须收集）:
     1. 自我画像 — 优缺点、大致感情经历、人生故事
     2. 理想对象画像 — 外貌/性格/学历/地域等

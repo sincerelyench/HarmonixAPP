@@ -1,6 +1,6 @@
 /** AI Tab mode helpers — canonical for ha2 web + mirrored by projects/miniprogram/utils/aiTab.ts.
  * Mode key `ideal_girlfriend` stays; UI/prompt copy follows viewer gender.
- * ha2 web：横向 bot 选择（icon + 名称，Grokbot 摆布）；视觉仍用 ha2 tokens。见 AI_BOT_CATALOG。
+ * ha2 web：左右布局 bot 侧栏（icon + 名称，Grokbot 摆布）；视觉仍用 ha2 tokens。见 AI_BOT_CATALOG。
  */
 
 export type AITabMode =
@@ -25,7 +25,7 @@ export const AI_TAB_MODES: AITabMode[] = [
 /** Legacy top-tab list (miniprogram / older switchers). Web uses AI_BOT_CATALOG. */
 export const AI_TOP_TABS: AITabMode[] = ["archive", "companion", "plan"];
 
-/** When a bot appears in the horizontal strip. */
+/** When a bot appears in the web sidebar / catalog. */
 export type AiBotVisibility =
   | "always"
   | "archive_complete"
@@ -41,7 +41,7 @@ export type AiBotDef = {
 };
 
 /**
- * ha2 web 横向 bot 目录（布局用；不换皮肤）。
+ * ha2 web bot 目录（左右布局侧栏用；不换皮肤）。
  * 主流程：完善档案 →（完成后）陪伴 →（有理想画像时）虚拟对象。
  * 提高类：吸引力提升（plan_offer 门槛）。
  * 信息获取类：恋爱管家 / 表达助手 / 情绪疏导（常驻，帮脱单）。

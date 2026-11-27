@@ -1,9 +1,11 @@
 "use client";
 
 import {
+  BookOpen,
   BookUser,
   HeartHandshake,
   HeartPulse,
+  ListOrdered,
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
@@ -39,6 +41,8 @@ const BOT_ICON: Record<AITabMode, typeof UserRound> = {
   archive: BookUser,
   companion: HeartHandshake,
   ideal_girlfriend: Sparkles,
+  marriage_priority: ListOrdered,
+  marriage_story: BookOpen,
   plan: TrendingUp,
   self_improve: TrendingUp,
   dating_steward: UserRound,

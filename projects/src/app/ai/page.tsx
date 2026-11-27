@@ -96,6 +96,8 @@ export default function AITabPage() {
     companion: [{ role: "assistant", content: OPENING_MESSAGES.companion }],
     plan: [{ role: "assistant", content: OPENING_MESSAGES.plan }],
     ideal_girlfriend: [{ role: "assistant", content: OPENING_MESSAGES.ideal_girlfriend }],
+    marriage_priority: [{ role: "assistant", content: OPENING_MESSAGES.marriage_priority }],
+    marriage_story: [{ role: "assistant", content: OPENING_MESSAGES.marriage_story }],
     dating_steward: [{ role: "assistant", content: OPENING_MESSAGES.dating_steward }],
     message_coach: [{ role: "assistant", content: OPENING_MESSAGES.message_coach }],
     emotion_care: [{ role: "assistant", content: OPENING_MESSAGES.emotion_care }],
@@ -348,9 +350,12 @@ export default function AITabPage() {
       ...messagesByModeRef.current.archive,
       ...messagesByModeRef.current.companion,
       ...messagesByModeRef.current.ideal_girlfriend,
+      ...messagesByModeRef.current.marriage_priority,
+      ...messagesByModeRef.current.marriage_story,
       ...messagesByModeRef.current.dating_steward,
       ...messagesByModeRef.current.message_coach,
       ...messagesByModeRef.current.emotion_care,
+      ...messagesByModeRef.current.self_improve,
     ]);
     const fromNotice = readRejectionNotices(profile)
       .map((notice) => offerFromRejectionReason(notice.reason))
@@ -499,6 +504,8 @@ export default function AITabPage() {
         mode === "archive" ||
         mode === "companion" ||
         mode === "ideal_girlfriend" ||
+        mode === "marriage_priority" ||
+        mode === "marriage_story" ||
         mode === "dating_steward" ||
         mode === "message_coach" ||
         mode === "emotion_care" ||
@@ -1250,9 +1257,13 @@ export default function AITabPage() {
                     ? "说说真实想法…"
                     : aiMode === "ideal_girlfriend"
                       ? "和你的理想对象聊聊…"
-                      : aiMode === "self_improve"
-                        ? "想提高哪一件小事…"
-                        : "输入消息..."
+                      : aiMode === "marriage_priority"
+                        ? "说说你最看重的条件…"
+                        : aiMode === "marriage_story"
+                          ? "讲一段你的故事…"
+                          : aiMode === "self_improve"
+                            ? "想提高哪一件小事…"
+                            : "输入消息..."
                 }
                 aria-label="输入消息"
                 className="h-10 min-w-0 flex-1 rounded-full bg-white/[0.06] px-4 text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8] focus:ring-1 focus:ring-[#F5C9A8]/50"

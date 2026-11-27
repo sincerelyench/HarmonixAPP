@@ -12,7 +12,7 @@ src/
 │   ├── page.tsx                       # 入口：渲染 OnboardingFlow
 │   ├── globals.css                    # 设计 token、动画、aurora 背景
 │   ├── layout.tsx                     # 字体（思源黑体）+ 主题
-│   ├── ai/page.tsx                    # AI 日常陪伴对话页
+│   ├── ai/page.tsx                    # Grok 式 bot 列表主页 + 全屏对话（含自定义助手）
 │   ├── match/
 │   │   ├── page.tsx                   # 合拍 Tab（匹配列表）
 │   │   └── candidate/[id]/page.tsx    # 候选人详情页

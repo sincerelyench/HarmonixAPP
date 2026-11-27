@@ -1,6 +1,6 @@
 /** AI Tab mode helpers — canonical for ha2 web + mirrored by projects/miniprogram/utils/aiTab.ts.
  * Mode key `ideal_girlfriend` stays; UI/prompt copy follows viewer gender.
- * ha2 web：左右布局 bot 侧栏（默认展开 icon+名称；收起仅小头像栏，Grokbot 摆布）；视觉仍用 ha2 tokens。见 AI_BOT_CATALOG。
+ * ha2 web：左右布局 bot 侧栏（默认选择态只显示左侧 bot；点选后开右侧对话并把左侧收成小头像栏，Grokbot 摆布）；视觉仍用 ha2 tokens。见 AI_BOT_CATALOG。
  */
 
 export type AITabMode =

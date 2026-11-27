@@ -22,11 +22,17 @@ import {
 
 type AiBotSidebarProps = VisibleAiBotsOpts & {
   gender?: string | null;
-  selected: AITabMode;
+  /** null = picker state (no chat yet); no bot looks selected */
+  selected: AITabMode | null;
   onSelect: (mode: AITabMode) => void;
   /** Default true: show labeled nav. Collapsed keeps a left icon rail. */
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
+  /**
+   * picker: only bot list (选择态), no collapse toggle.
+   * chat: left rail + chat; collapse keeps avatar icons.
+   */
+  layout: "picker" | "chat";
 };
 
 const BOT_ICON: Record<AITabMode, typeof UserRound> = {
@@ -41,8 +47,8 @@ const BOT_ICON: Record<AITabMode, typeof UserRound> = {
 
 /**
  * Left bot picker + right chat (Grokbot-style layout only).
- * Default expanded (labels). Collapsed keeps a left column of small bot avatars —
- * never fully hidden. Reuses ha2 colors — no alternate skin.
+ * Picker: labeled bot list only. Chat: collapsed keeps small avatars — never fully hidden.
+ * Reuses ha2 colors — no alternate skin.
  */
 export function AiBotSidebar({
   gender,
@@ -53,46 +59,81 @@ export function AiBotSidebar({
   idealReady,
   expanded,
   onExpandedChange,
+  layout,
 }: AiBotSidebarProps) {
   const bots = visibleAiBots({ archiveComplete, planVisible, idealReady });
+  const isPicker = layout === "picker";
+  const showLabels = isPicker || expanded;
 
   return (
     <aside
       className={`flex h-full shrink-0 flex-col border-r border-white/5 bg-black/20 transition-[width] duration-200 ease-out ${
-        expanded ? "w-[13.5rem]" : "w-[3.25rem]"
+        isPicker
+          ? "w-full max-w-md border-r-0 sm:mx-auto sm:border-x sm:border-white/5"
+          : expanded
+            ? "w-[13.5rem]"
+            : "w-[3.25rem]"
       }`}
       aria-label="助手列表"
-      data-state={expanded ? "expanded" : "collapsed"}
+      data-state={isPicker ? "picker" : expanded ? "expanded" : "collapsed"}
+      data-layout={layout}
     >
       <div
         className={`flex shrink-0 items-center pb-2 pt-4 ${
-          expanded ? "justify-between gap-2 px-3" : "flex-col gap-2 px-1.5"
+          showLabels ? "justify-between gap-2 px-3" : "flex-col gap-2 px-1.5"
         }`}
+        style={
+          isPicker
+            ? {
+                paddingTop:
+                  "calc(1rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))",
+              }
+            : undefined
+        }
       >
-        {expanded ? (
-          <p className="text-[11px] font-medium tracking-wide text-[#9C95A8]">助手</p>
+        {showLabels ? (
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium tracking-wide text-[#9C95A8]">助手</p>
+            {isPicker ? (
+              <p className="mt-0.5 text-[12px] text-[#F2EDE5]/80">点选一位，开始对话</p>
+            ) : null}
+          </div>
         ) : null}
-        <button
-          type="button"
-          onClick={() => onExpandedChange(!expanded)}
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/5 hover:text-[#F2EDE5]"
-          aria-label={expanded ? "收起助手栏" : "展开助手栏"}
-          aria-expanded={expanded}
-        >
-          {expanded ? (
-            <PanelLeftClose className="h-4 w-4" aria-hidden />
-          ) : (
-            <PanelLeftOpen className="h-4 w-4" aria-hidden />
-          )}
-        </button>
+        {!isPicker ? (
+          <button
+            type="button"
+            onClick={() => onExpandedChange(!expanded)}
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/5 hover:text-[#F2EDE5]"
+            aria-label={expanded ? "收起助手栏" : "展开助手栏"}
+            aria-expanded={expanded}
+          >
+            {expanded ? (
+              <PanelLeftClose className="h-4 w-4" aria-hidden />
+            ) : (
+              <PanelLeftOpen className="h-4 w-4" aria-hidden />
+            )}
+          </button>
+        ) : null}
       </div>
       <nav
         className={`min-h-0 flex-1 overflow-y-auto overscroll-contain hp-scroll-touch pb-4 ${
-          expanded ? "space-y-0.5 px-2" : "flex flex-col items-center gap-1.5 px-1"
+          showLabels
+            ? isPicker
+              ? "space-y-1 px-3"
+              : "space-y-0.5 px-2"
+            : "flex flex-col items-center gap-1.5 px-1"
         }`}
+        style={
+          isPicker
+            ? {
+                paddingBottom:
+                  "calc(5.5rem + var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)))",
+              }
+            : undefined
+        }
       >
         {bots.map((bot) =>
-          expanded ? (
+          showLabels ? (
             <BotRow
               key={bot.id}
               bot={bot}

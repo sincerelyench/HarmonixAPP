@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { getDbPool, ensureHa2Schema } from "@/lib/db";
 import { ensureHa2UserPersisted, resolveHa2UserFromRequest } from "@/lib/ha2-auth";
 import { composePersonalityPortrait, type PortraitMessage, type PortraitSummary } from "@/lib/personality-portrait";
+import { normalizeCityName } from "@/lib/city";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -69,9 +70,7 @@ export async function POST(request: NextRequest) {
     const nickname = profile.nickname ?? body.nickname;
     const age = profile.age ?? body.age;
     const gender = profile.gender ?? body.gender;
-    const city = String(profile.city ?? body.city ?? "")
-      .trim()
-      .slice(0, 20);
+    const city = normalizeCityName(profile.city ?? body.city) ?? "";
 
     if (!nickname || !age || !gender) {
       return NextResponse.json(

@@ -6,6 +6,7 @@ import {
   type Ha2User,
 } from "@/lib/ha2-auth";
 import { composePersonalityPortrait, type PortraitMessage, type PortraitSummary } from "@/lib/personality-portrait";
+import { normalizeCityName } from "@/lib/city";
 
 function asPortraitSummary(raw: unknown): PortraitSummary | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -94,6 +95,13 @@ async function updateUserProfile(request: NextRequest) {
   })() : null);
   if (profile && "authenticity" in profile) {
     delete profile.authenticity;
+  }
+  if (profile && "city" in profile) {
+    const city = normalizeCityName(profile.city);
+    if (!city) {
+      return NextResponse.json({ error: "请选择常住城市" }, { status: 400 });
+    }
+    profile.city = city;
   }
   const profileJson =
     profile && Object.keys(profile).length > 0 ? JSON.stringify(profile) : null;

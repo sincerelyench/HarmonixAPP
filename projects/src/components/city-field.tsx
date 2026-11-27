@@ -1,47 +1,101 @@
 "use client";
 
-import { CITY_OPTIONS, CITY_OTHER } from "@/lib/city";
+import { useEffect, useState } from "react";
+import {
+  citiesForProvince,
+  normalizeCityName,
+  provinceForCity,
+  provinceNames,
+} from "@/lib/city";
+import { cn } from "@/lib/utils";
 
+const SELECT_BASE =
+  "w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3.5 text-sm text-[#F2EDE5] outline-none focus:border-[#F5C9A8]/40";
+
+/**
+ * Single 常住城市 control: province → city cascade under one label.
+ * Value / onChange are the city name only (stored in profile.city).
+ */
 export function CityField({
-  city,
-  customCity,
-  onCity,
-  onCustomCity,
+  value,
+  onChange,
+  label = "常住城市",
+  hint = "同城会排在合拍列表前面。这里只记录城市，不由对话打分。",
+  showLabel = true,
+  selectClassName,
 }: {
-  city: string;
-  customCity: string;
-  onCity: (value: string) => void;
-  onCustomCity: (value: string) => void;
+  value: string;
+  onChange: (city: string) => void;
+  label?: string;
+  hint?: string | null;
+  showLabel?: boolean;
+  selectClassName?: string;
 }) {
+  const provinces = provinceNames();
+  const [province, setProvince] = useState(() => provinceForCity(value));
+
+  useEffect(() => {
+    const next = provinceForCity(value);
+    if (next) setProvince(next);
+  }, [value]);
+
+  const cities = province ? citiesForProvince(province) : [];
+  const selectedCity = normalizeCityName(value) ?? "";
+
   return (
     <div>
-      <label className="mb-2 block text-xs text-[#9C95A8]">常住城市</label>
-      <select
-        value={city}
-        onChange={(event) => onCity(event.target.value)}
-        className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3.5 text-sm text-[#F2EDE5] outline-none focus:border-[#F5C9A8]/40"
-      >
-        <option value="" className="bg-[#1A1430]">请选择城市</option>
-        {CITY_OPTIONS.map((option) => (
-          <option key={option} value={option} className="bg-[#1A1430]">{option}</option>
-        ))}
-        <option value={CITY_OTHER} className="bg-[#1A1430]">其他</option>
-      </select>
-      {city === CITY_OTHER && (
-        <input
-          value={customCity}
-          onChange={(event) => onCustomCity(event.target.value)}
-          placeholder="填写你的常住城市"
-          maxLength={20}
-          className="mt-3 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3.5 text-sm text-[#F2EDE5] placeholder-[#9C95A8]/50 outline-none focus:border-[#F5C9A8]/40"
-        />
+      {showLabel && (
+        <label className="mb-2 block text-xs text-[#9C95A8]">{label}</label>
       )}
-      <p className="mt-2 text-xs text-[#9C95A8]">同城会排在合拍列表前面。这里只记录城市，不由对话打分。</p>
+      <div className="grid grid-cols-2 gap-3">
+        <select
+          value={province}
+          aria-label="省份"
+          onChange={(event) => {
+            const nextProvince = event.target.value;
+            setProvince(nextProvince);
+            const nextCities = citiesForProvince(nextProvince);
+            // 直辖市等只有一个市时直接选中，避免多一步空选。
+            if (nextCities.length === 1) {
+              onChange(nextCities[0]);
+            } else {
+              onChange("");
+            }
+          }}
+          className={cn(SELECT_BASE, selectClassName)}
+        >
+          <option value="" className="bg-[#1A1430]">
+            请选择省
+          </option>
+          {provinces.map((name) => (
+            <option key={name} value={name} className="bg-[#1A1430]">
+              {name}
+            </option>
+          ))}
+        </select>
+        <select
+          value={selectedCity}
+          aria-label="城市"
+          disabled={!province}
+          onChange={(event) => onChange(event.target.value)}
+          className={cn(SELECT_BASE, "disabled:opacity-50", selectClassName)}
+        >
+          <option value="" className="bg-[#1A1430]">
+            {province ? "请选择市" : "先选省"}
+          </option>
+          {cities.map((name) => (
+            <option key={name} value={name} className="bg-[#1A1430]">
+              {name}
+            </option>
+          ))}
+        </select>
+      </div>
+      {hint ? <p className="mt-2 text-xs text-[#9C95A8]">{hint}</p> : null}
     </div>
   );
 }
 
-export function selectedCityName(city: string, customCity: string): string {
-  if (city === CITY_OTHER) return customCity.trim();
-  return city.trim();
+/** @deprecated Use normalizeCityName(value) — cascade stores city only. */
+export function selectedCityName(city: string, _customCity?: string): string {
+  return normalizeCityName(city) ?? city.trim();
 }

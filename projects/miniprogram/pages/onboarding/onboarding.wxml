@@ -36,7 +36,9 @@
       <text class="label">年龄</text>
       <input class="input" type="number" value="{{age}}" bindinput="onAge" placeholder="例如 28" />
       <text class="label">常住城市</text>
-      <input class="input" value="{{city}}" bindinput="onCity" placeholder="比如：上海" />
+      <picker mode="multiSelector" range="{{cascadeRange}}" value="{{[provinceIndex, cityIndex]}}" bindcolumnchange="onCityColumnChange" bindchange="onCityPick">
+        <view class="input">{{cityLabel}}</view>
+      </picker>
       <text class="label">性别</text>
       <view class="genders">
         <view class="chip {{gender==='female'?'on':''}}" data-g="female" bindtap="onGender">女</view>

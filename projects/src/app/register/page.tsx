@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
 import { getPostLoginRoute } from "@/lib/onboarding-status";
 import { normalizeCityName } from "@/lib/city";
-import { CityField, selectedCityName } from "@/components/city-field";
+import { CityField } from "@/components/city-field";
 import Link from "next/link";
 
 export default function RegisterPage() {
@@ -18,7 +18,6 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [city, setCity] = useState("");
-  const [customCity, setCustomCity] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -33,7 +32,7 @@ export default function RegisterPage() {
     e.preventDefault();
     setError("");
 
-    const cityName = normalizeCityName(selectedCityName(city, customCity));
+    const cityName = normalizeCityName(city);
     if (!email.trim() || !password || !confirmPassword) {
       setError("请填写所有字段");
       return;
@@ -158,7 +157,7 @@ export default function RegisterPage() {
             </div>
           </div>
 
-          <CityField city={city} customCity={customCity} onCity={setCity} onCustomCity={setCustomCity} />
+          <CityField value={city} onChange={setCity} />
 
           {/* Error */}
           {error && (

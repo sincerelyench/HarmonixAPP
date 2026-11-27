@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiPath } from "@/lib/base-path";
+import { CityField } from "@/components/city-field";
+import { normalizeCityName } from "@/lib/city";
 
 interface UserProfile {
   nickname: string;
@@ -59,7 +61,7 @@ export default function ProfileEditPage() {
           nickname: account.nickname || "",
           age: account.age || 0,
           gender: account.gender || "unknown",
-          city: extra.city || "",
+          city: normalizeCityName(extra.city) || "",
           occupation: extra.occupation || "",
           bio: extra.bio || "",
           interests: Array.isArray(extra.interests) ? extra.interests : [],
@@ -76,6 +78,12 @@ export default function ProfileEditPage() {
   const handleSave = async () => {
     setSaving(true);
     setError("");
+    const city = normalizeCityName(profile.city);
+    if (!city) {
+      setError("请选择常住城市");
+      setSaving(false);
+      return;
+    }
     try {
       const res = await fetch(apiPath("/api/profile"), {
         method: "POST",
@@ -86,7 +94,7 @@ export default function ProfileEditPage() {
           age: profile.age || null,
           gender: profile.gender,
           profile: {
-            city: profile.city || "",
+            city,
             occupation: profile.occupation || "",
             bio: profile.bio || "",
             interests: profile.interests || [],
@@ -185,13 +193,11 @@ export default function ProfileEditPage() {
             
             <div className="space-y-4">
               <div>
-                <label className="mb-1.5 block text-sm text-[#F2EDE5]">城市</label>
-                <input
-                  type="text"
-                  value={profile.city}
-                  onChange={(e) => updateField("city", e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-[#F2EDE5] placeholder:text-[#9C95A8] focus:border-[#F5C9A8]/50 focus:outline-none"
-                  placeholder="如：北京"
+                <CityField
+                  value={profile.city || ""}
+                  onChange={(city) => updateField("city", city)}
+                  label="常住城市"
+                  hint={null}
                 />
               </div>
 

@@ -4,16 +4,22 @@ import { hasCompletedOnboarding } from '../../utils/aiTab'
 import { HA2_DEMO_LOGIN, HA2_DEMO_PASSWORD } from '../../config'
 import { toast } from '../../utils/toast'
 import { isPrivacyAccepted, setPrivacyAccepted } from '../../utils/legalContent'
-import { CITY_OPTIONS, CITY_OTHER, normalizeCityName } from '../../utils/city'
+import {
+  PROVINCE_NAMES,
+  cascadeColumns,
+  citiesForProvince,
+  normalizeCityName,
+} from '../../utils/city'
 
 Page({
   data: {
     login: '',
     password: '',
-    cities: [...CITY_OPTIONS, CITY_OTHER],
+    provinceIndex: 0,
     cityIndex: 0,
-    cityOther: false,
-    customCity: '',
+    cascadeRange: cascadeColumns(0) as string[][],
+    city: '',
+    cityLabel: '请选择省 / 市',
     showPwd: false,
     loading: false,
     error: '',
@@ -36,19 +42,36 @@ Page({
     this.setData({ password: e.detail.value })
   },
 
-  onCityPick(e: { detail: { value: string } }) {
-    const index = Number(e.detail.value)
-    const name = this.data.cities[index] || ''
-    this.setData({ cityIndex: index, cityOther: name === CITY_OTHER, customCity: name === CITY_OTHER ? this.data.customCity : '' })
+  onCityColumnChange(e: { detail: { column: number; value: number } }) {
+    const { column, value } = e.detail
+    if (column === 0) {
+      const range = cascadeColumns(value)
+      this.setData({
+        provinceIndex: value,
+        cityIndex: 0,
+        cascadeRange: range,
+      })
+    } else {
+      this.setData({ cityIndex: value })
+    }
   },
 
-  onCustomCity(e: { detail: { value: string } }) {
-    this.setData({ customCity: e.detail.value })
+  onCityPick(e: { detail: { value: number[] } }) {
+    const [pIdx, cIdx] = e.detail.value
+    const province = PROVINCE_NAMES[pIdx] || ''
+    const cities = citiesForProvince(province)
+    const city = normalizeCityName(cities[cIdx] || '')
+    this.setData({
+      provinceIndex: pIdx,
+      cityIndex: cIdx,
+      cascadeRange: cascadeColumns(pIdx),
+      city,
+      cityLabel: city ? `${province} · ${city}` : '请选择省 / 市',
+    })
   },
 
   _cityName() {
-    const picked = this.data.cities[this.data.cityIndex] || ''
-    return normalizeCityName(picked === CITY_OTHER ? this.data.customCity : picked)
+    return normalizeCityName(this.data.city)
   },
 
   onToggleAgree() {

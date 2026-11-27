@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth-context";
 import { apiPath, withBasePath } from "@/lib/base-path";
 import { getPostLoginRoute } from "@/lib/onboarding-status";
 import { normalizeCityName } from "@/lib/city";
-import { CityField, selectedCityName } from "@/components/city-field";
+import { CityField } from "@/components/city-field";
 import Link from "next/link";
 
 export default function LoginPage() {
@@ -16,7 +16,6 @@ export default function LoginPage() {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [city, setCity] = useState("");
-  const [customCity, setCustomCity] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -32,7 +31,7 @@ export default function LoginPage() {
     e.preventDefault();
     setError("");
 
-    const cityName = normalizeCityName(selectedCityName(city, customCity));
+    const cityName = normalizeCityName(city);
     if (!login.trim() || !password) {
       setError("请填写登录名和密码");
       return;
@@ -136,7 +135,7 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <CityField city={city} customCity={customCity} onCity={setCity} onCustomCity={setCustomCity} />
+          <CityField value={city} onChange={setCity} />
 
           {/* Error */}
           {error && (

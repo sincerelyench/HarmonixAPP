@@ -19,7 +19,7 @@ Purpose: compact but actionable architecture and implementation notes for agents
     4. `growth_plan` — 提升计划条目（由短板 + 吸引理想对象特质派生后落库，不是独立采集支柱）
   - **档案建设 / 我的（ha2 网页从 bot 列表左上头像进入 `/profile`「档案建设」；ha2 小程序 / 根小程序 / iOS 仍在「我的」tab）：**
     - 人格画像：打开档案建设/「我的」时，用建档原话、日常陪伴原话，以及档案里已经理解到的句子写成。短标签不算画像。ha2 在 `GET /api/profile` 写入 `profile.personalityPortrait`（来源：建档会话、`ha2_ai_threads` 的 archive/companion、`profile.self` / `profile.ideal`）。Harmonix `GET /user/me` 的 `personality_portrait` 来自 onboarding 与 companion 的用户原话，加上关系档案句子和用户记忆。不打分、不改匹配状态。
-    - 常住城市：登录、注册、档案建设/「我的」都要能选。ha2 用 `profile.city`；Harmonix 用 `users.location`。这个城市是确定性匹配分里最重的一项（权重 0.40），不是只做同城排序。LLM 不打这个分，也不改关系状态。
+    - 常住城市：登录、注册、档案建设/「我的」都要能选。ha2 用单个「常住城市」控件（省→市级联，覆盖全国地级市；只存市名到 `profile.city`，去尾「市」）；Harmonix 用 `users.location`。这个城市是确定性匹配分里最重的一项（权重 0.40），不是只做同城排序。LLM 不打这个分，也不改关系状态。
     - 真实性资料只有一处，九项：照片（1–15 张生活照 + 本人录像）、工作、房产、外貌、车产、学历、身份证、婚姻、收入。上传会保存文件本身，主人可以再打开。照片只有人脸比对服务确认是同一人后才显示「比对通过」并允许使用；没接上服务时是「已提交待审」。`FACE_COMPARE_URL` 为空就不比对通过。`VERIFICATION_AUTO_APPROVE` 默认关闭。目录：ha2 `GET /api/profile/authenticity`、`POST /api/profile/authenticity/upload`，Harmonix `GET /api/v1/verify/catalog`。 ha2 网页真实性验证 UI 只在档案建设页，不另开底栏入口。
   - **Data lineage (mandatory):**
     - 提升计划初始目标/任务 ← `self_profile` 短板 + 吸引 `ideal_partner_profile` 所需特质（`improvement_coach_service.derive_seed_focus_from_archive`；LLM 可润色，不可打分/改匹配状态）

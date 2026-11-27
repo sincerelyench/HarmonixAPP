@@ -7,9 +7,9 @@ import { PrivacyBadge } from "@/components/privacy-badge";
 import { useAuth, type AppUser } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
 import { cn } from "@/lib/utils";
-import { CITY_OPTIONS, CITY_OTHER, normalizeCityName } from "@/lib/city";
+import { normalizeCityName } from "@/lib/city";
 import { AuthenticityPanel } from "@/components/authenticity-panel";
-import { CityField, selectedCityName } from "@/components/city-field";
+import { CityField } from "@/components/city-field";
 
 interface UserProfile {
   nickname: string;
@@ -47,7 +47,6 @@ export default function ProfilePage() {
   const [profile, setProfile] = useState<UserProfile | null>(() => cardFromAccount(user));
   const [portrait, setPortrait] = useState("");
   const [cityChoice, setCityChoice] = useState("");
-  const [customCity, setCustomCity] = useState("");
   const [cityMessage, setCityMessage] = useState("");
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [showRestartConfirm, setShowRestartConfirm] = useState(false);
@@ -74,13 +73,8 @@ export default function ProfilePage() {
         const savedPortrait = extra && typeof extra.personalityPortrait === "string" ? extra.personalityPortrait : "";
         if (!cancelled) {
           setPortrait(savedPortrait);
-          if (savedCity && (CITY_OPTIONS as readonly string[]).includes(savedCity)) {
-            setCityChoice(savedCity);
-            setCustomCity("");
-          } else if (savedCity) {
-            setCityChoice(CITY_OTHER);
-            setCustomCity(savedCity);
-          }
+          const known = normalizeCityName(savedCity);
+          if (known) setCityChoice(known);
         }
       } catch {
         // 账号资料以数据库为准；读失败就保留已有会话里的档案，不再改读本地缓存
@@ -92,7 +86,7 @@ export default function ProfilePage() {
   }, []);
 
   async function saveCity() {
-    const city = normalizeCityName(selectedCityName(cityChoice, customCity));
+    const city = normalizeCityName(cityChoice);
     if (!city) {
       setCityMessage("请选择常住城市");
       return;
@@ -204,12 +198,7 @@ export default function ProfilePage() {
         </div>
 
         <div className="mb-6 rounded-2xl border border-white/5 bg-white/[0.03] p-4">
-          <CityField
-            city={cityChoice}
-            customCity={customCity}
-            onCity={setCityChoice}
-            onCustomCity={setCustomCity}
-          />
+          <CityField value={cityChoice} onChange={setCityChoice} />
           <button
             type="button"
             onClick={() => void saveCity()}

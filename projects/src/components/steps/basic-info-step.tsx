@@ -4,6 +4,8 @@ import { useState } from "react";
 import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PrivacyBadge } from "@/components/privacy-badge";
+import { CityField } from "@/components/city-field";
+import { normalizeCityName } from "@/lib/city";
 import type { UserProfile } from "@/hooks/use-onboarding-state";
 
 interface BasicInfoStepProps {
@@ -27,23 +29,24 @@ export function BasicInfoStep({ initial, onBack, onNext }: BasicInfoStepProps) {
   const [city, setCity] = useState(initial?.city ?? "");
   const [saving, setSaving] = useState(false);
 
+  const cityName = normalizeCityName(city);
   const valid =
     nickname.trim().length > 0 &&
     typeof age === "number" &&
     age >= 18 &&
     age <= 99 &&
     gender !== "" &&
-    city.trim().length > 0;
+    !!cityName;
 
   const handleSubmit = async () => {
-    if (!valid || saving) return;
+    if (!valid || saving || !cityName) return;
     setSaving(true);
     try {
       await onNext({
         nickname: nickname.trim(),
         age: age as number,
         gender: gender as UserProfile["gender"],
-        city: city.trim(),
+        city: cityName,
       });
     } finally {
       setSaving(false);
@@ -114,13 +117,12 @@ export function BasicInfoStep({ initial, onBack, onNext }: BasicInfoStepProps) {
           </Field>
 
           <Field label="常住城市" hint="必填，按你现在长期住的地方">
-            <input
-              type="text"
+            <CityField
               value={city}
-              onChange={(e) => setCity(e.target.value.slice(0, 20))}
-              placeholder="比如：上海、杭州、北京"
-              className="hp-glass w-full rounded-2xl border border-border bg-transparent px-4 py-3.5 text-base text-foreground outline-none transition-colors focus:border-primary/60"
-              maxLength={20}
+              onChange={setCity}
+              showLabel={false}
+              hint={null}
+              selectClassName="hp-glass rounded-2xl border-border bg-transparent text-base text-foreground focus:border-primary/60"
             />
           </Field>
 

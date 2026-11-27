@@ -21,6 +21,12 @@ import {
   type DimensionView,
 } from '../../utils/aiTab'
 import { offerFromGrowthText } from '../../utils/planOffer'
+import {
+  PROVINCE_NAMES,
+  cascadeColumns,
+  citiesForProvince,
+  normalizeCityName,
+} from '../../utils/city'
 
 interface Msg {
   role: 'user' | 'assistant'
@@ -233,6 +239,10 @@ Page({
     age: '',
     gender: 'female',
     city: '',
+    provinceIndex: 0,
+    cityIndex: 0,
+    cascadeRange: cascadeColumns(0) as string[][],
+    cityLabel: '请选择省 / 市',
     messages: [] as Msg[],
     draft: '',
     recording: false,
@@ -356,9 +366,33 @@ Page({
   onGender(e: WechatMiniprogram.TouchEvent) {
     this.setData({ gender: String(e.currentTarget.dataset['g'] || 'other') })
   },
-  onCity(e: { detail: { value: string } }) {
-    this.setData({ city: e.detail.value.slice(0, 20) })
+  onCityColumnChange(e: { detail: { column: number; value: number } }) {
+    const { column, value } = e.detail
+    if (column === 0) {
+      this.setData({
+        provinceIndex: value,
+        cityIndex: 0,
+        cascadeRange: cascadeColumns(value),
+      })
+    } else {
+      this.setData({ cityIndex: value })
+    }
   },
+
+  onCityPick(e: { detail: { value: number[] } }) {
+    const [pIdx, cIdx] = e.detail.value
+    const province = PROVINCE_NAMES[pIdx] || ''
+    const cities = citiesForProvince(province)
+    const city = normalizeCityName(cities[cIdx] || '')
+    this.setData({
+      provinceIndex: pIdx,
+      cityIndex: cIdx,
+      cascadeRange: cascadeColumns(pIdx),
+      city: city || '',
+      cityLabel: city ? `${province} · ${city}` : '请选择省 / 市',
+    })
+  },
+
   onDraft(e: { detail: { value: string } }) {
     this.setData({ draft: e.detail.value })
   },
@@ -382,13 +416,13 @@ Page({
 
   async nextInfo() {
     const nickname = this.data.nickname.trim()
-    const city = this.data.city.trim()
+    const city = normalizeCityName(this.data.city)
     if (!nickname) {
       toast('请填写昵称')
       return
     }
     if (!city) {
-      toast('请填写常住城市')
+      toast('请选择常住城市')
       return
     }
     const age = Number(this.data.age) || 28
@@ -743,7 +777,7 @@ Page({
       nickname: this.data.nickname.trim(),
       age: Number(this.data.age) || 28,
       gender: this.data.gender,
-      city: this.data.city.trim(),
+      city: normalizeCityName(this.data.city),
     }
   },
 
@@ -826,7 +860,7 @@ Page({
           nickname: this.data.nickname,
           age: Number(this.data.age) || 28,
           gender: this.data.gender,
-          city: this.data.city.trim(),
+          city: normalizeCityName(this.data.city),
         },
       })
       const { view, structured } = parseSummaryPayload(res)
@@ -901,7 +935,7 @@ Page({
     const nickname = this.data.nickname.trim()
     const age = Number(this.data.age) || 28
     const gender = this.data.gender
-    const city = this.data.city.trim()
+    const city = normalizeCityName(this.data.city)
     const basicProfile = { nickname, age, gender, city }
     const structured = this._summaryRaw || {
       self: {

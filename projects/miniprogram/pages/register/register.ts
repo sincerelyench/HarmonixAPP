@@ -2,16 +2,22 @@ import { register } from '../../api/auth'
 import { store } from '../../store/store'
 import { toast } from '../../utils/toast'
 import { setPrivacyAccepted } from '../../utils/legalContent'
-import { CITY_OPTIONS, CITY_OTHER, normalizeCityName } from '../../utils/city'
+import {
+  PROVINCE_NAMES,
+  cascadeColumns,
+  citiesForProvince,
+  normalizeCityName,
+} from '../../utils/city'
 
 Page({
   data: {
     email: '',
     password: '',
-    cities: [...CITY_OPTIONS, CITY_OTHER],
+    provinceIndex: 0,
     cityIndex: 0,
-    cityOther: false,
-    customCity: '',
+    cascadeRange: cascadeColumns(0) as string[][],
+    city: '',
+    cityLabel: '请选择省 / 市',
     loading: false,
     error: '',
     agreed: false,
@@ -24,14 +30,35 @@ Page({
     this.setData({ password: e.detail.value })
   },
 
-  onCityPick(e: { detail: { value: string } }) {
-    const index = Number(e.detail.value)
-    const name = this.data.cities[index] || ''
-    this.setData({ cityIndex: index, cityOther: name === CITY_OTHER })
+  onCityColumnChange(e: { detail: { column: number; value: number } }) {
+    const { column, value } = e.detail
+    if (column === 0) {
+      this.setData({
+        provinceIndex: value,
+        cityIndex: 0,
+        cascadeRange: cascadeColumns(value),
+      })
+    } else {
+      this.setData({ cityIndex: value })
+    }
   },
 
-  onCustomCity(e: { detail: { value: string } }) {
-    this.setData({ customCity: e.detail.value })
+  onCityPick(e: { detail: { value: number[] } }) {
+    const [pIdx, cIdx] = e.detail.value
+    const province = PROVINCE_NAMES[pIdx] || ''
+    const cities = citiesForProvince(province)
+    const city = normalizeCityName(cities[cIdx] || '')
+    this.setData({
+      provinceIndex: pIdx,
+      cityIndex: cIdx,
+      cascadeRange: cascadeColumns(pIdx),
+      city,
+      cityLabel: city ? `${province} · ${city}` : '请选择省 / 市',
+    })
+  },
+
+  _cityName() {
+    return normalizeCityName(this.data.city)
   },
 
   onToggleAgree() {
@@ -54,8 +81,7 @@ Page({
     }
     const email = this.data.email.trim().toLowerCase()
     const password = this.data.password
-    const picked = this.data.cities[this.data.cityIndex] || ''
-    const city = normalizeCityName(picked === CITY_OTHER ? this.data.customCity : picked)
+    const city = this._cityName()
     if (!email || !password) {
       this.setData({ error: '请填写邮箱和密码' })
       return

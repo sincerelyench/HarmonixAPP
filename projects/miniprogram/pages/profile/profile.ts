@@ -4,7 +4,15 @@ import { apiRequest, uploadAuthenticityFile, API_BASE_URL } from '../../api/clie
 import { store } from '../../store/store'
 import { refreshContactTab } from '../../utils/tabState'
 import { toast } from '../../utils/toast'
-import { CITY_OPTIONS, CITY_OTHER, normalizeCityName } from '../../utils/city'
+import {
+  PROVINCE_NAMES,
+  cascadeColumns,
+  citiesForProvince,
+  cityIndexInProvince,
+  normalizeCityName,
+  provinceIndexForCity,
+  provinceForCity,
+} from '../../utils/city'
 
 interface AuthSlot {
   key: string
@@ -41,10 +49,11 @@ Page({
     ageText: '',
     initial: '合',
     portrait: '',
-    cities: [...CITY_OPTIONS, CITY_OTHER],
+    provinceIndex: 0,
     cityIndex: 0,
-    cityOther: false,
-    customCity: '',
+    cascadeRange: cascadeColumns(0) as string[][],
+    city: '',
+    cityLabel: '请选择省 / 市',
     cityMessage: '',
     sections: [] as AuthSection[],
     codeDrafts: {} as Record<string, string>,
@@ -75,14 +84,19 @@ Page({
     try {
       const res = await fetchProfile()
       const profile = (res.user?.profile ?? {}) as Record<string, unknown>
-      const city = typeof profile.city === 'string' ? profile.city : ''
+      const cityRaw = typeof profile.city === 'string' ? profile.city : ''
+      const city = normalizeCityName(cityRaw)
       const portrait = typeof profile.personalityPortrait === 'string' ? profile.personalityPortrait : ''
-      const known = this.data.cities.indexOf(city)
+      const provinceIndex = city ? provinceIndexForCity(city) : 0
+      const province = PROVINCE_NAMES[provinceIndex] || ''
+      const cityIndex = city ? cityIndexInProvince(province, city) : 0
       this.setData({
         portrait,
-        cityIndex: known >= 0 ? known : this.data.cities.indexOf(CITY_OTHER),
-        cityOther: known < 0 && !!city,
-        customCity: known < 0 ? city : '',
+        provinceIndex,
+        cityIndex,
+        city,
+        cascadeRange: cascadeColumns(provinceIndex),
+        cityLabel: city ? `${provinceForCity(city) || province} · ${city}` : '请选择省 / 市',
       })
     } catch {
       // keep the session card
@@ -98,19 +112,35 @@ Page({
     }
   },
 
-  onCityPick(e: { detail: { value: string } }) {
-    const index = Number(e.detail.value)
-    const name = this.data.cities[index] || ''
-    this.setData({ cityIndex: index, cityOther: name === CITY_OTHER })
+  onCityColumnChange(e: { detail: { column: number; value: number } }) {
+    const { column, value } = e.detail
+    if (column === 0) {
+      this.setData({
+        provinceIndex: value,
+        cityIndex: 0,
+        cascadeRange: cascadeColumns(value),
+      })
+    } else {
+      this.setData({ cityIndex: value })
+    }
   },
 
-  onCustomCity(e: { detail: { value: string } }) {
-    this.setData({ customCity: e.detail.value })
+  onCityPick(e: { detail: { value: number[] } }) {
+    const [pIdx, cIdx] = e.detail.value
+    const province = PROVINCE_NAMES[pIdx] || ''
+    const cities = citiesForProvince(province)
+    const city = normalizeCityName(cities[cIdx] || '')
+    this.setData({
+      provinceIndex: pIdx,
+      cityIndex: cIdx,
+      city,
+      cascadeRange: cascadeColumns(pIdx),
+      cityLabel: city ? `${province} · ${city}` : '请选择省 / 市',
+    })
   },
 
   async saveCity() {
-    const picked = this.data.cities[this.data.cityIndex] || ''
-    const city = normalizeCityName(picked === CITY_OTHER ? this.data.customCity : picked)
+    const city = normalizeCityName(this.data.city)
     if (!city) {
       this.setData({ cityMessage: '请选择常住城市' })
       return

@@ -2,10 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  AiBotSidebar,
-  AiBotSidebarToggle,
-} from "@/components/ai-bot-sidebar";
+import { AiBotSidebar } from "@/components/ai-bot-sidebar";
 import { ImmersiveVoice } from "@/components/immersive-voice";
 import { BottomNav } from "@/components/bottom-nav";
 import { useAuth } from "@/lib/auth-context";
@@ -128,7 +125,8 @@ export default function AITabPage() {
   const [archiveProgress, setArchiveProgress] = useState(0);
   const [archiveDetailLabel, setArchiveDetailLabel] = useState("0/24");
   const [immersive, setImmersive] = useState(false);
-  const [botDrawerOpen, setBotDrawerOpen] = useState(false);
+  /** Left bot rail: default expanded; collapsed still shows avatar icons. */
+  const [botSidebarExpanded, setBotSidebarExpanded] = useState(true);
   const voiceBubbleIndexRef = useRef(-1);
   const coveredKeysRef = useRef<string[]>([]);
   const probeIdsRef = useRef<string[]>([]);
@@ -729,7 +727,7 @@ export default function AITabPage() {
         ["--ha2-keyboard-inset" as string]: `${viewport.keyboardInset}px`,
       }}
     >
-      {/* Left bot rail + right chat (desktop); mobile drawer via AiBotSidebar */}
+      {/* Left bot rail + right chat; collapse keeps avatar icons on the left */}
       <div className="flex min-h-0 flex-1">
         <AiBotSidebar
           gender={user.gender}
@@ -738,8 +736,8 @@ export default function AITabPage() {
           archiveComplete={archiveComplete}
           planVisible={Boolean(planOffer)}
           idealReady={showIdealBot}
-          mobileOpen={botDrawerOpen}
-          onMobileOpenChange={setBotDrawerOpen}
+          expanded={botSidebarExpanded}
+          onExpandedChange={setBotSidebarExpanded}
         />
 
         <div className="relative flex min-w-0 flex-1 flex-col">
@@ -748,7 +746,6 @@ export default function AITabPage() {
         style={{ paddingTop: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))" }}
       >
         <div className="flex min-w-0 items-center gap-3">
-          <AiBotSidebarToggle onClick={() => setBotDrawerOpen(true)} />
           <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
             <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
           </div>

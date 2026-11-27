@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { BottomNav } from "@/components/bottom-nav";
+import { BackToHome } from "@/components/back-to-home";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { useAuth, type AppUser } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
@@ -155,10 +155,13 @@ export default function ProfilePage() {
   ];
 
   return (
-    <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#0E0B1A] to-[#1A1430] pb-20">
-      {/* Header */}
+    <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#0E0B1A] to-[#1A1430] pb-8">
+      {/* Header — 档案建设（含原「我的」全部内容与真实性验证） */}
       <header className="sticky top-0 z-40 border-b border-white/5 bg-[#0E0B1A]/80 px-4 py-3 backdrop-blur-xl">
-        <h1 className="text-lg font-medium text-[#F2EDE5]">我的</h1>
+        <div className="flex items-center gap-3">
+          <BackToHome />
+          <h1 className="text-lg font-medium text-[#F2EDE5]">档案建设</h1>
+        </div>
       </header>
 
       <main className="flex-1 px-4 py-6">
@@ -255,7 +258,6 @@ export default function ProfilePage() {
         </div>
       </main>
 
-      <BottomNav />
       <PrivacyBadge />
 
       {/* Sign Out Confirmation */}

@@ -7,12 +7,12 @@ Purpose: ultra-compact context for agents before coding.
 - Chinese name: 合拍实验室 / English name: **Harmonix**
 - Domain: serious relationship matching + AI coaching MVP
 - Core path: Intro (4-step, forced on first launch) → Onboarding (counsellor-paced) → OnboardingReview → Matches → mutual confirm → heartbeat
-- Navigation: `专属AI | 合拍 | 心动 | 我的`. **合拍 tab hides while a heartbeat is active** (ha2: crush `status=mutual`). It shows again when there is no heartbeat, or after **成功结束** / **一方退出** (`heartbeat → closed`, `close_reason=success|exit`). One-sided confirm that stays `mutual` on FastAPI does not hide 合拍. After both sides reach `heartbeat`, jump to the 心动 tab.
+- Navigation (**ha2 web**): **no bottom tabs**. Main surface = Grok-style vertical **bot list** (`projects/src/components/bot-list-home.tsx` / `HOME_BOT_CATALOG`). Top-left user avatar → `/profile`「档案建设」（含原「我的」全部内容 + 真实性验证）；top-right search + **+**（添加可选助手）. **合拍** / **心动** are bots in the list (routes `/match` `/crush`), not tabs. AI bots (完善档案 / 陪伴 / 虚拟对象 / 吸引力提升 / **自我提高** / 恋爱管家 / 表达助手 / 情绪疏导) share the same list; tap → full-screen chat. **合拍 bot hides while a heartbeat is active** (ha2: crush `status=mutual`); shows again after **成功结束** / **一方退出**. After both sides reach `heartbeat`, open the 心动 bot. iOS / miniprogram still use tab shells until separately aligned.
 - 合拍 Tab（iOS 为准）: 合拍候选 / 已表达 / 收到的心动；推荐的人可 **申请聊天**（真实消息，不改 `pending/mutual`，不代对方回复）。照片默认不返回 URL；A¥2000三年保障包或C¥500永久会员可覆盖，否则B¥10/次解锁（已有演示支付，不是新支付商）。有照片时展示状态为「已确认无美颜，与真人一致」（产品标注，不是人脸检测）
 - 心动 tab: **only one 心动对象** at a time; empty state when none; private workspace = real bilateral chat + status strip + next-step AI draft chips + toolbox; never auto-send / impersonate peer; LLM must not score or transition matches
 - Entering a second heartbeat while one is active is rejected (`只能有一个心动对象`); list APIs return at most one active heartbeat
-- AI Tab: **ha2 web**（`projects/src/app/ai`）用 **左右布局**（左 bot 侧栏 / 右对话区，Grokbot 摆布；**只改布局，不换皮肤**，仍走 `globals.css` / `DESIGN.md`）。**默认选择态**：只展示左侧 bot 列表（带名称），右侧对话框不展示；**点选某个 bot 后进入聊天态**才显示右侧对话，同时左侧收成一列小头像（不全隐藏，可再手动展开）。目录见 `AI_BOT_CATALOG`：完善档案（常驻）→ 档案完成后出现「陪伴」→ 有理想画像材料时出现虚拟对象；吸引力提升仅 `plan_offer` 门槛后出现；信息获取类（恋爱管家 / 表达助手 / 情绪疏导）常驻。合拍 / 心动 / 我的不变。**ha2 小程序、根小程序**顶栏仍是 完善档案 | 陪伴，提升计划只在门槛之后出现；虚拟男女友在陪伴里面。iOS 仍把理想对象放在自己的 chip 上；各端提升计划用同一套门槛。
-  - Archive incomplete → 侧栏露出「完善档案」；Archive complete → 侧栏同步露出「陪伴」入口（网页默认仍先停留在选择态，点选后才开聊）
+- AI / home bots: **ha2 web**（`projects/src/app/ai`）主界面是 **Grok 式 bot 列表**（`BotListHome`；皮肤仍 `globals.css` / `DESIGN.md`）。默认只显示列表；点 AI bot 进全屏对话（返回箭头回列表）。目录见 `HOME_BOT_CATALOG` + `AI_BOT_CATALOG`：置顶可选合拍/心动/完善档案；完善档案（常驻）→ 档案完成后「陪伴」→ 有理想画像时虚拟对象；吸引力提升仅 `plan_offer` 门槛后出现；**自我提高**常驻；信息获取类（恋爱管家 / 表达助手 / 情绪疏导）默认在列表，可用 **+** 再添加 / 长按移出。**ha2 小程序、根小程序**顶栏仍是 完善档案 | 陪伴（未改）；虚拟男女友在陪伴里面。iOS 仍把理想对象放在自己的 chip 上；各端提升计划用同一套门槛。
+  - Archive incomplete → 列表露出「完善档案」；Archive complete → 列表同步露出「陪伴」（网页默认停留在列表，点选后才开聊）
   - **完善档案三支柱**（必须收集）:
     1. 自我画像 — 优缺点、大致感情经历、人生故事
     2. 理想对象画像 — 外貌/性格/学历/地域等

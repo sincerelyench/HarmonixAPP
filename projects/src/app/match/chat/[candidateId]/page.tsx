@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { apiPath } from "@/lib/base-path";
-import { BottomNav } from "@/components/bottom-nav";
 
 type ChatMessage = {
   id: string;
@@ -95,7 +94,7 @@ export default function HarmonyChatPage() {
           <p className="text-[11px] text-[--text-muted]">状态仍是待确认，不会因此进入心动</p>
         </div>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-28">
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-8">
         <p className="mb-4 text-xs leading-relaxed text-[#C4B5A0]">{notice}</p>
         {error ? <p className="mb-3 text-sm text-red-300">{error}</p> : null}
         {messages.length === 0 ? (
@@ -133,7 +132,6 @@ export default function HarmonyChatPage() {
           发送
         </button>
       </div>
-      <BottomNav />
     </div>
   );
 }

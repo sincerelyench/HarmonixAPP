@@ -38,7 +38,8 @@ src/
 │   ├── voice-input.tsx                # 麦克风录制 + ASR + 波形
 │   ├── message-list.tsx               # 聊天气泡
 │   ├── privacy-badge.tsx              # 隐私提示
-│   ├── bottom-nav.tsx                 # 底部导航栏（专属AI | 合拍 | 心动 | 我的）
+│   ├── bot-list-home.tsx              # Grok 式主列表（合拍/心动/AI bots；无底栏）
+│   ├── bottom-nav.tsx                 # deprecated no-op；heartbeat helper 仍导出
 │   ├── onboarding-flow.tsx            # 4 步状态机
 │   └── steps/
 │       ├── welcome-step.tsx

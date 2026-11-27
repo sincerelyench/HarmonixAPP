@@ -39,7 +39,15 @@ import {
   type LocalIdealGfProfile,
 } from "@/lib/ai-tab";
 import {
+  emptyHomeBotPrefs,
+  homeBotSubtitle,
+  homeBotTitle,
+  isCustomBotId,
+  isHomeAiBot,
+  mergeHomeBotPrefs,
   readHomeBotPrefs,
+  writeHomeBotPrefs,
+  type CustomHomeBot,
   type HomeBotId,
   type HomeBotPrefs,
 } from "@/lib/home-bots";
@@ -87,11 +95,11 @@ export default function AITabPage() {
   ]
     .filter(Boolean)
     .join(" · ");
-  const [aiMode, setAiMode] = useState<AITabMode>("companion");
+  const [aiMode, setAiMode] = useState<string>("companion");
   const [didDefault, setDidDefault] = useState(false);
   const [historyReady, setHistoryReady] = useState(false);
   const allowPersistRef = useRef(false);
-  const [messagesByMode, setMessagesByMode] = useState<Record<AITabMode, Message[]>>({
+  const [messagesByMode, setMessagesByMode] = useState<Record<string, Message[]>>({
     archive: [{ role: "assistant", content: archiveOpeningMessage("") }],
     companion: [{ role: "assistant", content: OPENING_MESSAGES.companion }],
     plan: [{ role: "assistant", content: OPENING_MESSAGES.plan }],
@@ -136,7 +144,9 @@ export default function AITabPage() {
   /** false = Grok 列表主界面；true = 全屏对话。 */
   const [chatActive, setChatActive] = useState(false);
   const [heartbeatActive, setHeartbeatActive] = useState(false);
-  const [botPrefs, setBotPrefs] = useState<HomeBotPrefs>({ addedIds: [], removedIds: [] });
+  const [botPrefs, setBotPrefs] = useState<HomeBotPrefs>(() => emptyHomeBotPrefs());
+  const botPrefsRef = useRef(botPrefs);
+  const prefsSyncedRef = useRef(false);
   const voiceBubbleIndexRef = useRef(-1);
   const coveredKeysRef = useRef<string[]>([]);
   const probeIdsRef = useRef<string[]>([]);
@@ -156,6 +166,9 @@ export default function AITabPage() {
   useEffect(() => {
     messagesByModeRef.current = messagesByMode;
   }, [messagesByMode]);
+  useEffect(() => {
+    botPrefsRef.current = botPrefs;
+  }, [botPrefs]);
 
   const refreshArchiveProgress = useCallback((msgs: Message[]) => {
     const depth = archiveDepthFromMessages(msgs);
@@ -166,7 +179,7 @@ export default function AITabPage() {
     setArchiveDetailLabel(`${depth.done}/${depth.total}`);
   }, []);
 
-  const dropEmptyVoiceBubble = useCallback((mode: AITabMode) => {
+  const dropEmptyVoiceBubble = useCallback((mode: string) => {
     const idx = voiceBubbleIndexRef.current;
     if (idx < 0) return;
     const prev = messagesByModeRef.current;
@@ -195,8 +208,41 @@ export default function AITabPage() {
   }, [authLoading, router, user]);
 
   useEffect(() => {
-    setBotPrefs(readHomeBotPrefs());
-  }, []);
+    if (!user?.id) return;
+    prefsSyncedRef.current = false;
+    const local = readHomeBotPrefs();
+    const profile = (user.profile as Record<string, unknown> | null | undefined) ?? null;
+    const merged = mergeHomeBotPrefs(local, profile);
+    writeHomeBotPrefs(merged);
+    setBotPrefs(merged);
+    // Defer enabling persist so the merge itself does not POST immediately.
+    const t = window.setTimeout(() => {
+      prefsSyncedRef.current = true;
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || !prefsSyncedRef.current) return;
+    const timer = window.setTimeout(() => {
+      writeHomeBotPrefs(botPrefs);
+      void fetch(apiPath("/api/profile"), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          profile: {
+            home_bots: {
+              addedIds: botPrefs.addedIds,
+              removedIds: botPrefs.removedIds,
+              customBots: botPrefs.customBots,
+            },
+          },
+        }),
+      }).catch(() => undefined);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [botPrefs, user?.id]);
 
   useEffect(() => {
     if (!user?.id) {
@@ -237,7 +283,12 @@ export default function AITabPage() {
         const saved = data.threads ?? {};
         setMessagesByMode((prev) => {
           const next = { ...prev };
-          for (const mode of AI_TAB_MODES) {
+          const modeKeys = new Set([
+            ...AI_TAB_MODES,
+            ...Object.keys(saved).filter((k) => isCustomBotId(k)),
+            ...botPrefsRef.current.customBots.map((b) => b.id),
+          ]);
+          for (const mode of modeKeys) {
             const list = saved[mode];
             if (!Array.isArray(list) || list.length === 0) continue;
             next[mode] = list
@@ -290,7 +341,35 @@ export default function AITabPage() {
   }, [user, archiveComplete, didDefault, historyReady]);
 
   useEffect(() => {
+    if (!historyReady) return;
+    setMessagesByMode((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const bot of botPrefs.customBots) {
+        if ((next[bot.id] ?? []).length > 0) continue;
+        next[bot.id] = [{ role: "assistant", content: bot.opening }];
+        changed = true;
+      }
+      if (!changed) return prev;
+      messagesByModeRef.current = next;
+      return next;
+    });
+  }, [historyReady, botPrefs.customBots]);
+
+  useEffect(() => {
     if (!user || !didDefault) return;
+    if (isCustomBotId(aiMode)) {
+      if (botPrefs.customBots.some((b) => b.id === aiMode)) return;
+      setChatActive(false);
+      setAiMode(defaultAITabMode(archiveComplete));
+      return;
+    }
+    if (!isHomeAiBot(aiMode as AITabMode)) return;
+    if (botPrefs.removedIds.includes(aiMode as HomeBotId)) {
+      setChatActive(false);
+      setAiMode(defaultAITabMode(archiveComplete));
+      return;
+    }
     const showIdeal =
       deriveSuggestionsFromLocalProfile(
         (user.profile as Record<string, unknown> | null | undefined) ?? null,
@@ -301,16 +380,33 @@ export default function AITabPage() {
       idealReady: showIdeal,
     });
     if (visible.some((bot) => bot.id === aiMode)) return;
+    // Gated bots (plan / ideal) may temporarily hide — leave chat if already open.
+    if (aiMode === "plan" || aiMode === "ideal_girlfriend") return;
     const fallback = defaultAITabMode(archiveComplete);
     setAiMode(visible.some((bot) => bot.id === fallback) ? fallback : "archive");
-  }, [user, archiveComplete, didDefault, aiMode, idealReady, planOffer]);
+  }, [
+    user,
+    archiveComplete,
+    didDefault,
+    aiMode,
+    idealReady,
+    planOffer,
+    botPrefs.customBots,
+    botPrefs.removedIds,
+  ]);
 
   useEffect(() => {
     if (!user || !historyReady || !allowPersistRef.current) return;
     const timer = window.setTimeout(() => {
       const threads: Record<string, { role: string; content: string }[]> = {};
-      for (const mode of AI_TAB_MODES) {
-        threads[mode] = messagesByModeRef.current[mode]
+      const modeKeys = new Set([
+        ...AI_TAB_MODES,
+        ...Object.keys(messagesByModeRef.current).filter((k) => isCustomBotId(k)),
+        ...botPrefsRef.current.customBots.map((b) => b.id),
+      ]);
+      for (const mode of modeKeys) {
+        const list = messagesByModeRef.current[mode] ?? [];
+        threads[mode] = list
           .filter((m) => !m.streaming && m.content.trim() && m.content !== "正在聆听…")
           .map((m) => ({ role: m.role, content: m.content }));
       }
@@ -465,11 +561,14 @@ export default function AITabPage() {
     };
   }, []);
 
-  const messages = messagesByMode[aiMode];
+  const messages = messagesByMode[aiMode] ?? [];
   const showComposer = true;
+  const activeCustom = isCustomBotId(aiMode)
+    ? botPrefs.customBots.find((b) => b.id === aiMode)
+    : undefined;
 
   const noteCoverage = useCallback(
-    (historyMsgs: Message[], mode: AITabMode) => {
+    (historyMsgs: Message[], mode: string) => {
       if (mode !== "archive" && mode !== "companion") return;
       const nextCovered = inferCoveredFromMessages(historyMsgs);
       const oldSet = new Set(coveredKeysRef.current);
@@ -496,7 +595,7 @@ export default function AITabPage() {
   const sendMessage = useCallback(
     async (
       text: string,
-      mode: AITabMode = aiMode,
+      mode: string = aiMode,
       opts?: { reuseVoiceBubble?: boolean; spoken?: boolean },
     ) => {
       if (!text.trim() || loading) return;
@@ -509,13 +608,14 @@ export default function AITabPage() {
         mode === "dating_steward" ||
         mode === "message_coach" ||
         mode === "emotion_care" ||
-        mode === "self_improve"
+        mode === "self_improve" ||
+        isCustomBotId(mode)
       ) {
         const offer = offerFromGrowthText(text);
         if (offer) rememberOffer(offer);
       }
       const myTurn = ++turnRef.current;
-      const prevList = messagesByModeRef.current[mode];
+      const prevList = messagesByModeRef.current[mode] ?? [];
       const idx = voiceBubbleIndexRef.current;
       let history: Message[];
       if (
@@ -548,7 +648,7 @@ export default function AITabPage() {
         setMessagesByMode((prev) => ({
           ...prev,
           [mode]: [
-            ...prev[mode],
+            ...(prev[mode] ?? []),
             { role: "assistant", content: "请先完善理想对象档案（描述 + 性格）后再开始对话。" },
           ],
         }));
@@ -560,7 +660,12 @@ export default function AITabPage() {
       let speaker: ReturnType<typeof createReplySpeaker> | null = null;
 
       try {
-        let system = MODE_SYSTEM_PROMPTS[mode];
+        const custom = isCustomBotId(mode)
+          ? botPrefsRef.current.customBots.find((b) => b.id === mode)
+          : undefined;
+        let system =
+          custom?.systemPrompt ||
+          (isHomeAiBot(mode as AITabMode) ? MODE_SYSTEM_PROMPTS[mode as AITabMode] : "");
         if (mode === "archive") {
           system = buildArchiveSystemPrompt(
             user?.nickname || "",
@@ -598,6 +703,10 @@ export default function AITabPage() {
             : "";
           system = `${MODE_SYSTEM_PROMPTS.plan}${hint}${progress}`;
         }
+        if (!system) {
+          system =
+            "你是「合拍实验室」助手。只做对话建议与解释，不要打匹配分或改匹配状态。回复简洁。";
+        }
         if (opts?.spoken && mode !== "archive") system = `${system}${VOICE_TURN_SUFFIX}`;
 
         if (opts?.spoken) {
@@ -628,7 +737,7 @@ export default function AITabPage() {
         let assistantText = "";
         setMessagesByMode((prev) => ({
           ...prev,
-          [mode]: [...prev[mode], { role: "assistant", content: "" }],
+          [mode]: [...(prev[mode] ?? []), { role: "assistant", content: "" }],
         }));
 
         while (true) {
@@ -646,7 +755,7 @@ export default function AITabPage() {
                 assistantText += parsed.content;
                 speaker?.push(parsed.content);
                 setMessagesByMode((prev) => {
-                  const copy = [...prev[mode]];
+                  const copy = [...(prev[mode] ?? [])];
                   copy[copy.length - 1] = { role: "assistant", content: assistantText };
                   return { ...prev, [mode]: copy };
                 });
@@ -670,7 +779,7 @@ export default function AITabPage() {
           setMessagesByMode((prev) => ({
             ...prev,
             [mode]: [
-              ...prev[mode],
+              ...(prev[mode] ?? []),
               { role: "assistant", content: "抱歉，我暂时无法回复，请稍后再试。" },
             ],
           }));
@@ -709,7 +818,7 @@ export default function AITabPage() {
   }, []);
 
   const switchMode = useCallback(
-    (mode: AITabMode) => {
+    (mode: string) => {
       if (chatActive && mode === aiMode) return;
       if (chatActive && mode !== aiMode) {
         dropEmptyVoiceBubble(aiMode);
@@ -721,6 +830,22 @@ export default function AITabPage() {
       setChatActive(true);
     },
     [aiMode, chatActive, dropEmptyVoiceBubble],
+  );
+
+  const openCustomBot = useCallback(
+    (bot: CustomHomeBot) => {
+      setMessagesByMode((prev) => {
+        if ((prev[bot.id] ?? []).length > 0) return prev;
+        const next = {
+          ...prev,
+          [bot.id]: [{ role: "assistant" as const, content: bot.opening }],
+        };
+        messagesByModeRef.current = next;
+        return next;
+      });
+      switchMode(bot.id);
+    },
+    [switchMode],
   );
 
   const submitDraft = useCallback(() => {
@@ -753,23 +878,43 @@ export default function AITabPage() {
       personality_tags: idealTags,
       personality_text: idealPersonalityText,
     });
-  const headerTitle = aiBotTitle(aiMode, user.gender);
-  const headerSub =
-    aiMode === "plan"
+  const headerTitle = activeCustom
+    ? activeCustom.title
+    : isHomeAiBot(aiMode as AITabMode)
+      ? aiBotTitle(aiMode as AITabMode, user.gender)
+      : homeBotTitle(aiMode as HomeBotId, user.gender, botPrefs.customBots);
+  const headerSub = activeCustom
+    ? activeCustom.subtitle
+    : aiMode === "plan"
       ? PLAN_PAGE_TITLE
-      : aiBotSubtitle(aiMode, user.gender) ||
-        (aiMode === "archive" ? "围绕六个方面慢慢了解你" : "专属助手");
+      : isHomeAiBot(aiMode as AITabMode)
+        ? aiBotSubtitle(aiMode as AITabMode, user.gender) ||
+          (aiMode === "archive" ? "围绕六个方面慢慢了解你" : "专属助手")
+        : homeBotSubtitle(aiMode as HomeBotId, user.gender, botPrefs.customBots) ||
+          "自定义助手";
 
-  const listPreviews: BotListPreview[] = AI_TAB_MODES.map((mode) => {
-    const list = messagesByMode[mode] ?? [];
-    const last = [...list].reverse().find((m) => m.content.trim() && !m.streaming);
-    return {
-      id: mode as HomeBotId,
-      preview: last?.content,
-      timeLabel: last ? "最近" : undefined,
-      unread: false,
-    };
-  });
+  const listPreviews: BotListPreview[] = [
+    ...AI_TAB_MODES.map((mode) => {
+      const list = messagesByMode[mode] ?? [];
+      const last = [...list].reverse().find((m) => m.content.trim() && !m.streaming);
+      return {
+        id: mode as HomeBotId,
+        preview: last?.content,
+        timeLabel: last ? "最近" : undefined,
+        unread: false,
+      };
+    }),
+    ...botPrefs.customBots.map((bot) => {
+      const list = messagesByMode[bot.id] ?? [];
+      const last = [...list].reverse().find((m) => m.content.trim() && !m.streaming);
+      return {
+        id: bot.id as HomeBotId,
+        preview: last?.content || bot.subtitle,
+        timeLabel: last ? "最近" : undefined,
+        unread: false,
+      };
+    }),
+  ];
 
   return (
     <div
@@ -792,6 +937,7 @@ export default function AITabPage() {
             onPrefsChange={setBotPrefs}
             previews={listPreviews}
             onSelectAi={(mode) => switchMode(mode)}
+            onSelectCustom={(bot) => openCustomBot(bot)}
             onSelectRoute={(href) => router.push(href)}
           />
         ) : (
@@ -1263,7 +1409,9 @@ export default function AITabPage() {
                           ? "讲一段你的故事…"
                           : aiMode === "self_improve"
                             ? "想提高哪一件小事…"
-                            : "输入消息..."
+                            : isCustomBotId(aiMode)
+                              ? "说说你的需求…"
+                              : "输入消息..."
                 }
                 aria-label="输入消息"
                 className="h-10 min-w-0 flex-1 rounded-full bg-white/[0.06] px-4 text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8] focus:ring-1 focus:ring-[#F5C9A8]/50"

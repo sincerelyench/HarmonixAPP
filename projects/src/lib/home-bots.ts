@@ -1,7 +1,7 @@
 /**
  * ha2 web 主界面 bot 列表（Grok 式）。
  * 固定不可删：合拍、心动、完善档案、陪伴。
- * 其余预设（含理想对象 / 婚恋优先级 / 婚恋故事）可删可建；+ 可再添加。
+ * 其余预设（含理想对象 / 婚恋优先级 / 婚恋故事）可删可建；+ 按需求描述新建自定义助手。
  */
 
 import {
@@ -13,12 +13,14 @@ import {
   visibleAiBots,
 } from "@/lib/ai-tab";
 
-export type HomeBotKind = "ai" | "route";
+export type HomeBotKind = "ai" | "route" | "custom";
 
 /** Route bots live beside AI modes in the same list. */
 export type HomeRouteBotId = "match" | "crush";
 
-export type HomeBotId = AITabMode | HomeRouteBotId;
+export type CustomBotId = `custom_${string}`;
+
+export type HomeBotId = AITabMode | HomeRouteBotId | CustomBotId;
 
 export type HomeBotDef = {
   id: HomeBotId;
@@ -28,21 +30,33 @@ export type HomeBotDef = {
   visibility: AiBotVisibility | "always" | "heartbeat_hide_match";
   /** Featured / pinned near top of the list */
   pinned?: boolean;
-  /**
-   * Fixed bots cannot be removed from the list (合拍 / 心动 / 完善档案 / 陪伴).
-   * Custom-bot work (HX-48) should honor this flag.
-   */
+  /** Exactly 合拍 / 心动 / 完善档案 / 陪伴 — cannot delete */
   fixed?: boolean;
-  /** Shown in the + picker; user can opt-in / long-press remove */
+  /** Shown in the + restore list when removed; long-press / trash delete */
   addable?: boolean;
   /** Default in list without + */
   defaultOn?: boolean;
   href?: string;
+  /** Custom bot only */
+  requirement?: string;
+  systemPrompt?: string;
+  opening?: string;
+};
+
+/** User-created bot persisted in localStorage + profile.home_bots */
+export type CustomHomeBot = {
+  id: CustomBotId;
+  title: string;
+  subtitle: string;
+  requirement: string;
+  systemPrompt: string;
+  opening: string;
+  createdAt: number;
 };
 
 export const HOME_ADDED_BOTS_KEY = "ha2_home_added_bots";
 
-/** Core + optional catalog for the Grok-style home list. */
+/** Core catalog. Only match / crush / archive / companion are fixed. */
 export const HOME_BOT_CATALOG: HomeBotDef[] = [
   {
     id: "match",
@@ -159,13 +173,17 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
   },
 ];
 
+export const FIXED_HOME_BOT_IDS: HomeBotId[] = ["match", "crush", "archive", "companion"];
+
 export type VisibleHomeBotsOpts = VisibleAiBotsOpts & {
   /** Active mutual heartbeat → hide 合拍 bot (same rule as old tab). */
   heartbeatActive?: boolean;
-  /** Extra bot ids the user added via + */
+  /** Extra bot ids the user added via + (restore catalog) */
   addedIds?: HomeBotId[];
   /** Bot ids the user removed from the list */
   removedIds?: HomeBotId[];
+  /** User-created bots */
+  customBots?: CustomHomeBot[];
 };
 
 function passesVisibility(
@@ -181,18 +199,39 @@ function passesVisibility(
   return true;
 }
 
-export function isFixedHomeBot(id: HomeBotId): boolean {
-  return Boolean(HOME_BOT_CATALOG.find((b) => b.id === id)?.fixed);
+export function isCustomBotId(id: string): id is CustomBotId {
+  return id.startsWith("custom_");
 }
 
-export function homeBotTitle(id: HomeBotId, gender?: string | null): string {
+export function isFixedHomeBot(id: HomeBotId): boolean {
+  return (
+    FIXED_HOME_BOT_IDS.includes(id) ||
+    Boolean(HOME_BOT_CATALOG.find((b) => b.id === id)?.fixed)
+  );
+}
+
+export function homeBotTitle(
+  id: HomeBotId,
+  gender?: string | null,
+  custom?: CustomHomeBot[],
+): string {
+  if (isCustomBotId(id)) {
+    return custom?.find((b) => b.id === id)?.title ?? "自定义助手";
+  }
   if (id === "match" || id === "crush") {
     return HOME_BOT_CATALOG.find((b) => b.id === id)?.title ?? id;
   }
   return aiBotTitle(id, gender);
 }
 
-export function homeBotSubtitle(id: HomeBotId, gender?: string | null): string {
+export function homeBotSubtitle(
+  id: HomeBotId,
+  gender?: string | null,
+  custom?: CustomHomeBot[],
+): string {
+  if (isCustomBotId(id)) {
+    return custom?.find((b) => b.id === id)?.subtitle ?? "";
+  }
   if (id === "match" || id === "crush" || id === "self_improve") {
     return HOME_BOT_CATALOG.find((b) => b.id === id)?.subtitle ?? "";
   }
@@ -204,7 +243,25 @@ export function isHomeRouteBot(id: HomeBotId): id is HomeRouteBotId {
 }
 
 export function isHomeAiBot(id: HomeBotId): id is AITabMode {
+  return !isHomeRouteBot(id) && !isCustomBotId(id);
+}
+
+export function isHomeChatBot(id: HomeBotId): boolean {
   return !isHomeRouteBot(id);
+}
+
+function customToDef(bot: CustomHomeBot): HomeBotDef {
+  return {
+    id: bot.id,
+    kind: "custom",
+    title: bot.title,
+    subtitle: bot.subtitle,
+    visibility: "always",
+    defaultOn: true,
+    requirement: bot.requirement,
+    systemPrompt: bot.systemPrompt,
+    opening: bot.opening,
+  };
 }
 
 /** Bots currently shown on the home list. */
@@ -212,7 +269,7 @@ export function visibleHomeBots(opts: VisibleHomeBotsOpts): HomeBotDef[] {
   const removed = new Set(opts.removedIds ?? []);
   const added = new Set(opts.addedIds ?? []);
 
-  return HOME_BOT_CATALOG.filter((bot) => {
+  const catalog = HOME_BOT_CATALOG.filter((bot) => {
     if (!passesVisibility(bot, opts)) return false;
     // Fixed bots ignore removedIds
     if (bot.fixed) return true;
@@ -221,48 +278,192 @@ export function visibleHomeBots(opts: VisibleHomeBotsOpts): HomeBotDef[] {
     if (bot.addable && added.has(bot.id)) return true;
     return false;
   });
+
+  const customs = (opts.customBots ?? [])
+    .filter((b) => !removed.has(b.id))
+    .map(customToDef);
+
+  return [...catalog, ...customs];
 }
 
-/** Optional bots not yet on the list (for the + sheet). */
-export function addableHomeBots(opts: VisibleHomeBotsOpts): HomeBotDef[] {
-  const onList = new Set(visibleHomeBots(opts).map((b) => b.id));
+/** Catalog bots that were removed and can be restored (not fixed). */
+export function restorableHomeBots(opts: VisibleHomeBotsOpts): HomeBotDef[] {
+  const removed = new Set(opts.removedIds ?? []);
   return HOME_BOT_CATALOG.filter((bot) => {
     if (bot.fixed) return false;
-    if (!bot.addable) return false;
-    if (onList.has(bot.id)) return false;
+    if (!removed.has(bot.id)) return false;
     return passesVisibility(bot, opts);
   });
+}
+
+/** @deprecated Prefer describe-to-create; kept for restore list. */
+export function addableHomeBots(opts: VisibleHomeBotsOpts): HomeBotDef[] {
+  return restorableHomeBots(opts);
 }
 
 export type HomeBotPrefs = {
   addedIds: HomeBotId[];
   removedIds: HomeBotId[];
+  customBots: CustomHomeBot[];
 };
 
+export function emptyHomeBotPrefs(): HomeBotPrefs {
+  return { addedIds: [], removedIds: [], customBots: [] };
+}
+
+function asCustomBot(raw: unknown): CustomHomeBot | null {
+  if (!raw || typeof raw !== "object") return null;
+  const row = raw as Record<string, unknown>;
+  const id = typeof row.id === "string" ? row.id : "";
+  if (!isCustomBotId(id)) return null;
+  const title = typeof row.title === "string" ? row.title.trim() : "";
+  const requirement =
+    typeof row.requirement === "string" ? row.requirement.trim() : "";
+  if (!title || !requirement) return null;
+  return {
+    id,
+    title: title.slice(0, 24),
+    subtitle:
+      typeof row.subtitle === "string" && row.subtitle.trim()
+        ? row.subtitle.trim().slice(0, 60)
+        : requirement.slice(0, 40),
+    requirement: requirement.slice(0, 500),
+    systemPrompt:
+      typeof row.systemPrompt === "string" && row.systemPrompt.trim()
+        ? row.systemPrompt.trim().slice(0, 4000)
+        : buildCustomBotSystemPrompt(title, requirement),
+    opening:
+      typeof row.opening === "string" && row.opening.trim()
+        ? row.opening.trim().slice(0, 200)
+        : buildCustomBotOpening(title, requirement),
+    createdAt:
+      typeof row.createdAt === "number" && Number.isFinite(row.createdAt)
+        ? row.createdAt
+        : Date.now(),
+  };
+}
+
+export function normalizeHomeBotPrefs(raw: unknown): HomeBotPrefs {
+  if (!raw || typeof raw !== "object") return emptyHomeBotPrefs();
+  const parsed = raw as Partial<HomeBotPrefs> & { home_bots?: unknown };
+  const source =
+    parsed.home_bots && typeof parsed.home_bots === "object"
+      ? (parsed.home_bots as Partial<HomeBotPrefs>)
+      : parsed;
+  const addedIds = Array.isArray(source.addedIds)
+    ? (source.addedIds.filter((x): x is HomeBotId => typeof x === "string") as HomeBotId[])
+    : [];
+  const removedIds = Array.isArray(source.removedIds)
+    ? (source.removedIds.filter(
+        (x): x is HomeBotId => typeof x === "string" && !isFixedHomeBot(x as HomeBotId),
+      ) as HomeBotId[])
+    : [];
+  const customBots = Array.isArray(source.customBots)
+    ? source.customBots.map(asCustomBot).filter((b): b is CustomHomeBot => Boolean(b))
+    : [];
+  return { addedIds, removedIds, customBots };
+}
+
 export function readHomeBotPrefs(): HomeBotPrefs {
-  if (typeof window === "undefined") return { addedIds: [], removedIds: [] };
+  if (typeof window === "undefined") return emptyHomeBotPrefs();
   try {
     const raw = localStorage.getItem(HOME_ADDED_BOTS_KEY);
-    if (!raw) return { addedIds: [], removedIds: [] };
-    const parsed = JSON.parse(raw) as Partial<HomeBotPrefs>;
-    return {
-      addedIds: Array.isArray(parsed.addedIds)
-        ? (parsed.addedIds.filter(Boolean) as HomeBotId[])
-        : [],
-      removedIds: Array.isArray(parsed.removedIds)
-        ? (parsed.removedIds.filter(Boolean) as HomeBotId[])
-        : [],
-    };
+    if (!raw) return emptyHomeBotPrefs();
+    return normalizeHomeBotPrefs(JSON.parse(raw));
   } catch {
-    return { addedIds: [], removedIds: [] };
+    return emptyHomeBotPrefs();
   }
 }
 
 export function writeHomeBotPrefs(prefs: HomeBotPrefs): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(HOME_ADDED_BOTS_KEY, JSON.stringify(prefs));
+    localStorage.setItem(
+      HOME_ADDED_BOTS_KEY,
+      JSON.stringify({
+        addedIds: prefs.addedIds,
+        removedIds: prefs.removedIds.filter((id) => !isFixedHomeBot(id)),
+        customBots: prefs.customBots,
+      }),
+    );
   } catch {
     /* ignore quota */
   }
+}
+
+/** Merge profile.home_bots (durable) over localStorage cache. */
+export function mergeHomeBotPrefs(
+  local: HomeBotPrefs,
+  profile: Record<string, unknown> | null | undefined,
+): HomeBotPrefs {
+  const fromProfile = normalizeHomeBotPrefs(profile?.home_bots ?? null);
+  const hasProfile =
+    fromProfile.customBots.length > 0 ||
+    fromProfile.removedIds.length > 0 ||
+    fromProfile.addedIds.length > 0;
+  if (!hasProfile) return local;
+  // Prefer profile for durability; keep any local-only customs not yet synced.
+  const profileIds = new Set(fromProfile.customBots.map((b) => b.id));
+  const localOnly = local.customBots.filter((b) => !profileIds.has(b.id));
+  return {
+    addedIds: [...new Set([...fromProfile.addedIds, ...local.addedIds])],
+    removedIds: [
+      ...new Set(
+        [...fromProfile.removedIds, ...local.removedIds].filter(
+          (id) => !isFixedHomeBot(id),
+        ),
+      ),
+    ],
+    customBots: [...fromProfile.customBots, ...localOnly],
+  };
+}
+
+export function newCustomBotId(): CustomBotId {
+  const rand =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID().replace(/-/g, "").slice(0, 12)
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  return `custom_${rand}`;
+}
+
+/** Short title from free-form requirement (no LLM). */
+export function deriveCustomBotTitle(requirement: string): string {
+  const text = requirement.trim().replace(/\s+/g, " ");
+  if (!text) return "自定义助手";
+  const firstClause = text.split(/[，。,.!?！？；;：:\n]/)[0]?.trim() || text;
+  if (firstClause.length <= 12) return firstClause;
+  return `${firstClause.slice(0, 11)}…`;
+}
+
+export function buildCustomBotSystemPrompt(title: string, requirement: string): string {
+  return `你是「合拍实验室」里用户自定义的助手「${title}」。
+用户创建你时描述的需求：${requirement.trim()}
+
+请按该需求提供陪伴、建议或演练；语气温和、具体、可执行。
+规则：
+1. 只做对话建议与解释，不要对合拍候选人打分/排名。
+2. 不要改 pending → mutual → heartbeat → closed，也不要承诺匹配结果。
+3. 回复简洁，每次不超过 4 句；每次最多问 1 个问题。
+4. 不要假装已替用户发出消息，不要冒充真实对象。`;
+}
+
+export function buildCustomBotOpening(title: string, requirement: string): string {
+  const hint = requirement.trim().slice(0, 36);
+  return `你好，我是「${title}」。你希望我帮你处理「${hint}${requirement.trim().length > 36 ? "…" : ""}」。想从哪一件开始？`;
+}
+
+/** Local invent — always works; API may polish with LLM. */
+export function inventCustomBotLocal(requirement: string): CustomHomeBot {
+  const req = requirement.trim().slice(0, 500);
+  const title = deriveCustomBotTitle(req);
+  const subtitle = req.slice(0, 48);
+  return {
+    id: newCustomBotId(),
+    title,
+    subtitle,
+    requirement: req,
+    systemPrompt: buildCustomBotSystemPrompt(title, req),
+    opening: buildCustomBotOpening(title, req),
+    createdAt: Date.now(),
+  };
 }

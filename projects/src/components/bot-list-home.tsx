@@ -4,9 +4,11 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BookUser,
+  Bot,
   HeartHandshake,
   HeartPulse,
   ListOrdered,
+  Loader2,
   MessageSquare,
   Plus,
   Search,
@@ -17,14 +19,18 @@ import {
   Heart,
   BookOpen,
   Sprout,
+  Trash2,
   X,
 } from "lucide-react";
 import {
-  addableHomeBots,
   homeBotSubtitle,
   homeBotTitle,
+  inventCustomBotLocal,
+  isCustomBotId,
   isFixedHomeBot,
   isHomeAiBot,
+  restorableHomeBots,
+  type CustomHomeBot,
   type HomeBotDef,
   type HomeBotId,
   type HomeBotPrefs,
@@ -33,8 +39,11 @@ import {
 } from "@/lib/home-bots";
 import type { AITabMode } from "@/lib/ai-tab";
 import { useAuth } from "@/lib/auth-context";
+import { apiPath } from "@/lib/base-path";
 
-const BOT_ICON: Record<HomeBotId, typeof UserRound> = {
+const BOT_ICON: Partial<Record<HomeBotId, typeof UserRound>> & {
+  custom: typeof Bot;
+} = {
   match: Users,
   crush: Heart,
   archive: BookUser,
@@ -47,7 +56,13 @@ const BOT_ICON: Record<HomeBotId, typeof UserRound> = {
   dating_steward: UserRound,
   message_coach: MessageSquare,
   emotion_care: HeartPulse,
+  custom: Bot,
 };
+
+function iconFor(id: HomeBotId) {
+  if (isCustomBotId(id)) return BOT_ICON.custom;
+  return BOT_ICON[id] ?? Bot;
+}
 
 export type BotListPreview = {
   id: HomeBotId;
@@ -65,12 +80,14 @@ type BotListHomeProps = {
   onPrefsChange: (prefs: HomeBotPrefs) => void;
   previews?: BotListPreview[];
   onSelectAi: (mode: AITabMode) => void;
+  onSelectCustom: (bot: CustomHomeBot) => void;
   onSelectRoute: (href: string) => void;
 };
 
 /**
  * Grok-style vertical bot list — main ha2 surface after onboarding.
- * Top-left avatar → 档案建设; top-right search + plus.
+ * Top-left avatar → 档案建设; top-right search + plus (describe → create).
+ * Fixed: 合拍 / 心动 / 完善档案 / 陪伴. Everything else deletable.
  */
 export function BotListHome({
   archiveComplete,
@@ -81,12 +98,16 @@ export function BotListHome({
   onPrefsChange,
   previews = [],
   onSelectAi,
+  onSelectCustom,
   onSelectRoute,
 }: BotListHomeProps) {
   const { user } = useAuth();
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
+  const [requirement, setRequirement] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const visibilityOpts = {
     archiveComplete,
@@ -95,6 +116,7 @@ export function BotListHome({
     heartbeatActive,
     addedIds: prefs.addedIds,
     removedIds: prefs.removedIds,
+    customBots: prefs.customBots,
   };
 
   const bots = useMemo(() => {
@@ -102,9 +124,10 @@ export function BotListHome({
     const q = query.trim().toLowerCase();
     if (!q) return list;
     return list.filter((bot) => {
-      const title = homeBotTitle(bot.id, user?.gender).toLowerCase();
-      const sub = homeBotSubtitle(bot.id, user?.gender).toLowerCase();
-      return title.includes(q) || sub.includes(q);
+      const title = homeBotTitle(bot.id, user?.gender, prefs.customBots).toLowerCase();
+      const sub = homeBotSubtitle(bot.id, user?.gender, prefs.customBots).toLowerCase();
+      const req = (bot.requirement || "").toLowerCase();
+      return title.includes(q) || sub.includes(q) || req.includes(q);
     });
   }, [
     archiveComplete,
@@ -113,11 +136,12 @@ export function BotListHome({
     heartbeatActive,
     prefs.addedIds,
     prefs.removedIds,
+    prefs.customBots,
     query,
     user?.gender,
   ]);
 
-  const addable = addableHomeBots(visibilityOpts);
+  const restorable = restorableHomeBots(visibilityOpts);
   const previewMap = useMemo(() => {
     const map = new Map<HomeBotId, BotListPreview>();
     for (const p of previews) map.set(p.id, p);
@@ -131,31 +155,81 @@ export function BotListHome({
       ? "from-[#F5C9A8] to-[#9B7FE8]"
       : "from-[#7DD3C0] to-[#9B7FE8]";
 
-  function addBot(id: HomeBotId) {
+  function commitPrefs(next: HomeBotPrefs) {
+    writeHomeBotPrefs(next);
+    onPrefsChange(next);
+  }
+
+  function restoreBot(id: HomeBotId) {
+    if (isFixedHomeBot(id)) return;
     const next: HomeBotPrefs = {
+      ...prefs,
       addedIds: [...new Set([...prefs.addedIds, id])],
       removedIds: prefs.removedIds.filter((x) => x !== id),
     };
-    writeHomeBotPrefs(next);
-    onPrefsChange(next);
+    commitPrefs(next);
     setPlusOpen(false);
   }
 
   function removeBot(id: HomeBotId) {
     if (isFixedHomeBot(id)) return;
-    const def = bots.find((b) => b.id === id);
-    if (!def?.addable) return;
+    if (isCustomBotId(id)) {
+      const next: HomeBotPrefs = {
+        ...prefs,
+        customBots: prefs.customBots.filter((b) => b.id !== id),
+        removedIds: prefs.removedIds.filter((x) => x !== id),
+        addedIds: prefs.addedIds.filter((x) => x !== id),
+      };
+      commitPrefs(next);
+      return;
+    }
     const next: HomeBotPrefs = {
+      ...prefs,
       addedIds: prefs.addedIds.filter((x) => x !== id),
       removedIds: [...new Set([...prefs.removedIds, id])],
     };
-    writeHomeBotPrefs(next);
-    onPrefsChange(next);
+    commitPrefs(next);
+  }
+
+  async function createFromRequirement() {
+    const text = requirement.trim();
+    if (text.length < 2 || creating) return;
+    setCreating(true);
+    setCreateError(null);
+    let bot: CustomHomeBot = inventCustomBotLocal(text);
+    try {
+      const res = await fetch(apiPath("/api/bots/invent"), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requirement: text }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { bot?: CustomHomeBot };
+        if (data.bot?.id && data.bot.title) bot = data.bot;
+      }
+    } catch {
+      /* local invent already set */
+    }
+    const next: HomeBotPrefs = {
+      ...prefs,
+      customBots: [...prefs.customBots.filter((b) => b.id !== bot.id), bot],
+    };
+    commitPrefs(next);
+    setRequirement("");
+    setCreating(false);
+    setPlusOpen(false);
+    onSelectCustom(bot);
   }
 
   function onRowClick(bot: HomeBotDef) {
     if (bot.kind === "route" && bot.href) {
       onSelectRoute(bot.href);
+      return;
+    }
+    if (bot.kind === "custom" && isCustomBotId(bot.id)) {
+      const custom = prefs.customBots.find((b) => b.id === bot.id);
+      if (custom) onSelectCustom(custom);
       return;
     }
     if (isHomeAiBot(bot.id)) onSelectAi(bot.id);
@@ -222,9 +296,12 @@ export function BotListHome({
           ) : null}
           <button
             type="button"
-            onClick={() => setPlusOpen(true)}
+            onClick={() => {
+              setCreateError(null);
+              setPlusOpen(true);
+            }}
             className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#F5C9A8] hover:bg-white/5"
-            aria-label="添加助手"
+            aria-label="新建助手"
           >
             <Plus className="h-5 w-5" />
           </button>
@@ -246,23 +323,24 @@ export function BotListHome({
         ) : (
           <ul className="space-y-0.5">
             {bots.map((bot) => {
-              const Icon = BOT_ICON[bot.id];
-              const title = homeBotTitle(bot.id, user?.gender);
+              const Icon = iconFor(bot.id);
+              const title = homeBotTitle(bot.id, user?.gender, prefs.customBots);
               const meta = previewMap.get(bot.id);
               const preview =
                 meta?.preview?.trim() ||
-                homeBotSubtitle(bot.id, user?.gender) ||
+                homeBotSubtitle(bot.id, user?.gender, prefs.customBots) ||
                 bot.subtitle;
               const timeLabel = meta?.timeLabel;
               const unread = Boolean(meta?.unread);
+              const canDelete = !isFixedHomeBot(bot.id);
 
               return (
-                <li key={bot.id}>
+                <li key={bot.id} className="group relative">
                   <button
                     type="button"
                     onClick={() => onRowClick(bot)}
                     onContextMenu={(e) => {
-                      if (bot.fixed || !bot.addable) return;
+                      if (!canDelete) return;
                       e.preventDefault();
                       removeBot(bot.id);
                     }}
@@ -291,6 +369,20 @@ export function BotListHome({
                       </span>
                     </span>
                   </button>
+                  {canDelete ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeBot(bot.id);
+                      }}
+                      className="absolute right-2 top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/10 hover:text-[#F2EDE5] group-hover:inline-flex"
+                      aria-label={`删除 ${title}`}
+                      title="删除助手"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  ) : null}
                 </li>
               );
             })}
@@ -303,57 +395,92 @@ export function BotListHome({
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center"
           role="dialog"
           aria-modal="true"
-          aria-label="添加助手"
-          onClick={() => setPlusOpen(false)}
+          aria-label="新建助手"
+          onClick={() => !creating && setPlusOpen(false)}
         >
           <div
             className="w-full max-w-md rounded-t-2xl border border-white/10 bg-[#1A1430] p-5 sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-medium text-[#F2EDE5]">添加助手</h2>
+              <h2 className="text-base font-medium text-[#F2EDE5]">新建助手</h2>
               <button
                 type="button"
-                onClick={() => setPlusOpen(false)}
+                onClick={() => !creating && setPlusOpen(false)}
                 className="text-[#9C95A8] hover:text-[#F2EDE5]"
                 aria-label="关闭"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {addable.length === 0 ? (
-              <p className="py-6 text-center text-sm text-[#9C95A8]">
-                可添加的助手都已在列表里。长按可选助手可移出。
-              </p>
-            ) : (
-              <ul className="space-y-1">
-                {addable.map((bot) => {
-                  const Icon = BOT_ICON[bot.id];
-                  const title = homeBotTitle(bot.id, user?.gender);
-                  const sub = homeBotSubtitle(bot.id, user?.gender) || bot.subtitle;
-                  return (
-                    <li key={bot.id}>
-                      <button
-                        type="button"
-                        onClick={() => addBot(bot.id)}
-                        className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-white/[0.05]"
-                      >
-                        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/5 text-[#F5C9A8]">
-                          <Icon className="h-4 w-4" />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-sm text-[#F2EDE5]">{title}</span>
-                          <span className="block truncate text-[11px] text-[#9C95A8]">
-                            {sub}
+            <p className="mb-3 text-[12px] leading-relaxed text-[#9C95A8]">
+              描述你需要的帮助，会在列表里新建一个可对话的助手。合拍、心动、完善档案、陪伴不可删除。
+            </p>
+            <textarea
+              value={requirement}
+              onChange={(e) => setRequirement(e.target.value)}
+              rows={4}
+              maxLength={500}
+              placeholder="例如：帮我练习怎么委婉拒绝不合适的约会邀请…"
+              className="w-full resize-none rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm text-[#F2EDE5] outline-none placeholder:text-[#6B6578] focus:border-[#F5C9A8]/40"
+              disabled={creating}
+              aria-label="助手需求描述"
+            />
+            {createError ? (
+              <p className="mt-2 text-[12px] text-[#E8A0A0]">{createError}</p>
+            ) : null}
+            <button
+              type="button"
+              disabled={requirement.trim().length < 2 || creating}
+              onClick={() => void createFromRequirement()}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#F5C9A8] to-[#E8B88A] px-4 py-2.5 text-sm font-medium text-[#0E0B1A] disabled:opacity-40"
+            >
+              {creating ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  创建中…
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" />
+                  创建并打开
+                </>
+              )}
+            </button>
+
+            {restorable.length > 0 ? (
+              <div className="mt-5 border-t border-white/10 pt-4">
+                <p className="mb-2 text-[11px] text-[#9C95A8]">恢复已移除的助手</p>
+                <ul className="space-y-1">
+                  {restorable.map((bot) => {
+                    const Icon = iconFor(bot.id);
+                    const title = homeBotTitle(bot.id, user?.gender, prefs.customBots);
+                    const sub =
+                      homeBotSubtitle(bot.id, user?.gender, prefs.customBots) || bot.subtitle;
+                    return (
+                      <li key={bot.id}>
+                        <button
+                          type="button"
+                          onClick={() => restoreBot(bot.id)}
+                          className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-white/[0.05]"
+                        >
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/5 text-[#F5C9A8]">
+                            <Icon className="h-4 w-4" />
                           </span>
-                        </span>
-                        <Plus className="h-4 w-4 shrink-0 text-[#F5C9A8]" />
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-sm text-[#F2EDE5]">{title}</span>
+                            <span className="block truncate text-[11px] text-[#9C95A8]">
+                              {sub}
+                            </span>
+                          </span>
+                          <Plus className="h-4 w-4 shrink-0 text-[#F5C9A8]" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}

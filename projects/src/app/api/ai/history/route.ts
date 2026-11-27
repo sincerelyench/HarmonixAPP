@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDbPool, ensureHa2Schema } from "@/lib/db";
 import { resolveHa2UserFromRequest } from "@/lib/ha2-auth";
 import { AI_TAB_MODES, type AITabMode } from "@/lib/ai-tab";
+import { isCustomBotId } from "@/lib/home-bots";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,8 +24,8 @@ function asMessages(value: unknown): StoredMessage[] {
   return out;
 }
 
-function isMode(value: string): value is AITabMode {
-  return (AI_TAB_MODES as string[]).includes(value);
+function isMode(value: string): value is AITabMode | `custom_${string}` {
+  return (AI_TAB_MODES as string[]).includes(value) || isCustomBotId(value);
 }
 
 export async function GET(request: NextRequest) {

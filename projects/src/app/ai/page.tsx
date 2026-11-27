@@ -125,7 +125,9 @@ export default function AITabPage() {
   const [archiveProgress, setArchiveProgress] = useState(0);
   const [archiveDetailLabel, setArchiveDetailLabel] = useState("0/24");
   const [immersive, setImmersive] = useState(false);
-  /** Left bot rail: default expanded; collapsed still shows avatar icons. */
+  /** false = picker（只显示左侧 bot）；true = 已点选，展示右侧对话框。 */
+  const [chatActive, setChatActive] = useState(false);
+  /** Chat 态默认收起为小头像栏；用户可手动展开。 */
   const [botSidebarExpanded, setBotSidebarExpanded] = useState(true);
   const voiceBubbleIndexRef = useRef(-1);
   const coveredKeysRef = useRef<string[]>([]);
@@ -671,13 +673,19 @@ export default function AITabPage() {
 
   const switchMode = useCallback(
     (mode: AITabMode) => {
-      if (mode === aiMode) return;
-      dropEmptyVoiceBubble(aiMode);
-      voiceBubbleIndexRef.current = -1;
-      setLiveCaption("");
+      const enteringChat = !chatActive;
+      if (!enteringChat && mode === aiMode) return;
+      if (!enteringChat) {
+        dropEmptyVoiceBubble(aiMode);
+        voiceBubbleIndexRef.current = -1;
+        setLiveCaption("");
+      }
       setAiMode(mode);
+      // 点选 bot 才进入聊天态；首次进入时左侧收成 icon 栏（不全隐藏）
+      setChatActive(true);
+      if (enteringChat) setBotSidebarExpanded(false);
     },
-    [aiMode, dropEmptyVoiceBubble],
+    [aiMode, chatActive, dropEmptyVoiceBubble],
   );
 
   const submitDraft = useCallback(() => {
@@ -727,19 +735,21 @@ export default function AITabPage() {
         ["--ha2-keyboard-inset" as string]: `${viewport.keyboardInset}px`,
       }}
     >
-      {/* Left bot rail + right chat; collapse keeps avatar icons on the left */}
+      {/* 默认选择态：只显示左侧 bot；点选后聊天态：左 icon 栏 + 右对话 */}
       <div className="flex min-h-0 flex-1">
         <AiBotSidebar
           gender={user.gender}
-          selected={aiMode}
+          selected={chatActive ? aiMode : null}
           onSelect={switchMode}
           archiveComplete={archiveComplete}
           planVisible={Boolean(planOffer)}
           idealReady={showIdealBot}
           expanded={botSidebarExpanded}
           onExpandedChange={setBotSidebarExpanded}
+          layout={chatActive ? "chat" : "picker"}
         />
 
+        {chatActive ? (
         <div className="relative flex min-w-0 flex-1 flex-col">
       <header
         className="relative z-10 flex shrink-0 items-center justify-between gap-3 px-5 pb-3"
@@ -1238,6 +1248,7 @@ export default function AITabPage() {
         </div>
       )}
         </div>
+        ) : null}
       </div>
 
       <ImmersiveVoice

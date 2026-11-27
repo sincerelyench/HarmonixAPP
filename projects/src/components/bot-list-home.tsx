@@ -6,6 +6,7 @@ import {
   BookUser,
   HeartHandshake,
   HeartPulse,
+  ListOrdered,
   MessageSquare,
   Plus,
   Search,
@@ -14,6 +15,7 @@ import {
   UserRound,
   Users,
   Heart,
+  BookOpen,
   Sprout,
   X,
 } from "lucide-react";
@@ -21,6 +23,7 @@ import {
   addableHomeBots,
   homeBotSubtitle,
   homeBotTitle,
+  isFixedHomeBot,
   isHomeAiBot,
   type HomeBotDef,
   type HomeBotId,
@@ -37,6 +40,8 @@ const BOT_ICON: Record<HomeBotId, typeof UserRound> = {
   archive: BookUser,
   companion: HeartHandshake,
   ideal_girlfriend: Sparkles,
+  marriage_priority: ListOrdered,
+  marriage_story: BookOpen,
   plan: TrendingUp,
   self_improve: Sprout,
   dating_steward: UserRound,
@@ -137,6 +142,7 @@ export function BotListHome({
   }
 
   function removeBot(id: HomeBotId) {
+    if (isFixedHomeBot(id)) return;
     const def = bots.find((b) => b.id === id);
     if (!def?.addable) return;
     const next: HomeBotPrefs = {
@@ -256,7 +262,7 @@ export function BotListHome({
                     type="button"
                     onClick={() => onRowClick(bot)}
                     onContextMenu={(e) => {
-                      if (!bot.addable) return;
+                      if (bot.fixed || !bot.addable) return;
                       e.preventDefault();
                       removeBot(bot.id);
                     }}

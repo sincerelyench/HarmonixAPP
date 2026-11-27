@@ -8,6 +8,8 @@ export type AITabMode =
   | "companion"
   | "plan"
   | "ideal_girlfriend"
+  | "marriage_priority"
+  | "marriage_story"
   | "dating_steward"
   | "message_coach"
   | "emotion_care"
@@ -18,6 +20,8 @@ export const AI_TAB_MODES: AITabMode[] = [
   "companion",
   "plan",
   "ideal_girlfriend",
+  "marriage_priority",
+  "marriage_story",
   "dating_steward",
   "message_coach",
   "emotion_care",
@@ -43,10 +47,9 @@ export type AiBotDef = {
 };
 
 /**
- * ha2 web bot 目录（左右布局侧栏用；不换皮肤）。
- * 主流程：完善档案 →（完成后）陪伴 →（有理想画像时）虚拟对象。
- * 提高类：吸引力提升（plan_offer 门槛）。
- * 信息获取类：恋爱管家 / 表达助手 / 情绪疏导（常驻，帮脱单）。
+ * ha2 web bot 目录（侧栏 / HOME_BOT_CATALOG 共用）。
+ * 固定不可删（见 home-bots）：合拍、心动、完善档案、陪伴。
+ * 预设可删可建：理想对象、婚恋优先级、婚恋故事；另有吸引力提升 / 自我提高 / 信息类。
  */
 export const AI_BOT_CATALOG: AiBotDef[] = [
   {
@@ -63,9 +66,21 @@ export const AI_BOT_CATALOG: AiBotDef[] = [
   },
   {
     id: "ideal_girlfriend",
-    title: "虚拟对象",
+    title: "理想对象",
     subtitle: "按理想画像演练相处与沟通",
-    visibility: "ideal_ready",
+    visibility: "always",
+  },
+  {
+    id: "marriage_priority",
+    title: "婚恋优先级",
+    subtitle: "把看重的条件排清楚，少走冤枉路",
+    visibility: "always",
+  },
+  {
+    id: "marriage_story",
+    title: "婚恋故事",
+    subtitle: "讲一段感情或人生故事，慢慢被听懂",
+    visibility: "always",
   },
   {
     id: "plan",
@@ -124,7 +139,8 @@ export function visibleAiBots(opts: VisibleAiBotsOpts): AiBotDef[] {
 }
 
 export function aiBotTitle(mode: AITabMode, gender?: string | null): string {
-  if (mode === "ideal_girlfriend") return idealPartnerCopy(gender).companionLabel;
+  // List / header: 理想对象（按性别）；聊天人设仍可用 companionLabel / pageTitle
+  if (mode === "ideal_girlfriend") return idealPartnerCopy(gender).chipLabel;
   const hit = AI_BOT_CATALOG.find((b) => b.id === mode);
   return hit?.title ?? AI_TAB_LABELS[mode];
 }
@@ -190,6 +206,8 @@ export const AI_TAB_LABELS: Record<AITabMode, string> = {
   companion: "陪伴",
   plan: "吸引力提升",
   ideal_girlfriend: "理想对象",
+  marriage_priority: "婚恋优先级",
+  marriage_story: "婚恋故事",
   dating_steward: "恋爱管家",
   message_coach: "表达助手",
   emotion_care: "情绪疏导",
@@ -539,6 +557,12 @@ export const MODE_SYSTEM_PROMPTS: Record<AITabMode, string> = {
   ideal_girlfriend: `你是用户自定义的「虚拟理想对象」角色（认真婚恋场景下的理想伴侣演练）。
 初始人设必须来自用户完善档案时的理想对象画像，不要换成固定模板人设。
 温暖、尊重、成人向但克制；避免低俗。不要打匹配分或改匹配状态。回复简洁，每次不超过 4 句。`,
+  marriage_priority: `你是「合拍实验室」的「婚恋优先级」顾问。帮用户把择偶与婚姻里真正看重的条件排清楚（例如性格契合、价值观、生活节奏、家庭期待、地域、学历、经济稳定等）。
+一次只聊一个维度：先听他怎么排、为什么这样排，再温和指出可能的取舍冲突；可建议一个暂定排序，但最终由用户决定。
+这是档案三支柱之一「婚恋优先级」的专项对话；可参考已有理想对象画像，但不要替用户完成整份建档问卷。不要对合拍候选人打分/排名，不要改 pending→mutual→heartbeat→closed。回复简洁，每次不超过 4 句，每次最多问 1 个问题。`,
+  marriage_story: `你是「合拍实验室」的「婚恋故事」倾听者。邀请用户讲一段真实的感情经历、原生家庭故事，或关于婚姻与亲密关系的人生片段。
+先接住情绪与细节（当时怎么想、后来怎样、现在还怎么影响），再轻轻帮他看见模式或期待；不要急着给鸡汤清单。
+故事材料可滋养自我画像与理想对象理解，但你不要宣称正在改档案，也不要打匹配分或改匹配状态。回复简洁温暖，每次不超过 4 句，每次最多问 1 个问题。`,
   dating_steward: `你是「合拍实验室」的恋爱管家。专注婚恋过程中的节奏与流程：见面准备、约会节奏、相处边界提醒、下一步可以怎么走。
 给具体、可执行的建议；一次只推进一步。不要替用户做决定，不要对合拍候选人打分/排名，不要改 pending→mutual→heartbeat→closed。回复简洁，每次不超过 4 句。`,
   message_coach: `你是「合拍实验室」的表达助手。帮用户把想说的话写清楚：起草短消息、换个说法、调整语气。
@@ -880,6 +904,10 @@ export const OPENING_MESSAGES: Record<AITabMode, string> = {
   plan: "我们来一起找找你想提升的吸引力与关系方向。你最近在感情里最卡住的是什么？",
   ideal_girlfriend:
     "先完善你的理想对象档案：描述外貌气质与价值观，选性格标签或补充性格，也可上传形象参考照片（保存后会作为虚拟伴侣头像）。保存后我们再开始互动。",
+  marriage_priority:
+    "我们来把婚恋里真正看重的事排个序。你现在心里第一位是什么——性格、价值观、生活节奏，还是家庭、地域之类？先说最放不下的那一项。",
+  marriage_story:
+    "想听一段属于你的婚恋故事。可以是一段感情、家里的一件事，或你对婚姻的某个真实片段。你想从哪一件讲起？",
   dating_steward:
     "我是恋爱管家。想一起理清约会节奏、见面准备，还是下一步怎么相处？说一件你正在推进的事就好。",
   message_coach:

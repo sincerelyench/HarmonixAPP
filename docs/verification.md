@@ -59,7 +59,7 @@ Shared backend smoke is the default gate. After client-facing changes, spot-chec
 
 **Miniprogram (`miniprogram/`)**
 
-1. Login + tab shell (专属AI | 合拍 | 心动 | 我的)
+1. Login + ha2 web bot-list home (no bottom tabs; avatar→档案建设; 合拍/心动/自我提高 in list). iOS/mini still tab shell (专属AI | 合拍 | 心动 | 我的)
 2. Onboard-chat / companion SSE readable Chinese (no mojibake)
 3. 合拍 / 收到的心动 use correct endpoints
 4. Voice overlay: 「我说完了」 keeps session open

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { harmonyTabVisible } from "@/lib/harmony-rules";
-import { BottomNav, fetchHasMutualContact } from "@/components/bottom-nav";
+import { BackToHome } from "@/components/back-to-home";
+import { fetchHasMutualContact } from "@/components/bottom-nav";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
@@ -501,6 +502,7 @@ export default function MatchPage() {
   return (
     <div className="flex h-full flex-col bg-[--bg-deep]">
       <header className="px-6 pt-12 pb-3">
+        <BackToHome className="mb-3" />
         <h1 className="font-serif text-2xl text-[--text-main]">合拍</h1>
         <p className="mt-1 text-sm text-[--text-muted]">
           结构化画像 + 确定性匹配，不是随机刷卡。
@@ -701,7 +703,6 @@ export default function MatchPage() {
       <div className="pointer-events-none fixed bottom-20 left-0 right-0 flex justify-center">
         <PrivacyBadge />
       </div>
-      <BottomNav />
 
       {toast ? (
         <div className="fixed bottom-28 left-1/2 z-[70] -translate-x-1/2 rounded-full bg-white/90 px-4 py-2 text-sm text-[--bg-deep] shadow-lg">

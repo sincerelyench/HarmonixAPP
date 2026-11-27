@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AiBotSidebar } from "@/components/ai-bot-sidebar";
+import { BotListHome, type BotListPreview } from "@/components/bot-list-home";
 import { ImmersiveVoice } from "@/components/immersive-voice";
-import { BottomNav } from "@/components/bottom-nav";
+import { fetchHasMutualContact } from "@/components/bottom-nav";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
 import { createReplySpeaker, playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
@@ -39,6 +39,11 @@ import {
   type LocalIdealGfProfile,
 } from "@/lib/ai-tab";
 import {
+  readHomeBotPrefs,
+  type HomeBotId,
+  type HomeBotPrefs,
+} from "@/lib/home-bots";
+import {
   coachingFromFocus,
   growthFocusFromMessages,
   offerFromGrowthText,
@@ -47,7 +52,7 @@ import {
   readRejectionNotices,
   type PlanOffer,
 } from "@/lib/plan-offer";
-import { Sparkles, Loader2, Mic, Send } from "lucide-react";
+import { ChevronLeft, Sparkles, Loader2, Mic, Send } from "lucide-react";
 import {
   useVisualViewportLock,
   visualViewportShellStyle,
@@ -94,6 +99,7 @@ export default function AITabPage() {
     dating_steward: [{ role: "assistant", content: OPENING_MESSAGES.dating_steward }],
     message_coach: [{ role: "assistant", content: OPENING_MESSAGES.message_coach }],
     emotion_care: [{ role: "assistant", content: OPENING_MESSAGES.emotion_care }],
+    self_improve: [{ role: "assistant", content: OPENING_MESSAGES.self_improve }],
   });
   const [planOffer, setPlanOffer] = useState<PlanOffer | null>(null);
   const planOfferRef = useRef<PlanOffer | null>(null);
@@ -125,10 +131,10 @@ export default function AITabPage() {
   const [archiveProgress, setArchiveProgress] = useState(0);
   const [archiveDetailLabel, setArchiveDetailLabel] = useState("0/24");
   const [immersive, setImmersive] = useState(false);
-  /** false = picker（只显示左侧 bot）；true = 已点选，展示右侧对话框。 */
+  /** false = Grok 列表主界面；true = 全屏对话。 */
   const [chatActive, setChatActive] = useState(false);
-  /** Chat 态默认收起为小头像栏；用户可手动展开。 */
-  const [botSidebarExpanded, setBotSidebarExpanded] = useState(true);
+  const [heartbeatActive, setHeartbeatActive] = useState(false);
+  const [botPrefs, setBotPrefs] = useState<HomeBotPrefs>({ addedIds: [], removedIds: [] });
   const voiceBubbleIndexRef = useRef(-1);
   const coveredKeysRef = useRef<string[]>([]);
   const probeIdsRef = useRef<string[]>([]);
@@ -185,6 +191,29 @@ export default function AITabPage() {
       return;
     }
   }, [authLoading, router, user]);
+
+  useEffect(() => {
+    setBotPrefs(readHomeBotPrefs());
+  }, []);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setHeartbeatActive(false);
+      return;
+    }
+    let cancel = false;
+    const load = () => {
+      void fetchHasMutualContact(user.id).then((active) => {
+        if (!cancel) setHeartbeatActive(active);
+      });
+    };
+    load();
+    window.addEventListener("ha2-heartbeat", load);
+    return () => {
+      cancel = true;
+      window.removeEventListener("ha2-heartbeat", load);
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     if (!user) return;
@@ -472,7 +501,8 @@ export default function AITabPage() {
         mode === "ideal_girlfriend" ||
         mode === "dating_steward" ||
         mode === "message_coach" ||
-        mode === "emotion_care"
+        mode === "emotion_care" ||
+        mode === "self_improve"
       ) {
         const offer = offerFromGrowthText(text);
         if (offer) rememberOffer(offer);
@@ -673,17 +703,15 @@ export default function AITabPage() {
 
   const switchMode = useCallback(
     (mode: AITabMode) => {
-      const enteringChat = !chatActive;
-      if (!enteringChat && mode === aiMode) return;
-      if (!enteringChat) {
+      if (chatActive && mode === aiMode) return;
+      if (chatActive && mode !== aiMode) {
         dropEmptyVoiceBubble(aiMode);
         voiceBubbleIndexRef.current = -1;
         setLiveCaption("");
       }
       setAiMode(mode);
-      // 点选 bot 才进入聊天态；首次进入时左侧收成 icon 栏（不全隐藏）
+      // 点选 bot 才进入全屏对话（列表 → 聊天）
       setChatActive(true);
-      if (enteringChat) setBotSidebarExpanded(false);
     },
     [aiMode, chatActive, dropEmptyVoiceBubble],
   );
@@ -725,6 +753,17 @@ export default function AITabPage() {
       : aiBotSubtitle(aiMode, user.gender) ||
         (aiMode === "archive" ? "围绕六个方面慢慢了解你" : "专属助手");
 
+  const listPreviews: BotListPreview[] = AI_TAB_MODES.map((mode) => {
+    const list = messagesByMode[mode] ?? [];
+    const last = [...list].reverse().find((m) => m.content.trim() && !m.streaming);
+    return {
+      id: mode as HomeBotId,
+      preview: last?.content,
+      timeLabel: last ? "最近" : undefined,
+      unread: false,
+    };
+  });
+
   return (
     <div
       className="flex flex-col overflow-hidden bg-gradient-to-b from-[#0E0B1A] to-[#1A1430]"
@@ -735,27 +774,37 @@ export default function AITabPage() {
         ["--ha2-keyboard-inset" as string]: `${viewport.keyboardInset}px`,
       }}
     >
-      {/* 默认选择态：只显示左侧 bot；点选后聊天态：左 icon 栏 + 右对话 */}
       <div className="flex min-h-0 flex-1">
-        <AiBotSidebar
-          gender={user.gender}
-          selected={chatActive ? aiMode : null}
-          onSelect={switchMode}
-          archiveComplete={archiveComplete}
-          planVisible={Boolean(planOffer)}
-          idealReady={showIdealBot}
-          expanded={botSidebarExpanded}
-          onExpandedChange={setBotSidebarExpanded}
-          layout={chatActive ? "chat" : "picker"}
-        />
-
-        {chatActive ? (
-        <div className="relative flex min-w-0 flex-1 flex-col">
+        {!chatActive ? (
+          <BotListHome
+            archiveComplete={archiveComplete}
+            planVisible={Boolean(planOffer)}
+            idealReady={showIdealBot}
+            heartbeatActive={heartbeatActive}
+            prefs={botPrefs}
+            onPrefsChange={setBotPrefs}
+            previews={listPreviews}
+            onSelectAi={(mode) => switchMode(mode)}
+            onSelectRoute={(href) => router.push(href)}
+          />
+        ) : (
+        <div className="relative mx-auto flex min-w-0 w-full max-w-md flex-1 flex-col">
       <header
-        className="relative z-10 flex shrink-0 items-center justify-between gap-3 px-5 pb-3"
+        className="relative z-10 flex shrink-0 items-center justify-between gap-3 px-4 pb-3"
         style={{ paddingTop: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))" }}
       >
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              interruptAssistant();
+              setChatActive(false);
+            }}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#F5C9A8] hover:bg-white/5"
+            aria-label="返回助手列表"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
           <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
             <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
           </div>
@@ -1187,7 +1236,7 @@ export default function AITabPage() {
               paddingBottom:
                 viewport.keyboardInset > 0
                   ? "0.75rem"
-                  : "calc(5.5rem + var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)))",
+                  : "calc(1rem + var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)))",
             }}
           >
             <div className="flex items-end gap-2">
@@ -1201,7 +1250,9 @@ export default function AITabPage() {
                     ? "说说真实想法…"
                     : aiMode === "ideal_girlfriend"
                       ? "和你的理想对象聊聊…"
-                      : "输入消息..."
+                      : aiMode === "self_improve"
+                        ? "想提高哪一件小事…"
+                        : "输入消息..."
                 }
                 aria-label="输入消息"
                 className="h-10 min-w-0 flex-1 rounded-full bg-white/[0.06] px-4 text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8] focus:ring-1 focus:ring-[#F5C9A8]/50"
@@ -1248,7 +1299,7 @@ export default function AITabPage() {
         </div>
       )}
         </div>
-        ) : null}
+        )}
       </div>
 
       <ImmersiveVoice
@@ -1269,8 +1320,6 @@ export default function AITabPage() {
           await sendMessage(text, aiModeRef.current, { spoken: true });
         }}
       />
-
-      <BottomNav />
     </div>
   );
 }

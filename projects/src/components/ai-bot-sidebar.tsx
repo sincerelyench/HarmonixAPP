@@ -40,6 +40,7 @@ const BOT_ICON: Record<AITabMode, typeof UserRound> = {
   companion: HeartHandshake,
   ideal_girlfriend: Sparkles,
   plan: TrendingUp,
+  self_improve: TrendingUp,
   dating_steward: UserRound,
   message_coach: MessageSquare,
   emotion_care: HeartPulse,

@@ -1,6 +1,6 @@
-/** AI Tab mode helpers — canonical for ha2 web + mirrored by projects/miniprogram/utils/aiTab.ts.
+/** AI mode helpers — canonical for ha2 web + mirrored by projects/miniprogram/utils/aiTab.ts.
  * Mode key `ideal_girlfriend` stays; UI/prompt copy follows viewer gender.
- * ha2 web：左右布局 bot 侧栏（默认选择态只显示左侧 bot；点选后开右侧对话并把左侧收成小头像栏，Grokbot 摆布）；视觉仍用 ha2 tokens。见 AI_BOT_CATALOG。
+ * ha2 web 主界面是 Grok 式 bot 列表（`home-bots.ts`）；点 AI bot 进全屏对话。见 AI_BOT_CATALOG / HOME_BOT_CATALOG。
  */
 
 export type AITabMode =
@@ -10,7 +10,8 @@ export type AITabMode =
   | "ideal_girlfriend"
   | "dating_steward"
   | "message_coach"
-  | "emotion_care";
+  | "emotion_care"
+  | "self_improve";
 
 export const AI_TAB_MODES: AITabMode[] = [
   "archive",
@@ -20,6 +21,7 @@ export const AI_TAB_MODES: AITabMode[] = [
   "dating_steward",
   "message_coach",
   "emotion_care",
+  "self_improve",
 ];
 
 /** Legacy top-tab list (miniprogram / older switchers). Web uses AI_BOT_CATALOG. */
@@ -70,6 +72,12 @@ export const AI_BOT_CATALOG: AiBotDef[] = [
     title: "吸引力提升",
     subtitle: "围绕你说的短板或可练习的拒绝理由",
     visibility: "plan_offer",
+  },
+  {
+    id: "self_improve",
+    title: "自我提高",
+    subtitle: "习惯、边界与长期成长，陪你慢慢练",
+    visibility: "always",
   },
   {
     id: "dating_steward",
@@ -185,6 +193,7 @@ export const AI_TAB_LABELS: Record<AITabMode, string> = {
   dating_steward: "恋爱管家",
   message_coach: "表达助手",
   emotion_care: "情绪疏导",
+  self_improve: "自我提高",
 };
 
 export function aiTabLabel(mode: AITabMode, gender?: string | null): string {
@@ -536,6 +545,8 @@ export const MODE_SYSTEM_PROMPTS: Record<AITabMode, string> = {
 草稿只供用户参考，明确说明「请你自己发送」；不要假装已发出，不要冒充对方回复。不要打匹配分或改匹配状态。回复简洁：先给 1–2 个可用草稿，再可选一句简短说明。`,
   emotion_care: `你是「合拍实验室」的情绪疏导助手。当用户在婚恋里焦虑、失落或压力大时，先共情稳住情绪，再轻轻帮他看见自己的感受。
 不要急着给行动清单；若用户想谈具体决定，提醒他可以去恋爱管家或陪伴，但不要推销售。不要打匹配分或改匹配状态。回复简洁温暖，每次不超过 4 句。`,
+  self_improve: `你是「合拍实验室」的「自我提高」教练。帮用户在婚恋之外也练习惯、边界、情绪稳定与长期成长。
+一次只挑一件可执行的小事；先听他想提高什么，再给具体练习。不要对合拍候选人打分/排名，不要改 pending→mutual→heartbeat→closed。回复简洁，每次不超过 4 句。`,
 };
 
 export function idealGirlfriendSystemBase(gender?: string | null): string {
@@ -875,6 +886,8 @@ export const OPENING_MESSAGES: Record<AITabMode, string> = {
     "我是表达助手。把你想说的对方、场景和大致意思告诉我，我帮你起草一两版说法——发不发由你决定。",
   emotion_care:
     "我在这儿。先不用急着找答案。最近感情里哪一块最沉、最堵，想说多少说多少。",
+  self_improve:
+    "我是自我提高助手。想练习惯、边界、情绪稳定，还是别的长期成长？说一件你最近想改变的小事就好。",
 };
 
 export function hasCompletedOnboarding(user: {

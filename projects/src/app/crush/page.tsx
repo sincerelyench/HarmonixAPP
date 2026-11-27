@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BottomNav, fetchHasMutualContact } from "@/components/bottom-nav";
+import { BackToHome } from "@/components/back-to-home";
+import { fetchHasMutualContact } from "@/components/bottom-nav";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
@@ -130,6 +131,7 @@ export default function CrushPage() {
   return (
     <div className="flex h-full flex-col bg-[--bg-deep]">
       <header className="px-6 pt-12 pb-4">
+        <BackToHome className="mb-3" />
         <div className="flex items-baseline gap-3">
           <h1 className="font-serif text-2xl font-medium text-[--text-main]">心动</h1>
           <span className="rounded-full bg-[#F5C9A8]/15 px-2 py-0.5 text-[10px] font-semibold text-[#F5C9A8]">
@@ -144,7 +146,7 @@ export default function CrushPage() {
         </p>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-6 pb-24">
+      <div className="flex-1 overflow-y-auto px-6 pb-8">
         {/* Status / vibe strip — PDF + L1 */}
         <div className="mb-6 rounded-2xl border border-white/5 bg-white/[0.02] p-4">
           <div className="flex items-center justify-between">
@@ -284,7 +286,6 @@ export default function CrushPage() {
       </div>
 
       <PrivacyBadge />
-      <BottomNav />
     </div>
   );
 }

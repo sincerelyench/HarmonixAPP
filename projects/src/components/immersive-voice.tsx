@@ -13,7 +13,9 @@ interface ImmersiveVoiceProps {
   onUtterance: (text: string) => Promise<void>;
   /** User started speaking while the assistant is still talking. */
   onBargeIn: () => void;
+  /** Kept for callers; voice UI no longer renders assistant captions. */
   assistantText: string;
+  /** Kept for callers; voice UI no longer renders progress text. */
   progress: number;
   progressLabel: string;
   showProgress?: boolean;
@@ -54,20 +56,15 @@ const BARGE_ARM_MS = 500;
  * Mic stays in the session: listen → reply → listen, and a louder stretch of
  * speech during the reply interrupts (duplex). Not the text composer.
  * Transport is WAV ASR + the existing chat/TTS loop — not a Doubao realtime socket.
+ * UI: Aura speak/listen animation + audio only (no captions / status / progress text).
  */
 export function ImmersiveVoice({
   open,
   onClose,
   onUtterance,
   onBargeIn,
-  assistantText,
-  progress,
-  progressLabel,
-  showProgress = true,
 }: ImmersiveVoiceProps) {
   const [phase, setPhase] = useState<Phase>("listening");
-  const [userCaption, setUserCaption] = useState("");
-  const [error, setError] = useState("");
   const onUtteranceRef = useRef(onUtterance);
   const onBargeInRef = useRef(onBargeIn);
   onUtteranceRef.current = onUtterance;
@@ -94,11 +91,6 @@ export function ImmersiveVoice({
     let stream: MediaStream | null = null;
     let ctx: AudioContext | null = null;
     let processor: ScriptProcessorNode | null = null;
-
-    const paintCaption = (text: string) => {
-      if (!alive) return;
-      setUserCaption(text.trim());
-    };
 
     const stopRecognition = () => {
       const current = recognition;
@@ -145,8 +137,6 @@ export function ImmersiveVoice({
             transcript = `${transcript} ${finals.join(" ")}`.trim();
           }
           interim = partial;
-          const show = `${transcript} ${interim}`.trim();
-          if (show) paintCaption(show);
         };
         next.onerror = () => {
           /* WAV ASR still commits the utterance */
@@ -185,8 +175,6 @@ export function ImmersiveVoice({
       resetUtterance();
       startRecognition();
       setPhase("listening");
-      setUserCaption("");
-      setError("");
     };
 
     const bargeIn = () => {
@@ -206,11 +194,10 @@ export function ImmersiveVoice({
       baselineN = 0;
       bargeHits = 0;
       setPhase("responding");
-      setUserCaption(text);
       try {
         await onUtteranceRef.current(text);
       } catch {
-        if (alive && my === gen) setError("这句没送出去，可以再说一次");
+        /* keep listening; no on-screen error copy in voice UI */
       } finally {
         if (!alive || my !== gen) return;
         beginListen();
@@ -272,7 +259,6 @@ export function ImmersiveVoice({
       if (rms > SPEECH_RMS) {
         if (!speechStartedAt) speechStartedAt = now;
         lastVoiceAt = now;
-        if (!transcript && !interim) paintCaption("正在聆听…");
       }
       const spokeLongEnough = speechStartedAt > 0 && now - speechStartedAt > MIN_SPEECH_MS;
       const paused = lastVoiceAt > 0 && now - lastVoiceAt > SILENCE_MS;
@@ -320,11 +306,9 @@ export function ImmersiveVoice({
         processor.connect(mute);
         mute.connect(ctx.destination);
         beginListen();
-      } catch (err) {
+      } catch {
         if (!alive) return;
-        const denied = err instanceof DOMException && err.name === "NotAllowedError";
         setPhase("error");
-        setError(denied ? "未授权使用麦克风" : "无法打开麦克风，可以改用文字");
       }
     };
 
@@ -348,73 +332,30 @@ export function ImmersiveVoice({
 
   if (!open) return null;
 
-  const status =
-    phase === "error"
-      ? error || "语音暂时不可用"
-      : phase === "responding"
-        ? "回应中，开口就能打断"
-        : "陪聊中，停一下我会接话，也会问你";
-
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0E0B1A] text-[#F2EDE5]">
       <div
-        className="flex items-center justify-between px-5 pb-2"
+        className="flex items-center justify-end px-5 pb-2"
         style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top, 0px))" }}
       >
-        <div className="min-w-0 flex-1 pr-3">
-          {showProgress ? (
-            <>
-              <div className="flex items-center justify-between text-[10px] text-[#9C95A8]">
-                <span>对话进度</span>
-                <span>
-                  {Math.round(progress)}% · {progressLabel}
-                </span>
-              </div>
-              <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#F5C9A8] to-[#9B7FE8]"
-                  style={{ width: `${Math.max(0, Math.min(100, progress))}%` }}
-                />
-              </div>
-            </>
-          ) : (
-            <p className="text-sm text-[#F2EDE5]">{progressLabel}</p>
-          )}
-        </div>
         <button
           type="button"
           onClick={onClose}
-          className="ml-3 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-[#F2EDE5]"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-[#F2EDE5]"
           aria-label="结束连续对话"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-8">
+      <div
+        className="flex min-h-0 flex-1 flex-col items-center justify-center px-8"
+        style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom, 0px))" }}
+      >
         <AIAura
           size={168}
           state={phase === "responding" ? "speaking" : phase === "listening" ? "listening" : "idle"}
         />
-        <p className="mt-2 text-center text-sm text-[#F5C9A8]">{status}</p>
-        <div className="mt-8 w-full max-w-sm space-y-3">
-          {userCaption ? (
-            <p className="text-center text-base leading-relaxed text-[#F2EDE5]">{userCaption}</p>
-          ) : null}
-          {phase === "responding" && assistantText ? (
-            <p className="text-center text-sm leading-relaxed text-[#9C95A8]">{assistantText}</p>
-          ) : null}
-          {error && phase !== "error" ? (
-            <p className="text-center text-xs text-[#E8A0A0]">{error}</p>
-          ) : null}
-        </div>
-      </div>
-
-      <div
-        className="px-6 text-center"
-        style={{ paddingBottom: "calc(1.25rem + env(safe-area-inset-bottom, 0px))" }}
-      >
-        <p className="text-[11px] text-[#6B6578]">停顿时我会接话并问你。开口可以打断我。</p>
       </div>
     </div>
   );

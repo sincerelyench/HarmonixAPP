@@ -69,6 +69,7 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 
 - Composer 旁的麦克风进入沉浸式连续对话。进入页面不自动开麦。
 - 语音一律是陪聊：安静约 0.45 秒就接话并主动提问，回复时可以打断，然后继续听。语音轮的系统提示要求最多两句短口语。
+- **ha2 web** 沉浸式全屏：只显示 Aura 动效 + 出声/收音；不展示字幕、对话气泡、状态文案或进度文字（`ImmersiveVoice`）。小程序仍可有字幕气泡（未在本改动对齐）。
 - 没有倾听模式，也没有陪聊/倾听切换。建档里的「我说完了 · 生成画像」仍是生成画像。
 - Mode chips「完善档案 / 陪伴 / 理想对象*」。**提升计划默认不在**；用户在建档或陪伴里说到自己的缺点或想提升的点，或合拍婉拒理由里有可练习的相处方式，才出现。焦点写在 `profile.plan_offer`（`{visible, source: chat|match_feedback, focus}`）。chip/标题随 `user.gender`（男→理想女友 / 女→理想男友 / 其他→理想对象）。
 - 「理想对象」建档表单在 `disableScroll` 页内用 **固定高度 `scroll-view`**（`height:0; flex:1`），可上下滑动看完描述/标签/照片；摘要描述不再 2 行截断。Web 编辑卡 `max-h + overflow-y-auto`。

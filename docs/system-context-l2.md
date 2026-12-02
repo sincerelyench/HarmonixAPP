@@ -140,6 +140,14 @@ Purpose: compact but actionable architecture and implementation notes for agents
 - canonical turn 支持稳定 `turn_id` 幂等：同内容重放直接返回，不同内容显式冲突。
 - `backend/app/ai/` 只封装 provider 能力和 purpose 策略，不拥有 session/history。
 
+## 5.2.1 豆包模型升级（2026-12）
+
+- 默认 `DOUBAO_LLM_MODEL` 从退役中（Ark 标记 `Retiring`）的 `doubao-seed-2-0-pro-260215` 升级为 `doubao-seed-2-1-pro-260915`（1M 上下文、256K 最大输出）。生产若显式设置了旧型号环境变量，需同步更新，代码默认值不会覆盖显式配置。
+- seed-2.1-pro 默认开思考：实测会把内部规划文本漏进用户可见回复（陪伴场景），且延迟 5–11s。因此 `llm_service._completion_options` 统一为所有 chat.completions 路径（补全/流式/generate 兜底/结构化/健康探测）显式关思考（`thinking: {"type": "disabled"}`）；新增豆包直调不得绕过该入口。
+- 关思考后实测：聊天三场景均值 1.3–1.9s、约束遵循稳定；结构化 JSON 质量不变、延迟约 3–4s。Responses API 兜底路径行为不变。
+- `onboard.turn_analysis` 的 2s 软失败旁路预算维持现状：结构化调用 3–4s 会超时，仅记警告、不影响主回复（既有设计，非本次引入）。
+- 回归测试：`backend/tests/test_ai_gateway.py` 断言默认型号与真实 SDK HTTP 请求体必须携带关思考字段。
+
 ## 5.3 Embedding 治理
 
 - `build_profile_embedding_text()` 是 onboarding、trait refresh、批量重算的唯一画像序列化入口。

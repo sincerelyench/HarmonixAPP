@@ -17,6 +17,7 @@ from app.utils.logging import get_logger
 from app.utils.profile_embedding import (
     EMBEDDING_SCHEMA_VERSION,
     build_profile_embedding_text,
+    profile_embedding_cache_key,
     profile_embedding_content_hash,
 )
 
@@ -106,7 +107,9 @@ class UserModelingService:
         # Invalidate stale caches BEFORE reading from cache in _upsert_embedding,
         # otherwise re-onboarding would reuse the old cached embedding.
         await cache_delete(
-            f"traits:{user_id}", f"embedding:{user_id}", f"matches:{user_id}"
+            f"traits:{user_id}",
+            profile_embedding_cache_key(user_id, settings.doubao_embedding_model),
+            f"matches:{user_id}",
         )
         trait_items = self._to_trait_items(traits)
         await self._replace_traits(db=db, user_id=user_id, traits=trait_items)
@@ -316,7 +319,7 @@ class UserModelingService:
         vector = await ai_gateway.embed_text(
             purpose="embedding.profile",
             text=content,
-            cache_key=f"embedding:{user_id}",
+            cache_key=profile_embedding_cache_key(user_id, settings.doubao_embedding_model),
         )
 
         now = datetime.now(UTC)

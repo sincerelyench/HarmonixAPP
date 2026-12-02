@@ -155,6 +155,8 @@ Purpose: compact but actionable architecture and implementation notes for agents
 - 缺失、维度/模型不一致或 ANN 异常时走 plain recall，并记录 `path/reason/latency_ms`。
 - embedding 仅用于候选召回，不替代确定性 `compute_score`。
 - 增量重算入口：`PYTHONPATH=backend python backend/scripts/rebuild_embeddings.py`。
+- 2026-12 迁移：默认 `DOUBAO_EMBEDDING_MODEL` 从退役中（Ark 标记 `Retiring`）的 `doubao-embedding-vision-250615` 升级为 `doubao-embedding-vision-251215`；同 `/embeddings/multimodal` API，实测原生 2048 维，接口零改动。生产显式环境变量需同步更新，且切换后必须跑 `rebuild_embeddings.py` 全量重算（脚本按 `model_name` 判断增量）。
+- embedding 缓存键统一经 `profile_embedding_cache_key(user_id, model)` 构造（格式 `embedding:{model}:{user_id}`，含模型名）；写入与失效（onboarding、trait refresh、清空会话、批量重算）都必须走该入口，禁止手写不含模型名的键，避免换模型后 TTL 内旧向量以新 `model_name` 写库。回归测试见 `backend/tests/test_profile_embedding.py`。
 
 ## 6. Frontend behavior notes
 

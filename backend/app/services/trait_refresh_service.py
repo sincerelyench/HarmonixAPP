@@ -25,6 +25,7 @@ from app.utils.logging import get_logger
 from app.utils.profile_embedding import (
     EMBEDDING_SCHEMA_VERSION,
     build_profile_embedding_text,
+    profile_embedding_cache_key,
     profile_embedding_content_hash,
 )
 
@@ -437,7 +438,11 @@ class TraitRefreshService:
             logger.warning("trait_refresh.embedding_rebuild_failed user_id=%s error=%s", user_id, exc)
 
         await db.commit()
-        await cache_delete(f"traits:{user_id}", f"embedding:{user_id}", f"matches:{user_id}")
+        await cache_delete(
+            f"traits:{user_id}",
+            profile_embedding_cache_key(user_id, settings.doubao_embedding_model),
+            f"matches:{user_id}",
+        )
         logger.info("trait_refresh.applied user_id=%s candidate_id=%s trait=%s", user_id, candidate_id, row.trait_key)
         return row
 

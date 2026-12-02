@@ -8,6 +8,7 @@ from sqlalchemy import delete, desc, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db.redis import cache_delete
 from app.models.conversation import (
     AI_SESSION_STATUS_ACTIVE,
@@ -18,8 +19,10 @@ from app.models.conversation import (
 )
 from app.models.user import User, UserEmbedding, UserMemory, UserTrait, UserTraitRefreshCandidate
 from app.utils.logging import get_logger
+from app.utils.profile_embedding import profile_embedding_cache_key
 
 logger = get_logger(__name__)
+settings = get_settings()
 
 
 class ConversationTurnConflictError(ValueError):
@@ -267,7 +270,11 @@ class ConversationService:
             .values(onboarding_stage="init", updated_at=now)
         )
         await db.commit()
-        await cache_delete(f"traits:{user_id}", f"embedding:{user_id}", f"matches:{user_id}")
+        await cache_delete(
+            f"traits:{user_id}",
+            profile_embedding_cache_key(user_id, settings.doubao_embedding_model),
+            f"matches:{user_id}",
+        )
         logger.info("conversation.sessions_cleared user_id=%s count=%s", user_id, count)
         return count
 

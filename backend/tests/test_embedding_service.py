@@ -16,11 +16,11 @@ def test_extract_embedding_from_multimodal_payload() -> None:
 def test_build_request_for_multimodal_uri() -> None:
     service = EmbeddingService()
     service._embedding_uri = "/embeddings/multimodal"
-    service._model = "doubao-embedding-vision-250615"
+    service._model = "doubao-embedding-vision-251215"
 
     body = service._build_request("hello")
 
-    assert body["model"] == "doubao-embedding-vision-250615"
+    assert body["model"] == "doubao-embedding-vision-251215"
     assert body["encoding_format"] == "float"
     assert body["input"] == [{"type": "text", "text": "hello"}]
 

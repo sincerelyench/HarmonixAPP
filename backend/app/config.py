@@ -48,7 +48,7 @@ class Settings(BaseSettings):
         default="", validation_alias=_env_alias("doubao_api_key", "DOUBAO_API_KEY")
     )
     doubao_llm_model: str = Field(
-        default="doubao-seed-2-0-pro-260215",
+        default="doubao-seed-2-1-pro-260915",
         validation_alias=_env_alias("doubao_llm_model", "DOUBAO_LLM_MODEL"),
     )
     doubao_embedding_model: str = Field(

@@ -5,7 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.config import get_settings
 from app.services.conversation_service import ConversationTurnConflictError, conversation_service
+from app.utils.profile_embedding import profile_embedding_cache_key
 
 
 class _FakeDB:
@@ -231,7 +233,13 @@ async def test_archive_all_sessions_clears_profile_embedding_memories_and_resets
     assert [session.status for session in sessions] == ["archived", "archived"]
     assert all(session.updated_at is not None for session in sessions)
     assert db.commit_calls == 1
-    assert deleted_cache_keys == [("traits:101", "embedding:101", "matches:101")]
+    assert deleted_cache_keys == [
+        (
+            "traits:101",
+            profile_embedding_cache_key(101, get_settings().doubao_embedding_model),
+            "matches:101",
+        )
+    ]
 
     executed_sql = [str(stmt) for stmt in db.execute_calls]
     assert any("DELETE FROM user_traits" in sql for sql in executed_sql)

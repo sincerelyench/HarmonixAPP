@@ -61,6 +61,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - use `DOUBAO_BASE_URL` + `DOUBAO_API_KEY` for chat/embedding only
   - use `DOUBAO_LLM_MODEL` and `DOUBAO_EMBEDDING_MODEL` with `DOUBAO_EMBEDDING_DIM=2048`
   - 2026-12 迁移：`doubao-seed-2-0-pro-260215` 在方舟已标记 `Retiring`；后端默认 `DOUBAO_LLM_MODEL` 升级为 `doubao-seed-2-1-pro-260915`。2.1-pro 默认开思考时实测会把内部规划文本漏进回复正文（陪伴场景），且延迟 5–11s；豆包补全/流式/结构化路径已统一经 `_completion_options` 显式关思考（`thinking: {"type": "disabled"}`），新增豆包直调不得绕过该入口。只换模型 ID 不加关思考参数是不安全升级。
+  - 2026-12 迁移：`doubao-embedding-vision-250615` 在方舟已标记 `Retiring`；默认 `DOUBAO_EMBEDDING_MODEL` 升级为 `doubao-embedding-vision-251215`（同 `/embeddings/multimodal` API，实测原生 2048 维）。embedding 缓存键必须经 `profile_embedding_cache_key(user_id, model)` 构造（含模型名），禁止手写 `embedding:{user_id}`——否则换模型后 TTL 内旧向量会以新 `model_name` 写库，造成向量空间静默污染。换模型后必须跑 `rebuild_embeddings.py` 全量重算。
   - ha2 `/api/llm/chat|summary|insight` must call `getDoubaoChatModel()` (`DOUBAO_LLM_MODEL`). Do not hardcode `doubao-seed-2-0-lite-260215` / `mini` — those endpoints return `InvalidEndpoint.ClosedEndpoint` while `doubao-seed-2-0-pro-260215` still answers. Opening text is local, so only later turns look like “AI 不回复”.
   - use `DOUBAO_SPEECH_*` for `/ai/speech-to-text`
   - use `DOUBAO_REALTIME_*` for `/voice/*` `companion` / `onboarding`

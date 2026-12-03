@@ -52,7 +52,7 @@ Verifier auth note:
 
 ## Embedding Endpoint Note
 - Embedding endpoint path is now configurable via `DOUBAO_EMBEDDING_URI`.
-- For multimodal embedding model (`doubao-embedding-vision-250615`), use `/embeddings/multimodal`.
+- For multimodal embedding model (`doubao-embedding-vision-251215`), use `/embeddings/multimodal`.
 
 ## Realtime Dialog Model Note
 - Realtime start payload `dialog.extra.model` is now configurable via `DOUBAO_REALTIME_DIALOG_MODEL`.

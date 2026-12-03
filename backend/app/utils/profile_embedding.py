@@ -48,3 +48,9 @@ def build_profile_embedding_text(traits: Iterable[Any]) -> str:
 
 def profile_embedding_content_hash(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def profile_embedding_cache_key(user_id: int, model: str) -> str:
+    # 缓存键必须含模型名：换 embedding 模型后 TTL 内不得复用旧模型向量，
+    # 否则旧向量会以新 model_name 写库，造成向量空间静默污染。
+    return f"embedding:{model}:{user_id}"

@@ -52,7 +52,7 @@ class Settings(BaseSettings):
         validation_alias=_env_alias("doubao_llm_model", "DOUBAO_LLM_MODEL"),
     )
     doubao_embedding_model: str = Field(
-        default="doubao-embedding-vision-250615",
+        default="doubao-embedding-vision-251215",
         validation_alias=_env_alias("doubao_embedding_model", "DOUBAO_EMBEDDING_MODEL"),
     )
     doubao_embedding_uri: str = Field(

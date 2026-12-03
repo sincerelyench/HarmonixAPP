@@ -4,10 +4,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.config import get_settings
+from app.config import Settings, get_settings
 from app.services.match_engine import match_engine_service
 from app.utils.embedding import EmbeddingService
-from app.utils.profile_embedding import build_profile_embedding_text
+from app.utils.profile_embedding import (
+    build_profile_embedding_text,
+    profile_embedding_cache_key,
+)
 
 settings = get_settings()
 
@@ -101,3 +104,18 @@ async def test_ann_exception_uses_plain_fallback(caplog) -> None:
 
     assert rows == [204]
     assert "reason=ann_error" in caplog.text
+
+
+def test_profile_embedding_cache_key_includes_model() -> None:
+    old_key = profile_embedding_cache_key(101, "doubao-embedding-vision-250615")
+    new_key = profile_embedding_cache_key(101, "doubao-embedding-vision-251215")
+    # 换模型后缓存键必须不同，否则 TTL 内旧向量会以新 model_name 写库。
+    assert old_key != new_key
+    assert new_key == "embedding:doubao-embedding-vision-251215:101"
+
+
+def test_doubao_embedding_default_model_migrated_to_251215(monkeypatch) -> None:
+    monkeypatch.delenv("DOUBAO_EMBEDDING_MODEL", raising=False)
+    monkeypatch.delenv("doubao_embedding_model", raising=False)
+    config = Settings(_env_file=None)
+    assert config.doubao_embedding_model == "doubao-embedding-vision-251215"

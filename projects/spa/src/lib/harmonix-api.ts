@@ -123,13 +123,64 @@ export function formatDiaryAsMessage(entry: DiaryEntry): string {
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };
 
+export type InventedBotFields = {
+  title: string;
+  subtitle: string;
+  opening: string;
+  system_prompt: string;
+  requirement: string;
+};
+
 /**
- * Stream companion chat via Harmonix. Falls back with explicit error if API unavailable.
+ * Polish custom bot metadata via Harmonix POST /bots/invent.
+ * Falls back to caller-provided local invent on auth/network/LLM failure.
+ */
+export async function inventBotRemote(requirement: string): Promise<{
+  bot: InventedBotFields | null;
+  polished: boolean;
+  error?: string;
+}> {
+  const token = readToken();
+  if (!token) {
+    return { bot: null, polished: false, error: "尚未登录" };
+  }
+  const res = await fetch(`${harmonixApiBase()}/bots/invent`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ requirement }),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    return {
+      bot: null,
+      polished: false,
+      error: `invent 失败 (${res.status})${text ? `: ${text.slice(0, 120)}` : ""}`,
+    };
+  }
+  const data = (await res.json()) as {
+    bot?: InventedBotFields;
+    polished?: boolean;
+  };
+  if (!data.bot?.title) {
+    return { bot: null, polished: false, error: "invent 响应缺少 bot" };
+  }
+  return { bot: data.bot, polished: Boolean(data.polished) };
+}
+
+/**
+ * Stream companion / Personal Agent chat via Harmonix.
+ * Companion SSE uses { type: "delta", text } — must read `text`.
+ * Pass agentBrief for Someone Personal Agent mode (custom bots / diary).
  * LLM traits/explain only — never scoring / state transitions.
  */
 export async function streamCompanionChat(opts: {
   message: string;
   sessionId?: string | null;
+  agentBrief?: string | null;
+  agentTitle?: string | null;
   onDelta: (text: string) => void;
   onMeta?: (meta: Record<string, unknown>) => void;
   signal?: AbortSignal;
@@ -142,16 +193,22 @@ export async function streamCompanionChat(opts: {
     };
   }
 
+  const body: Record<string, unknown> = {
+    message: opts.message,
+    session_id: opts.sessionId || undefined,
+  };
+  const brief = opts.agentBrief?.trim();
+  if (brief) body.agent_brief = brief;
+  const title = opts.agentTitle?.trim();
+  if (title) body.agent_title = title;
+
   const res = await fetch(`${harmonixApiBase()}/companion/chat`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({
-      message: opts.message,
-      session_id: opts.sessionId || undefined,
-    }),
+    body: JSON.stringify(body),
     signal: opts.signal,
   });
 
@@ -195,12 +252,15 @@ export async function streamCompanionChat(opts: {
           type?: string;
           content?: string;
           delta?: string;
+          text?: string;
+          message?: string;
           session_id?: string;
           [k: string]: unknown;
         };
         const kind = evt.event || evt.type;
-        if (kind === "delta" || evt.delta || evt.content) {
-          opts.onDelta(String(evt.delta ?? evt.content ?? ""));
+        if (kind === "delta") {
+          const piece = String(evt.text ?? evt.delta ?? evt.content ?? "");
+          if (piece) opts.onDelta(piece);
         } else if (kind === "meta") {
           if (typeof evt.session_id === "string") sessionId = evt.session_id;
           opts.onMeta?.(evt);
@@ -209,6 +269,9 @@ export async function streamCompanionChat(opts: {
             sessionId,
             error: String(evt.message ?? evt.content ?? "AI 返回错误"),
           };
+        } else if (evt.delta || evt.text || evt.content) {
+          // tolerate providers that omit type
+          opts.onDelta(String(evt.text ?? evt.delta ?? evt.content ?? ""));
         }
       } catch {
         // ignore malformed SSE lines

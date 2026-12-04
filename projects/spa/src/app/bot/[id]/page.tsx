@@ -9,6 +9,7 @@ import {
   visualViewportShellStyle,
 } from "@/hooks/use-visual-viewport-lock";
 import {
+  botAgentContext,
   botOpening,
   botTitle,
   emptySpaBotPrefs,
@@ -38,18 +39,47 @@ export default function BotChatPage() {
   const [error, setError] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const seededRef = useRef(false);
+  const sessionIdRef = useRef<string | null>(null);
   const isDiary = id === "diary";
+
+  useEffect(() => {
+    sessionIdRef.current = sessionId;
+  }, [sessionId]);
 
   useEffect(() => {
     const p = readSpaBotPrefs();
     setPrefs(p);
+    let storedSession: string | null = null;
+    try {
+      storedSession = sessionStorage.getItem(`${SESSION_KEY}:${id}`);
+    } catch {
+      storedSession = null;
+    }
+    setSessionId(storedSession);
+
+    const wantSeed =
+      typeof window !== "undefined" &&
+      new URLSearchParams(window.location.search).get("seed") === "1" &&
+      isCustomBotId(id);
+    const req = wantSeed
+      ? p.customBots.find((b) => b.id === id)?.requirement?.trim()
+      : "";
+
+    if (wantSeed && req && !seededRef.current) {
+      seededRef.current = true;
+      setMessages([]);
+      // Drop ?seed=1 so refresh does not re-fire the invent kickoff.
+      router.replace(`/bot/${id}`);
+      void (async () => {
+        await runTurn(req, p, storedSession);
+      })();
+      return;
+    }
+
     const opening = botOpening(id, p);
     setMessages([{ role: "assistant", content: opening }]);
-    try {
-      setSessionId(sessionStorage.getItem(`${SESSION_KEY}:${id}`));
-    } catch {
-      setSessionId(null);
-    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   useEffect(() => {
@@ -57,20 +87,26 @@ export default function BotChatPage() {
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, busy]);
 
-  async function sendText(text: string) {
+  async function runTurn(
+    text: string,
+    prefsSnap: SpaBotPrefs,
+    currentSession: string | null,
+  ) {
     const trimmed = text.trim();
-    if (!trimmed || busy) return;
+    if (!trimmed) return;
     setBusy(true);
     setError(null);
     setMessages((prev) => [...prev, { role: "user", content: trimmed }]);
-    setInput("");
 
     let assistant = "";
     setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
 
+    const ctx = botAgentContext(id, prefsSnap);
     const result = await streamCompanionChat({
       message: trimmed,
-      sessionId,
+      sessionId: currentSession,
+      agentBrief: ctx.agentBrief,
+      agentTitle: ctx.agentTitle,
       onDelta: (delta) => {
         assistant += delta;
         setMessages((prev) => {
@@ -85,6 +121,7 @@ export default function BotChatPage() {
       onMeta: (meta) => {
         if (typeof meta.session_id === "string") {
           setSessionId(meta.session_id);
+          sessionIdRef.current = meta.session_id;
           try {
             sessionStorage.setItem(`${SESSION_KEY}:${id}`, meta.session_id);
           } catch {
@@ -96,6 +133,7 @@ export default function BotChatPage() {
 
     if (result.sessionId) {
       setSessionId(result.sessionId);
+      sessionIdRef.current = result.sessionId;
       try {
         sessionStorage.setItem(`${SESSION_KEY}:${id}`, result.sessionId);
       } catch {
@@ -106,13 +144,12 @@ export default function BotChatPage() {
     if (result.error) {
       setError(result.error);
       if (!assistant) {
-        const local =
-          id === "diary"
-            ? "我先把你的日记记下来了。当前 AI 通道不可用时，我仍会本地保存；连上 Harmonix 后会继续加深理解。不会替你打匹配分。"
-            : `暂时无法回复：${result.error}`;
         setMessages((prev) => {
           const next = [...prev];
-          next[next.length - 1] = { role: "assistant", content: local };
+          next[next.length - 1] = {
+            role: "assistant",
+            content: `暂时无法回复：${result.error}`,
+          };
           return next;
         });
       }
@@ -128,6 +165,13 @@ export default function BotChatPage() {
     }
 
     setBusy(false);
+  }
+
+  async function sendText(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed || busy) return;
+    setInput("");
+    await runTurn(trimmed, readSpaBotPrefs(), sessionIdRef.current);
   }
 
   return (
@@ -148,7 +192,11 @@ export default function BotChatPage() {
           <div className="min-w-0">
             <h1 className="truncate font-medium">{botTitle(id, prefs)}</h1>
             <p className="truncate text-xs text-[var(--muted-foreground)]">
-              {isDiary ? "日记优先 · 理解你" : isCustomBotId(id) ? "自定义助手" : "Someone"}
+              {isDiary
+                ? "日记优先 · 理解你"
+                : isCustomBotId(id)
+                  ? "自定义助手 · Personal Agent"
+                  : "Someone"}
             </p>
           </div>
         </header>

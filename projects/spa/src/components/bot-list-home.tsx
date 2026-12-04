@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  applyInventedFields,
   botSubtitle,
   botTitle,
   inventCustomBotLocal,
@@ -28,6 +29,7 @@ import {
   type SpaBotId,
   type SpaBotPrefs,
 } from "@/lib/home-bots";
+import { inventBotRemote } from "@/lib/harmonix-api";
 import { BRAND_NAME, BRAND_TAGLINE } from "@/lib/brand";
 
 const BOT_ICON: Partial<Record<SpaBotId, typeof Users>> & { custom: typeof Bot } = {
@@ -119,16 +121,23 @@ export function BotListHome({
     });
   }
 
-  function createBot() {
+  async function createBot() {
+    const text = requirement.trim();
+    if (!text || creating) return;
     setCreating(true);
     try {
-      const bot = inventCustomBotLocal(requirement);
+      let bot = inventCustomBotLocal(text);
+      const remote = await inventBotRemote(text);
+      if (remote.bot) {
+        bot = applyInventedFields(bot, remote.bot);
+      }
       persist({
         ...prefs,
         customBots: [bot, ...prefs.customBots],
       });
       setRequirement("");
       setPlusOpen(false);
+      // Persist + kick off first AI turn with requirement as seed (see bot page ?seed=1).
       onSelect({
         id: bot.id,
         kind: "custom",
@@ -137,6 +146,7 @@ export function BotListHome({
         opening: bot.opening,
         systemPrompt: bot.systemPrompt,
         requirement: bot.requirement,
+        href: `/bot/${bot.id}?seed=1`,
       });
     } finally {
       setCreating(false);
@@ -261,7 +271,7 @@ export function BotListHome({
             <button
               type="button"
               disabled={creating || !requirement.trim()}
-              onClick={createBot}
+              onClick={() => void createBot()}
               className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] py-2.5 font-medium text-[var(--accent-foreground)] disabled:opacity-50"
             >
               {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}

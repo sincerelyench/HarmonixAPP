@@ -44,8 +44,12 @@ export default function HomePage() {
 
   function onSelect(bot: SpaBotDef) {
     // next/navigation already applies next.config basePath
-    if (bot.kind === "route" && bot.href) {
+    if (bot.href) {
       router.push(bot.href);
+      return;
+    }
+    if (bot.kind === "route") {
+      router.push("/match");
       return;
     }
     router.push(`/bot/${bot.id}`);

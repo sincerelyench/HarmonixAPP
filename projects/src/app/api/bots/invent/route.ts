@@ -46,7 +46,7 @@ async function inventWithLlm(requirement: string): Promise<InventFields | null> 
     {
       role: "system",
       content:
-        "你是合拍实验室的助手命名器。根据用户需求生成一个自定义对话助手的元数据。" +
+        "你是合拍AI的助手命名器。根据用户需求生成一个自定义对话助手的元数据。" +
         "只输出 JSON，不要打匹配分、不要改关系状态。字段：title(≤12字)、subtitle(≤40字)、opening(开场白≤80字)、systemPrompt(人设提示≤400字)。",
     },
     {

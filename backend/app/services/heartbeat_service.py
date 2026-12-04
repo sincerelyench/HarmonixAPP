@@ -147,7 +147,7 @@ class HeartbeatService:
             intent, self._INTENT_INSTRUCTIONS["reply"]
         )
         prompt = (
-            "你是合拍实验室的关系推进辅助。请只给当前用户一条可以复制但不会自动发送的中文建议。"
+            "你是合拍AI的关系推进辅助。请只给当前用户一条可以复制但不会自动发送的中文建议。"
             "不要假装成对方，不要替用户做决定，不要承诺关系结果。\n"
             f"本次建议类型: {intent_instruction}\n"
             f"用户草稿: {draft or '无'}\n"

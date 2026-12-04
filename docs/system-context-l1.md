@@ -1,10 +1,10 @@
-# Harmonix (合拍实验室) System Context L1 (Token-Minimized)
+# Harmonix (合拍AI) System Context L1 (Token-Minimized)
 
 Purpose: ultra-compact context for agents before coding.
 
 ## Product
 
-- Chinese name: 合拍实验室 / English name: **Harmonix**
+- Chinese name: 合拍AI / English name: **Harmonix**
 - Domain: serious relationship matching + AI coaching MVP
 - Core path: Intro (4-step, forced on first launch) → Onboarding (counsellor-paced) → OnboardingReview → Matches → mutual confirm → heartbeat
 - Navigation (**ha2 web**): **no bottom tabs**. Main surface = Grok-style vertical **bot list** (`projects/src/components/bot-list-home.tsx` / `HOME_BOT_CATALOG`). Top-left user avatar → `/profile`「档案建设」（含原「我的」全部内容 + 真实性验证）；top-right search + **+**（**描述需求 → 新建自定义助手**；也可恢复已移除的目录助手）. **固定不可删（仅这 4 个）**：合拍、心动、完善档案、陪伴。其余可删可再建：预设含 **理想对象** / **婚恋优先级** / **婚恋故事**（理想对象仍走 `ideal_girlfriend` 人设流程）、吸引力提升（门槛）、自我提高、恋爱管家/表达助手/情绪疏导，以及用户自建 `custom_*`。Custom bots persist in `localStorage` + `profile.home_bots`（对话线程 `ha2_ai_threads` mode=`custom_*`）。**合拍 bot hides while a heartbeat is active** (ha2: crush `status=mutual`); shows again after **成功结束** / **一方退出**. After both sides reach `heartbeat`, open the 心动 bot. iOS / miniprogram still use tab shells until separately aligned.

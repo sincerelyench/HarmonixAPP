@@ -78,7 +78,7 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 
 ## 心动 tab（PDF「Matching/Heartbeat」+ 工具箱）
 
-PDF 要点（`合拍实验室需求文档` p23 / p26 / p29）：
+PDF 要点（`合拍AI需求文档` p23 / p26 / p29）：
 - PDF 曾写底栏第二项 **合拍 ↔ 心动** 互斥改名；**当前临时 IA**：四 Tab 同时展示 `专属AI | 合拍 | 心动 | 我的`（无 mutual 时心动为空态）。
 - 工具箱：① 语音/文字/视频聊天中的 AI 辅助 ② 恋爱全案管家（约会方案）③ 情感资产保险箱（偏好记忆）④ 挽回和急救。
 - 产品边界（L1）：真实双边消息；AI **只写草稿**，不自动发送、不冒充对方；LLM **不**打匹配分 / 不改 `pending→mutual→heartbeat→closed`。

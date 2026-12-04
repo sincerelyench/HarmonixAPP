@@ -171,7 +171,7 @@ export default function CrushChatPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           system:
-            "你是合拍实验室心动助手。只给用户一条可复制的中文草稿，不要假装成对方，不要自动发送，不要打匹配分或改状态，不要承诺结果。",
+            "你是合拍AI心动助手。只给用户一条可复制的中文草稿，不要假装成对方，不要自动发送，不要打匹配分或改状态，不要承诺结果。",
           messages: [
             {
               role: "user",

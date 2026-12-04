@@ -34,7 +34,7 @@
   "miniprogramRoot": "./",
   "srcMiniprogramRoot": "./",
   "condition": {},
-  "description": "合拍实验室 — Harmonix WeChat Mini Program",
+  "description": "合拍AI — Harmonix WeChat Mini Program",
   "simulatorPluginLibVersion": {},
   "packOptions": {
     "ignore": [],

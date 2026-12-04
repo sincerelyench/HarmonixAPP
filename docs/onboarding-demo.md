@@ -1,6 +1,6 @@
-# Harmonix Onboarding Demo Guide (合拍实验室 Flow)
+# Harmonix Onboarding Demo Guide (合拍AI Flow)
 
-This guide is the single source for running a high-quality onboarding demo in Harmonix (合拍实验室). It covers the revised flow per PM doc (合拍实验室.pdf), live demo steps, and copy-paste answers for 15 demo personas.
+This guide is the single source for running a high-quality onboarding demo in Harmonix (合拍AI). It covers the revised flow per PM doc (合拍AI.pdf), live demo steps, and copy-paste answers for 15 demo personas.
 
 ## 1) Architecture at a glance
 

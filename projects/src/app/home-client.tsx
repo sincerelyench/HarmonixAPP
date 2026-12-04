@@ -30,7 +30,7 @@ function HomeInner() {
           <span className="text-2xl font-serif text-[#F5C9A8]">合</span>
         </div>
         <div className="text-center">
-          <h1 className="mb-2 font-serif text-2xl font-medium text-[#F2EDE5]">合拍实验室</h1>
+          <h1 className="mb-2 font-serif text-2xl font-medium text-[#F2EDE5]">合拍AI</h1>
           <p className="text-sm text-[#9C95A8]">登录状态未同步，请重试或重新登录</p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3">

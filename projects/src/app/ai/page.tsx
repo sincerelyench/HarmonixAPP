@@ -705,7 +705,7 @@ export default function AITabPage() {
         }
         if (!system) {
           system =
-            "你是「合拍实验室」助手。只做对话建议与解释，不要打匹配分或改匹配状态。回复简洁。";
+            "你是「合拍AI」助手。只做对话建议与解释，不要打匹配分或改匹配状态。回复简洁。";
         }
         if (opts?.spoken && mode !== "archive") system = `${system}${VOICE_TURN_SUFFIX}`;
 

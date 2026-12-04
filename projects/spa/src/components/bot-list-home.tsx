@@ -1,0 +1,292 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import {
+  BookOpen,
+  BookUser,
+  Bot,
+  CheckSquare,
+  HeartHandshake,
+  Loader2,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
+import {
+  botSubtitle,
+  botTitle,
+  inventCustomBotLocal,
+  isCustomBotId,
+  isFixedSpaBot,
+  restorableSpaBots,
+  visibleSpaBots,
+  writeSpaBotPrefs,
+  type SpaBotDef,
+  type SpaBotId,
+  type SpaBotPrefs,
+} from "@/lib/home-bots";
+import { BRAND_NAME, BRAND_TAGLINE } from "@/lib/brand";
+
+const BOT_ICON: Partial<Record<SpaBotId, typeof Users>> & { custom: typeof Bot } = {
+  diary: HeartHandshake,
+  recommend: Users,
+  archive: BookUser,
+  needs: Sparkles,
+  gratitude: BookOpen,
+  todo: CheckSquare,
+  custom: Bot,
+};
+
+function iconFor(id: SpaBotId) {
+  if (isCustomBotId(id)) return BOT_ICON.custom;
+  return BOT_ICON[id] ?? Bot;
+}
+
+export type BotListPreview = {
+  id: SpaBotId;
+  preview?: string;
+  timeLabel?: string;
+};
+
+type Props = {
+  prefs: SpaBotPrefs;
+  onPrefsChange: (prefs: SpaBotPrefs) => void;
+  previews?: BotListPreview[];
+  onSelect: (bot: SpaBotDef) => void;
+  onAvatar: () => void;
+};
+
+export function BotListHome({
+  prefs,
+  onPrefsChange,
+  previews = [],
+  onSelect,
+  onAvatar,
+}: Props) {
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [plusOpen, setPlusOpen] = useState(false);
+  const [requirement, setRequirement] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  const bots = useMemo(() => {
+    const list = visibleSpaBots(prefs);
+    const q = query.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((bot) => {
+      const t = botTitle(bot.id, prefs).toLowerCase();
+      const s = botSubtitle(bot.id, prefs).toLowerCase();
+      return t.includes(q) || s.includes(q) || (bot.requirement || "").toLowerCase().includes(q);
+    });
+  }, [prefs, query]);
+
+  const restorable = restorableSpaBots(prefs);
+  const previewMap = useMemo(() => {
+    const map = new Map<SpaBotId, BotListPreview>();
+    for (const p of previews) map.set(p.id, p);
+    return map;
+  }, [previews]);
+
+  function persist(next: SpaBotPrefs) {
+    writeSpaBotPrefs(next);
+    onPrefsChange(next);
+  }
+
+  function removeBot(id: SpaBotId) {
+    if (isFixedSpaBot(id)) return;
+    if (isCustomBotId(id)) {
+      persist({
+        ...prefs,
+        customBots: prefs.customBots.filter((b) => b.id !== id),
+      });
+      return;
+    }
+    persist({
+      ...prefs,
+      removedIds: Array.from(new Set([...prefs.removedIds, id])),
+      addedIds: prefs.addedIds.filter((x) => x !== id),
+    });
+  }
+
+  function restoreBot(id: SpaBotId) {
+    persist({
+      ...prefs,
+      removedIds: prefs.removedIds.filter((x) => x !== id),
+      addedIds: Array.from(new Set([...prefs.addedIds, id])),
+    });
+  }
+
+  function createBot() {
+    setCreating(true);
+    try {
+      const bot = inventCustomBotLocal(requirement);
+      persist({
+        ...prefs,
+        customBots: [bot, ...prefs.customBots],
+      });
+      setRequirement("");
+      setPlusOpen(false);
+      onSelect({
+        id: bot.id,
+        kind: "custom",
+        title: bot.title,
+        subtitle: bot.subtitle,
+        opening: bot.opening,
+        systemPrompt: bot.systemPrompt,
+        requirement: bot.requirement,
+      });
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <header
+        className="shrink-0 px-4 pb-3"
+        style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}
+      >
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onAvatar}
+            className="orb animate-breathe shrink-0"
+            aria-label="打开档案"
+          />
+          <div className="min-w-0 flex-1">
+            <h1 className="brand-display text-2xl text-[var(--accent)]">{BRAND_NAME}</h1>
+            <p className="truncate text-sm text-[var(--muted-foreground)]">{BRAND_TAGLINE}</p>
+          </div>
+          <button
+            type="button"
+            className="rounded-full p-2 hover:bg-white/10"
+            onClick={() => setSearchOpen((v) => !v)}
+            aria-label="搜索"
+          >
+            <Search className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            className="rounded-full bg-[var(--accent)] p-2 text-[var(--accent-foreground)]"
+            onClick={() => setPlusOpen(true)}
+            aria-label="添加助手"
+          >
+            <Plus className="h-5 w-5" />
+          </button>
+        </div>
+        {searchOpen ? (
+          <input
+            className="mt-3 w-full rounded-xl border border-[var(--border)] bg-black/20 px-3 py-2 text-sm outline-none focus:border-[var(--ring)]"
+            placeholder="搜索助手…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            autoFocus
+          />
+        ) : null}
+      </header>
+
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-6">
+        <ul className="space-y-2">
+          {bots.map((bot, index) => {
+            const Icon = iconFor(bot.id);
+            const preview = previewMap.get(bot.id);
+            return (
+              <li
+                key={bot.id}
+                className="animate-rise group relative"
+                style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSelect(bot)}
+                  className="glass-row flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition"
+                >
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/5 text-[var(--accent)]">
+                    <Icon className="h-5 w-5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-baseline justify-between gap-2">
+                      <span className="truncate font-medium">{botTitle(bot.id, prefs)}</span>
+                      {preview?.timeLabel ? (
+                        <span className="shrink-0 text-[11px] text-[var(--muted-foreground)]">
+                          {preview.timeLabel}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="mt-0.5 block truncate text-sm text-[var(--muted-foreground)]">
+                      {preview?.preview || botSubtitle(bot.id, prefs)}
+                    </span>
+                  </span>
+                </button>
+                {!isFixedSpaBot(bot.id) ? (
+                  <button
+                    type="button"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-[var(--muted-foreground)] opacity-0 transition group-hover:opacity-100 hover:bg-white/10 hover:text-red-300"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      removeBot(bot.id);
+                    }}
+                    aria-label="删除助手"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      {plusOpen ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-4 sm:items-center">
+          <div className="animate-rise w-full max-w-md rounded-2xl border border-[var(--border)] bg-[#121826] p-4 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-lg font-medium">添加助手</h2>
+              <button type="button" onClick={() => setPlusOpen(false)} aria-label="关闭">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="mb-2 text-sm text-[var(--muted-foreground)]">
+              描述你需要的助手（恋爱、兴趣、招聘、共事…均可）。
+            </p>
+            <textarea
+              className="mb-3 h-24 w-full resize-none rounded-xl border border-[var(--border)] bg-black/25 px-3 py-2 text-sm outline-none focus:border-[var(--ring)]"
+              placeholder="例如：帮我找周末一起徒步的人"
+              value={requirement}
+              onChange={(e) => setRequirement(e.target.value)}
+            />
+            <button
+              type="button"
+              disabled={creating || !requirement.trim()}
+              onClick={createBot}
+              className="mb-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--accent)] py-2.5 font-medium text-[var(--accent-foreground)] disabled:opacity-50"
+            >
+              {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              创建
+            </button>
+            {restorable.length ? (
+              <div>
+                <p className="mb-2 text-xs text-[var(--muted-foreground)]">恢复已移除</p>
+                <div className="flex flex-wrap gap-2">
+                  {restorable.map((bot) => (
+                    <button
+                      key={bot.id}
+                      type="button"
+                      className="rounded-lg bg-white/5 px-3 py-1.5 text-sm hover:bg-white/10"
+                      onClick={() => restoreBot(bot.id)}
+                    >
+                      {bot.title}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,22 @@
+[Unit]
+Description=Someone SPA (Harmonix /spa)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/harmonix-spa
+Environment=COZE_PROJECT_ENV=PROD
+Environment=HOST=127.0.0.1
+Environment=PORT=15100
+Environment=NEXT_PUBLIC_BASE_PATH=/spa
+Environment=HARMONIX_API_INTERNAL=http://127.0.0.1:18000/ha/api/v1
+Environment=NEXT_PUBLIC_HARMONIX_API_BASE=http://127.0.0.1:18000/ha/api/v1
+ExecStart=/usr/bin/node /opt/harmonix-spa/dist/server.js
+Restart=on-failure
+RestartSec=3
+
+# Optional host override for DB-less SPA (proxy only):
+#   /etc/systemd/system/harmonix-spa.service.d/override.conf
+
+[Install]
+WantedBy=multi-user.target

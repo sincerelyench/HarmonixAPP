@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --font-sans: "Noto Sans SC", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Noto Serif SC", "Songti SC", "SimSun", ui-serif, Georgia, serif;
+  --font-display: "Fraunces", "Noto Serif SC", ui-serif, Georgia, serif;
+}
+
+:root {
+  /* Someone — dusk room, warm parchment light (aligned with Harmonix tokens, not dating-pink) */
+  --background: #0c1018;
+  --foreground: #f3eee6;
+  --muted: rgba(28, 36, 52, 0.72);
+  --muted-foreground: #9aa3b2;
+  --accent: #e8c4a0;
+  --accent-foreground: #1a1410;
+  --border: rgba(243, 238, 230, 0.08);
+  --ring: #c9a07a;
+  --glow: rgba(232, 196, 160, 0.14);
+  --teal: #6fb8a8;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+}
+
+body {
+  background-image:
+    radial-gradient(ellipse 90% 55% at 12% -10%, rgba(232, 196, 160, 0.16), transparent 55%),
+    radial-gradient(ellipse 70% 45% at 92% 8%, rgba(111, 184, 168, 0.1), transparent 50%),
+    linear-gradient(165deg, #0c1018 0%, #121826 48%, #0e1420 100%);
+  background-attachment: fixed;
+}
+
+.brand-display {
+  font-family: var(--font-display);
+  letter-spacing: 0.04em;
+  font-weight: 500;
+}
+
+@keyframes someone-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.88;
+  }
+  50% {
+    transform: scale(1.045);
+    opacity: 1;
+  }
+}
+
+@keyframes someone-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes someone-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-breathe {
+  animation: someone-breathe 3s var(--ease-out) infinite;
+}
+
+.animate-rise {
+  animation: someone-rise 420ms var(--ease-out) both;
+}
+
+.animate-fade {
+  animation: someone-fade 500ms var(--ease-out) both;
+}
+
+.glass-row {
+  background: rgba(18, 24, 38, 0.55);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(12px);
+}
+
+.glass-row:hover {
+  background: rgba(28, 36, 52, 0.72);
+  border-color: rgba(232, 196, 160, 0.22);
+}
+
+.orb {
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 35% 30%, #f3eee6 0%, transparent 28%),
+    radial-gradient(circle at 50% 55%, var(--accent) 0%, transparent 55%),
+    radial-gradient(circle at 70% 70%, var(--teal) 0%, transparent 50%),
+    #1a2233;
+  box-shadow: 0 0 28px var(--glow);
+}

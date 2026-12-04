@@ -1,0 +1,251 @@
+/**
+ * Client helpers for Harmonix FastAPI.
+ * Browser calls same-origin `/api/hx/*` (Next proxy → /ha/api/v1) to avoid CORS.
+ * Demo login codes 101–105; companion chat SSE when token present.
+ */
+
+import { apiPath } from "@/lib/base-path";
+
+const TOKEN_KEY = "someone_harmonix_token";
+const USER_KEY = "someone_demo_user";
+
+/** Same-origin proxy base (preferred). */
+export function harmonixApiBase(): string {
+  if (typeof window !== "undefined") {
+    return apiPath("/api/hx");
+  }
+  return (
+    process.env.HARMONIX_API_INTERNAL?.trim() ||
+    process.env.NEXT_PUBLIC_HARMONIX_API_BASE?.trim() ||
+    "http://127.0.0.1:18000/ha/api/v1"
+  ).replace(/\/+$/, "");
+}
+
+export function readToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function writeToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+export function readDemoUserId(): number {
+  if (typeof window === "undefined") return 101;
+  const raw = localStorage.getItem(USER_KEY);
+  const n = raw ? Number(raw) : 101;
+  return Number.isFinite(n) ? n : 101;
+}
+
+export function writeDemoUserId(id: number): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem(USER_KEY, String(id));
+}
+
+export type WxLoginResult = {
+  access_token: string;
+  user_id: number;
+  is_new_user?: boolean;
+};
+
+export async function demoLogin(code: string | number): Promise<WxLoginResult> {
+  const res = await fetch(`${harmonixApiBase()}/auth/wx_login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: String(code) }),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`登录失败 (${res.status})${text ? `: ${text.slice(0, 120)}` : ""}`);
+  }
+  const data = (await res.json()) as WxLoginResult;
+  writeToken(data.access_token);
+  writeDemoUserId(data.user_id);
+  return data;
+}
+
+export type DiaryEntry = {
+  id: string;
+  createdAt: number;
+  whatHappened: string;
+  pressure?: string;
+  needs?: string;
+  gratitude?: string;
+  did?: string;
+  todo?: string;
+};
+
+const DIARY_KEY = "someone_diary_entries";
+
+export function readDiaryEntries(): DiaryEntry[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(DIARY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as DiaryEntry[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function appendDiaryEntry(
+  entry: Omit<DiaryEntry, "id" | "createdAt"> & { id?: string; createdAt?: number },
+): DiaryEntry {
+  const full: DiaryEntry = {
+    id: entry.id ?? `d_${Date.now().toString(36)}`,
+    createdAt: entry.createdAt ?? Date.now(),
+    whatHappened: entry.whatHappened,
+    pressure: entry.pressure,
+    needs: entry.needs,
+    gratitude: entry.gratitude,
+    did: entry.did,
+    todo: entry.todo,
+  };
+  const list = [full, ...readDiaryEntries()].slice(0, 60);
+  localStorage.setItem(DIARY_KEY, JSON.stringify(list));
+  return full;
+}
+
+export function formatDiaryAsMessage(entry: DiaryEntry): string {
+  const parts = [
+    `【日记】${entry.whatHappened}`,
+    entry.pressure ? `压力：${entry.pressure}` : "",
+    entry.needs ? `需要：${entry.needs}` : "",
+    entry.gratitude ? `感恩：${entry.gratitude}` : "",
+    entry.did ? `今天做了：${entry.did}` : "",
+    entry.todo ? `待办：${entry.todo}` : "",
+  ].filter(Boolean);
+  return parts.join("\n");
+}
+
+export type ChatMessage = { role: "user" | "assistant"; content: string };
+
+/**
+ * Stream companion chat via Harmonix. Falls back with explicit error if API unavailable.
+ * LLM traits/explain only — never scoring / state transitions.
+ */
+export async function streamCompanionChat(opts: {
+  message: string;
+  sessionId?: string | null;
+  onDelta: (text: string) => void;
+  onMeta?: (meta: Record<string, unknown>) => void;
+  signal?: AbortSignal;
+}): Promise<{ sessionId: string | null; error?: string }> {
+  const token = readToken();
+  if (!token) {
+    return {
+      sessionId: null,
+      error: "尚未登录 Harmonix（可用顶部 101–105 演示账号）。",
+    };
+  }
+
+  const res = await fetch(`${harmonixApiBase()}/companion/chat`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({
+      message: opts.message,
+      session_id: opts.sessionId || undefined,
+    }),
+    signal: opts.signal,
+  });
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    return {
+      sessionId: opts.sessionId ?? null,
+      error:
+        res.status === 503
+          ? "AI 暂时不可用，请稍后重试。"
+          : `对话失败 (${res.status})${text ? `: ${text.slice(0, 160)}` : ""}`,
+    };
+  }
+
+  if (!res.body) {
+    return { sessionId: opts.sessionId ?? null, error: "无流式响应。" };
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+  let sessionId = opts.sessionId ?? null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const chunks = buffer.split("\n\n");
+    buffer = chunks.pop() ?? "";
+    for (const chunk of chunks) {
+      const line = chunk
+        .split("\n")
+        .map((l) => l.trim())
+        .find((l) => l.startsWith("data:"));
+      if (!line) continue;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === "[DONE]") continue;
+      try {
+        const evt = JSON.parse(payload) as {
+          event?: string;
+          type?: string;
+          content?: string;
+          delta?: string;
+          session_id?: string;
+          [k: string]: unknown;
+        };
+        const kind = evt.event || evt.type;
+        if (kind === "delta" || evt.delta || evt.content) {
+          opts.onDelta(String(evt.delta ?? evt.content ?? ""));
+        } else if (kind === "meta") {
+          if (typeof evt.session_id === "string") sessionId = evt.session_id;
+          opts.onMeta?.(evt);
+        } else if (kind === "error") {
+          return {
+            sessionId,
+            error: String(evt.message ?? evt.content ?? "AI 返回错误"),
+          };
+        }
+      } catch {
+        // ignore malformed SSE lines
+      }
+    }
+  }
+
+  return { sessionId };
+}
+
+/** Ranked matches — deterministic scoring lives on Harmonix backend. */
+export async function fetchMatches(): Promise<{
+  items: unknown[];
+  error?: string;
+}> {
+  const token = readToken();
+  if (!token) return { items: [], error: "未登录" };
+  const userId = readDemoUserId();
+  const res = await fetch(`${harmonixApiBase()}/match/${userId}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    return {
+      items: [],
+      error:
+        res.status === 503
+          ? "匹配服务暂时不可用"
+          : `拉取合拍列表失败 (${res.status})`,
+    };
+  }
+  const data = await res.json();
+  const items = Array.isArray(data)
+    ? data
+    : Array.isArray(data?.matches)
+      ? data.matches
+      : Array.isArray(data?.items)
+        ? data.items
+        : [];
+  return { items };
+}

@@ -1,0 +1,47 @@
+# Someone SPA (`/spa`)
+
+独立于 ha2（`/ha2`）的新产品表面。品牌：**Someone**。
+
+## 产品
+
+- 通用社交 + Personal Agent：恋爱 / 兴趣 / 共事 / 求职 / 陌生人…
+- Grok 式 bot 列表主页；固定：日记·陪伴、合拍·推荐人、完善档案
+- 日记优先：目的就是让我理解你；理解够深再推荐合适的人
+- 合拍语义复用 Harmonix：`pending → mutual → heartbeat → closed`；LLM 不打分
+
+## 本地
+
+```bash
+cd projects/spa
+pnpm install
+pnpm dev          # 默认 :5100，无 basePath
+```
+
+生产构建：
+
+```bash
+NEXT_PUBLIC_BASE_PATH=/spa pnpm build
+PORT=15100 HOST=127.0.0.1 COZE_PROJECT_ENV=PROD pnpm start
+```
+
+## 路由
+
+| 路径 | 说明 |
+|------|------|
+| `/` 或 `/spa/` | bot 列表主页 |
+| `/spa/bot/diary` | 日记主流程 |
+| `/spa/bot/archive` 等 | 档案 / 预设 / 自定义助手 |
+| `/spa/match` | 合拍·推荐人 stub |
+| `/spa/profile` | 档案壳 |
+| `/spa/api/hx/*` | 代理到 Harmonix FastAPI `/ha/api/v1` |
+
+演示用户：顶部 **101–105**。
+
+## 部署（东京，由协调者执行）
+
+1. 同步构建产物到 `/opt/harmonix-spa`
+2. 安装 `deploy/harmonix-spa.service` → `systemctl enable --now harmonix-spa`
+3. nginx 加入 `deploy/nginx-spa.snippet.conf`（勿改 `/ha2`）
+4. 建议 URL：`https://yqchen.blog/spa`
+
+详见仓库 `docs/someone-spa.md`。

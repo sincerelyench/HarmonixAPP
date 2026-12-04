@@ -5,7 +5,7 @@ Bots API for Someone SPA / Personal Agent invent.
 LLM traits/naming only — never match scoring or state transitions.
 """
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field

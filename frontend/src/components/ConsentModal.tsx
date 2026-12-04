@@ -1,6 +1,6 @@
 // ── ConsentModal — 分级隐私同意 + 协议勾选（微信/网页合规）────────────────
 // Shown on first entry after Intro Step 4 CTA.
-// Three tiers per PM doc (合拍实验室.pdf):
+// Three tiers per PM doc (合拍AI.pdf):
 //   1. 文本档案（必选） — always on
 //   2. 照片（可选）
 //   3. 虚拟画像（可选）

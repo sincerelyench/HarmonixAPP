@@ -436,7 +436,7 @@ export function deriveCustomBotTitle(requirement: string): string {
 }
 
 export function buildCustomBotSystemPrompt(title: string, requirement: string): string {
-  return `你是「合拍实验室」里用户自定义的助手「${title}」。
+  return `你是「合拍AI」里用户自定义的助手「${title}」。
 用户创建你时描述的需求：${requirement.trim()}
 
 请按该需求提供陪伴、建议或演练；语气温和、具体、可执行。

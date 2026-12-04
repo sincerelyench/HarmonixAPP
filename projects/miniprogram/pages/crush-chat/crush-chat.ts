@@ -116,7 +116,7 @@ Page({
           suggestion += chunk
           this.setData({ draft: suggestion })
         },
-        '你是合拍实验室心动助手。只给用户一条可复制的中文草稿，不要假装成对方，不要自动发送，不要承诺结果。',
+        '你是合拍AI心动助手。只给用户一条可复制的中文草稿，不要假装成对方，不要自动发送，不要承诺结果。',
       )
       const cleaned = suggestion.trim()
       if (cleaned) {

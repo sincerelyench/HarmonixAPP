@@ -125,7 +125,7 @@ struct ProfileView: View {
                     Spacer(minLength: 0)
                 }
 
-                Text("这里不是静态资料页，而是你在合拍实验室里的长期婚恋档案。你的表达、偏好与真实度状态，都会在这里持续沉淀。")
+                Text("这里不是静态资料页，而是你在合拍AI里的长期婚恋档案。你的表达、偏好与真实度状态，都会在这里持续沉淀。")
                     .font(.subheadline)
                     .foregroundStyle(HXColor.textSecondary)
                     .lineSpacing(3)

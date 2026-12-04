@@ -1,6 +1,6 @@
-# 合拍实验室 Onboarding Demo
+# 合拍AI Onboarding Demo
 
-> AI 婚恋咨询师 Onboarding 流程演示。基于 PRD「合拍实验室需求文档」中 Onboarding 模块的完整实现：AI 欢迎 → 基础信息 → 语音倾听 → 总结画像。包含 LLM 总结、ASR/TTS 语音能力、Supabase 持久化、实时认知增长。
+> AI 婚恋咨询师 Onboarding 流程演示。基于 PRD「合拍AI需求文档」中 Onboarding 模块的完整实现：AI 欢迎 → 基础信息 → 语音倾听 → 总结画像。包含 LLM 总结、ASR/TTS 语音能力、Supabase 持久化、实时认知增长。
 
 ## 产品定位
 
@@ -217,7 +217,7 @@ Supabase 表 `onboarding_sessions`（定义见 `src/storage/database/shared/sche
 
 ### 4. LLM 总结 Prompt
 `src/app/api/llm/summary/route.ts` 的 `SUMMARY_SYSTEM`：
-- 角色：合拍实验室 AI 婚恋咨询师
+- 角色：合拍AI AI 婚恋咨询师
 - 输出要求：严格 JSON；`ideal` 必须是结构化对象（appearance / income / personality / values），用户未提及的字段填 `"未提及"`
 - 失败兜底：返回固定 `FALLBACK` profile，附加 `_fallback: true`，前端可降级渲染
 

@@ -271,7 +271,7 @@ struct ConsentSheet: View {
                 .font(.title3.weight(.bold))
                 .foregroundStyle(HXColor.textPrimary)
 
-            Text("合拍实验室会用你的对话来帮助你更了解自己、整理理想对象画像，并生成匹配与成长建议。我们不会把原始对话直接展示给其他人。")
+            Text("合拍AI会用你的对话来帮助你更了解自己、整理理想对象画像，并生成匹配与成长建议。我们不会把原始对话直接展示给其他人。")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
 

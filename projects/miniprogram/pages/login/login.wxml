@@ -2,7 +2,7 @@
   <nav-bar title="登录" />
   <view class="brand">
     <view class="logo">合</view>
-    <text class="title">合拍实验室</text>
+    <text class="title">合拍AI</text>
     <text class="sub">婚恋咨询师，陪你找到合适的 Ta</text>
   </view>
 

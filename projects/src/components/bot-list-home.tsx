@@ -278,7 +278,7 @@ export function BotListHome({
             </div>
           ) : (
             <div>
-              <p className="truncate text-base font-medium text-[#F2EDE5]">合拍实验室</p>
+              <p className="truncate text-base font-medium text-[#F2EDE5]">合拍AI</p>
               <p className="truncate text-[11px] text-[#9C95A8]">点选一位助手开始</p>
             </div>
           )}

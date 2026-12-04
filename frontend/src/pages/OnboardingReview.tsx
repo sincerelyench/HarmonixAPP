@@ -8,7 +8,7 @@ import { useAppStore } from "../store/app";
 
 // ── OnboardingReview — 提炼-确认-可编辑卡片 ────────────────────────────────
 // Shown immediately after trait extraction succeeds.
-// Groups traits into 4 sections per PM doc (合拍实验室.pdf):
+// Groups traits into 4 sections per PM doc (合拍AI.pdf):
 //   1. 优势（Strengths）
 //   2. 挑战（Challenges）
 //   3. 理想画像（Ideal partner）

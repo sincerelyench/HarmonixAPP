@@ -88,7 +88,7 @@ export default function LoginPage() {
 
         {/* App Name */}
         <h1 className="mb-2 text-center font-serif text-2xl font-medium tracking-wide text-[#F2EDE5]">
-          合拍实验室
+          合拍AI
         </h1>
         <p className="mb-10 text-center text-sm text-[#9C95A8]">
           婚恋咨询师，陪你找到合适的 Ta

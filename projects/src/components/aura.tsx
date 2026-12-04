@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * AIAura - 合拍实验室的 AI 头像
+ * AIAura - 合拍AI的 AI 头像
  * 不用真人头像，用 CSS 生成的"呼吸光晕"传达温柔倾听的存在感
  */
 import { cn } from "@/lib/utils";

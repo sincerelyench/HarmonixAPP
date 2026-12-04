@@ -19,7 +19,7 @@ export function WelcomeStep({ onNext }: WelcomeStepProps) {
           <AIAura size={160} state={hovering ? "speaking" : "idle"} />
           <div className="text-center">
             <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">
-              合拍实验室
+              合拍AI
             </p>
             <h1 className="mt-3 px-2 font-serif text-[24px] leading-tight text-foreground">
               我是你的 <span className="hp-text-gradient">婚恋咨询师</span>

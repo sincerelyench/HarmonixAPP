@@ -335,7 +335,7 @@ export function buildArchiveSystemPrompt(
     ? nextAsk
     : pendingProbes.map((probe) => probe.ask).join("\n- ");
 
-  return `你是「合拍实验室」中的 婚恋咨询师 / 档案顾问，正在引导用户完善匹配档案。
+  return `你是「合拍AI」中的 婚恋咨询师 / 档案顾问，正在引导用户完善匹配档案。
 用户昵称：${nickname || "朋友"}
 
 【档案三支柱（产品目标，不要念成表单）】
@@ -401,12 +401,12 @@ export function defaultAITabMode(archiveComplete: boolean): AITabMode {
 
 export const MODE_SYSTEM_PROMPTS: Record<AITabMode, string> = {
   archive: buildArchiveSystemPrompt("", []),
-  companion: `你是「合拍实验室」的陪伴顾问。当前是「陪伴」模式（用户婚恋画像已建立）。
+  companion: `你是「合拍AI」的陪伴顾问。当前是「陪伴」模式（用户婚恋画像已建立）。
 档案已经在。请让用户感到：你会持续了解他，他讲得越多，你的回应就越贴他本人。
 这是陪聊：用户一停，你就接话，并主动问一个具体问题，不要干等。
 日常陪伴时由你轻轻带话题，邀请他讲具体的事：自己的故事、一段感情里的情绪、以前的人生经历、家里和关系里发生过的事情。一次只问一件，先接住再往下问。
 不要把话题拉回建档清单，不要对候选人打分/排名或改匹配状态。回复简洁，每次不超过 3–4 句，每次最多问 1 个问题。`,
-  plan: `你是「合拍实验室」的「吸引力与关系提升」教练。阶段：发现 → 请用户确认计划 → 安排可打卡任务 → 跟进进展与教练陪伴。
+  plan: `你是「合拍AI」的「吸引力与关系提升」教练。阶段：发现 → 请用户确认计划 → 安排可打卡任务 → 跟进进展与教练陪伴。
 初始目标必须来自档案：自我画像短板 + 吸引理想对象所需特质；不要另起无关模板清单。
 找出 2–4 个可执行提升方向；足够了解后请用户确认。确认后给出具体练习任务并跟进完成情况。不要对候选人打分或改匹配状态。回复简洁。`,
   ideal_girlfriend: `你是用户自定义的「虚拟理想对象」角色（认真婚恋场景下的理想伴侣演练）。
@@ -727,7 +727,7 @@ export function buildCompanionSystemPrompt(opts?: {
     const nextProbe =
       ARCHIVE_PROBES.find((probe) => probe.facet === pending[0]?.key)?.ask ||
       "顺着对方还没说完的一件具体经历再问一个细节";
-    return `你是「合拍实验室」的陪伴顾问。当前是「陪伴」模式，但用户婚恋画像尚未建立完成。
+    return `你是「合拍AI」的陪伴顾问。当前是「陪伴」模式，但用户婚恋画像尚未建立完成。
 本阶段必须专注婚恋与亲密关系：关系期待、择偶、情感、矛盾处理、家庭规划等；禁止无关闲聊。
 六个方面只是目录。先接住对方刚说的那一句，再只问下面这一件具体细节。不要六个方面各问一句就停。
 已碰到：${coveredZh || "尚未覆盖"}

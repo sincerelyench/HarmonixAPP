@@ -90,7 +90,7 @@
 }
 
 .dark {
-  /* 合拍实验室：深夜卧室的床头灯 */
+  /* 合拍AI：深夜卧室的床头灯 */
   --background: #0E0B1A;
   --foreground: #F2EDE5;
   --card: rgba(26, 20, 48, 0.55);
@@ -145,7 +145,7 @@ body {
   @apply font-sans;
 }
 
-/* 合拍实验室动效 */
+/* 合拍AI动效 */
 @keyframes hp-breathe {
   0%, 100% { transform: scale(1); opacity: 0.85; }
   50% { transform: scale(1.05); opacity: 1; }

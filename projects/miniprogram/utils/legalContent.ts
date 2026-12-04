@@ -1,4 +1,4 @@
-// 合拍实验室 · 用户服务协议 / 隐私政策正文（小程序审核合规）
+// 合拍AI · 用户服务协议 / 隐私政策正文（小程序审核合规）
 // 同步副本：projects/miniprogram/utils/legalContent.ts、frontend/public/legal/*.html
 
 export type LegalDocId = 'terms' | 'privacy'
@@ -17,7 +17,7 @@ export const TERMS_SECTIONS: { heading: string; paragraphs: string[] }[] = [
   {
     heading: '一、服务说明',
     paragraphs: [
-      '欢迎使用「合拍实验室」（Harmonix，以下简称「本服务」）。本服务由合拍实验室运营方（以下简称「我们」）向用户提供婚恋场景下的自我梳理、特质匹配建议、AI 陪伴与心动互动等功能。',
+      '欢迎使用「合拍AI」（Harmonix，以下简称「本服务」）。本服务由合拍AI运营方（以下简称「我们」）向用户提供婚恋场景下的自我梳理、特质匹配建议、AI 陪伴与心动互动等功能。',
       '你通过微信小程序、网页或其他客户端使用本服务，即表示你已阅读并同意本协议。若你未满 18 周岁，请在监护人指导下使用并取得其同意。',
     ],
   },

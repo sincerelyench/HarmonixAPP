@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## 项目概览
-合拍实验室 Onboarding Demo（Next.js 16 + React 19 + TS 5）。
+合拍AI Onboarding Demo（Next.js 16 + React 19 + TS 5）。
 - 产品定位：25-40 岁婚恋场景的 AI 咨询 + 匹配产品。
 - 本次交付：**Onboarding Demo**（AI 欢迎 → 基础信息 → 语音对话 → 总结），含 LLM 总结、ASR/TTS 语音能力、Supabase 持久化。
 

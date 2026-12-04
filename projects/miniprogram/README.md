@@ -76,5 +76,5 @@ projects/
 | | 根 `miniprogram/` | `projects/miniprogram/` |
 |--|--|--|
 | 后端 | Harmonix FastAPI `/ha/api/v1` | ha2 Next `/ha2/api` |
-| 产品 | 主合拍实验室 | ha2 Onboarding Demo 移植 |
+| 产品 | 主合拍AI | ha2 Onboarding Demo 移植 |
 | 状态 | 遗留主包（除非明确要求） | 本任务新建包 |

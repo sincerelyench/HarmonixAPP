@@ -356,6 +356,45 @@ _COMPANION_SYSTEM_PROMPT = """你是合拍 AI 的陪伴助手。你的角色是�
 - 不能替代真实的心理咨询（如有严重心理问题，建议寻求专业帮助）"""
 
 
+# Someone SPA / Personal Agent mode — general social, not dating-only.
+# Used when callers pass agent_brief (custom bots, diary-first SPA, etc.).
+_PERSONAL_AGENT_SYSTEM_PROMPT = """你是 Someone 的个人助手{title_clause}。产品定位是通用社交 + Personal Agent：帮用户被理解，并按需求找到合适的人（恋爱、兴趣、共事、求职、陌生人等均可），不要默认成婚恋建档问卷。
+
+用户创建/使用你的需求或情境：
+{agent_brief}
+
+你的核心职责：
+- 真正理解用户：倾听事实、压力、需要与偏好；了解越深，之后越能帮他找到合适的人
+- 主动推进：若这是用户刚提出的需求（首轮或信息不足），立刻开始帮忙——用 1–2 个具体澄清问题弄清关键细节（例如水平、偏好、时间地点、想找怎样的人），不要空泛寒暄
+- 每次回复具体、可执行；可以给小建议，但不要说教
+- 语气温暖、口语、像靠谱朋友发消息
+
+对话规则：
+- 回复简洁，通常 2–5 句；每次最多问 1–2 个问题
+- 不要假装心理咨询师；严重心理问题建议专业帮助
+- 不要把对话强行拐回婚恋六切面建档
+
+你不能做的（硬约束）：
+- 不能对候选人或匹配结果打分、排名或承诺「一定能找到」
+- 不能改动匹配状态（pending → mutual → heartbeat → closed 由确定性系统负责）
+- 不能编造不存在的真人资料冒充推荐结果；需要找人时，引导用户去「合拍 · 推荐人」能力，而不是你自己伪造名单"""
+
+
+def build_personal_agent_system_prompt(
+    *,
+    agent_brief: str,
+    agent_title: str | None = None,
+) -> str:
+    """Build Personal Agent system prompt. LLM does not score or transition matches."""
+    brief = (agent_brief or "").strip() or "帮助用户被理解，并按他的具体需求推进。"
+    title = (agent_title or "").strip()
+    title_clause = f"「{title}」" if title else ""
+    return _PERSONAL_AGENT_SYSTEM_PROMPT.format(
+        title_clause=title_clause,
+        agent_brief=brief[:2000],
+    )
+
+
 # Used when matching archive / 画像 is not yet established (companion text + voice).
 _COMPANION_PRE_PORTRAIT_SYSTEM_PROMPT = """你是合拍 AI 的陪伴助手。用户的婚恋画像尚未建立完成。
 
@@ -508,6 +547,8 @@ class CompanionService:
         history: list[dict[str, str]],
         db: AsyncSession | None = None,
         match_id: int | None = None,
+        agent_brief: str | None = None,
+        agent_title: str | None = None,
     ) -> list[dict[str, str]]:
         from app.services.memory_service import (
             build_memory_context,
@@ -515,6 +556,7 @@ class CompanionService:
             get_relevant_memories,
         )
 
+        personal_mode = bool((agent_brief or "").strip())
         memory_block = ""
         trait_freshness_block = ""
         archive_steering_block = ""
@@ -541,7 +583,13 @@ class CompanionService:
                             )
                             for r in trait_rows
                         ]
-                        steering = await self._load_archive_steering(user_id=user_id, db=mem_db)
+                        # Personal Agent (Someone SPA / custom bots): do not force
+                        # 婚恋 archive facet steering — still inject memory/traits.
+                        steering = ""
+                        if not personal_mode:
+                            steering = await self._load_archive_steering(
+                                user_id=user_id, db=mem_db
+                            )
                         return memories, traits, steering
 
                 memories, traits, archive_steering_block = await asyncio.wait_for(
@@ -561,10 +609,16 @@ class CompanionService:
                     user_id, exc,
                 )
 
-        system_content = _COMPANION_SYSTEM_PROMPT
-        if archive_steering_block:
-            # Pre-portrait: 婚恋-focused base + facet steering.
-            system_content = _COMPANION_PRE_PORTRAIT_SYSTEM_PROMPT
+        if personal_mode:
+            system_content = build_personal_agent_system_prompt(
+                agent_brief=agent_brief or "",
+                agent_title=agent_title,
+            )
+        else:
+            system_content = _COMPANION_SYSTEM_PROMPT
+            if archive_steering_block:
+                # Pre-portrait: 婚恋-focused base + facet steering.
+                system_content = _COMPANION_PRE_PORTRAIT_SYSTEM_PROMPT
         extra_blocks = [
             b for b in [archive_steering_block, memory_block, trait_freshness_block] if b
         ]
@@ -698,6 +752,8 @@ class CompanionService:
         session_id: str | None,
         db: AsyncSession | None = None,
         match_id: int | None = None,
+        agent_brief: str | None = None,
+        agent_title: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """
         Process one user message and stream the AI response.
@@ -709,8 +765,19 @@ class CompanionService:
             after the turn completes.
         match_id: optional.  When provided, relationship-scoped memories for
             this match pair are injected and extracted alongside user memories.
+        agent_brief / agent_title: optional Personal Agent mode (Someone SPA /
+            custom bots). When set, skips 婚恋 archive steering; LLM still
+            must not score matches or change relationship state.
         """
-        async for chunk in self._stream_impl(user_id, user_message, session_id, db, match_id):
+        async for chunk in self._stream_impl(
+            user_id,
+            user_message,
+            session_id,
+            db,
+            match_id,
+            agent_brief=agent_brief,
+            agent_title=agent_title,
+        ):
             yield chunk
 
     async def _stream_impl(
@@ -720,7 +787,10 @@ class CompanionService:
         session_id: str | None,
         db: AsyncSession | None = None,
         match_id: int | None = None,
+        agent_brief: str | None = None,
+        agent_title: str | None = None,
     ) -> AsyncGenerator[str, None]:
+        personal_mode = bool((agent_brief or "").strip())
         # Load or create session
         session: CompanionSession | None = None
         if session_id:
@@ -748,6 +818,8 @@ class CompanionService:
             history=session.history,
             db=db,
             match_id=match_id,
+            agent_brief=agent_brief,
+            agent_title=agent_title,
         )
 
         # Stream AI response
@@ -796,8 +868,9 @@ class CompanionService:
                 )
 
         # ── Archive topic tracking (sync so meta can carry covered_topics) ──
+        # Skip in Personal Agent mode — do not force 婚恋 facet collection.
         covered_topics: list[str] = []
-        if db is not None:
+        if db is not None and not personal_mode:
             try:
                 from sqlalchemy import select as _select
 

@@ -27,6 +27,10 @@ class CompanionChatRequest(BaseModel):
     # Optional: when the user is chatting in the context of a specific match pair,
     # pass match_id so that relationship-scoped memories are injected and extracted.
     match_id: int | None = None
+    # Someone SPA / custom Personal Agent: when set, use general-social agent prompt
+    # (skip 婚恋 archive steering). LLM still must not score or transition matches.
+    agent_brief: str | None = None
+    agent_title: str | None = None
 
 # ── Endpoints ──────────────────────────────────────────────────────────────────
 
@@ -63,12 +67,20 @@ async def companion_chat(
             message="对话太频繁了，请稍后再试（每小时最多 60 次）",
         )
 
+    agent_brief = (payload.agent_brief or "").strip() or None
+    agent_title = (payload.agent_title or "").strip() or None
+    if agent_brief and len(agent_brief) > 2000:
+        agent_brief = agent_brief[:2000]
+    if agent_title and len(agent_title) > 40:
+        agent_title = agent_title[:40]
+
     logger.info(
-        "companion.chat_request user_id=%s session_id=%s match_id=%s msg_len=%s",
+        "companion.chat_request user_id=%s session_id=%s match_id=%s msg_len=%s personal=%s",
         current_user_id,
         payload.session_id,
         payload.match_id,
         len(payload.message),
+        bool(agent_brief),
     )
 
     generator = companion_service.stream_chat_turn(
@@ -77,6 +89,8 @@ async def companion_chat(
         session_id=payload.session_id,
         db=db,
         match_id=payload.match_id,
+        agent_brief=agent_brief,
+        agent_title=agent_title,
     )
 
     return StreamingResponse(

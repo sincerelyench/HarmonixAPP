@@ -11,6 +11,7 @@ from app.api import (
     ai_router,
     auth_router,
     billing_router,
+    bots_router,
     chat_router,
     companion_router,
     conversation_router,
@@ -71,6 +72,7 @@ app.include_router(conversation_router, prefix=settings.api_prefix)
 app.include_router(verification_router, prefix=settings.api_prefix)
 app.include_router(ai_router, prefix=settings.api_prefix)
 app.include_router(companion_router, prefix=settings.api_prefix)
+app.include_router(bots_router, prefix=settings.api_prefix)
 app.include_router(improvement_router, prefix=settings.api_prefix)
 app.include_router(ideal_girlfriend_router, prefix=settings.api_prefix)
 app.include_router(memory_router, prefix=settings.api_prefix)

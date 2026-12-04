@@ -14,15 +14,29 @@
 - 应用根目录：`projects/spa/`（与 `projects/` ha2 **并列独立**，独立依赖与构建）
 - 演示用户：`101–105`（`POST /auth/wx_login` demo allowlist）
 
+## SPA ↔ Harmonix 接线
+
+浏览器只打同源 `/spa/api/hx/*`（`projects/spa/src/app/api/hx/[...path]/route.ts`），代理到 FastAPI `HARMONIX_API_INTERNAL`（默认 `http://127.0.0.1:18000/ha/api/v1`）。
+
+| SPA 能力 | Harmonix API | 说明 |
+|----------|--------------|------|
+| 演示登录 | `POST /auth/wx_login` | 码 `101–105` |
+| 日记 / 预设 / 自定义对话 | `POST /companion/chat` SSE | 传 `agent_brief` + `agent_title` → Personal Agent 模式（通用社交；跳过婚恋建档 steer）；SSE delta 字段为 `text` |
+| 新建自定义助手 | `POST /bots/invent` | LLM 润色 title/subtitle/opening/system_prompt；失败则本地启发式 |
+| Invent 首轮 | 同上 `companion/chat` | 创建需求作为 **第一条用户消息 seed**，立刻流式澄清/推进（`?seed=1`） |
+| 合拍列表 | `GET /match/{user_id}` | 确定性打分仍在后端 |
+
+客户端入口：`projects/spa/src/lib/harmonix-api.ts`（`streamCompanionChat` / `inventBotRemote` / `demoLogin` / `fetchMatches`）。
+
 ## 路由
 
 | 路径 | 作用 |
 |------|------|
 | `/spa/` | Grok 式 bot 列表；左上头像→档案；右上 + 添加助手 |
-| `/spa/bot/diary` | 日记主流程（结构化日记 → companion SSE） |
-| `/spa/bot/archive` | 完善档案对话 stub |
-| `/spa/bot/*` | 预设 / 自定义助手 |
-| `/spa/match` | 合拍·推荐人（拉取 `/match/{user_id}` stub） |
+| `/spa/bot/diary` | 日记主流程（结构化日记 → companion SSE + agent_brief） |
+| `/spa/bot/archive` | 完善档案对话（Personal Agent brief） |
+| `/spa/bot/*` | 预设 / 自定义助手；自定义 invent 后 `?seed=1` 踢首轮 |
+| `/spa/match` | 合拍·推荐人（拉取 `/match/{user_id}`） |
 | `/spa/profile` | 档案壳 + 本地日记摘要 |
 | `/spa/api/hx/*` | Next 代理 → Harmonix FastAPI `/ha/api/v1` |
 
@@ -54,17 +68,18 @@ pnpm dev   # :5100，本地不设 basePath
 | nginx | `projects/spa/deploy/nginx-spa.snippet.conf` → `location /spa`；**不要动** `/ha2` |
 | 公网 | `https://yqchen.blog/spa` |
 | 构建 | `cd /opt/harmonix-spa && NEXT_PUBLIC_BASE_PATH=/spa pnpm build`，完成后再 `systemctl restart harmonix-spa` |
+| FastAPI | 需部署含 `POST /bots/invent` 与 companion `agent_brief` 的后端；再 restart SPA |
 
 构建时必须带 `NEXT_PUBLIC_BASE_PATH=/spa`，否则静态资源会打到站点根路径。
 
 ## 边界与后续
 
-- **本 PR（scaffold）**：品牌壳 + bot 列表 + 日记主流程 stub + Harmonix 登录/companion/match 接线
-- **后续 PR**：推荐人完整表达/心动 UI、档案建设对齐 `/user/me`、日记结构化落库、自定义 bot 服务端 invent
+- **本 PR**：日记/自定义 bot 走真实 Doubao companion 流；invent + seed 首轮；Personal Agent `agent_brief`
+- **后续**：推荐人完整表达/心动 UI、档案建设对齐 `/user/me`、日记结构化服务端落库
 
 ## 验证
 
 - `cd projects/spa && pnpm ts-check`
 - `NEXT_PUBLIC_BASE_PATH=/spa pnpm next build`
-- 手动：打开 bot 列表 → 日记写入 →（后端可用时）companion 流式回复 → 合拍页拉列表
-- **不**跑全仓 `make verify` 作为本表面回归（未改 FastAPI 契约）；若改了匹配边界再补 smoke
+- 后端：`pytest backend/tests/test_bot_invent_service.py backend/tests/test_companion_service.py -q`；改契约时再 `make verify`
+- 手动：登录 101 → 日记写入得流式回复 → `+` 描述「网球搭子」→ 进对话即见用户 seed + AI 澄清问句 → `/ha2` 未改

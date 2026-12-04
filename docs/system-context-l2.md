@@ -551,6 +551,8 @@ When `session.history` contains > `_COMPRESS_THRESHOLD` (40) real turns:
 
 ### Companion API change
 
+`POST /api/v1/companion/chat` also accepts optional `agent_brief` / `agent_title` for Someone SPA Personal Agent mode (general social; skips 婚恋 archive steering; still no match scoring). `POST /api/v1/bots/invent` polishes custom-bot metadata (heuristic fallback). SPA invent then seeds the first user turn via companion chat.
+
 `POST /api/v1/companion/chat` request body now accepts optional `match_id: int | None`.  When provided:
 - Relationship-scoped memories for that match pair are injected into context
 - Shared topics and conflict signals extracted from the conversation are written as `MEMORY_LAYER_RELATIONSHIP` records

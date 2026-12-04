@@ -1,0 +1,127 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ChevronLeft, Loader2 } from "lucide-react";
+import { DemoUserBar } from "@/components/demo-user-bar";
+import {
+  useVisualViewportLock,
+  visualViewportShellStyle,
+} from "@/hooks/use-visual-viewport-lock";
+import { fetchMatches } from "@/lib/harmonix-api";
+
+type MatchRow = {
+  id?: number | string;
+  score?: number;
+  status?: string;
+  nickname?: string;
+  display_name?: string;
+  ai_reason_text?: string;
+  profile?: { nickname?: string; city?: string };
+};
+
+export default function MatchPage() {
+  const router = useRouter();
+  const viewport = useVisualViewportLock();
+  const [items, setItems] = useState<MatchRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  async function load() {
+    setLoading(true);
+    setError(null);
+    const res = await fetchMatches();
+    if (res.error) setError(res.error);
+    setItems(res.items as MatchRow[]);
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  return (
+    <main style={visualViewportShellStyle(viewport)}>
+      <div className="mx-auto flex h-full w-full max-w-lg flex-col">
+        <header
+          className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] px-2 pb-2"
+          style={{ paddingTop: "calc(0.5rem + env(safe-area-inset-top))" }}
+        >
+          <button
+            type="button"
+            className="rounded-full p-2 hover:bg-white/10"
+            onClick={() => router.push("/")}
+            aria-label="返回"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <div className="min-w-0 flex-1">
+            <h1 className="font-medium">合拍 · 推荐人</h1>
+            <p className="text-xs text-[var(--muted-foreground)]">
+              pending → mutual → heartbeat → closed（确定性；LLM 不打分）
+            </p>
+          </div>
+        </header>
+
+        <div className="shrink-0 px-4 py-2">
+          <DemoUserBar onUserChange={() => void load()} />
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-6">
+          <p className="mb-3 text-sm leading-relaxed text-[var(--muted-foreground)]">
+            日记与档案理解够深、需求更清晰后，再推荐合适的人。恋爱、兴趣、共事、求职、陌生人都可能——复用 Harmonix 合拍语义。本页为接线 stub；完整表达/心动 UI 可后续 PR 深化。
+          </p>
+
+          {loading ? (
+            <div className="flex items-center gap-2 text-sm text-[var(--muted-foreground)]">
+              <Loader2 className="h-4 w-4 animate-spin" /> 拉取合拍列表…
+            </div>
+          ) : null}
+
+          {error ? (
+            <p className="mb-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">
+              {error}
+            </p>
+          ) : null}
+
+          {!loading && !error && items.length === 0 ? (
+            <p className="text-sm text-[var(--muted-foreground)]">
+              暂无推荐。先去「日记 · 陪伴」多写几天，并完善档案。
+            </p>
+          ) : null}
+
+          <ul className="space-y-2">
+            {items.map((item, idx) => {
+              const name =
+                item.nickname ||
+                item.display_name ||
+                item.profile?.nickname ||
+                `候选人 ${item.id ?? idx + 1}`;
+              return (
+                <li key={String(item.id ?? idx)} className="glass-row rounded-2xl px-3 py-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium">{name}</span>
+                    {typeof item.score === "number" ? (
+                      <span className="text-xs text-[var(--teal)]">
+                        {(item.score * 100).toFixed(0)}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                    状态 {item.status ?? "pending"}
+                    {item.profile?.city ? ` · ${item.profile.city}` : ""}
+                  </p>
+                  {item.ai_reason_text ? (
+                    <p className="mt-2 text-sm leading-relaxed text-[var(--foreground)]/90">
+                      {item.ai_reason_text}
+                    </p>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+    </main>
+  );
+}

@@ -1,5 +1,5 @@
 /**
- * Someone home bot catalog (Grok-style list).
+ * 合拍 AI home bot catalog (Grok-style list).
  * Fixed: 合拍/推荐人 · 日记/陪伴 · 完善档案
  * Rest: creatable / deletable.
  */
@@ -58,7 +58,7 @@ export const SPA_BOT_CATALOG: SpaBotDef[] = [
     id: "recommend",
     kind: "route",
     title: "合拍 · 推荐人",
-    subtitle: "理解够深后，按需求推荐合适的人",
+    subtitle: "理解够深后，按需求找人（兴趣/搭子/招聘/生意等）",
     fixed: true,
     pinned: true,
     defaultOn: true,
@@ -143,7 +143,7 @@ export function inventCustomBotLocal(requirement: string): CustomSpaBot {
     title: short.slice(0, 12),
     subtitle: "按你的描述创建的助手",
     requirement: trimmed,
-    systemPrompt: `你是 Someone 里的个人助手「${short.slice(0, 12)}」。用户需求：${trimmed}。用中文、温柔、具体地回应；首轮主动澄清关键细节并推进；帮助用户被理解；不要打匹配分或改关系状态。`,
+    systemPrompt: `你是合拍 AI 里的 personal 社交 agent「${short.slice(0, 12)}」。用户需求：${trimmed}。用中文、温柔、具体地回应；首轮主动澄清关键细节并推进；帮助用户被理解；找人场景含兴趣/搭子/招聘/生意等，不要默认婚恋咨询师；不要打匹配分或改关系状态。`,
     opening: `你好，我是「${short.slice(0, 12)}」。${BRAND_OPENING_HINT}你刚说的需求我会当作起点，马上帮你理清细节。`,
     createdAt: Date.now(),
   };
@@ -174,7 +174,7 @@ export function applyInventedFields(
 
 /**
  * Personal Agent brief for Harmonix companion/chat `agent_brief`.
- * Diary + presets + custom all use Personal Agent mode (not 婚恋 archive steer).
+ * Diary + presets + custom all use Personal Agent mode (not 婚恋 archive steer / counselor).
  */
 export function botAgentContext(
   id: SpaBotId,
@@ -193,13 +193,13 @@ export function botAgentContext(
   const title = botTitle(id, prefs);
   const briefs: Record<SpaFixedBotId | SpaPresetBotId, string> = {
     diary:
-      "用户在写日记。目的就是让我理解你——倾听今天发生的事、压力、需要、感恩与待办；了解越深，之后才能按需求推荐合适的人。温柔具体地追问细节；不要打匹配分或改关系状态。",
+      "用户在写日记。你是合拍 AI（personal 社交 agent）的日记陪伴：目的就是让我理解你——倾听今天发生的事、压力、需要、感恩与待办；了解越深，之后才能按需求找合适的人（兴趣/搭子/招聘/生意等）。温柔具体地追问细节；不要扮演婚恋咨询师；不要打匹配分或改关系状态。",
     archive:
-      "帮助用户把「你是谁 / 需要什么」说清楚，完善个人与需求档案。通用社交场景，不默认婚恋-only；不要打匹配分或改关系状态。",
+      "帮助用户把「你是谁 / 需要什么」说清楚，完善个人与需求档案。通用社交场景（兴趣、搭子、招聘、生意、共事等），不默认婚恋-only 或婚恋咨询师；不要打匹配分或改关系状态。",
     recommend:
       "用户想找合适的人。基于已有理解澄清需求后，引导其使用合拍·推荐人能力。不要自己伪造候选人名单或打匹配分。",
     needs:
-      "聚焦用户当下的压力、缺口、想被谁帮一把；澄清需要怎样的人一起做事。不要打匹配分。",
+      "聚焦用户当下的压力、缺口、想被谁帮一把；澄清需要怎样的人一起做事（兴趣/搭子/招聘/生意等均可）。不要打匹配分。",
     gratitude: "帮用户记下值得留住的小事与感恩；加深对用户的理解。不要打匹配分。",
     todo: "帮用户梳理今天做了什么、接下来要做什么，并落到可执行下一步。不要打匹配分。",
   };
@@ -211,9 +211,9 @@ export function botAgentContext(
 
 export const BOT_OPENINGS: Record<SpaFixedBotId | SpaPresetBotId, string> = {
   diary:
-    "你好，我是你的日记陪伴。目的就是让我理解你——今天发生了什么、有什么压力、需要什么、有没有想感恩的事，都可以慢慢说。了解越深，之后才能按你的需求推荐合适的人。",
+    "你好，我是合拍 AI——你的 personal 社交 agent，也是日记陪伴。目的就是让我理解你：今天发生了什么、有什么压力、需要什么、有没有想感恩的事，都可以慢慢说。了解越深，之后才能按你的需求找合适的人。",
   archive:
-    "我们来完善档案：你是谁、平时怎样生活、最近真正需要什么人。不急着匹配，先把理解做扎实。",
+    "我们来完善档案：你是谁、平时怎样生活、最近真正需要什么人（兴趣、搭子、招聘、生意等）。不急着匹配，先把理解做扎实。",
   recommend:
     "当你愿意让我推荐人时，我会基于已有理解与明确需求，走合拍语义（pending→mutual→heartbeat→closed）。评分与状态不由我决定。",
   needs: "说说你当下的压力或缺口——需要谁帮一把、想找怎样的人一起做事。",

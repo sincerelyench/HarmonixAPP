@@ -1,5 +1,5 @@
 """
-Bots API for Someone SPA / Personal Agent invent.
+Bots API for 合拍 AI SPA / Personal Agent invent.
   POST /bots/invent — polish custom bot metadata from a free-form requirement
 
 LLM traits/naming only — never match scoring or state transitions.

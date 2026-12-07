@@ -23,7 +23,7 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 
 ## Onboarding / 完善档案
 
-- Welcome is the short counselor intro plus「我会陪你做的事」. Do not list the six facets or archive materials there.
+- Welcome is the short personal 社交 agent intro plus「我会陪你做的事」. Do not list the six facets or archive materials there.
 - Chat + AI「完善档案」show the progress bar and `n/24` only. Do not list facet names or the three-pillar sentence under the bar. **First enter is 0% / 0/24** (coverage from user text only, not the assistant opening). Counting stays in `projects/src/lib/ai-tab.ts` → `utils/aiTab.ts`.
 - 「我说完了 · 生成画像」is always visible in chat but only enabled when local `can_extract` (all 6 facets, or ≥4 facets, or ≥8 user turns). The progress fraction is detail probes `n/24`, not facets/6. Disabled copy:「再聊几轮后可生成画像（细节 n/24）」. Users can generate before 100%.
 - Summary step renders structured cards（自我状态 / 性格标签 / 核心议题 / 成长点 / 理想对象 / 行动计划）— never dump raw JSON.

@@ -2,7 +2,7 @@
 
 ## 项目概览
 合拍AI Onboarding Demo（Next.js 16 + React 19 + TS 5）。
-- 产品定位：25-40 岁婚恋场景的 AI 咨询 + 匹配产品。
+- 产品定位：**合拍 AI · personal 社交 agent**。通用社交找人（兴趣 / 搭子 / 招聘 / 生意 / 共事 / 恋爱等均可），不是婚恋咨询师人设。
 - 本次交付：**Onboarding Demo**（AI 欢迎 → 基础信息 → 语音对话 → 总结），含 LLM 总结、ASR/TTS 语音能力、Supabase 持久化。
 
 ## 目录结构（关键）
@@ -63,11 +63,12 @@ src/
 - **Hydration**：所有 `window`/`Date.now()`/随机数据必须在 `useEffect` 内。
 - **head 标签**：禁止，用 metadata。
 - **样式**：使用 `globals.css` 中定义的 CSS 变量（`--bg-deep`/`--accent-warm` 等），通过 `tailwindcss`/`@layer` 暴露的工具类。
+- **人设**：用户可见表面与 system prompt 用 **personal 社交 agent**；禁止「婚恋咨询师」framing。LLM 不打匹配分、不改 `pending → mutual → heartbeat → closed`。
 
 ## 设计语言（参考 DESIGN.md）
 - 深紫黑底 + 烛光橙主色 + 紫罗兰辅助 + 雾青点缀
 - 字体：思源黑体 Noto Sans SC
-- 核心意象：临窗烛光下的耐心倾听者；Aura 呼吸光晕、慢节奏 ease-out、有节奏的 eureka
+- 核心意象：耐心倾听的 personal 社交 agent；Aura 呼吸光晕、慢节奏 ease-out、有节奏的 eureka
 - 重要：避免科技蓝渐变 + 圆角卡片这种"安全但无聊"组合
 
 ## 数据模型

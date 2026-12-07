@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { Config, LLMClient } from "coze-coding-dev-sdk";
 import { getDoubaoChatModel, getDoubaoSdkConfig } from "@/lib/ha2-ai-config";
 
-const SYSTEM_PROMPT = `你是"合拍AI"中的认知提取助手。请阅读用户与 婚恋咨询师的对话历史，提取助手对用户的最新认知。
+const SYSTEM_PROMPT = `你是"合拍AI"中的认知提取助手。请阅读用户与 personal 社交 agent 的对话历史，提取助手对用户的最新认知。
 
 请严格按 JSON 输出，不要输出其它文字。结构：
 {

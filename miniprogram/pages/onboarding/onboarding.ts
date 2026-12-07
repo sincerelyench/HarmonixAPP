@@ -1,6 +1,6 @@
 // pages/onboarding/onboarding.ts
 //
-// Counsellor-paced onboarding — mirrors frontend/src/pages/Onboarding.tsx.
+// Agent-paced onboarding (personal 社交 agent) — mirrors frontend/src/pages/Onboarding.tsx.
 //
 // Architecture:
 //   • onLoad / onShow: GET /user/onboard-session → personalised opening (LLM)

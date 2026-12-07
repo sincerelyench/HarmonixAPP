@@ -28,7 +28,7 @@ class CompanionChatRequest(BaseModel):
     # pass match_id so that relationship-scoped memories are injected and extracted.
     match_id: int | None = None
     # 合拍 AI SPA / custom Personal Agent: when set, use general-social agent prompt
-    # (skip 婚恋 archive steering / dating-counselor persona). LLM still must not score or transition matches.
+    # (skip 婚恋 archive steering / counselor persona; use personal 社交 agent). LLM still must not score or transition matches.
     agent_brief: str | None = None
     agent_title: str | None = None
 

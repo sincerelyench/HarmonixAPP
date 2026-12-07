@@ -5,8 +5,8 @@ Purpose: ultra-compact context for agents before coding.
 ## Product
 
 - Chinese name: 合拍AI / English name: **Harmonix**
-- Domain: serious relationship matching + AI coaching MVP
-- Core path: Intro (4-step, forced on first launch) → Onboarding (counsellor-paced) → OnboardingReview → Matches → mutual confirm → heartbeat
+- Domain: general social personal agent（兴趣 / 搭子 / 招聘 / 生意 / 共事 / 恋爱等找人）；**不是**婚恋咨询师人设
+- Core path: Intro (4-step, forced on first launch) → Onboarding (agent-paced) → OnboardingReview → Matches → mutual confirm → heartbeat
 - Navigation (**ha2 web**): **no bottom tabs**. Main surface = Grok-style vertical **bot list** (`projects/src/components/bot-list-home.tsx` / `HOME_BOT_CATALOG`). Top-left user avatar → `/profile`「档案建设」（含原「我的」全部内容 + 真实性验证）；top-right search + **+**（**描述需求 → 新建自定义助手**；也可恢复已移除的目录助手）. **固定不可删（仅这 4 个）**：合拍、心动、完善档案、陪伴。其余可删可再建：预设含 **理想对象** / **婚恋优先级** / **婚恋故事**（理想对象仍走 `ideal_girlfriend` 人设流程）、吸引力提升（门槛）、自我提高、恋爱管家/表达助手/情绪疏导，以及用户自建 `custom_*`。Custom bots persist in `localStorage` + `profile.home_bots`（对话线程 `ha2_ai_threads` mode=`custom_*`）。**合拍 bot hides while a heartbeat is active** (ha2: crush `status=mutual`); shows again after **成功结束** / **一方退出**. After both sides reach `heartbeat`, open the 心动 bot. iOS / miniprogram still use tab shells until separately aligned.
 - 合拍 Tab（iOS 为准）: 合拍候选 / 已表达 / 收到的心动；推荐的人可 **申请聊天**（真实消息，不改 `pending/mutual`，不代对方回复）。照片默认不返回 URL；A¥2000三年保障包或C¥500永久会员可覆盖，否则B¥10/次解锁（已有演示支付，不是新支付商）。有照片时展示状态为「已确认无美颜，与真人一致」（产品标注，不是人脸检测）
 - 心动 tab: **only one 心动对象** at a time; empty state when none; private workspace = real bilateral chat + status strip + next-step AI draft chips + toolbox; never auto-send / impersonate peer; LLM must not score or transition matches
@@ -21,7 +21,7 @@ Purpose: ultra-compact context for agents before coding.
     - **六切面**（工作与日常 / 理想关系 / 处理矛盾 / 生活方式与价值观 / 家庭与婚姻期待 / 自我认识；= backend `TOPIC_LABELS_ZH`）仍映射三支柱，只用于计数、提示词和短暂覆盖提示，不在进度条下展示名称。ha2 web、ha2 小程序、根小程序的百分百不是 6/6：每个切面下有 4 个具体细节（共 24），一条实质回答最多记 1 个细节，进度显示 `n/24`。用户可以在未到 100% 时提前生成画像。iOS 进度条仍按服务端已覆盖切面计数，同样不列出名称。
     - 建档对话：开场先问简单的事。之后先接住对方刚说的那一句，再只问下一个还没听到的具体细节（当时怎么想、后来怎样、现在还怎么影响）。六个切面各问一句不算问完。每次只问一个。LLM 只提炼特质和解释，不打匹配分、不改状态
   - 陪伴: companion chat; soft archive steer while incomplete
-    - Archive incomplete (`needs_archive_collection`): companion + listening stay 婚恋-focused (关系期待/择偶/情感/矛盾/家庭规划) and collect facets; no unrelated chitchat
+    - Archive incomplete (`needs_archive_collection`): companion + listening collect archive facets（找人/关系期待、相处、矛盾、生活方式、家庭/协作、自我认识；兴趣/搭子/共事/恋爱均可）；no purposeless chitchat；not 婚恋咨询师 persona
     - Archive complete: free-form emotional support / 心理按摩 OK
   - 提升计划 (chip; page title 吸引力和关系提升计划): **hidden until a gate**, then discover → **plan preview** → confirm → **tasks + progress** → coaching
     - **出现**：默认没有这个 chip。出现条件是确定性抽取，不是匹配打分。（1）用户在建档、陪伴或理想对象聊天里说到自己的缺点或想提升的点（只看用户原话；「我性格慢热 / 工作忙」、希望对象怎样、否定句如「没有缺点」不算）。（2）别人拒绝时告诉用户的理由里，有可以练习的相处方式（不太会沟通、总是打断等）。距离、年龄、时机、外貌、没感觉、性格不符、单纯「不合适」不出现。混合理由只留下能练习的那一句。出现后保持；新的合格原话可以更新焦点。
@@ -47,7 +47,7 @@ Purpose: ultra-compact context for agents before coding.
 - LLM allowed only for:
   - trait extraction
   - explanation generation
-  - chat suggestion (onboarding counsellor + companion chat)
+  - chat suggestion (onboarding personal 社交 agent + companion chat)
 - LLM not allowed for scoring/ranking/state transitions
 
 ## Runtime Stack
@@ -71,7 +71,7 @@ Purpose: ultra-compact context for agents before coding.
 - `backend/app/services/llm_service.py`: structured output and generation wrapper
 - `backend/app/ai/`: provider-neutral capability gateway；不拥有历史或业务状态
 - Current pre-convergence chat services:
-  - `backend/app/services/onboard_chat_service.py`: counsellor-paced onboarding chat (current implementation, transitional)
+  - `backend/app/services/onboard_chat_service.py`: agent-paced onboarding chat / personal 社交 agent (current implementation, transitional)
   - `backend/app/services/companion_service.py`: companion chat; archive-directed facet steering while onboarding incomplete, free-form after archive complete (transitional)
   - `backend/app/services/voice_ledger_service.py`: voice session/turn ledger (current implementation, transitional)
 - Target architecture: unify canonical AI history under `ai_sessions` + `ai_turns`; do not treat current split ledgers as the long-term model

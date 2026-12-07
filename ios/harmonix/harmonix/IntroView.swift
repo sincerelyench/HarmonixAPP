@@ -105,7 +105,7 @@ struct IntroView: View {
                         .foregroundStyle(HXColor.textTertiary)
                     Text("简单认识一下你")
                         .hxHeadline()
-                    Text("你的 婚恋咨询师会先记住这些基本信息，再通过后续对话帮你梳理婚恋需求、理想对象和成长方向")
+                    Text("你的 personal 社交 agent 会先记住这些基本信息，再通过后续对话帮你梳理需求、想找什么样的人和成长方向")
                         .font(.subheadline)
                         .foregroundStyle(HXColor.textSecondary)
                         .lineSpacing(2)

@@ -188,12 +188,12 @@ If a task conflicts with these docs, update docs first or document exception in 
 ### 6) Mistake: editing onboarding flow without updating the full P0 demo quad
 
 - Symptom: Welcome/Onboarding/OnboardingReview pages diverge from seed script, demo guide, and App.tsx quick users.
-- Root cause: P0 introduced four tightly coupled pieces — `Welcome`, `ConsentModal`, `Onboarding` (counsellor-paced), `OnboardingReview` — but agents edited one in isolation.
+- Root cause: P0 introduced four tightly coupled pieces — `Welcome`, `ConsentModal`, `Onboarding` (agent-paced), `OnboardingReview` — but agents edited one in isolation.
 - Prevention:
   - treat `Welcome` → `ConsentModal` → `Onboarding` → `OnboardingReview` as one atomic unit
   - any change to this flow must be reflected in `seed_demo.py`, `demo_three_users_flow.py`, `onboarding-demo.md`, and `App.tsx` quick users at the same time
 
-### 7) Mistake: adding fixed-step logic back to counsellor-paced onboarding
+### 7) Mistake: adding fixed-step logic back to agent-paced onboarding
 
 - Symptom: onboarding reverts to a rigid 5-question script instead of open dialogue with nudge chips.
 - Root cause: old pattern was 5 hard-coded steps; P0 replaced it with open-ended flow.
@@ -204,7 +204,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 
 ### 7d) Mistake: onboarding uses only one question style
 
-- Symptom: the counsellor either quizzes personality items from the first turn, or later refuses direct questions and only asks for stories.
+- Symptom: the personal 社交 agent either quizzes personality items from the first turn, or later refuses direct questions and only asks for stories.
 - Root cause: the prompt treated story invites and direct profile questions as mutually exclusive.
 - Prevention:
   - opening still starts with one simple, concrete question (近况 / 普通的一天); do not dump a full personality questionnaire in the first turn

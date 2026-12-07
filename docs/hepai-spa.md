@@ -76,7 +76,7 @@ pnpm dev   # :5100，本地不设 basePath
 ## 边界与后续
 
 - **品牌**：用户可见表面为 **合拍 AI** / personal 社交 agent；localStorage key 仍可保留历史 `someone_*` 前缀以免清本地日记
-- **ha2**：不改 `/ha2` 婚恋咨询师 framing，除非共享 prompt 强制污染 SPA（本路径仅 `agent_brief` Personal Agent）
+- **ha2**：与 SPA 统一为 **personal 社交 agent** framing（不再使用婚恋咨询师人设）；SPA 日记/自定义仍可走 `agent_brief` Personal Agent 路径跳过建档 steer
 - **后续**：推荐人完整表达/心动 UI、档案建设对齐 `/user/me`、日记结构化服务端落库
 
 ## 验证

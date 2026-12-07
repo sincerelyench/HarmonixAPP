@@ -8,7 +8,7 @@ Harmonix onboarding and matching follow a strict split:
 
 - LLM responsibilities:
   - Generate personalized opening message from user profile (`GET /api/v1/user/onboard-session`)
-  - Real-time counsellor-paced chat response per turn (`POST /api/v1/user/onboard-chat` → SSE)
+  - Real-time agent-paced chat response per turn (`POST /api/v1/user/onboard-chat` → SSE)
   - Topic coverage detection after each turn (2 秒软超时旁路，不阻塞主 SSE)
   - Steering evaluation every 10 turns (internal only, not shown to user)
   - Extract structured traits from full session history (`/api/v1/user/onboard`)
@@ -80,7 +80,7 @@ App launch
     → "开始我的故事 →" → ConsentModal（分级隐私同意）
         → confirm → writes harmonix_intro_seen=1 → /onboarding
 
-/onboarding (counsellor-paced, open-ended):
+/onboarding (agent-paced, open-ended):
   - Guidance banner at top (welcome can explain the six facets)
   - No permanent six-dimension checklist during chat; when a facet newly covers, show a transient tip「对你的「某方面」了解增加了」
   - AI 先问一件简单的事。之后可以邀请讲故事（人生经历、需要什么、怎么说话），也可以直接问一个切面把档案补齐。每次只问一个

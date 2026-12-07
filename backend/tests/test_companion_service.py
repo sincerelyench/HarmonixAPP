@@ -37,10 +37,11 @@ def test_needs_archive_collection_gates_on_onboarding_stage() -> None:
 def test_build_archive_steering_block_targets_next_uncovered_facet() -> None:
     block = build_archive_steering_block(["work_identity"])
     assert "建档引导" in block
-    assert "婚恋" in block
+    assert "personal 社交 agent" in block
     assert "工作与日常" in block
     assert "理想关系" in block
     assert "本轮优先补齐：理想关系" in block
+    assert "不要扮演婚恋咨询师" in block
     assert build_archive_steering_block(
         [
             "work_identity",
@@ -78,7 +79,8 @@ async def test_stream_listening_reflection_uses_pre_portrait_prompt(monkeypatch)
     assert "".join(chunks) == "听到了"
     assert len(captured) == 1
     system = captured[0][0]["content"]
-    assert "婚恋画像尚未建立" in system
+    assert "用户画像尚未建立完成" in system
+    assert "personal 社交 agent" in system
     assert "本轮优先补齐：理想关系" in system
 
 
@@ -104,7 +106,7 @@ async def test_stream_listening_reflection_keeps_daily_prompt_when_complete(monk
         pass
 
     system = captured[0][0]["content"]
-    assert "婚恋画像尚未建立" not in system
+    assert "用户画像尚未建立完成" not in system
     assert "我说完了" in system
 
 

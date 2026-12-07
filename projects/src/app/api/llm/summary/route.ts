@@ -5,9 +5,9 @@ import { getDoubaoChatModel, getDoubaoSdkConfig } from "@/lib/ha2-ai-config";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const SUMMARY_SYSTEM = `你是"合拍AI"中的 婚恋咨询师。你刚刚完成了一次深度倾听，现在需要把对话提炼为结构化的用户画像。
+const SUMMARY_SYSTEM = `你是"合拍AI"的 personal 社交 agent。你刚刚完成了一次深度倾听，现在需要把对话提炼为结构化的用户画像。不要扮演婚恋咨询师。
 
-档案必须覆盖三支柱：自我画像、理想对象画像、婚恋优先级排序。
+档案必须覆盖三支柱：自我画像、理想对象/合作对象画像、关系与协作优先级排序。
 提升计划（plan）初始项必须来自：self.growthPoints（自我短板）+ 吸引 ideal 所需补齐的特质；不要写无关通用模板。
 
 请严格按以下 JSON 输出，不要输出其它文字：

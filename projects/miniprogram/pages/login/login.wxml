@@ -3,7 +3,7 @@
   <view class="brand">
     <view class="logo">合</view>
     <text class="title">合拍AI</text>
-    <text class="sub">婚恋咨询师，陪你找到合适的 Ta</text>
+    <text class="sub">你的 personal 社交 agent，按需求帮你找到合适的人</text>
   </view>
 
   <view class="form">

@@ -69,7 +69,7 @@ export default function MatchPage() {
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-6">
           <p className="mb-3 text-sm leading-relaxed text-[var(--muted-foreground)]">
-            日记与档案理解够深、需求更清晰后，再推荐合适的人。恋爱、兴趣、共事、求职、陌生人都可能——复用 Harmonix 合拍语义。本页为接线 stub；完整表达/心动 UI 可后续 PR 深化。
+            日记与档案理解够深、需求更清晰后，再推荐合适的人。兴趣、搭子、招聘、生意、共事等都可能——复用 Harmonix 合拍语义。本页为接线 stub；完整表达/心动 UI 可后续 PR 深化。
           </p>
 
           {loading ? (

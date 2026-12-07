@@ -1,8 +1,8 @@
-/** Someone — general social + personal agent (not dating-only). */
-export const BRAND_NAME = "Someone";
-export const BRAND_TAGLINE = "目的就是让我理解你";
+/** 合拍 AI — your personal social agent (domain-general, not dating-only). */
+export const BRAND_NAME = "合拍 AI";
+export const BRAND_TAGLINE = "你的 personal 社交 agent";
 export const BRAND_SUPPORT =
-  "了解越深，再按你的需求推荐合适的人——恋爱、兴趣、共事、求职、陌生人都行。";
+  "日记优先加深理解，再按需求找人——兴趣、搭子、招聘、生意、共事等。";
 
 export const DEMO_USERS = [
   { id: 101, name: "苏菲亚" },

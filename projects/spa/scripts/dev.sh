@@ -14,5 +14,5 @@ if command -v ss >/dev/null 2>&1; then
 fi
 
 rm -f .next/dev/lock 2>/dev/null || true
-echo "Someone SPA dev on :${PORT} (basePath empty locally; prod uses /spa)"
+echo "合拍 AI SPA dev on :${PORT} (basePath empty locally; prod uses /spa)"
 exec pnpm next dev -p "${PORT}"

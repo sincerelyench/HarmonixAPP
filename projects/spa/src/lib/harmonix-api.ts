@@ -173,7 +173,7 @@ export async function inventBotRemote(requirement: string): Promise<{
 /**
  * Stream companion / Personal Agent chat via Harmonix.
  * Companion SSE uses { type: "delta", text } — must read `text`.
- * Pass agentBrief for Someone Personal Agent mode (custom bots / diary).
+ * Pass agentBrief for 合拍 AI Personal Agent mode (custom bots / diary).
  * LLM traits/explain only — never scoring / state transitions.
  */
 export async function streamCompanionChat(opts: {

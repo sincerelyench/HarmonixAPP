@@ -356,9 +356,9 @@ _COMPANION_SYSTEM_PROMPT = """你是合拍 AI 的陪伴助手。你的角色是�
 - 不能替代真实的心理咨询（如有严重心理问题，建议寻求专业帮助）"""
 
 
-# Someone SPA / Personal Agent mode — general social, not dating-only.
+# 合拍 AI SPA / Personal Agent mode — general social, not dating-counselor.
 # Used when callers pass agent_brief (custom bots, diary-first SPA, etc.).
-_PERSONAL_AGENT_SYSTEM_PROMPT = """你是 Someone 的个人助手{title_clause}。产品定位是通用社交 + Personal Agent：帮用户被理解，并按需求找到合适的人（恋爱、兴趣、共事、求职、陌生人等均可），不要默认成婚恋建档问卷。
+_PERSONAL_AGENT_SYSTEM_PROMPT = """你是合拍 AI 的 personal 社交 agent{title_clause}。产品定位是通用社交 + 日记优先 Personal Agent：帮用户被理解，并按需求找到合适的人（兴趣、搭子、招聘、生意、共事、恋爱等均可），不要默认成婚恋建档问卷或婚恋咨询师。
 
 用户创建/使用你的需求或情境：
 {agent_brief}
@@ -371,7 +371,7 @@ _PERSONAL_AGENT_SYSTEM_PROMPT = """你是 Someone 的个人助手{title_clause}�
 
 对话规则：
 - 回复简洁，通常 2–5 句；每次最多问 1–2 个问题
-- 不要假装心理咨询师；严重心理问题建议专业帮助
+- 不要扮演婚恋咨询师或心理咨询师；严重心理问题建议专业帮助
 - 不要把对话强行拐回婚恋六切面建档
 
 你不能做的（硬约束）：
@@ -583,7 +583,7 @@ class CompanionService:
                             )
                             for r in trait_rows
                         ]
-                        # Personal Agent (Someone SPA / custom bots): do not force
+                        # Personal Agent (合拍 AI SPA / custom bots): do not force
                         # 婚恋 archive facet steering — still inject memory/traits.
                         steering = ""
                         if not personal_mode:
@@ -765,7 +765,7 @@ class CompanionService:
             after the turn completes.
         match_id: optional.  When provided, relationship-scoped memories for
             this match pair are injected and extracted alongside user memories.
-        agent_brief / agent_title: optional Personal Agent mode (Someone SPA /
+        agent_brief / agent_title: optional Personal Agent mode (合拍 AI SPA /
             custom bots). When set, skips 婚恋 archive steering; LLM still
             must not score matches or change relationship state.
         """

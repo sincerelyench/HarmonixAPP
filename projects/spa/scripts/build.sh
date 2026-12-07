@@ -12,7 +12,7 @@ echo "NEXT_PUBLIC_HARMONIX_API_BASE=${NEXT_PUBLIC_HARMONIX_API_BASE}"
 
 pnpm install --prefer-frozen-lockfile --prefer-offline --reporter=append-only || pnpm install --reporter=append-only
 
-echo "Building Someone SPA (basePath=${NEXT_PUBLIC_BASE_PATH})..."
+echo "Building 合拍 AI SPA (basePath=${NEXT_PUBLIC_BASE_PATH})..."
 pnpm next build
 
 echo "Bundling custom server..."

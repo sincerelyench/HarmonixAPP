@@ -11,11 +11,11 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: {
-    default: `${BRAND_NAME} · 理解你，再推荐合适的人`,
+    default: `${BRAND_NAME} · ${BRAND_TAGLINE}`,
     template: `%s | ${BRAND_NAME}`,
   },
   description: `${BRAND_TAGLINE}。${BRAND_SUPPORT}`,
-  keywords: [BRAND_NAME, "个人助手", "日记", "推荐人", "合拍", "社交"],
+  keywords: [BRAND_NAME, "personal 社交 agent", "日记", "推荐人", "找人", "搭子"],
   openGraph: {
     title: BRAND_NAME,
     description: BRAND_TAGLINE,

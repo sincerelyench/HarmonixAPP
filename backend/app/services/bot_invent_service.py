@@ -25,8 +25,8 @@ _INVENT_SCHEMA: dict[str, Any] = {
 }
 
 _INVENT_SYSTEM = (
-    "你是 Someone 的助手命名器。根据用户需求生成自定义个人助手元数据。"
-    "场景是通用社交（恋爱、兴趣、共事、求职、陌生人等均可），不要默认成婚恋-only。"
+    "你是合拍 AI 的助手命名器。根据用户需求生成自定义 personal 社交 agent 元数据。"
+    "场景是通用社交（兴趣、搭子、招聘、生意、共事、恋爱等均可），不要默认成婚恋-only 或婚恋咨询师。"
     "只输出匹配 schema 的 JSON。不要打匹配分、不要改关系状态、不要编造真人名单。"
 )
 
@@ -43,9 +43,10 @@ def invent_bot_local(requirement: str) -> dict[str, str]:
             "你刚说的需求我会当作起点，马上帮你理清细节。"
         ),
         "system_prompt": (
-            f"你是 Someone 里的个人助手「{short[:12]}」。用户需求：{trimmed}。"
+            f"你是合拍 AI 里的 personal 社交 agent「{short[:12]}」。用户需求：{trimmed}。"
             "用中文、温柔、具体地回应；首轮主动澄清关键细节并推进；"
-            "帮助用户被理解；不要打匹配分或改关系状态。"
+            "帮助用户被理解；找人场景含兴趣/搭子/招聘/生意等，不要扮演婚恋咨询师；"
+            "不要打匹配分或改关系状态。"
         ),
         "requirement": trimmed,
     }

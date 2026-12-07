@@ -260,11 +260,11 @@ export function BotListHome({
               </button>
             </div>
             <p className="mb-2 text-sm text-[var(--muted-foreground)]">
-              描述你需要的助手（恋爱、兴趣、招聘、共事…均可）。
+              描述你需要的助手（兴趣、搭子、招聘、生意、共事…均可）。
             </p>
             <textarea
               className="mb-3 h-24 w-full resize-none rounded-xl border border-[var(--border)] bg-black/25 px-3 py-2 text-sm outline-none focus:border-[var(--ring)]"
-              placeholder="例如：帮我找周末一起徒步的人"
+              placeholder="例如：帮我找周末一起徒步的搭子"
               value={requirement}
               onChange={(e) => setRequirement(e.target.value)}
             />

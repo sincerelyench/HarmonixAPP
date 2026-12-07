@@ -195,8 +195,8 @@ export default function BotChatPage() {
               {isDiary
                 ? "日记优先 · 理解你"
                 : isCustomBotId(id)
-                  ? "自定义助手 · Personal Agent"
-                  : "Someone"}
+                  ? "自定义助手 · personal 社交 agent"
+                  : "合拍 AI · personal 社交 agent"}
             </p>
           </div>
         </header>

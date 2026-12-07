@@ -34,7 +34,7 @@ app.prepare().then(() => {
   });
   const onListen = () => {
     console.log(
-      `> Someone SPA listening at http://${listenHost || hostname}:${port}`,
+      `> 合拍 AI SPA listening at http://${listenHost || hostname}:${port}`,
     );
   };
   if (listenHost) {

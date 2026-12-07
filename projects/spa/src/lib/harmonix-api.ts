@@ -282,6 +282,87 @@ export async function streamCompanionChat(opts: {
   return { sessionId };
 }
 
+/**
+ * Personal Agent control plane — writes server authoritative control state.
+ * Pause/approve bypass the model. Client remains display/input/approval only.
+ */
+export async function paControl(body: {
+  command: "pause" | "resume" | "approve_action" | "stop_action" | "stop_all";
+  action_id?: string;
+  note?: string;
+}): Promise<{ state?: unknown; error?: string; via_model?: boolean }> {
+  const token = readToken();
+  if (!token) return { error: "未登录" };
+  const res = await fetch(`${harmonixApiBase()}/personal-agent/control`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    return { error: `控制写入失败 (${res.status}) ${text.slice(0, 120)}` };
+  }
+  return (await res.json()) as { state?: unknown; via_model?: boolean };
+}
+
+export async function paFetchState(): Promise<{
+  state?: unknown;
+  harness_prefix?: string;
+  harness_tail?: string;
+  error?: string;
+}> {
+  const token = readToken();
+  if (!token) return { error: "未登录" };
+  const res = await fetch(`${harmonixApiBase()}/personal-agent/state`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    return { error: `拉取权威状态失败 (${res.status})` };
+  }
+  return (await res.json()) as {
+    state?: unknown;
+    harness_prefix?: string;
+    harness_tail?: string;
+  };
+}
+
+export async function paUpsertFocus(body: {
+  title: string;
+  detail?: string;
+  focus_id?: string;
+  revision?: string;
+  status?: "active" | "paused" | "done";
+}): Promise<{ state?: unknown; error?: string }> {
+  const token = readToken();
+  if (!token) return { error: "未登录" };
+  const res = await fetch(`${harmonixApiBase()}/personal-agent/focus`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    return { error: `Focus 写入失败 (${res.status})` };
+  }
+  return (await res.json()) as { state?: unknown };
+}
+
+export async function paIdleCompress(): Promise<{ state?: unknown; error?: string }> {
+  const token = readToken();
+  if (!token) return { error: "未登录" };
+  const res = await fetch(`${harmonixApiBase()}/personal-agent/context/idle-compress`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) return { error: `空闲压缩失败 (${res.status})` };
+  return (await res.json()) as { state?: unknown };
+}
+
 /** Ranked matches — deterministic scoring lives on Harmonix backend. */
 export async function fetchMatches(): Promise<{
   items: unknown[];

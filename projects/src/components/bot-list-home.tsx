@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   BookUser,
@@ -40,6 +40,12 @@ import {
 import type { AITabMode } from "@/lib/ai-tab";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
+import { FocusStrip } from "@/components/personal-agent-panel";
+import {
+  emptyPersonalAgentState,
+  readPersonalAgentState,
+  type PersonalAgentState,
+} from "@/lib/personal-agent";
 
 const BOT_ICON: Partial<Record<HomeBotId, typeof UserRound>> & {
   custom: typeof Bot;
@@ -108,6 +114,11 @@ export function BotListHome({
   const [requirement, setRequirement] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
+  const [pa, setPa] = useState<PersonalAgentState>(emptyPersonalAgentState());
+
+  useEffect(() => {
+    setPa(readPersonalAgentState());
+  }, []);
 
   const visibilityOpts = {
     archiveComplete,
@@ -307,6 +318,19 @@ export function BotListHome({
           </button>
         </div>
       </header>
+
+      <div className="shrink-0 px-3 pb-2">
+        <p className="mb-1.5 px-1 text-[11px] leading-relaxed text-[#9C95A8]">
+          Always-on personal 社交 agent · 委托常驻 · 记忆不授权 · Grok 式 bot 列表
+        </p>
+        <FocusStrip
+          state={pa}
+          onChange={setPa}
+          onOpenProfile={() => {
+            window.location.href = apiPath("/settings");
+          }}
+        />
+      </div>
 
       <nav
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain hp-scroll-touch px-2 pb-8"

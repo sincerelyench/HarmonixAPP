@@ -52,6 +52,10 @@ import {
   type HomeBotPrefs,
 } from "@/lib/home-bots";
 import {
+  enrichAgentBrief,
+  readPersonalAgentState,
+} from "@/lib/personal-agent";
+import {
   coachingFromFocus,
   growthFocusFromMessages,
   offerFromGrowthText,
@@ -707,6 +711,11 @@ export default function AITabPage() {
           system =
             "你是「合拍AI」助手。只做对话建议与解释，不要打匹配分或改匹配状态。回复简洁。";
         }
+        // Personal Agent runtime: fixed prefix + Focus/alignment/Always-on tail (derivative only).
+        system = enrichAgentBrief(system, readPersonalAgentState(), {
+          nowIso: new Date().toISOString(),
+          newInput: text,
+        });
         if (opts?.spoken && mode !== "archive") system = `${system}${VOICE_TURN_SUFFIX}`;
 
         if (opts?.spoken) {

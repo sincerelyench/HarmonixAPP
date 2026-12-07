@@ -23,6 +23,9 @@ def test_build_personal_agent_system_prompt_is_general_social() -> None:
     assert "通用社交" in prompt
     assert "不能对候选人或匹配结果打分" in prompt
     assert "婚恋六切面" in prompt  # explicitly forbidden to force archive facets
+    assert "Always-on" in prompt or "委托离开后常驻" in prompt
+    assert "不能产生授权" in prompt or "不产生授权" in prompt
+    assert "Admission" in prompt or "上下文是派生物" in prompt
 
 
 def test_needs_archive_collection_gates_on_onboarding_stage() -> None:

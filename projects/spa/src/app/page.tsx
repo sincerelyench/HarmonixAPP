@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { BotListHome, type BotListPreview } from "@/components/bot-list-home";
 import { DemoUserBar } from "@/components/demo-user-bar";
 import {
+  FocusStrip,
+  ProactiveNudgeBanner,
+} from "@/components/personal-agent-panel";
+import {
   useVisualViewportLock,
   visualViewportShellStyle,
 } from "@/hooks/use-visual-viewport-lock";
@@ -16,16 +20,30 @@ import {
   type SpaBotPrefs,
 } from "@/lib/home-bots";
 import { readDiaryEntries } from "@/lib/harmonix-api";
+import {
+  emptyPersonalAgentState,
+  markNudgeShown,
+  maybeBuildVisibilityNudge,
+  readPersonalAgentState,
+  stopProactivity,
+  writePersonalAgentState,
+  type PersonalAgentState,
+  type ProactiveNudge,
+} from "@/lib/personal-agent";
 
 export default function HomePage() {
   const router = useRouter();
   const viewport = useVisualViewportLock();
   const [prefs, setPrefs] = useState<SpaBotPrefs>(emptySpaBotPrefs());
+  const [pa, setPa] = useState<PersonalAgentState>(emptyPersonalAgentState());
+  const [nudge, setNudge] = useState<ProactiveNudge | null>(null);
   const [previews, setPreviews] = useState<BotListPreview[]>([]);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     setPrefs(readSpaBotPrefs());
+    const state = readPersonalAgentState();
+    setPa(state);
     const entries = readDiaryEntries();
     if (entries[0]) {
       setPreviews([
@@ -40,10 +58,24 @@ export default function HomePage() {
       ]);
     }
     setReady(true);
+
+    const onVis = () => {
+      if (document.visibilityState !== "visible") return;
+      const latest = readPersonalAgentState();
+      const nextNudge = maybeBuildVisibilityNudge(latest);
+      if (nextNudge) {
+        const marked = markNudgeShown(latest);
+        writePersonalAgentState(marked);
+        setPa(marked);
+        setNudge(nextNudge);
+      }
+    };
+    onVis();
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
   }, []);
 
   function onSelect(bot: SpaBotDef) {
-    // next/navigation already applies next.config basePath
     if (bot.href) {
       router.push(bot.href);
       return;
@@ -63,6 +95,27 @@ export default function HomePage() {
           <p className="mt-2 text-xs leading-relaxed text-[var(--muted-foreground)] animate-fade">
             {BRAND_SUPPORT}
           </p>
+          {ready ? (
+            <>
+              {nudge ? (
+                <ProactiveNudgeBanner
+                  text={nudge.text}
+                  onDismiss={() => setNudge(null)}
+                  onStop={() => {
+                    const next = stopProactivity(pa);
+                    writePersonalAgentState(next);
+                    setPa(next);
+                    setNudge(null);
+                  }}
+                />
+              ) : null}
+              <FocusStrip
+                state={pa}
+                onChange={setPa}
+                onOpenProfile={() => router.push("/profile")}
+              />
+            </>
+          ) : null}
         </div>
         <div className="min-h-0 flex-1">
           {ready ? (

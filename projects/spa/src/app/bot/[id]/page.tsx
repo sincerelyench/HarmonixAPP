@@ -24,6 +24,12 @@ import {
   streamCompanionChat,
   type ChatMessage,
 } from "@/lib/harmonix-api";
+import {
+  enrichAgentBrief,
+  readPersonalAgentState,
+  recordDiaryAlignment,
+  writePersonalAgentState,
+} from "@/lib/personal-agent";
 
 const SESSION_KEY = "someone_companion_session";
 
@@ -102,10 +108,15 @@ export default function BotChatPage() {
     setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
 
     const ctx = botAgentContext(id, prefsSnap);
+    const paState = readPersonalAgentState();
+    const agentBrief = enrichAgentBrief(ctx.agentBrief, paState, {
+      nowIso: new Date().toISOString(),
+      newInput: trimmed,
+    });
     const result = await streamCompanionChat({
       message: trimmed,
       sessionId: currentSession,
-      agentBrief: ctx.agentBrief,
+      agentBrief,
       agentTitle: ctx.agentTitle,
       onDelta: (delta) => {
         assistant += delta;
@@ -233,6 +244,13 @@ export default function BotChatPage() {
             disabled={busy}
             onSubmit={(entry) => {
               const saved = appendDiaryEntry(entry);
+              // Diary → alignment signal (plan influence only; never authorization).
+              writePersonalAgentState(
+                recordDiaryAlignment(
+                  readPersonalAgentState(),
+                  saved.whatHappened,
+                ),
+              );
               void sendText(formatDiaryAsMessage(saved));
             }}
           />

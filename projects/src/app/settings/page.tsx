@@ -1,12 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PrivacyBadge } from "@/components/privacy-badge";
+import { PersonalAgentPanel } from "@/components/personal-agent-panel";
+import {
+  emptyPersonalAgentState,
+  readPersonalAgentState,
+  type PersonalAgentState,
+} from "@/lib/personal-agent";
 
 export default function SettingsPage() {
   const router = useRouter();
   const [showConfirm, setShowConfirm] = useState<string | null>(null);
+  const [pa, setPa] = useState<PersonalAgentState>(emptyPersonalAgentState());
+
+  useEffect(() => {
+    setPa(readPersonalAgentState());
+  }, []);
 
   const handleClearData = () => {
     localStorage.removeItem("onboarding-profile");
@@ -41,6 +52,16 @@ export default function SettingsPage() {
       </header>
 
       <main className="flex-1 px-4 py-6">
+        <section className="mb-8">
+          <h2 className="mb-2 px-1 text-sm font-medium text-[#9C95A8]">
+            Always-on · Personal Agent
+          </h2>
+          <p className="mb-3 px-1 text-xs leading-relaxed text-[#9C95A8]">
+            本端仅输入/展示/收审批；权威状态在服务端。记忆与知识材料只影响方案，不产生授权。
+          </p>
+          <PersonalAgentPanel state={pa} onChange={setPa} />
+        </section>
+
         {/* Privacy Section */}
         <section className="mb-6">
           <h2 className="mb-3 px-1 text-sm font-medium text-[#9C95A8]">

@@ -4,22 +4,30 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { DemoUserBar } from "@/components/demo-user-bar";
+import { PersonalAgentPanel } from "@/components/personal-agent-panel";
 import {
   useVisualViewportLock,
   visualViewportShellStyle,
 } from "@/hooks/use-visual-viewport-lock";
 import { BRAND_NAME, BRAND_TAGLINE } from "@/lib/brand";
 import { readDemoUserId, readDiaryEntries, type DiaryEntry } from "@/lib/harmonix-api";
+import {
+  emptyPersonalAgentState,
+  readPersonalAgentState,
+  type PersonalAgentState,
+} from "@/lib/personal-agent";
 
 export default function ProfilePage() {
   const router = useRouter();
   const viewport = useVisualViewportLock();
   const [userId, setUserId] = useState(101);
   const [entries, setEntries] = useState<DiaryEntry[]>([]);
+  const [pa, setPa] = useState<PersonalAgentState>(emptyPersonalAgentState());
 
   useEffect(() => {
     setUserId(readDemoUserId());
     setEntries(readDiaryEntries());
+    setPa(readPersonalAgentState());
   }, []);
 
   return (
@@ -38,7 +46,7 @@ export default function ProfilePage() {
             <ChevronLeft className="h-5 w-5" />
           </button>
           <div>
-            <h1 className="font-medium">档案</h1>
+            <h1 className="font-medium">档案 · Personal Agent</h1>
             <p className="text-xs text-[var(--muted-foreground)]">{BRAND_NAME}</p>
           </div>
         </header>
@@ -57,13 +65,20 @@ export default function ProfilePage() {
             onUserChange={(id) => {
               setUserId(id);
               setEntries(readDiaryEntries());
+              setPa(readPersonalAgentState());
             }}
           />
 
-          <section className="mt-6">
+          <div className="mt-6">
+            <PersonalAgentPanel state={pa} onChange={setPa} />
+          </div>
+
+          <section className="mt-8">
             <h2 className="mb-2 text-sm font-medium">最近日记（本地）</h2>
             {entries.length === 0 ? (
-              <p className="text-sm text-[var(--muted-foreground)]">还没有日记。回到首页打开「日记 · 陪伴」。</p>
+              <p className="text-sm text-[var(--muted-foreground)]">
+                还没有日记。回到首页打开「日记 · 陪伴」。
+              </p>
             ) : (
               <ul className="space-y-2">
                 {entries.slice(0, 8).map((e) => (
@@ -79,7 +94,7 @@ export default function ProfilePage() {
           </section>
 
           <p className="mt-8 text-xs leading-relaxed text-[var(--muted-foreground)]">
-            完善档案与真实性资料可后续对齐 Harmonix /user/me 与验证目录。本 scaffold 优先日记理解与推荐人接线。
+            知识材料与对齐信号只影响方案，不产生授权。匹配语义仍由 Harmonix 确定性引擎负责。
           </p>
         </div>
       </div>

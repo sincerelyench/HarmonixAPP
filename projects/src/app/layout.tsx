@@ -11,17 +11,17 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: {
-    default: '合拍AI · 婚恋咨询师',
+    default: '合拍AI · personal 社交 agent',
     template: '%s | 合拍AI',
   },
   description:
-    '合拍AI的 婚恋咨询师：陪你梳理自我认知，明确理想对象，提升吸引力，在对的时刻遇到对的人。',
-  keywords: ['合拍AI', '婚恋咨询', '婚恋咨询', '自我探索', '理想对象'],
+    '合拍AI 是你的 personal 社交 agent：先理解你，再按需求帮你找到合适的人——兴趣、搭子、共事、恋爱都可以。',
+  keywords: ['合拍AI', 'personal 社交 agent', '找人', '自我探索', '社交匹配'],
   authors: [{ name: '合拍AI Team' }],
   generator: '合拍AI',
   openGraph: {
-    title: '合拍AI · 婚恋咨询师',
-    description: '在合拍AI，先成为更好的自己，再遇见合适的 Ta。',
+    title: '合拍AI · personal 社交 agent',
+    description: '在合拍AI，先被理解，再遇见合适的人。',
     locale: 'zh_CN',
     type: 'website',
   },

@@ -200,7 +200,7 @@ async function transcribeBlob(blob: Blob): Promise<string> {
   return ((data as { text?: string }).text || "").trim();
 }
 
-// ── Counsellor-paced 引导 (Live LLM) ────────────────────────────────────
+// ── Agent-paced 引导 (Live LLM · personal 社交 agent) ────────────────────
 // Architecture:
 //   • On mount: GET /user/onboard-session → personalised opening message (LLM)
 //   • Each user message: POST /user/onboard-chat → SSE stream (LLM)

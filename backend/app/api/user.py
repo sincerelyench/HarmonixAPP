@@ -67,7 +67,7 @@ async def _profile_with_portrait(
     return _build_profile_response(user, traits, portrait)
 
 
-# ── Counsellor-paced live chat endpoints ─────────────────────────────────────
+# ── Agent-paced live chat endpoints (personal 社交 agent onboard) ─────────────
 
 @router.get("/onboard-session", response_model=OnboardSessionResponse)
 async def get_onboard_session(

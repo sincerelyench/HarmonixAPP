@@ -8,7 +8,7 @@ import urllib.request
 
 BASE_URL = os.getenv("BACKEND_BASE_URL", "http://localhost:8000/api/v1")
 
-# Onboarding is now open-conversation (counsellor cadence).
+# Onboarding is now open-conversation (personal 社交 agent cadence).
 # We simulate a typical short session with 5 user messages and contextual AI prompts.
 STEPS = [
     "你好！我是 Harmonix AI，随便聊聊就好，你可以说说你自己，你的经历，或者感情上的想法。",

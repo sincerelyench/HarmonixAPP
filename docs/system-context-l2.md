@@ -81,7 +81,7 @@ Purpose: compact but actionable architecture and implementation notes for agents
 - If AI call fails, API returns explicit service-unavailable error
 - Frontend should surface retry-friendly copy
 - `/api/v1/ai/speech-to-text` is backed by Doubao Speech file ASR (HTTP), not realtime dialog bootstrap
-- Full P0 UI flow (counsellor-paced) **as of P3**:
+- Full P0 UI flow (agent-paced / personal 社交 agent) **as of P3**:
   1. App launch → `IntroGate` checks `localStorage["harmonix_intro_seen"]`
      - Not set → redirect to `/intro` (forced, no skip)
      - Set → `DiscoverPage` renders normally
@@ -90,7 +90,7 @@ Purpose: compact but actionable architecture and implementation notes for agents
      - Step 4: nickname / age / gender form (昵称 required to enable CTA)
      - "开始我的故事 →" → `ConsentModal` (tiered privacy consent)
      - After consent confirm → writes `harmonix_intro_seen=1` to `localStorage` → navigates to `/onboarding`
-   3. `Onboarding` (counsellor-paced, open-ended):
+   3. `Onboarding` (agent-paced, open-ended):
       - No fixed step count; nudge chips (max 2) appear after each user message
       - 对话形状：开场先问一个简单问题。两种问法都保留，每次只用一种：邀请一个故事（人生经历 / 需要什么 / 怎么说话），或直接问一个未覆盖切面（性格、理想对象、分歧、家庭期待等）。不要只剩讲故事，也不要一次抛出整张问卷。`POST /user/onboard` 只提炼特质和解释；匹配分与 `pending → mutual → heartbeat → closed` 仍由确定性逻辑负责。提示词版本 `story_and_direct_v4`，旧 session 会失效并重开场。ha2 本地建档用同一形状（`buildArchiveSystemPrompt` / `archiveOpeningMessage`）。
       - **Privacy (WeChat):** Intro consent requires勾选《用户服务协议》《隐私政策》；storage `harmonix_privacy_accepted`; root mini defers `wx.login` until accepted. Legal pages: `miniprogram/pages/legal/legal?doc=terms|privacy`. Hosted mirror: `/ha/legal/*.html`.
@@ -232,7 +232,7 @@ Canonical AI surface matches iOS `UnifiedChatView` mode switcher:
 
 **ha2 web chat layout (mobile):** Outer shell once, height bound to `visualViewport.height` (fallback `100dvh`) + `overflow-hidden`; nested onboarding chat uses `h-full min-h-0` (not a second `100dvh`). Header/progress use `env(safe-area-inset-top)` and stay `shrink-0` while only the message list scrolls. Message list is `min-h-0 flex-1 overflow-y-auto` and autoscrolls via `scrollTop` only — never `scrollIntoView`. Composer is `shrink-0` with `calc(gap + env(safe-area-inset-bottom))`. The AI tab text field is inline on the page (type and send in place; no second input dialog). The visualViewport shell lifts that composer with the keyboard. Onboarding voice uses compact mic. Do not use bare `h-screen` + `flex-1` without `min-h-0`. **Welcome / basic-info** use the same shell: scrollable body + sticky CTA footer (never `justify-between` content that grows past the clip); floating `PrivacyBadge` on welcome was clipping the「开始了解我」button — use inline variant on gate steps. ha2 mini onboarding welcome/info: `gate-scroll` + `gate-footer`.
 
-**ha2 welcome:** The first screen is the short counselor intro plus “我会陪你做的事”. Do not list the six archive facets on that page. **ha2 archive progress / 生成画像:** Client heuristic counts **user** utterances only. The opening is one short question (`你好…最近过得怎么样？`). The bar shows percent and `n/24` only — do not list facet names or the three-pillar archive-materials sentence between the bar and the transcript. Older canned openings that include `完善档案我会帮你梳理三块` are still ignored if they show up as user text. Progress % = covered detail probes / 24 (`archiveDepthFromMessages`), one substantial reply (≥8 characters) credits at most one probe. Facet coverage is still computed for extract gating and the transient tip, but those names are not rendered under the bar. 「我说完了 · 生成画像」stays visually disabled until local `can_extract`: all six facets, or covered ≥ 4 facets with ≥4 user turns, or user messages ≥ 8. 100% is not required. Incomplete copy:「再聊几轮后可生成画像（细节 n/24）」.
+**ha2 welcome:** The first screen is the short personal 社交 agent intro plus “我会陪你做的事”. Do not list the six archive facets on that page. **ha2 archive progress / 生成画像:** Client heuristic counts **user** utterances only. The opening is one short question (`你好…最近过得怎么样？`). The bar shows percent and `n/24` only — do not list facet names or the three-pillar archive-materials sentence between the bar and the transcript. Older canned openings that include `完善档案我会帮你梳理三块` are still ignored if they show up as user text. Progress % = covered detail probes / 24 (`archiveDepthFromMessages`), one substantial reply (≥8 characters) credits at most one probe. Facet coverage is still computed for extract gating and the transient tip, but those names are not rendered under the bar. 「我说完了 · 生成画像」stays visually disabled until local `can_extract`: all six facets, or covered ≥ 4 facets with ≥4 user turns, or user messages ≥ 8. 100% is not required. Incomplete copy:「再聊几轮后可生成画像（细节 n/24）」.
 
 **Live caption + coverage tip (all ports):**
 - Voice / onboarding: show live user speech **in the conversation user bubble** while speaking (iOS Doubao/SAUC partial ASR in `VoiceChatView` + `UnifiedChatView`; ha2 web onboarding `ChatStep` + AI Tab: Web Speech interim; WeChat mini: WechatSI interim when authorized; otherwise「正在聆听…」until file ASR — no fake transcripts).
@@ -342,7 +342,7 @@ Covers the deterministic scoring algorithm in `backend/app/utils/scoring.py`. No
 - `users.nickname TEXT` — display name collected on Welcome page (first login)
 - `Welcome` page — first-login gate before any onboarding; hosts `ConsentModal` + profile form
 - `ConsentModal` — tiered privacy consent (session-only persistence in demo mode)
-- `Onboarding` — refactored to counsellor-paced open dialogue (no fixed 5-step script)
+- `Onboarding` — refactored to agent-paced open dialogue (no fixed 5-step script)
 - `OnboardingReview` — post-extraction confirmation card with editable/deletable trait tags
 - Temporary dual-tab navigation (all active clients — iOS / root miniprogram / web `frontend` / ha2):
   - `专属AI | 合拍 | 心动 | 我的`
@@ -551,7 +551,7 @@ When `session.history` contains > `_COMPRESS_THRESHOLD` (40) real turns:
 
 ### Companion API change
 
-`POST /api/v1/companion/chat` also accepts optional `agent_brief` / `agent_title` for 合拍 AI SPA Personal Agent mode (general social personal 社交 agent; skips 婚恋 archive steering / dating-counselor persona; still no match scoring). `POST /api/v1/bots/invent` polishes custom-bot metadata (heuristic fallback). SPA invent then seeds the first user turn via companion chat. See `docs/hepai-spa.md`.
+`POST /api/v1/companion/chat` also accepts optional `agent_brief` / `agent_title` for 合拍 AI Personal Agent mode (general social personal 社交 agent; skips archive steering when brief is set; still no match scoring). Default companion/onboard prompts are also personal 社交 agent language (not dating-counselor). `POST /api/v1/bots/invent` polishes custom-bot metadata (heuristic fallback). SPA invent then seeds the first user turn via companion chat. See `docs/hepai-spa.md`.
 
 `POST /api/v1/companion/chat` request body now accepts optional `match_id: int | None`.  When provided:
 - Relationship-scoped memories for that match pair are injected into context

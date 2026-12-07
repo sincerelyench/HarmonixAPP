@@ -22,7 +22,7 @@ export function WelcomeStep({ onNext }: WelcomeStepProps) {
               合拍AI
             </p>
             <h1 className="mt-3 px-2 font-serif text-[24px] leading-tight text-foreground">
-              我是你的 <span className="hp-text-gradient">婚恋咨询师</span>
+              我是你的 <span className="hp-text-gradient">personal 社交 agent</span>
             </h1>
             <p className="mt-4 max-w-sm text-[14px] leading-[1.85] text-muted-foreground">
               接下来，我想先认真听你讲讲。
@@ -42,11 +42,11 @@ export function WelcomeStep({ onNext }: WelcomeStepProps) {
           </p>
           <ValueItem
             icon={<Sparkles className="h-3.5 w-3.5" />}
-            text="梳理婚恋需求，帮你看清自己真正想要什么"
+            text="先理解你是谁、需要什么，再按场景帮你找合适的人"
           />
           <ValueItem
             icon={<Heart className="h-3.5 w-3.5" />}
-            text="提升在亲密关系中的吸引力与表达能力"
+            text="兴趣搭子、共事招聘、恋爱约会都可以，由你决定场景"
           />
           <p className="mt-1 text-[11px] uppercase tracking-[0.25em] text-muted-foreground/80">
             我不会做的事

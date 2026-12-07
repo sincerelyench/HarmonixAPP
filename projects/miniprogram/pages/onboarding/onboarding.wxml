@@ -7,15 +7,15 @@
   <view wx:if="{{step === 'welcome'}}" class="step gate-step">
     <scroll-view scroll-y class="gate-scroll" enhanced show-scrollbar="{{false}}">
       <text class="eyebrow">合拍AI</text>
-      <text class="h1">我是你的 婚恋咨询师</text>
+      <text class="h1">我是你的 personal 社交 agent</text>
       <text class="muted body">接下来，我想先认真听你讲讲。
 你的故事 · 你的需求 · 你想找什么样的人
 然后，我们一起梳理清楚再出发。</text>
 
       <view class="value-card">
         <text class="value-title">我会陪你做的事</text>
-        <text class="value-line">梳理婚恋需求，帮你看清自己真正想要什么</text>
-        <text class="value-line">提升在亲密关系中的吸引力与表达能力</text>
+        <text class="value-line">先理解你是谁、需要什么，再按场景帮你找合适的人</text>
+        <text class="value-line">兴趣搭子、共事招聘、恋爱约会都可以，由你决定场景</text>
         <text class="value-title muted-title">我不会做的事</text>
         <text class="value-line muted">不会用刺激话术催你，也不会泄露你的任何信息</text>
       </view>

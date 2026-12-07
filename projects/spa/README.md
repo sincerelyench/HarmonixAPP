@@ -8,7 +8,7 @@
 - Grok 式 bot 列表主页；固定：日记·陪伴、合拍·推荐人、完善档案
 - 日记优先：目的就是让我理解你；理解够深再推荐合适的人
 - 合拍语义复用 Harmonix：`pending → mutual → heartbeat → closed`；LLM 不打分
-- **不是**婚恋咨询师 framing（那是 ha2 轨道）
+- **不是**婚恋咨询师 framing（ha2 / SPA / backend 统一为 personal 社交 agent）
 
 ## 本地
 

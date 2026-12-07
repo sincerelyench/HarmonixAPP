@@ -91,7 +91,7 @@ export default function LoginPage() {
           合拍AI
         </h1>
         <p className="mb-10 text-center text-sm text-[#9C95A8]">
-          婚恋咨询师，陪你找到合适的 Ta
+          你的 personal 社交 agent，按需求帮你找到合适的人
         </p>
 
         {/* Login Form */}

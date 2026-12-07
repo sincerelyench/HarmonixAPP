@@ -458,13 +458,15 @@ class PersonalAgentRuntime:
         Assemble model context via Prefix Caching + Offloading rules.
         Context is a derivative — never execution authority.
         """
-        return self.build_harness_parts(
+        parts = self.build_harness_parts(
             state,
             now_iso=now_iso,
             new_input=new_input,
             event_memory=event_memory,
             alignment_brief=alignment_brief,
-        )["full"][:12000]
+        )
+        full = parts.get("full", "")
+        return str(full)[:12000]
 
     def build_harness_parts(
         self,

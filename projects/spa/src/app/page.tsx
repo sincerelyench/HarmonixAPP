@@ -12,7 +12,6 @@ import {
   useVisualViewportLock,
   visualViewportShellStyle,
 } from "@/hooks/use-visual-viewport-lock";
-import { BRAND_SUPPORT } from "@/lib/brand";
 import {
   emptySpaBotPrefs,
   readSpaBotPrefs,
@@ -92,9 +91,6 @@ export default function HomePage() {
       <div className="mx-auto flex h-full w-full max-w-lg flex-col">
         <div className="shrink-0 px-4 pt-2">
           <DemoUserBar />
-          <p className="mt-2 text-xs leading-relaxed text-[var(--muted-foreground)] animate-fade">
-            {BRAND_SUPPORT}
-          </p>
           {ready ? (
             <>
               {nudge ? (

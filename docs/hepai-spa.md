@@ -33,9 +33,9 @@
 
 ## 路由
 
-- `/spa/` — bot 列表 + Focus strip  
+- `/spa/` — bot 列表 + Focus strip（首页不展示 Personal Agent / Always-on / Steering 介绍营销文案；控件与 invent/找人交互保留）  
 - `/spa/bot/diary` — 日记  
-- `/spa/profile` — 档案 + Personal Agent 面板  
+- `/spa/profile` — 档案 + Personal Agent 控件面板（无硬约束/工程总结介绍块）  
 - `/spa/match` — 推荐人  
 - `/spa/api/hx/*` — 代理 FastAPI  
 

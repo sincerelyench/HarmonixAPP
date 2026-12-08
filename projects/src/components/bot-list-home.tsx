@@ -320,9 +320,6 @@ export function BotListHome({
       </header>
 
       <div className="shrink-0 px-3 pb-2">
-        <p className="mb-1.5 px-1 text-[11px] leading-relaxed text-[#9C95A8]">
-          Always-on personal 社交 agent · 委托常驻 · 记忆不授权 · Grok 式 bot 列表
-        </p>
         <FocusStrip
           state={pa}
           onChange={setPa}

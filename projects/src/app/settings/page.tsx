@@ -53,12 +53,7 @@ export default function SettingsPage() {
 
       <main className="flex-1 px-4 py-6">
         <section className="mb-8">
-          <h2 className="mb-2 px-1 text-sm font-medium text-[#9C95A8]">
-            Always-on · Personal Agent
-          </h2>
-          <p className="mb-3 px-1 text-xs leading-relaxed text-[#9C95A8]">
-            本端仅输入/展示/收审批；权威状态在服务端。记忆与知识材料只影响方案，不产生授权。
-          </p>
+          <h2 className="mb-3 px-1 text-sm font-medium text-[#9C95A8]">委托与主动</h2>
           <PersonalAgentPanel state={pa} onChange={setPa} />
         </section>
 

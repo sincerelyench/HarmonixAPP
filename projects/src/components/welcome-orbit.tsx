@@ -46,7 +46,7 @@ export function WelcomeOrbitFlow({ onComplete, onLogin }: Props) {
             见更少，更对的人。
           </p>
           <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#a5adc2]">
-            先真正了解你，再按你的需求找到合适的人——兴趣、搭子、共事、生意都可以。
+            然后真的就是一对一的沟通，减少双方无意义的过度的选择，让这个 Personal Agent 帮助你最终找到幸福。
           </p>
 
           <OrbitMeetScene

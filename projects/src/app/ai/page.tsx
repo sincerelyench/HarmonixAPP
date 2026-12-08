@@ -52,8 +52,20 @@ import {
   type HomeBotPrefs,
 } from "@/lib/home-bots";
 import {
+  applyFocusNudgeToCompanion,
+  ensureDemoMatchInterest,
+  fetchBotStatus,
+  statusMapFromRows,
+  markBotReplied,
+  markBotSeen,
+  type BotStatusRow,
+} from "@/lib/bot-status";
+import {
   enrichAgentBrief,
+  markNudgeShown,
+  maybeBuildVisibilityNudge,
   readPersonalAgentState,
+  writePersonalAgentState,
 } from "@/lib/personal-agent";
 import {
   coachingFromFocus,
@@ -148,6 +160,7 @@ export default function AITabPage() {
   /** false = Grok 列表主界面；true = 全屏对话。 */
   const [chatActive, setChatActive] = useState(false);
   const [heartbeatActive, setHeartbeatActive] = useState(false);
+  const [botStatusRows, setBotStatusRows] = useState<BotStatusRow[]>([]);
   const [botPrefs, setBotPrefs] = useState<HomeBotPrefs>(() => emptyHomeBotPrefs());
   const botPrefsRef = useRef(botPrefs);
   const prefsSyncedRef = useRef(false);
@@ -210,6 +223,33 @@ export default function AITabPage() {
       return;
     }
   }, [authLoading, router, user]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+    void (async () => {
+      await ensureDemoMatchInterest();
+      const rows = await fetchBotStatus();
+      if (!cancelled) setBotStatusRows(rows);
+    })();
+
+    const onVis = () => {
+      if (document.visibilityState !== "visible") return;
+      const latest = readPersonalAgentState();
+      const nextNudge = maybeBuildVisibilityNudge(latest);
+      if (!nextNudge) return;
+      writePersonalAgentState(markNudgeShown(latest));
+      applyFocusNudgeToCompanion(nextNudge.text);
+      void fetchBotStatus().then((rows) => {
+        if (!cancelled) setBotStatusRows(rows);
+      });
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -603,6 +643,8 @@ export default function AITabPage() {
       opts?: { reuseVoiceBubble?: boolean; spoken?: boolean },
     ) => {
       if (!text.trim() || loading) return;
+      // User reply clears yellow (and red if they skipped an explicit open).
+      void markBotReplied(mode).then((rows) => setBotStatusRows(rows));
       if (
         mode === "archive" ||
         mode === "companion" ||
@@ -837,6 +879,8 @@ export default function AITabPage() {
       setAiMode(mode);
       // 点选 bot 才进入全屏对话（列表 → 聊天）
       setChatActive(true);
+      // Open/read: red → yellow when proactive pending.
+      void markBotSeen(mode).then((rows) => setBotStatusRows(rows));
     },
     [aiMode, chatActive, dropEmptyVoiceBubble],
   );
@@ -902,25 +946,36 @@ export default function AITabPage() {
         : homeBotSubtitle(aiMode as HomeBotId, user.gender, botPrefs.customBots) ||
           "自定义助手";
 
+  const statusByBot = statusMapFromRows(botStatusRows);
   const listPreviews: BotListPreview[] = [
     ...AI_TAB_MODES.map((mode) => {
       const list = messagesByMode[mode] ?? [];
       const last = [...list].reverse().find((m) => m.content.trim() && !m.streaming);
+      const status = statusByBot.get(mode);
       return {
         id: mode as HomeBotId,
-        preview: last?.content,
+        preview: status?.preview || last?.content,
         timeLabel: last ? "最近" : undefined,
-        unread: false,
+        statusDot: status?.dot ?? null,
+      };
+    }),
+    ...(["match", "crush"] as HomeBotId[]).map((id) => {
+      const status = statusByBot.get(id) || statusByBot.get(id === "match" ? "recommend" : id);
+      return {
+        id,
+        preview: status?.preview || undefined,
+        statusDot: status?.dot ?? null,
       };
     }),
     ...botPrefs.customBots.map((bot) => {
       const list = messagesByMode[bot.id] ?? [];
       const last = [...list].reverse().find((m) => m.content.trim() && !m.streaming);
+      const status = statusByBot.get(bot.id);
       return {
         id: bot.id as HomeBotId,
-        preview: last?.content || bot.subtitle,
+        preview: status?.preview || last?.content || bot.subtitle,
         timeLabel: last ? "最近" : undefined,
-        unread: false,
+        statusDot: status?.dot ?? null,
       };
     }),
   ];

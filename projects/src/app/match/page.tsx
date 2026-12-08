@@ -12,6 +12,7 @@ import { offerFromRejectionReason } from "@/lib/plan-offer";
 import { cn } from "@/lib/utils";
 import { FEEDBACK_TAG_OPTIONS } from "@/lib/match-inbound";
 import { scoreKeyLabel, matchStatusLabel } from "@/lib/display-labels";
+import { getLocalBotDot, markBotReplied, markBotSeen } from "@/lib/bot-status";
 import { CreditCard, Lock, SlidersHorizontal } from "lucide-react";
 
 type SubTab = "candidates" | "expressed" | "received";
@@ -231,6 +232,8 @@ export default function MatchPage() {
     setLoadFailed(false);
   }, [user?.id]);
 
+  const [matchAttention, setMatchAttention] = useState<"red" | "yellow" | null>(null);
+
   useEffect(() => {
     if (!user?.id) return;
     let cancelled = false;
@@ -243,6 +246,9 @@ export default function MatchPage() {
       }
       try {
         await reload();
+        // Opening 合拍 clears red → yellow until reply/dismiss.
+        await markBotSeen("match");
+        if (!cancelled) setMatchAttention(getLocalBotDot("match"));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -251,6 +257,11 @@ export default function MatchPage() {
       cancelled = true;
     };
   }, [user?.id, reload]);
+
+  const clearMatchAttention = async (dismiss = false) => {
+    await markBotReplied("match", { dismiss });
+    setMatchAttention(null);
+  };
 
   const loadReceived = async () => {
     const res = await fetch(apiPath("/api/match/received"), { credentials: "include" });
@@ -281,6 +292,7 @@ export default function MatchPage() {
       });
       setLocalExpressed((s) => new Set(s).add(row.id));
       showToast("已确认感兴趣");
+      await clearMatchAttention();
       await reload();
       // iOS: stay on 合拍候选；卡片移出 fresh → 已表达计数上升
     } finally {
@@ -396,6 +408,7 @@ export default function MatchPage() {
       if (res.ok) {
         setReceived(Array.isArray(data.received) ? data.received : []);
         showToast("已婉拒");
+        await clearMatchAttention();
       }
     } finally {
       setPendingDecline((s) => {
@@ -507,6 +520,18 @@ export default function MatchPage() {
         <p className="mt-1 text-sm text-[--text-muted]">
           结构化画像 + 确定性匹配，不是随机刷卡。
         </p>
+        {matchAttention === "yellow" ? (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#E8C15D]/35 bg-[#E8C15D]/10 px-3 py-2 text-sm text-[--text-main]">
+            <span>已查看主动提醒；处理「收到的心动」或点知道了可清黄点。</span>
+            <button
+              type="button"
+              className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-xs"
+              onClick={() => void clearMatchAttention(true)}
+            >
+              知道了
+            </button>
+          </div>
+        ) : null}
       </header>
 
       <div className="px-6">

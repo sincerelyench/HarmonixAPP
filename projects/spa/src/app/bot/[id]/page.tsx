@@ -24,6 +24,7 @@ import {
   streamCompanionChat,
   type ChatMessage,
 } from "@/lib/harmonix-api";
+import { markBotReplied, markBotSeen } from "@/lib/bot-status";
 import {
   enrichAgentBrief,
   readPersonalAgentState,
@@ -52,6 +53,10 @@ export default function BotChatPage() {
   useEffect(() => {
     sessionIdRef.current = sessionId;
   }, [sessionId]);
+
+  useEffect(() => {
+    void markBotSeen(id);
+  }, [id]);
 
   useEffect(() => {
     const p = readSpaBotPrefs();
@@ -182,6 +187,7 @@ export default function BotChatPage() {
     const trimmed = text.trim();
     if (!trimmed || busy) return;
     setInput("");
+    void markBotReplied(id);
     await runTurn(trimmed, readSpaBotPrefs(), sessionIdRef.current);
   }
 

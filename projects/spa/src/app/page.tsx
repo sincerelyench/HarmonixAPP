@@ -18,6 +18,14 @@ import {
   type SpaBotDef,
   type SpaBotPrefs,
 } from "@/lib/home-bots";
+import {
+  ensureDemoMatchInterest,
+  fetchBotStatus,
+  getLocalBotPreview,
+  markLocalProactive,
+  statusMapFromRows,
+  type BotStatusRow,
+} from "@/lib/bot-status";
 import { readDiaryEntries } from "@/lib/harmonix-api";
 import {
   emptyPersonalAgentState,
@@ -29,6 +37,38 @@ import {
   type PersonalAgentState,
   type ProactiveNudge,
 } from "@/lib/personal-agent";
+
+function buildPreviews(statusRows: BotStatusRow[]): BotListPreview[] {
+  const map = statusMapFromRows(statusRows);
+  const entries = readDiaryEntries();
+  const out: BotListPreview[] = [];
+  if (entries[0]) {
+    const diaryStatus = map.get("diary");
+    out.push({
+      id: "diary",
+      preview: diaryStatus?.preview || entries[0].whatHappened,
+      timeLabel: new Date(entries[0].createdAt).toLocaleTimeString("zh-CN", {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      statusDot: diaryStatus?.dot ?? null,
+    });
+  }
+  for (const row of statusRows) {
+    if (row.bot_id === "diary" && entries[0]) continue;
+    if (row.bot_id !== "recommend" && row.bot_id !== "match" && row.bot_id !== "diary") {
+      if (!row.dot && !row.preview) continue;
+    }
+    const id = (row.bot_id === "match" ? "recommend" : row.bot_id) as BotListPreview["id"];
+    if (out.some((p) => p.id === id)) continue;
+    out.push({
+      id,
+      preview: row.preview || getLocalBotPreview(id) || undefined,
+      statusDot: row.dot,
+    });
+  }
+  return out;
+}
 
 export default function HomePage() {
   const router = useRouter();
@@ -43,20 +83,13 @@ export default function HomePage() {
     setPrefs(readSpaBotPrefs());
     const state = readPersonalAgentState();
     setPa(state);
-    const entries = readDiaryEntries();
-    if (entries[0]) {
-      setPreviews([
-        {
-          id: "diary",
-          preview: entries[0].whatHappened,
-          timeLabel: new Date(entries[0].createdAt).toLocaleTimeString("zh-CN", {
-            hour: "2-digit",
-            minute: "2-digit",
-          }),
-        },
-      ]);
-    }
     setReady(true);
+
+    void (async () => {
+      await ensureDemoMatchInterest();
+      const rows = await fetchBotStatus();
+      setPreviews(buildPreviews(rows));
+    })();
 
     const onVis = () => {
       if (document.visibilityState !== "visible") return;
@@ -67,6 +100,12 @@ export default function HomePage() {
         writePersonalAgentState(marked);
         setPa(marked);
         setNudge(nextNudge);
+        // Always-on focus nudge → diary bot attention (proactive unread).
+        markLocalProactive("diary", nextNudge.text, {
+          event_kind: "focus_nudge",
+          event_id: `focus_nudge_${Math.floor(Date.now() / (6 * 60 * 60 * 1000))}`,
+        });
+        void fetchBotStatus().then((rows) => setPreviews(buildPreviews(rows)));
       }
     };
     onVis();

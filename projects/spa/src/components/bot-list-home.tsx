@@ -47,10 +47,14 @@ function iconFor(id: SpaBotId) {
   return BOT_ICON[id] ?? Bot;
 }
 
+export type BotAttentionDot = "red" | "yellow";
+
 export type BotListPreview = {
   id: SpaBotId;
   preview?: string;
   timeLabel?: string;
+  /** One attention dot per row; red (unread proactive) > yellow (seen, unreplied). */
+  statusDot?: BotAttentionDot | null;
 };
 
 type Props = {
@@ -202,6 +206,7 @@ export function BotListHome({
           {bots.map((bot, index) => {
             const Icon = iconFor(bot.id);
             const preview = previewMap.get(bot.id);
+            const statusDot = preview?.statusDot ?? null;
             return (
               <li
                 key={bot.id}
@@ -213,8 +218,19 @@ export function BotListHome({
                   onClick={() => onSelect(bot)}
                   className="glass-row flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition"
                 >
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/5 text-[var(--accent)]">
+                  <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/5 text-[var(--accent)]">
                     <Icon className="h-5 w-5" />
+                    {statusDot === "red" ? (
+                      <span
+                        className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-[#E85D5D] ring-2 ring-[#121826]"
+                        aria-label="未读主动消息"
+                      />
+                    ) : statusDot === "yellow" ? (
+                      <span
+                        className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-[#E8C15D] ring-2 ring-[#121826]"
+                        aria-label="已读待回复"
+                      />
+                    ) : null}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline justify-between gap-2">

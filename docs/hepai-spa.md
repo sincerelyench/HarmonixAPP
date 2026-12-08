@@ -6,7 +6,7 @@
 
 ## 产品愿景
 
-- Always-on Personal Agent：委托离开后常驻、随时 Steering；事件推进；可控主动；个人对齐（记忆不授权）。
+- Always-on Personal Agent：委托离开后常驻、随时 Steering；事件推进；知识材料只影响方案、不产生授权。
 - General Social：兴趣 / 搭子 / 招聘 / 生意 / 共事 / 恋爱等——**不是**婚恋咨询师。
 - Grok 式 bot 列表；日记优先加深理解，再按需求找人。
 - 匹配语义：`pending → mutual → heartbeat → closed`；LLM 不打分。

@@ -53,7 +53,7 @@ export default function SettingsPage() {
 
       <main className="flex-1 px-4 py-6">
         <section className="mb-8">
-          <h2 className="mb-3 px-1 text-sm font-medium text-[#9C95A8]">委托与主动</h2>
+          <h2 className="mb-3 px-1 text-sm font-medium text-[#9C95A8]">委托</h2>
           <PersonalAgentPanel state={pa} onChange={setPa} />
         </section>
 

@@ -9,6 +9,10 @@ import {
   ProactiveNudgeBanner,
 } from "@/components/personal-agent-panel";
 import {
+  readSpaWelcomeSeen,
+  WelcomeOrbitFlow,
+} from "@/components/welcome-orbit";
+import {
   useVisualViewportLock,
   visualViewportShellStyle,
 } from "@/hooks/use-visual-viewport-lock";
@@ -78,11 +82,13 @@ export default function HomePage() {
   const [nudge, setNudge] = useState<ProactiveNudge | null>(null);
   const [previews, setPreviews] = useState<BotListPreview[]>([]);
   const [ready, setReady] = useState(false);
+  const [showWelcome, setShowWelcome] = useState<boolean | null>(null);
 
   useEffect(() => {
     setPrefs(readSpaBotPrefs());
     const state = readPersonalAgentState();
     setPa(state);
+    setShowWelcome(!readSpaWelcomeSeen());
     setReady(true);
 
     void (async () => {
@@ -123,6 +129,26 @@ export default function HomePage() {
       return;
     }
     router.push(`/bot/${bot.id}`);
+  }
+
+  if (showWelcome === null || !ready) {
+    return (
+      <main style={visualViewportShellStyle(viewport)}>
+        <div className="flex h-full items-center justify-center text-sm text-[var(--muted-foreground)]">
+          加载中…
+        </div>
+      </main>
+    );
+  }
+
+  if (showWelcome) {
+    return (
+      <main style={visualViewportShellStyle(viewport)}>
+        <div className="mx-auto h-full w-full max-w-lg">
+          <WelcomeOrbitFlow onComplete={() => setShowWelcome(false)} />
+        </div>
+      </main>
+    );
   }
 
   return (

@@ -42,11 +42,18 @@
 
 ## 路由
 
-- `/spa/` — bot 列表 + Focus strip（首页不展示 Personal Agent / Always-on / Steering 介绍营销文案；控件与 invent/找人交互保留）  
+- `/spa/` — 首次进入显示双屏轨道欢迎（Meet fewer / Two lives；`localStorage spa_welcome_orbit_seen`）；之后 bot 列表 + Focus strip + 红/黄点（首页不展示 PA 营销文案）  
 - `/spa/bot/diary` — 日记  
 - `/spa/profile` — 档案 + Personal Agent 控件面板（无硬约束/工程总结介绍块）  
 - `/spa/match` — 推荐人  
 - `/spa/api/hx/*` — 代理 FastAPI  
+
+### 欢迎 / 轨道动画
+
+- 组件：`projects/spa/src/components/welcome-orbit.tsx` + `orbit-meet-scene.tsx`（自 someone-orbit-demo 移植；品牌 **合拍 AI**，非 Someone）
+- ha2 镜像：`projects/src/components/welcome-orbit.tsx` → onboarding `WelcomeStep`；登录页首次同双屏门闸（`ha2_login_welcome_seen`）
+- 文案避免婚恋咨询师 framing；深蓝底 + 薰衣草 pill CTA `#B5A8F7`；左上绿色方块∗品牌标  
+
 
 ## 东京部署（协调者）
 

@@ -30,6 +30,15 @@
 | 创建助手 | `POST /bots/invent` |
 | 推荐人 | `GET /match/{user_id}` |
 | PA 控制面 | `/personal-agent/*` |
+| Bot 红/黄点 | `GET/POST /personal-agent/bot-status*`（Redis；spa `recommend` ↔ ha2 `match` 别名） |
+
+### Bot 列表红点 / 黄点
+
+- **红**：主动/系统推送未读（`last_proactive_at` > `last_seen_at`）
+- **黄**：已打开未回复/未处理反馈（已读且 `last_replied_at` < `last_proactive_at`）
+- 打开 bot/合拍：`POST …/seen`（红→黄）；回复或「知道了」：`POST …/replied`
+- Demo：`POST …/ensure-demo` 给合拍塞一条兴趣提醒（不改 `pending→mutual→heartbeat→closed`）
+- 客户端：`projects/spa/src/lib/bot-status.ts`、`projects/src/lib/bot-status.ts`（JWT 不可用时 localStorage 兜底）
 
 ## 路由
 

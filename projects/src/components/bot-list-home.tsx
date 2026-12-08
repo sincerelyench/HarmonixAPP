@@ -70,11 +70,16 @@ function iconFor(id: HomeBotId) {
   return BOT_ICON[id] ?? Bot;
 }
 
+export type BotAttentionDot = "red" | "yellow";
+
 export type BotListPreview = {
   id: HomeBotId;
   preview?: string;
   timeLabel?: string;
+  /** @deprecated use statusDot — kept for transitional callers */
   unread?: boolean;
+  /** One attention dot per row; red (unread proactive) > yellow (seen, unreplied). */
+  statusDot?: BotAttentionDot | null;
 };
 
 type BotListHomeProps = {
@@ -352,7 +357,8 @@ export function BotListHome({
                 homeBotSubtitle(bot.id, user?.gender, prefs.customBots) ||
                 bot.subtitle;
               const timeLabel = meta?.timeLabel;
-              const unread = Boolean(meta?.unread);
+              const statusDot =
+                meta?.statusDot ?? (meta?.unread ? ("red" as const) : null);
               const canDelete = !isFixedHomeBot(bot.id);
 
               return (
@@ -370,8 +376,16 @@ export function BotListHome({
                   >
                     <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/5 text-[#F5C9A8]">
                       <Icon className="h-5 w-5" aria-hidden />
-                      {unread ? (
-                        <span className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-[#F5C9A8] ring-2 ring-[#0E0B1A]" />
+                      {statusDot === "red" ? (
+                        <span
+                          className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-[#E85D5D] ring-2 ring-[#0E0B1A]"
+                          aria-label="未读主动消息"
+                        />
+                      ) : statusDot === "yellow" ? (
+                        <span
+                          className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-[#E8C15D] ring-2 ring-[#0E0B1A]"
+                          aria-label="已读待回复"
+                        />
                       ) : null}
                     </span>
                     <span className="min-w-0 flex-1">

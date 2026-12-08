@@ -27,6 +27,7 @@ from app.services.personal_agent_always_on import (
     PA_MODEL_TIED_RULES_EXAMPLE,
     always_on_ledger,
 )
+from app.services.personal_agent_bot_status import personal_agent_bot_status
 from app.services.personal_agent_context import PA_CONTEXT_ENGINEERING
 from app.services.personal_agent_runtime import (
     PA_ARCHITECTURE_BOUNDARY,
@@ -672,3 +673,98 @@ async def post_attempt(
         note=body.note,
     )
     return {"ledger": led, "unknown_not_equal_not_happened": body.status == "unknown"}
+
+
+# ── Bot-list attention dots (red unread / yellow seen-unreplied) ─────────
+
+
+class BotProactiveBody(BaseModel):
+    bot_id: str = Field(min_length=1, max_length=64)
+    preview: str | None = Field(default=None, max_length=200)
+    event_kind: str = Field(default="proactive", max_length=40)
+    event_id: str | None = Field(default=None, max_length=80)
+    force: bool = False
+
+
+class BotStatusActionBody(BaseModel):
+    bot_id: str = Field(min_length=1, max_length=64)
+    dismiss: bool = False
+
+
+class BotStatusEnsureDemoBody(BaseModel):
+    preview: str | None = Field(default=None, max_length=200)
+
+
+@router.get("/bot-status")
+async def get_bot_status(
+    current_user_id: Annotated[int, Depends(get_current_user)],
+) -> dict[str, Any]:
+    """List per-bot attention dots. Does not change match status."""
+    return await personal_agent_bot_status.list_status(current_user_id)
+
+
+@router.post("/bot-status/proactive")
+async def post_bot_proactive(
+    body: BotProactiveBody,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+) -> dict[str, Any]:
+    """Push a proactive / system message onto a bot row (sets red)."""
+    try:
+        return await personal_agent_bot_status.push_proactive(
+            current_user_id,
+            bot_id=body.bot_id,
+            preview=body.preview,
+            event_kind=body.event_kind,
+            event_id=body.event_id,
+            force=body.force,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "PA_BOT_STATUS_INVALID", "message": str(exc)},
+        ) from exc
+
+
+@router.post("/bot-status/seen")
+async def post_bot_seen(
+    body: BotStatusActionBody,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+) -> dict[str, Any]:
+    """Mark bot opened/read: red → yellow when feedback still pending."""
+    try:
+        return await personal_agent_bot_status.mark_seen(
+            current_user_id, bot_id=body.bot_id
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "PA_BOT_STATUS_INVALID", "message": str(exc)},
+        ) from exc
+
+
+@router.post("/bot-status/replied")
+async def post_bot_replied(
+    body: BotStatusActionBody,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+) -> dict[str, Any]:
+    """User reply or dismiss pending feedback → clear yellow."""
+    try:
+        return await personal_agent_bot_status.mark_replied(
+            current_user_id, bot_id=body.bot_id, dismiss=body.dismiss
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={"code": "PA_BOT_STATUS_INVALID", "message": str(exc)},
+        ) from exc
+
+
+@router.post("/bot-status/ensure-demo")
+async def post_bot_ensure_demo(
+    body: BotStatusEnsureDemoBody,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+) -> dict[str, Any]:
+    """Demo interest ping into 合拍 bot (match/recommend). No status transition."""
+    return await personal_agent_bot_status.ensure_demo_match_interest(
+        current_user_id, preview=body.preview
+    )

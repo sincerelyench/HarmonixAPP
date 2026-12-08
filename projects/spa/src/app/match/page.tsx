@@ -8,6 +8,7 @@ import {
   useVisualViewportLock,
   visualViewportShellStyle,
 } from "@/hooks/use-visual-viewport-lock";
+import { getLocalBotDot, markBotReplied, markBotSeen } from "@/lib/bot-status";
 import { fetchMatches } from "@/lib/harmonix-api";
 
 type MatchRow = {
@@ -26,6 +27,7 @@ export default function MatchPage() {
   const [items, setItems] = useState<MatchRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [attentionDot, setAttentionDot] = useState<"red" | "yellow" | null>(null);
 
   async function load() {
     setLoading(true);
@@ -38,7 +40,16 @@ export default function MatchPage() {
 
   useEffect(() => {
     void load();
+    // Opening 合拍 clears red → yellow (pending feedback until dismiss/reply).
+    void markBotSeen("recommend").then(() => {
+      setAttentionDot(getLocalBotDot("recommend"));
+    });
   }, []);
+
+  async function dismissAttention() {
+    await markBotReplied("recommend", { dismiss: true });
+    setAttentionDot(null);
+  }
 
   return (
     <main style={visualViewportShellStyle(viewport)}>
@@ -71,6 +82,18 @@ export default function MatchPage() {
           <p className="mb-3 text-sm leading-relaxed text-[var(--muted-foreground)]">
             日记与档案理解够深、需求更清晰后，再推荐合适的人。兴趣、搭子、招聘、生意、共事等都可能——复用 Harmonix 合拍语义。本页为接线 stub；完整表达/心动 UI 可后续 PR 深化。
           </p>
+          {attentionDot === "yellow" ? (
+            <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-[#E8C15D]/35 bg-[#E8C15D]/10 px-3 py-2 text-sm">
+              <span>已查看主动提醒，反馈或处理后可清除黄点。</span>
+              <button
+                type="button"
+                className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-xs hover:bg-white/15"
+                onClick={() => void dismissAttention()}
+              >
+                知道了
+              </button>
+            </div>
+          ) : null}
 
           {loading ? (
             <div className="flex items-center gap-2 text-sm text-[var(--muted-foreground)]">

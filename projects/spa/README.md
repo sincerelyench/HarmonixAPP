@@ -32,6 +32,7 @@ PORT=15100 HOST=127.0.0.1 COZE_PROJECT_ENV=PROD pnpm start
 | `/` 或 `/spa/` | bot 列表主页 |
 | `/spa/bot/diary` | 日记主流程 |
 | `/spa/bot/archive` 等 | 档案 / 预设 / 自定义助手 |
+| `/spa/` | 首次双屏轨道欢迎（合拍 AI）→ bot 列表 |
 | `/spa/match` | 合拍·推荐人 stub |
 | `/spa/profile` | 档案壳 |
 | `/spa/api/hx/*` | 代理到 Harmonix FastAPI `/ha/api/v1` |

@@ -1,6 +1,6 @@
 /**
  * ha2 web 主界面 bot 列表（Grok 式）。
- * 固定不可删：合拍、心动、完善档案、陪伴。
+ * 固定不可删：合拍、心动、完善档案、陪伴加日记。
  * 其余预设（含理想对象 / 婚恋优先级 / 婚恋故事）可删可建；+ 按需求描述新建自定义助手。
  */
 
@@ -30,7 +30,7 @@ export type HomeBotDef = {
   visibility: AiBotVisibility | "always" | "heartbeat_hide_match";
   /** Featured / pinned near top of the list */
   pinned?: boolean;
-  /** Exactly 合拍 / 心动 / 完善档案 / 陪伴 — cannot delete */
+  /** Exactly 合拍 / 心动 / 完善档案 / 陪伴加日记 — cannot delete */
   fixed?: boolean;
   /** Shown in the + restore list when removed; long-press / trash delete */
   addable?: boolean;
@@ -93,8 +93,8 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
   {
     id: "companion",
     kind: "ai",
-    title: "陪伴",
-    subtitle: "日常心事、感情与经历，轻轻陪着聊",
+    title: "陪伴加日记",
+    subtitle: "记录一天：先结构化问题，再自由聊",
     visibility: "archive_complete",
     fixed: true,
     defaultOn: true,

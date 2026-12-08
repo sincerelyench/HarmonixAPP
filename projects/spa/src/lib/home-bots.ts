@@ -1,8 +1,13 @@
 /**
  * 合拍 AI home bot catalog (Grok-style list).
- * Fixed: 合拍/推荐人 · 日记/陪伴 · 完善档案
+ * Fixed: 合拍/推荐人 · 陪伴加日记 · 完善档案
  * Rest: creatable / deletable.
  */
+
+import {
+  DIARY_COMPANION_AGENT_BRIEF,
+  DIARY_COMPANION_OPENING,
+} from "@/lib/diary-format";
 
 export type SpaBotKind = "ai" | "route" | "custom";
 
@@ -48,8 +53,8 @@ export const SPA_BOT_CATALOG: SpaBotDef[] = [
   {
     id: "diary",
     kind: "ai",
-    title: "日记 · 陪伴",
-    subtitle: "说说今天发生了什么——目的就是让我理解你",
+    title: "陪伴加日记",
+    subtitle: "记录一天：先结构化问题，再自由聊——目的就是让我理解你",
     fixed: true,
     pinned: true,
     defaultOn: true,
@@ -192,8 +197,7 @@ export function botAgentContext(
   }
   const title = botTitle(id, prefs);
   const briefs: Record<SpaFixedBotId | SpaPresetBotId, string> = {
-    diary:
-      "用户在写日记。你是合拍 AI（personal 社交 agent）的日记陪伴：目的就是让我理解你——倾听今天发生的事、压力、需要、感恩与待办；了解越深，之后才能按需求找合适的人（兴趣/搭子/招聘/生意等）。温柔具体地追问细节；不要扮演婚恋咨询师；不要打匹配分或改关系状态。",
+    diary: DIARY_COMPANION_AGENT_BRIEF,
     archive:
       "帮助用户把「你是谁 / 需要什么」说清楚，完善个人与需求档案。通用社交场景（兴趣、搭子、招聘、生意、共事等），不默认婚恋-only 或婚恋咨询师；不要打匹配分或改关系状态。",
     recommend:
@@ -210,8 +214,7 @@ export function botAgentContext(
 }
 
 export const BOT_OPENINGS: Record<SpaFixedBotId | SpaPresetBotId, string> = {
-  diary:
-    "你好，我是合拍 AI——你的 personal 社交 agent，也是日记陪伴。目的就是让我理解你：今天发生了什么、有什么压力、需要什么、有没有想感恩的事，都可以慢慢说。了解越深，之后才能按你的需求找合适的人。",
+  diary: DIARY_COMPANION_OPENING,
   archive:
     "我们来完善档案：你是谁、平时怎样生活、最近真正需要什么人（兴趣、搭子、招聘、生意等）。不急着匹配，先把理解做扎实。",
   recommend:

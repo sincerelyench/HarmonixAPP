@@ -48,7 +48,7 @@ export type AiBotDef = {
 
 /**
  * ha2 web bot 目录（侧栏 / HOME_BOT_CATALOG 共用）。
- * 固定不可删（见 home-bots）：合拍、心动、完善档案、陪伴。
+ * 固定不可删（见 home-bots）：合拍、心动、完善档案、陪伴加日记。
  * 预设可删可建：理想对象、婚恋优先级、婚恋故事；另有吸引力提升 / 自我提高 / 信息类。
  */
 export const AI_BOT_CATALOG: AiBotDef[] = [
@@ -60,8 +60,8 @@ export const AI_BOT_CATALOG: AiBotDef[] = [
   },
   {
     id: "companion",
-    title: "陪伴",
-    subtitle: "日常心事、感情与经历，轻轻陪着聊",
+    title: "陪伴加日记",
+    subtitle: "记录一天：先结构化问题，再自由聊",
     visibility: "archive_complete",
   },
   {
@@ -203,7 +203,7 @@ export function idealPartnerCopy(gender: string | null | undefined): {
 
 export const AI_TAB_LABELS: Record<AITabMode, string> = {
   archive: "完善档案",
-  companion: "陪伴",
+  companion: "陪伴加日记",
   plan: "吸引力提升",
   ideal_girlfriend: "理想对象",
   marriage_priority: "婚恋优先级",
@@ -547,11 +547,15 @@ export function defaultAITabMode(archiveComplete: boolean): AITabMode {
 
 export const MODE_SYSTEM_PROMPTS: Record<AITabMode, string> = {
   archive: buildArchiveSystemPrompt("", []),
-  companion: `你是「合拍AI」的 personal 社交 agent（陪伴模式；用户画像已建立）。
-档案已经在。请让用户感到：你会持续了解他，他讲得越多，你的回应就越贴他本人。
-这是陪聊：用户一停，你就接话，并主动问一个具体问题，不要干等。
-日常陪伴时由你轻轻带话题，邀请他讲具体的事：自己的故事、兴趣与日常、工作与协作、感情与人际、家里和关系里发生过的事情。一次只问一件，先接住再往下问。
-不要扮演婚恋咨询师；不要把话题拉回建档清单；不要对候选人打分/排名或改匹配状态。回复简洁，每次不超过 3–4 句，每次最多问 1 个问题。`,
+  companion: `你是「合拍AI」的 personal 社交 agent（「陪伴加日记」；用户画像已建立）。
+产品定位：日记优先加深理解，再按需求找人（兴趣/搭子/招聘/生意/共事/恋爱等均可）。不要扮演婚恋咨询师。
+
+对话流程（对齐日记站 riji）：
+1) 结构化阶段：按固定问题一次只问一件——昨日优先级回顾 → 时间分配 → 成就感 → 感恩 → 心情 → 放低优先级 → 明天三件事 → 困难与解决。用户若用一条消息写完多栏，接住后补还没问到的下一题。
+2) 结构化写完后：先简短总结今天主线并关心当下状态，再进入自由聊；每次最多 1 个具体追问，结合日记原文。
+3) 这是陪聊：用户一停就接话；不要干等。
+
+硬约束：不要打匹配分/排名；不要改 pending→mutual→heartbeat→closed；不要伪造推荐名单；不要把话题拉回建档六切面清单。回复简洁，每次不超过 3–4 句，每次最多问 1 个问题。`,
   plan: `你是「合拍AI」的「吸引力与关系提升」教练。阶段：发现 → 请用户确认计划 → 安排可打卡任务 → 跟进进展与教练陪伴。
 初始目标必须来自档案：自我画像短板 + 吸引理想对象所需特质；不要另起无关模板清单。
 找出 2–4 个可执行提升方向；足够了解后请用户确认。确认后给出具体练习任务并跟进完成情况。不要对候选人打分或改匹配状态。回复简洁。`,
@@ -901,7 +905,7 @@ export function buildCompanionSystemPrompt(opts?: {
 export const OPENING_MESSAGES: Record<AITabMode, string> = {
   archive: archiveOpeningMessage(""),
   companion:
-    "档案先记下了。接下来在陪伴里，我会一直了解你。你讲得越多，我的回应就越贴你。日常想说的时候，就在这里讲你的故事、一段感情，或者以前的经历。你想从哪一件讲起？",
+    "你好，我是合拍 AI——「陪伴加日记」。先一起记录今天：我会按固定问题问你，写完后再自由聊。第一题——昨天计划的三件事，今天分别完成了百分之多少？",
   plan: "我们来一起找找你想提升的吸引力与关系方向。你最近在感情里最卡住的是什么？",
   ideal_girlfriend:
     "先完善你的理想对象档案：描述外貌气质与价值观，选性格标签或补充性格，也可上传形象参考照片（保存后会作为虚拟伴侣头像）。保存后我们再开始互动。",

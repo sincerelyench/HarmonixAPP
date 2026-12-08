@@ -5,6 +5,11 @@
  */
 
 import { apiPath } from "@/lib/base-path";
+import {
+  diaryPreviewText,
+  formatDiaryFieldsAsMessage,
+  type DiaryFields,
+} from "@/lib/diary-format";
 
 const TOKEN_KEY = "someone_harmonix_token";
 const USER_KEY = "someone_demo_user";
@@ -69,7 +74,10 @@ export async function demoLogin(code: string | number): Promise<WxLoginResult> {
 export type DiaryEntry = {
   id: string;
   createdAt: number;
-  whatHappened: string;
+  /** riji-aligned structured fields */
+  fields: DiaryFields;
+  /** Legacy spa single-line summary; kept for old localStorage rows */
+  whatHappened?: string;
   pressure?: string;
   needs?: string;
   gratitude?: string;
@@ -79,46 +87,52 @@ export type DiaryEntry = {
 
 const DIARY_KEY = "someone_diary_entries";
 
+function normalizeDiaryEntry(raw: Partial<DiaryEntry> & { whatHappened?: string }): DiaryEntry {
+  const fields: DiaryFields = { ...(raw.fields || {}) };
+  // Migrate pre-riji spa rows into closest riji slots.
+  if (!Object.keys(fields).length) {
+    if (raw.whatHappened?.trim()) fields.achievement = raw.whatHappened.trim();
+    if (raw.pressure?.trim()) fields.mood = raw.pressure.trim();
+    if (raw.needs?.trim()) fields.deprioritize = raw.needs.trim();
+    if (raw.gratitude?.trim()) fields.gratitude = raw.gratitude.trim();
+    if (raw.did?.trim()) fields.time_allocation = raw.did.trim();
+    if (raw.todo?.trim()) fields.tomorrow_top3 = raw.todo.trim();
+  }
+  return {
+    id: raw.id || `d_${Date.now().toString(36)}`,
+    createdAt: raw.createdAt || Date.now(),
+    fields,
+    whatHappened: diaryPreviewText(fields, raw.whatHappened),
+  };
+}
+
 export function readDiaryEntries(): DiaryEntry[] {
   if (typeof window === "undefined") return [];
   try {
     const raw = localStorage.getItem(DIARY_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw) as DiaryEntry[];
-    return Array.isArray(parsed) ? parsed : [];
+    const parsed = JSON.parse(raw) as Partial<DiaryEntry>[];
+    return Array.isArray(parsed) ? parsed.map((e) => normalizeDiaryEntry(e)) : [];
   } catch {
     return [];
   }
 }
 
 export function appendDiaryEntry(
-  entry: Omit<DiaryEntry, "id" | "createdAt"> & { id?: string; createdAt?: number },
+  entry: { fields: DiaryFields } & { id?: string; createdAt?: number },
 ): DiaryEntry {
-  const full: DiaryEntry = {
+  const full = normalizeDiaryEntry({
     id: entry.id ?? `d_${Date.now().toString(36)}`,
     createdAt: entry.createdAt ?? Date.now(),
-    whatHappened: entry.whatHappened,
-    pressure: entry.pressure,
-    needs: entry.needs,
-    gratitude: entry.gratitude,
-    did: entry.did,
-    todo: entry.todo,
-  };
+    fields: entry.fields,
+  });
   const list = [full, ...readDiaryEntries()].slice(0, 60);
   localStorage.setItem(DIARY_KEY, JSON.stringify(list));
   return full;
 }
 
 export function formatDiaryAsMessage(entry: DiaryEntry): string {
-  const parts = [
-    `【日记】${entry.whatHappened}`,
-    entry.pressure ? `压力：${entry.pressure}` : "",
-    entry.needs ? `需要：${entry.needs}` : "",
-    entry.gratitude ? `感恩：${entry.gratitude}` : "",
-    entry.did ? `今天做了：${entry.did}` : "",
-    entry.todo ? `待办：${entry.todo}` : "",
-  ].filter(Boolean);
-  return parts.join("\n");
+  return formatDiaryFieldsAsMessage(entry.fields);
 }
 
 export type ChatMessage = { role: "user" | "assistant"; content: string };

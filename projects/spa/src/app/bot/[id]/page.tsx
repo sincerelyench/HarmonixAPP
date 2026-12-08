@@ -45,6 +45,8 @@ export default function BotChatPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  /** diary: structured riji questions first, then free chat */
+  const [diaryPhase, setDiaryPhase] = useState<"structured" | "free">("structured");
   const listRef = useRef<HTMLDivElement>(null);
   const seededRef = useRef(false);
   const sessionIdRef = useRef<string | null>(null);
@@ -88,6 +90,7 @@ export default function BotChatPage() {
       return;
     }
 
+    setDiaryPhase("structured");
     const opening = botOpening(id, p);
     setMessages([{ role: "assistant", content: opening }]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -210,7 +213,9 @@ export default function BotChatPage() {
             <h1 className="truncate font-medium">{botTitle(id, prefs)}</h1>
             <p className="truncate text-xs text-[var(--muted-foreground)]">
               {isDiary
-                ? "日记优先 · 理解你"
+                ? diaryPhase === "structured"
+                  ? "记录一天 · 结构化问题"
+                  : "记录一天 · 自由聊"
                 : isCustomBotId(id)
                   ? "自定义助手 · personal 社交 agent"
                   : "合拍 AI · personal 社交 agent"}
@@ -245,7 +250,7 @@ export default function BotChatPage() {
           ) : null}
         </div>
 
-        {isDiary ? (
+        {isDiary && diaryPhase === "structured" ? (
           <DiaryComposer
             disabled={busy}
             onSubmit={(entry) => {
@@ -254,9 +259,10 @@ export default function BotChatPage() {
               writePersonalAgentState(
                 recordDiaryAlignment(
                   readPersonalAgentState(),
-                  saved.whatHappened,
+                  saved.whatHappened || formatDiaryAsMessage(saved),
                 ),
               );
+              setDiaryPhase("free");
               void sendText(formatDiaryAsMessage(saved));
             }}
           />
@@ -265,10 +271,25 @@ export default function BotChatPage() {
             className="shrink-0 border-t border-[var(--border)] bg-black/25 px-3 pt-2"
             style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}
           >
+            {isDiary ? (
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-xs text-[var(--muted-foreground)]">
+                  结构化已完成 · 可以自由聊
+                </p>
+                <button
+                  type="button"
+                  className="text-xs text-[var(--accent)]"
+                  disabled={busy}
+                  onClick={() => setDiaryPhase("structured")}
+                >
+                  再写一篇
+                </button>
+              </div>
+            ) : null}
             <div className="flex items-end gap-2">
               <textarea
                 className="h-12 max-h-28 flex-1 resize-none rounded-xl border border-[var(--border)] bg-black/30 px-3 py-2.5 text-sm outline-none focus:border-[var(--ring)]"
-                placeholder="说点什么…"
+                placeholder={isDiary ? "继续聊聊今天…" : "说点什么…"}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {

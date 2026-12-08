@@ -43,7 +43,7 @@
 ## 路由
 
 - `/spa/` — 首次进入显示双屏轨道欢迎（Meet fewer / Two lives；`localStorage spa_welcome_orbit_seen`）；之后 bot 列表 + Focus strip + 红/黄点（首页不展示 PA 营销文案）  
-- `/spa/bot/diary` — 日记  
+- `/spa/bot/diary` — 陪伴加日记（riji 结构化问题 → 自由聊；经 `/companion/chat`）  
 - `/spa/profile` — 档案 + Personal Agent 控件面板（无硬约束/工程总结介绍块）  
 - `/spa/match` — 推荐人  
 - `/spa/api/hx/*` — 代理 FastAPI  

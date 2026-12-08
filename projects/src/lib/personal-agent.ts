@@ -174,7 +174,7 @@ const STATE_KEY = "ha2_personal_agent_v1";
 export const CONNECTORS: ConnectorStatus[] = [
   {
     id: "companion",
-    label: "陪伴 / 档案对话",
+    label: "陪伴加日记 / 档案对话",
     wired: true,
     note: "ha2 /api/llm/chat + MODE_SYSTEM_PROMPTS；Personal Agent 运行时注入 Focus/对齐/知识材料",
   },

@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BotListHome, type BotListPreview } from "@/components/bot-list-home";
+import { DiaryComposer } from "@/components/diary-composer";
 import { ImmersiveVoice } from "@/components/immersive-voice";
 import { fetchHasMutualContact } from "@/components/bottom-nav";
+import { formatDiaryFieldsAsMessage } from "@/lib/diary-format";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
 import { createReplySpeaker, playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
@@ -112,6 +114,8 @@ export default function AITabPage() {
     .filter(Boolean)
     .join(" · ");
   const [aiMode, setAiMode] = useState<string>("companion");
+  /** companion: riji structured questions first, then free chat */
+  const [diaryPhase, setDiaryPhase] = useState<"structured" | "free">("structured");
   const [didDefault, setDidDefault] = useState(false);
   const [historyReady, setHistoryReady] = useState(false);
   const allowPersistRef = useRef(false);
@@ -877,6 +881,7 @@ export default function AITabPage() {
         setLiveCaption("");
       }
       setAiMode(mode);
+      if (mode === "companion") setDiaryPhase("structured");
       // 点选 bot 才进入全屏对话（列表 → 聊天）
       setChatActive(true);
       // Open/read: red → yellow when proactive pending.
@@ -1456,60 +1461,87 @@ export default function AITabPage() {
                   : "calc(1rem + var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)))",
             }}
           >
-            <div className="flex items-end gap-2">
-              <input
-                type="text"
-                value={draft}
-                enterKeyHint="send"
-                maxLength={500}
-                placeholder={
-                  aiMode === "archive"
-                    ? "说说真实想法…"
-                    : aiMode === "ideal_girlfriend"
-                      ? "和你的理想对象聊聊…"
-                      : aiMode === "marriage_priority"
-                        ? "说说你最看重的条件…"
-                        : aiMode === "marriage_story"
-                          ? "讲一段你的故事…"
-                          : aiMode === "self_improve"
-                            ? "想提高哪一件小事…"
-                            : isCustomBotId(aiMode)
-                              ? "说说你的需求…"
-                              : "输入消息..."
-                }
-                aria-label="输入消息"
-                className="h-10 min-w-0 flex-1 rounded-full bg-white/[0.06] px-4 text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8] focus:ring-1 focus:ring-[#F5C9A8]/50"
-                onChange={(e) => setDraft(e.target.value.slice(0, 500))}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing) return;
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    submitDraft();
-                  }
+            {aiMode === "companion" && diaryPhase === "structured" ? (
+              <DiaryComposer
+                disabled={loading}
+                onSubmit={({ fields }) => {
+                  setDiaryPhase("free");
+                  void sendMessage(formatDiaryFieldsAsMessage(fields), "companion");
                 }}
               />
-              <button
-                type="button"
-                disabled={loading}
-                onClick={() => {
-                  interruptAssistant();
-                  setImmersive(true);
-                }}
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5C9A8]/15 text-[#F5C9A8] disabled:opacity-40"
-                aria-label="进入连续对话"
-              >
-                <Mic className="h-5 w-5" />
-              </button>
-              <button
-                type="button"
-                disabled={loading || draft.trim().length === 0}
-                onClick={submitDraft}
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5C9A8] text-[#0E0B1A] disabled:bg-white/[0.06] disabled:text-[#9C95A8]"
-                aria-label="发送"
-              >
-                <Send className="h-4 w-4" />
-              </button>
-            </div>
+            ) : (
+              <>
+                {aiMode === "companion" ? (
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="text-[11px] text-[#9C95A8]">结构化已完成 · 可以自由聊</p>
+                    <button
+                      type="button"
+                      className="text-[11px] text-[#F5C9A8]"
+                      disabled={loading}
+                      onClick={() => setDiaryPhase("structured")}
+                    >
+                      再写一篇
+                    </button>
+                  </div>
+                ) : null}
+                <div className="flex items-end gap-2">
+                  <input
+                    type="text"
+                    value={draft}
+                    enterKeyHint="send"
+                    maxLength={500}
+                    placeholder={
+                      aiMode === "archive"
+                        ? "说说真实想法…"
+                        : aiMode === "companion"
+                          ? "继续聊聊今天…"
+                          : aiMode === "ideal_girlfriend"
+                            ? "和你的理想对象聊聊…"
+                            : aiMode === "marriage_priority"
+                              ? "说说你最看重的条件…"
+                              : aiMode === "marriage_story"
+                                ? "讲一段你的故事…"
+                                : aiMode === "self_improve"
+                                  ? "想提高哪一件小事…"
+                                  : isCustomBotId(aiMode)
+                                    ? "说说你的需求…"
+                                    : "输入消息..."
+                    }
+                    aria-label="输入消息"
+                    className="h-10 min-w-0 flex-1 rounded-full bg-white/[0.06] px-4 text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8] focus:ring-1 focus:ring-[#F5C9A8]/50"
+                    onChange={(e) => setDraft(e.target.value.slice(0, 500))}
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing) return;
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        submitDraft();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => {
+                      interruptAssistant();
+                      setImmersive(true);
+                    }}
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5C9A8]/15 text-[#F5C9A8] disabled:opacity-40"
+                    aria-label="进入连续对话"
+                  >
+                    <Mic className="h-5 w-5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={loading || draft.trim().length === 0}
+                    onClick={submitDraft}
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5C9A8] text-[#0E0B1A] disabled:bg-white/[0.06] disabled:text-[#9C95A8]"
+                    aria-label="发送"
+                  >
+                    <Send className="h-4 w-4" />
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </>
       )}

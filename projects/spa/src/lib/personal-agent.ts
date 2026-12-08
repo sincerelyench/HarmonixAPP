@@ -174,7 +174,7 @@ const STATE_KEY = "someone_personal_agent_v1";
 export const CONNECTORS: ConnectorStatus[] = [
   {
     id: "companion",
-    label: "日记 · 陪伴对话",
+    label: "陪伴加日记对话",
     wired: true,
     note: "经 /spa/api/hx → FastAPI companion/chat + agent_brief",
   },

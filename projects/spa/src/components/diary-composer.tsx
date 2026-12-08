@@ -1,93 +1,107 @@
 "use client";
 
 import { useState } from "react";
-import type { DiaryEntry } from "@/lib/harmonix-api";
+import {
+  DIARY_STRUCTURED_FIELDS,
+  type DiaryFieldId,
+  type DiaryFields,
+} from "@/lib/diary-format";
+
+export type DiaryComposerSubmit = {
+  fields: DiaryFields;
+};
 
 type Props = {
-  onSubmit: (entry: Omit<DiaryEntry, "id" | "createdAt">) => void;
+  onSubmit: (entry: DiaryComposerSubmit) => void;
   disabled?: boolean;
 };
 
 export function DiaryComposer({ onSubmit, disabled }: Props) {
-  const [whatHappened, setWhatHappened] = useState("");
-  const [pressure, setPressure] = useState("");
-  const [needs, setNeeds] = useState("");
-  const [gratitude, setGratitude] = useState("");
-  const [did, setDid] = useState("");
-  const [todo, setTodo] = useState("");
-  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState(0);
+  const [fields, setFields] = useState<DiaryFields>({});
+  const [draft, setDraft] = useState("");
 
-  function handleSubmit(e: React.FormEvent) {
+  const total = DIARY_STRUCTURED_FIELDS.length;
+  const current = DIARY_STRUCTURED_FIELDS[step];
+  const isLast = step >= total - 1;
+
+  function commitAnswer(value: string, advance: boolean) {
+    if (!current) return;
+    const trimmed = value.trim();
+    const nextFields: DiaryFields = { ...fields };
+    if (trimmed) nextFields[current.id as DiaryFieldId] = trimmed;
+    else delete nextFields[current.id as DiaryFieldId];
+    setFields(nextFields);
+    setDraft("");
+
+    if (!advance) return;
+
+    if (isLast) {
+      const hasAny = Object.values(nextFields).some((v) => (v || "").trim());
+      if (!hasAny) return;
+      onSubmit({ fields: nextFields });
+      setStep(0);
+      setFields({});
+      return;
+    }
+    setStep((s) => s + 1);
+  }
+
+  function handleNext(e: React.FormEvent) {
     e.preventDefault();
-    if (!whatHappened.trim()) return;
-    onSubmit({
-      whatHappened: whatHappened.trim(),
-      pressure: pressure.trim() || undefined,
-      needs: needs.trim() || undefined,
-      gratitude: gratitude.trim() || undefined,
-      did: did.trim() || undefined,
-      todo: todo.trim() || undefined,
-    });
-    setWhatHappened("");
-    setPressure("");
-    setNeeds("");
-    setGratitude("");
-    setDid("");
-    setTodo("");
-    setOpen(false);
+    commitAnswer(draft, true);
+  }
+
+  function handleSkip() {
+    commitAnswer("", true);
   }
 
   return (
-    <form onSubmit={handleSubmit} className="shrink-0 border-t border-[var(--border)] bg-black/25 px-3 pt-2">
-      <div className="mb-2 flex items-center justify-between">
-        <p className="text-xs text-[var(--muted-foreground)]">日记入口 · 目的就是让我理解你</p>
+    <form
+      onSubmit={handleNext}
+      className="shrink-0 border-t border-[var(--border)] bg-black/25 px-3 pt-2"
+    >
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <p className="text-xs text-[var(--muted-foreground)]">
+          记录一天 · 结构化 {step + 1}/{total}
+        </p>
         <button
           type="button"
-          className="text-xs text-[var(--accent)]"
-          onClick={() => setOpen((v) => !v)}
+          className="text-xs text-[var(--muted-foreground)] disabled:opacity-40"
+          disabled={disabled || isLast}
+          onClick={handleSkip}
         >
-          {open ? "收起字段" : "展开字段"}
+          跳过此题
         </button>
       </div>
+      <p className="mb-1.5 text-sm font-medium text-[var(--foreground)]">
+        {current?.name}
+      </p>
+      <p className="mb-2 text-xs leading-relaxed text-[var(--muted-foreground)]">
+        {current?.question}
+      </p>
       <textarea
-        className="mb-2 h-16 w-full resize-none rounded-xl border border-[var(--border)] bg-black/30 px-3 py-2 text-sm outline-none focus:border-[var(--ring)]"
-        placeholder="今天发生了什么…"
-        value={whatHappened}
-        onChange={(e) => setWhatHappened(e.target.value)}
+        className="mb-2 h-20 w-full resize-none rounded-xl border border-[var(--border)] bg-black/30 px-3 py-2 text-sm outline-none focus:border-[var(--ring)]"
+        placeholder="写一点就好…"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
         disabled={disabled}
       />
-      {open ? (
-        <div className="mb-2 grid gap-2 sm:grid-cols-2">
-          {(
-            [
-              ["压力", pressure, setPressure],
-              ["需要", needs, setNeeds],
-              ["感恩", gratitude, setGratitude],
-              ["今天做了", did, setDid],
-              ["待办", todo, setTodo],
-            ] as const
-          ).map(([label, value, setter]) => (
-            <input
-              key={label}
-              className="rounded-lg border border-[var(--border)] bg-black/30 px-3 py-2 text-sm outline-none focus:border-[var(--ring)]"
-              placeholder={label}
-              value={value}
-              onChange={(e) => setter(e.target.value)}
-              disabled={disabled}
-            />
-          ))}
-        </div>
-      ) : null}
       <div
         className="pb-2"
         style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}
       >
         <button
           type="submit"
-          disabled={disabled || !whatHappened.trim()}
+          disabled={
+            disabled ||
+            (isLast &&
+              !draft.trim() &&
+              !Object.values(fields).some((v) => (v || "").trim()))
+          }
           className="w-full rounded-xl bg-[var(--accent)] py-2.5 text-sm font-medium text-[var(--accent-foreground)] disabled:opacity-45"
         >
-          写入日记并让我理解
+          {isLast ? "完成结构化，进入自由聊" : "下一题"}
         </button>
       </div>
     </form>

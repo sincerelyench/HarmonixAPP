@@ -109,7 +109,7 @@ export default function MatchPage() {
 
           {!loading && !error && items.length === 0 ? (
             <p className="text-sm text-[var(--muted-foreground)]">
-              暂无推荐。先去「日记 · 陪伴」多写几天，并完善档案。
+              暂无推荐。先去「陪伴加日记」多写几天，并完善档案。
             </p>
           ) : null}
 

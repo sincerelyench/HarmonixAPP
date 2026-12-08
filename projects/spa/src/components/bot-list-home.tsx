@@ -30,7 +30,7 @@ import {
   type SpaBotPrefs,
 } from "@/lib/home-bots";
 import { inventBotRemote } from "@/lib/harmonix-api";
-import { BRAND_NAME, BRAND_TAGLINE } from "@/lib/brand";
+import { BRAND_NAME } from "@/lib/brand";
 
 const BOT_ICON: Partial<Record<SpaBotId, typeof Users>> & { custom: typeof Bot } = {
   diary: HeartHandshake,
@@ -168,7 +168,6 @@ export function BotListHome({
           />
           <div className="min-w-0 flex-1">
             <h1 className="brand-display text-2xl text-[var(--accent)]">{BRAND_NAME}</h1>
-            <p className="truncate text-sm text-[var(--muted-foreground)]">{BRAND_TAGLINE}</p>
           </div>
           <button
             type="button"

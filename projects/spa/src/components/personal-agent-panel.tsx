@@ -3,12 +3,6 @@
 import { useState } from "react";
 import { paControl, paUpsertFocus } from "@/lib/harmonix-api";
 import {
-  PA_ALWAYS_ON_SUMMARY,
-  PA_ARCHITECTURE_BOUNDARY,
-  PA_CONTEXT_ENGINEERING,
-  PA_CLIENT_ROLE,
-  PA_HARD_CONSTRAINTS,
-  PA_MEMORY_BOUNDARY,
   CONNECTORS,
   activeFocusGoals,
   appendAlignment,
@@ -48,66 +42,6 @@ async function syncControl(
 ) {
   // Direct control-state write on server; bypasses model.
   await paControl({ command, action_id: actionId });
-}
-
-export function PersonalAgentHardConstraints({ compact }: { compact?: boolean }) {
-  return (
-    <section className={compact ? "" : "mt-4"}>
-      {!compact ? (
-        <h2 className="mb-2 text-sm font-medium">Personal Agents 硬约束</h2>
-      ) : null}
-      <ul className="space-y-2">
-        {PA_HARD_CONSTRAINTS.map((c) => (
-          <li
-            key={c.id}
-            className="glass-row rounded-xl px-3 py-2 text-sm leading-relaxed"
-          >
-            <p className="font-medium text-[var(--accent)]">{c.title}</p>
-            <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">{c.body}</p>
-          </li>
-        ))}
-        <li className="glass-row rounded-xl px-3 py-2 text-sm leading-relaxed">
-          <p className="font-medium text-[var(--accent)]">{PA_MEMORY_BOUNDARY.title}</p>
-          <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">{PA_MEMORY_BOUNDARY.body}</p>
-        </li>
-        <li className="glass-row rounded-xl px-3 py-2 text-sm leading-relaxed">
-          <p className="font-medium text-[var(--accent)]">{PA_ARCHITECTURE_BOUNDARY.title}</p>
-          <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">{PA_ARCHITECTURE_BOUNDARY.body}</p>
-          <p className="mt-1 text-[11px] text-[var(--muted-foreground)]">{PA_CLIENT_ROLE}</p>
-        </li>
-        <li className="glass-row rounded-xl px-3 py-2 text-sm leading-relaxed">
-          <p className="font-medium text-[var(--accent)]">{PA_CONTEXT_ENGINEERING.title}</p>
-          <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-            Prefix Caching：{PA_CONTEXT_ENGINEERING.prefixCaching}
-          </p>
-          <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-            Offloading：{PA_CONTEXT_ENGINEERING.offloading}
-          </p>
-          <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-            Fewer Later Summaries：{PA_CONTEXT_ENGINEERING.fewerLaterSummaries}
-          </p>
-        </li>
-        <li className="glass-row rounded-xl px-3 py-2 text-sm leading-relaxed">
-          <p className="font-medium text-[var(--accent)]">{PA_ALWAYS_ON_SUMMARY.title}</p>
-          <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-            持久形态：{PA_ALWAYS_ON_SUMMARY.persistentForm}
-          </p>
-          <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-            执行边界：{PA_ALWAYS_ON_SUMMARY.executionBoundary}
-          </p>
-          <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-            放行与控制：{PA_ALWAYS_ON_SUMMARY.authorizationControl}
-          </p>
-          <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-            个人对齐：{PA_ALWAYS_ON_SUMMARY.personalAlignment}
-          </p>
-          <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
-            Harness↔Model：{PA_ALWAYS_ON_SUMMARY.harnessModelCodesign}
-          </p>
-        </li>
-      </ul>
-    </section>
-  );
 }
 
 function KnowledgeEditor({
@@ -175,9 +109,7 @@ function KnowledgeEditor({
         </button>
       </div>
       {state.knowledge.length === 0 ? (
-        <p className="text-xs text-[var(--muted-foreground)]">
-          尚无知识材料。日记与确认会慢慢沉淀偏好 / 情景经验 / Skills。
-        </p>
+        <p className="text-xs text-[var(--muted-foreground)]">尚无知识材料</p>
       ) : (
         <ul className="space-y-1.5">
           {state.knowledge.slice(0, 12).map((k) => (
@@ -230,12 +162,7 @@ export function FocusStrip({
   return (
     <section className="mb-3 rounded-2xl border border-[var(--border)] bg-black/20 px-3 py-2.5">
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <div>
-          <p className="text-xs font-medium text-[var(--accent)]">Always-on · Focus</p>
-          <p className="text-[11px] text-[var(--muted-foreground)]">
-            委托离开后常驻 · 随时 Steering · 事件推进不丢不重
-          </p>
-        </div>
+        <p className="text-xs font-medium text-[var(--accent)]">Focus</p>
         {onOpenProfile ? (
           <button
             type="button"
@@ -246,11 +173,7 @@ export function FocusStrip({
           </button>
         ) : null}
       </div>
-      {active.length === 0 ? (
-        <p className="mb-2 text-xs text-[var(--muted-foreground)]">
-          还没有持续委托。交代一次目标，我会跨天接着推进。
-        </p>
-      ) : (
+      {active.length > 0 ? (
         <ul className="mb-2 space-y-1.5">
           {active.slice(0, 3).map((g) => (
             <li key={g.id} className="flex items-start gap-2 text-sm">
@@ -296,7 +219,7 @@ export function FocusStrip({
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
       <div className="flex gap-2">
         <input
           className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-black/25 px-2.5 py-1.5 text-sm outline-none focus:border-[var(--ring)]"
@@ -349,13 +272,8 @@ export function PersonalAgentPanel({ state, onChange }: Props) {
 
   return (
     <div className="space-y-6">
-      <PersonalAgentHardConstraints />
-
       <section>
         <h2 className="mb-2 text-sm font-medium">持续委托 Focus</h2>
-        <p className="mb-2 text-xs text-[var(--muted-foreground)]">
-          离开后常驻；随时 Steering；事件推进，故障不丢不重。
-        </p>
         <FocusStrip state={state} onChange={onChange} />
         {state.focusGoals.filter((g) => g.status !== "active").length ? (
           <ul className="mt-2 space-y-1 text-xs text-[var(--muted-foreground)]">
@@ -384,9 +302,6 @@ export function PersonalAgentPanel({ state, onChange }: Props) {
 
       <section>
         <h2 className="mb-2 text-sm font-medium">可控主动</h2>
-        <p className="mb-2 text-xs text-[var(--muted-foreground)]">
-          先读懂局面再介入；越深门槛越高；随时叫停。记忆不授权。
-        </p>
         {state.stopped ? (
           <div className="mb-2 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-200">
             已叫停。
@@ -452,9 +367,6 @@ export function PersonalAgentPanel({ state, onChange }: Props) {
 
       <section>
         <h2 className="mb-2 text-sm font-medium">可控行动</h2>
-        <p className="mb-2 text-xs text-[var(--muted-foreground)]">
-          模型决策 → 真实世界可控行动；同 idempotencyKey 不重做。
-        </p>
         <button
           type="button"
           className="mb-2 rounded-lg bg-white/5 px-3 py-1.5 text-sm hover:bg-white/10"
@@ -520,13 +432,10 @@ export function PersonalAgentPanel({ state, onChange }: Props) {
 
       <section>
         <h2 className="mb-2 text-sm font-medium">个人对齐 · 知识材料</h2>
-        <p className="mb-2 text-xs leading-relaxed text-[var(--muted-foreground)]">
-          {PA_MEMORY_BOUNDARY.body}
-        </p>
         <KnowledgeEditor state={state} onChange={onChange} />
         <h3 className="mb-1 mt-4 text-xs font-medium text-[var(--muted-foreground)]">近期对齐信号</h3>
         {state.alignment.length === 0 ? (
-          <p className="text-sm text-[var(--muted-foreground)]">暂无对齐信号（日记/批准/Steering 会写入）。</p>
+          <p className="text-sm text-[var(--muted-foreground)]">暂无对齐信号</p>
         ) : (
           <ul className="space-y-1.5">
             {state.alignment.slice(0, 10).map((a) => (

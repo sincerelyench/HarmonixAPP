@@ -9,7 +9,7 @@ import {
   useVisualViewportLock,
   visualViewportShellStyle,
 } from "@/hooks/use-visual-viewport-lock";
-import { BRAND_NAME, BRAND_TAGLINE } from "@/lib/brand";
+import { BRAND_NAME } from "@/lib/brand";
 import { readDemoUserId, readDiaryEntries, type DiaryEntry } from "@/lib/harmonix-api";
 import {
   emptyPersonalAgentState,
@@ -46,7 +46,7 @@ export default function ProfilePage() {
             <ChevronLeft className="h-5 w-5" />
           </button>
           <div>
-            <h1 className="font-medium">档案 · Personal Agent</h1>
+            <h1 className="font-medium">档案</h1>
             <p className="text-xs text-[var(--muted-foreground)]">{BRAND_NAME}</p>
           </div>
         </header>
@@ -56,7 +56,6 @@ export default function ProfilePage() {
             <div className="orb animate-breathe" />
             <div>
               <p className="brand-display text-xl text-[var(--accent)]">{BRAND_NAME}</p>
-              <p className="text-sm text-[var(--muted-foreground)]">{BRAND_TAGLINE}</p>
               <p className="mt-1 text-xs text-[var(--muted-foreground)]">演示用户 {userId}</p>
             </div>
           </div>
@@ -92,10 +91,6 @@ export default function ProfilePage() {
               </ul>
             )}
           </section>
-
-          <p className="mt-8 text-xs leading-relaxed text-[var(--muted-foreground)]">
-            知识材料与对齐信号只影响方案，不产生授权。匹配语义仍由 Harmonix 确定性引擎负责。
-          </p>
         </div>
       </div>
     </main>

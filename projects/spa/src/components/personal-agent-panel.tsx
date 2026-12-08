@@ -169,7 +169,7 @@ export function FocusStrip({
             className="shrink-0 text-[11px] text-[var(--muted-foreground)] underline-offset-2 hover:underline"
             onClick={onOpenProfile}
           >
-            对齐与主动
+            档案
           </button>
         ) : null}
       </div>
@@ -260,7 +260,7 @@ export function ProactiveNudgeBanner({
           知道了
         </button>
         <button type="button" className="text-red-300 hover:underline" onClick={onStop}>
-          叫停主动
+          叫停
         </button>
       </div>
     </div>
@@ -301,7 +301,7 @@ export function PersonalAgentPanel({ state, onChange }: Props) {
       </section>
 
       <section>
-        <h2 className="mb-2 text-sm font-medium">可控主动</h2>
+        <h2 className="mb-2 text-sm font-medium">Always-on</h2>
         {state.stopped ? (
           <div className="mb-2 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-200">
             已叫停。
@@ -322,7 +322,7 @@ export function PersonalAgentPanel({ state, onChange }: Props) {
               void syncControl("stop_all");
             }}
           >
-            叫停全部主动
+            叫停全部
           </button>
         )}
         <div className="flex flex-wrap gap-2">
@@ -431,11 +431,11 @@ export function PersonalAgentPanel({ state, onChange }: Props) {
       </section>
 
       <section>
-        <h2 className="mb-2 text-sm font-medium">个人对齐 · 知识材料</h2>
+        <h2 className="mb-2 text-sm font-medium">知识材料</h2>
         <KnowledgeEditor state={state} onChange={onChange} />
-        <h3 className="mb-1 mt-4 text-xs font-medium text-[var(--muted-foreground)]">近期对齐信号</h3>
+        <h3 className="mb-1 mt-4 text-xs font-medium text-[var(--muted-foreground)]">近期信号</h3>
         {state.alignment.length === 0 ? (
-          <p className="text-sm text-[var(--muted-foreground)]">暂无对齐信号</p>
+          <p className="text-sm text-[var(--muted-foreground)]">暂无信号</p>
         ) : (
           <ul className="space-y-1.5">
             {state.alignment.slice(0, 10).map((a) => (
@@ -451,7 +451,7 @@ export function PersonalAgentPanel({ state, onChange }: Props) {
             className="mt-2 text-xs text-red-300/90 underline-offset-2 hover:underline"
             onClick={() => persist({ ...state, alignment: [] }, onChange)}
           >
-            撤回全部对齐信号
+            撤回全部信号
           </button>
         ) : null}
       </section>

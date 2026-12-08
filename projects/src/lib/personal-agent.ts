@@ -490,7 +490,7 @@ export function stopProactivity(state: PersonalAgentState): PersonalAgentState {
   };
   return appendAlignment(next, {
     kind: "stop",
-    summary: "用户叫停主动介入；待明确放行前不再提醒/建议/代办。",
+    summary: "用户已叫停；待明确放行前不再提醒/建议/代办。",
   });
 }
 
@@ -561,7 +561,7 @@ export function stopAction(state: PersonalAgentState, actionId: string): Persona
 export function proactivityLabel(level: ProactivityLevel): string {
   switch (level) {
     case "off":
-      return "关闭主动";
+      return "关闭";
     case "remind":
       return "仅提醒";
     case "suggest":

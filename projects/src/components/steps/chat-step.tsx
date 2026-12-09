@@ -633,13 +633,13 @@ export function ChatStep({
 
       {/* Footer — always on-screen; keyboard shrinks the parent visualViewport shell */}
       <div
-        className="relative z-20 shrink-0 border-t border-white/5 bg-background/95 backdrop-blur-xl px-5 pt-3"
+        className="relative z-20 w-full min-w-0 max-w-full shrink-0 overflow-x-hidden border-t border-white/5 bg-background/95 backdrop-blur-xl px-4 pt-3 sm:px-5"
         style={{
           paddingBottom:
-            "calc(0.75rem + var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)))",
+            "calc(0.75rem + max(0px, var(--ha2-safe-bottom, 0px) - var(--ha2-keyboard-inset, 0px)))",
         }}
       >
-        <div className="relative flex items-center justify-center gap-3">
+        <div className="relative flex w-full min-w-0 items-center justify-center gap-3">
           {inputMode === "voice" ? (
             <div className="flex flex-col items-center gap-1.5">
               <button
@@ -649,7 +649,7 @@ export function ChatStep({
                   interruptAssistant();
                   setImmersive(true);
                 }}
-                className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-primary/15 text-primary transition-colors hover:bg-primary/25 disabled:opacity-40"
+                className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary transition-colors hover:bg-primary/25 disabled:opacity-40"
                 aria-label="进入连续对话"
               >
                 <Mic className="h-6 w-6" />
@@ -666,6 +666,9 @@ export function ChatStep({
                 placeholder="说说你的想法…"
                 className="h-11 min-w-0 flex-1 rounded-full border border-white/10 bg-white/5 px-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary/40"
                 onChange={(e) => setDraft(e.target.value.slice(0, 500))}
+                onFocus={() => {
+                  if (typeof window !== "undefined") window.scrollTo(0, 0);
+                }}
                 onKeyDown={(e) => {
                   if (e.nativeEvent.isComposing) return;
                   if (e.key === "Enter") {

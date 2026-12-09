@@ -50,9 +50,11 @@
 
 ### 欢迎 / 轨道动画
 
-- 组件：`projects/spa/src/components/welcome-orbit.tsx` + `orbit-meet-scene.tsx`（自 someone-orbit-demo 移植；品牌 **合拍 AI**，非 Someone）
+- 组件：`projects/spa/src/components/welcome-orbit.tsx` + `orbit-meet-scene.tsx`（视觉对齐 [someone-orbit-demo](https://someone-orbit-demo.adept-spoon-2203.chatgpt.site/)；品牌 **合拍 AI**，非 Someone）
 - ha2 镜像：`projects/src/components/welcome-orbit.tsx` → onboarding `WelcomeStep`；登录页首次同双屏门闸（`ha2_login_welcome_seen`）
-- 文案避免婚恋咨询师 framing；深蓝底 + 薰衣草 pill CTA `#B5A8F7`；左上绿色方块∗品牌标  
+- 布局：桌面 welcome 为左右分栏（文案+CTA | 轨道）；移动端竖排（大标题 → 中文 lead → 轨道 → CTA）；meet 为居中 reveal（桌面轨道在上，移动端标题在上）
+- 色板：`#080b16` / `#b5a4f8` / `#8cbfff` / `#f5f7ff` / `#a5adc2`；薰衣草 pill CTA；左上绿色方块∗品牌标
+- 无「一对一沟通 / Personal Agent 找幸福」营销长段；桌面底栏为 demo 同构三短句；避免婚恋咨询师 framing  
 
 
 ## 东京部署（协调者）

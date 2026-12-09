@@ -256,6 +256,116 @@ export function BotListHome({
     if (isHomeAiBot(bot.id)) onSelectAi(bot.id);
   }
 
+  /** Grok-like: 婚恋档案 is the primary hero; everything else is a nested sub-bot. */
+  const primaryBot = bots.find((b) => b.id === "archive") ?? null;
+  const subBots = bots.filter((b) => b.id !== "archive");
+  const searching = Boolean(query.trim());
+
+  function renderBotRow(bot: HomeBotDef, variant: "primary" | "sub") {
+    const Icon = iconFor(bot.id);
+    const title = homeBotTitle(bot.id, user?.gender, prefs.customBots);
+    const meta = previewMap.get(bot.id);
+    const preview =
+      meta?.preview?.trim() ||
+      homeBotSubtitle(bot.id, user?.gender, prefs.customBots) ||
+      bot.subtitle;
+    const timeLabel = meta?.timeLabel;
+    const statusDot =
+      meta?.statusDot ?? (meta?.unread ? ("red" as const) : null);
+    const canDelete = !isFixedHomeBot(bot.id);
+    const isPrimary = variant === "primary";
+
+    return (
+      <li key={bot.id} className="group relative">
+        <button
+          type="button"
+          onClick={() => onRowClick(bot)}
+          onContextMenu={(e) => {
+            if (!canDelete) return;
+            e.preventDefault();
+            removeBot(bot.id);
+          }}
+          className={
+            isPrimary
+              ? "flex w-full items-center gap-3.5 rounded-2xl bg-white/[0.045] px-3.5 py-3.5 text-left ring-1 ring-white/[0.06] transition hover:bg-white/[0.07] active:bg-white/[0.09]"
+              : "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition hover:bg-white/[0.04] active:bg-white/[0.06]"
+          }
+          aria-label={title}
+        >
+          <span
+            className={
+              isPrimary
+                ? "relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#F5C9A8]/25 to-[#9B7FE8]/20 text-[#F5C9A8] ring-1 ring-[#F5C9A8]/25"
+                : "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/5 text-[#C8BFD6]"
+            }
+          >
+            <Icon className={isPrimary ? "h-6 w-6" : "h-4 w-4"} aria-hidden />
+            {statusDot === "red" ? (
+              <span
+                className={`absolute rounded-full bg-[#E85D5D] ring-2 ring-[#0E0B1A] ${
+                  isPrimary
+                    ? "right-0.5 top-0.5 h-2.5 w-2.5"
+                    : "right-0 top-0 h-2 w-2"
+                }`}
+                aria-label="未读主动消息"
+              />
+            ) : statusDot === "yellow" ? (
+              <span
+                className={`absolute rounded-full bg-[#E8C15D] ring-2 ring-[#0E0B1A] ${
+                  isPrimary
+                    ? "right-0.5 top-0.5 h-2.5 w-2.5"
+                    : "right-0 top-0 h-2 w-2"
+                }`}
+                aria-label="已读待回复"
+              />
+            ) : null}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-baseline justify-between gap-2">
+              <span
+                className={
+                  isPrimary
+                    ? "truncate text-[17px] font-semibold tracking-tight text-[#F2EDE5]"
+                    : "truncate text-[14px] font-medium text-[#E4DFD6]"
+                }
+              >
+                {title}
+              </span>
+              {timeLabel ? (
+                <span className="shrink-0 text-[11px] text-[#6B6578]">
+                  {timeLabel}
+                </span>
+              ) : null}
+            </span>
+            <span
+              className={
+                isPrimary
+                  ? "mt-0.5 block truncate text-[13px] leading-snug text-[#B5ADC4]"
+                  : "mt-0.5 block truncate text-[11px] leading-snug text-[#8A8498]"
+              }
+            >
+              {preview}
+            </span>
+          </span>
+        </button>
+        {canDelete ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              removeBot(bot.id);
+            }}
+            className="absolute right-2 top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/10 hover:text-[#F2EDE5] group-hover:inline-flex"
+            aria-label={`删除 ${title}`}
+            title="删除助手"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        ) : null}
+      </li>
+    );
+  }
+
   return (
     <div className="flex h-full min-h-0 w-full max-w-md flex-col sm:mx-auto sm:border-x sm:border-white/5">
       <header
@@ -349,84 +459,36 @@ export function BotListHome({
       >
         {bots.length === 0 ? (
           <p className="px-3 py-8 text-center text-sm text-[#9C95A8]">
-            {query.trim() ? "没有匹配的助手" : "暂无可用助手"}
+            {searching ? "没有匹配的助手" : "暂无可用助手"}
           </p>
         ) : (
-          <ul className="space-y-0.5">
-            {bots.map((bot) => {
-              const Icon = iconFor(bot.id);
-              const title = homeBotTitle(bot.id, user?.gender, prefs.customBots);
-              const meta = previewMap.get(bot.id);
-              const preview =
-                meta?.preview?.trim() ||
-                homeBotSubtitle(bot.id, user?.gender, prefs.customBots) ||
-                bot.subtitle;
-              const timeLabel = meta?.timeLabel;
-              const statusDot =
-                meta?.statusDot ?? (meta?.unread ? ("red" as const) : null);
-              const canDelete = !isFixedHomeBot(bot.id);
+          <div className="space-y-1">
+            {primaryBot ? (
+              <ul className="space-y-0.5" aria-label="主助手">
+                {renderBotRow(primaryBot, "primary")}
+              </ul>
+            ) : null}
 
-              return (
-                <li key={bot.id} className="group relative">
-                  <button
-                    type="button"
-                    onClick={() => onRowClick(bot)}
-                    onContextMenu={(e) => {
-                      if (!canDelete) return;
-                      e.preventDefault();
-                      removeBot(bot.id);
-                    }}
-                    className="flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition hover:bg-white/[0.04] active:bg-white/[0.06]"
-                    aria-label={title}
-                  >
-                    <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/5 text-[#F5C9A8]">
-                      <Icon className="h-5 w-5" aria-hidden />
-                      {statusDot === "red" ? (
-                        <span
-                          className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-[#E85D5D] ring-2 ring-[#0E0B1A]"
-                          aria-label="未读主动消息"
-                        />
-                      ) : statusDot === "yellow" ? (
-                        <span
-                          className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-[#E8C15D] ring-2 ring-[#0E0B1A]"
-                          aria-label="已读待回复"
-                        />
-                      ) : null}
+            {subBots.length > 0 ? (
+              <div className={primaryBot ? "mt-3" : undefined}>
+                {primaryBot && !searching ? (
+                  <div className="mb-1.5 flex items-center gap-2 px-3">
+                    <span className="h-px flex-1 bg-white/[0.06]" aria-hidden />
+                    <span className="shrink-0 text-[11px] font-medium tracking-wide text-[#6B6578]">
+                      更多助手
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-baseline justify-between gap-2">
-                        <span className="truncate text-[15px] font-medium text-[#F2EDE5]">
-                          {title}
-                        </span>
-                        {timeLabel ? (
-                          <span className="shrink-0 text-[11px] text-[#6B6578]">
-                            {timeLabel}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="mt-0.5 block truncate text-[12px] leading-snug text-[#9C95A8]">
-                        {preview}
-                      </span>
-                    </span>
-                  </button>
-                  {canDelete ? (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        removeBot(bot.id);
-                      }}
-                      className="absolute right-2 top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/10 hover:text-[#F2EDE5] group-hover:inline-flex"
-                      aria-label={`删除 ${title}`}
-                      title="删除助手"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+                    <span className="h-px flex-1 bg-white/[0.06]" aria-hidden />
+                  </div>
+                ) : null}
+                <ul
+                  className={`space-y-0.5 ${primaryBot ? "ml-2 border-l border-white/[0.06] pl-2" : ""}`}
+                  aria-label="子助手"
+                >
+                  {subBots.map((bot) => renderBotRow(bot, "sub"))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
         )}
       </nav>
 

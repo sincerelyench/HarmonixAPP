@@ -8,7 +8,7 @@
 
 - Always-on Personal Agent：委托离开后常驻、随时 Steering；事件推进；知识材料只影响方案、不产生授权。
 - General Social：兴趣 / 搭子 / 招聘 / 生意 / 共事 / 恋爱等——**不是**婚恋咨询师。
-- Grok 式 bot 列表；日记优先加深理解，再按需求找人。
+- Grok 式 bot 列表：**婚恋档案**为 primary/hero 行；合拍·推荐人 / 陪伴加日记 / 自定义等为「更多助手」nested sub-bots（缩进 + 左边线）。日记优先加深理解，再按需求找人。
 - 匹配语义：`pending → mutual → heartbeat → closed`；LLM 不打分。
 
 ## Personal Agents 硬边界（摘要）
@@ -52,7 +52,8 @@
 ### 婚恋档案 onboard → 渐进解锁
 
 - 状态：`localStorage spa_archive_onboard_v1`（`projects/spa/src/lib/home-bot-unlock.ts`）
-- 流程：欢迎 → 婚恋档案 chat（温情开场 + 基础信息引导）→ 跳过/理解几轮 → 主页，档案 bot 置顶常驻  
+- 流程：欢迎 → 婚恋档案 chat（温情开场 + 基础信息引导）→ 跳过/理解几轮 → 主页，档案 bot 作 Grok 式主入口（hero），其余为子助手区  
+
 - 解锁：`archive` → `core`（合拍·推荐人）→ `companion`（陪伴加日记）→ `full`；合拍可带红/黄点（既有 bot-status）  
 - 人设：personal 社交 agent；恋爱是找人场景之一，**不是**婚恋咨询师  
 

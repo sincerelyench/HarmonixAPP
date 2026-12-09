@@ -1,7 +1,8 @@
 /**
  * ha2 web 主界面 bot 列表（Grok 式）。
- * 固定不可删：合拍、心动、完善档案、陪伴加日记。
+ * 固定不可删：婚恋档案（permanent primary）、合拍、心动、陪伴加日记。
  * 其余预设（含理想对象 / 婚恋优先级 / 婚恋故事）可删可建；+ 按需求描述新建自定义助手。
+ * Gradual reveal via home-bot-unlock after register → archive onboard.
  */
 
 import {
@@ -12,6 +13,14 @@ import {
   type VisibleAiBotsOpts,
   visibleAiBots,
 } from "@/lib/ai-tab";
+import {
+  ARCHIVE_BOT_SUBTITLE,
+  ARCHIVE_BOT_TITLE,
+  ha2BotAllowedAtTier,
+  resolveRevealTier,
+  type ArchiveOnboardState,
+  type RevealTier,
+} from "@/lib/home-bot-unlock";
 
 export type HomeBotKind = "ai" | "route" | "custom";
 
@@ -30,7 +39,7 @@ export type HomeBotDef = {
   visibility: AiBotVisibility | "always" | "heartbeat_hide_match";
   /** Featured / pinned near top of the list */
   pinned?: boolean;
-  /** Exactly 合拍 / 心动 / 完善档案 / 陪伴加日记 — cannot delete */
+  /** Exactly 婚恋档案 / 合拍 / 心动 / 陪伴加日记 — cannot delete */
   fixed?: boolean;
   /** Shown in the + restore list when removed; long-press / trash delete */
   addable?: boolean;
@@ -56,8 +65,18 @@ export type CustomHomeBot = {
 
 export const HOME_ADDED_BOTS_KEY = "ha2_home_added_bots";
 
-/** Core catalog. Only match / crush / archive / companion are fixed. */
+/** Core catalog. Only archive / match / crush / companion are fixed. Archive is primary. */
 export const HOME_BOT_CATALOG: HomeBotDef[] = [
+  {
+    id: "archive",
+    kind: "ai",
+    title: ARCHIVE_BOT_TITLE,
+    subtitle: ARCHIVE_BOT_SUBTITLE,
+    visibility: "always",
+    pinned: true,
+    fixed: true,
+    defaultOn: true,
+  },
   {
     id: "match",
     kind: "route",
@@ -79,16 +98,6 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     fixed: true,
     defaultOn: true,
     href: "/crush",
-  },
-  {
-    id: "archive",
-    kind: "ai",
-    title: "完善档案",
-    subtitle: "建档、画像与持续理解你是谁",
-    visibility: "always",
-    pinned: true,
-    fixed: true,
-    defaultOn: true,
   },
   {
     id: "companion",
@@ -173,7 +182,7 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
   },
 ];
 
-export const FIXED_HOME_BOT_IDS: HomeBotId[] = ["match", "crush", "archive", "companion"];
+export const FIXED_HOME_BOT_IDS: HomeBotId[] = ["archive", "match", "crush", "companion"];
 
 export type VisibleHomeBotsOpts = VisibleAiBotsOpts & {
   /** Active mutual heartbeat → hide 合拍 bot (same rule as old tab). */
@@ -264,13 +273,27 @@ function customToDef(bot: CustomHomeBot): HomeBotDef {
   };
 }
 
-/** Bots currently shown on the home list. */
-export function visibleHomeBots(opts: VisibleHomeBotsOpts): HomeBotDef[] {
+export type VisibleHomeBotsOptsWithReveal = VisibleHomeBotsOpts & {
+  revealTier?: RevealTier;
+  onboard?: ArchiveOnboardState;
+};
+
+/** Bots currently shown on the home list. Archive stays primary (first). */
+export function visibleHomeBots(opts: VisibleHomeBotsOptsWithReveal): HomeBotDef[] {
   const removed = new Set(opts.removedIds ?? []);
   const added = new Set(opts.addedIds ?? []);
+  const tier =
+    opts.revealTier ??
+    (opts.onboard ? resolveRevealTier(opts.onboard) : "full");
 
   const catalog = HOME_BOT_CATALOG.filter((bot) => {
-    if (!passesVisibility(bot, opts)) return false;
+    if (!ha2BotAllowedAtTier(bot.id, tier)) return false;
+    // Gradual unlock may surface 陪伴加日记 before archive_complete.
+    if (bot.id === "companion" && (tier === "companion" || tier === "full")) {
+      /* allowed by reveal tier */
+    } else if (!passesVisibility(bot, opts)) {
+      return false;
+    }
     // Fixed bots ignore removedIds
     if (bot.fixed) return true;
     if (removed.has(bot.id)) return false;
@@ -279,9 +302,19 @@ export function visibleHomeBots(opts: VisibleHomeBotsOpts): HomeBotDef[] {
     return false;
   });
 
-  const customs = (opts.customBots ?? [])
-    .filter((b) => !removed.has(b.id))
-    .map(customToDef);
+  // Permanent primary: 婚恋档案 first.
+  catalog.sort((a, b) => {
+    if (a.id === "archive") return -1;
+    if (b.id === "archive") return 1;
+    return 0;
+  });
+
+  const customs =
+    tier === "full"
+      ? (opts.customBots ?? [])
+          .filter((b) => !removed.has(b.id))
+          .map(customToDef)
+      : [];
 
   return [...catalog, ...customs];
 }

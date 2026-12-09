@@ -89,6 +89,8 @@ type BotListHomeProps = {
   heartbeatActive: boolean;
   prefs: HomeBotPrefs;
   onPrefsChange: (prefs: HomeBotPrefs) => void;
+  /** Gradual unlock after 婚恋档案 onboard (default full for legacy). */
+  revealTier?: import("@/lib/home-bot-unlock").RevealTier;
   previews?: BotListPreview[];
   onSelectAi: (mode: AITabMode) => void;
   onSelectCustom: (bot: CustomHomeBot) => void;
@@ -98,7 +100,7 @@ type BotListHomeProps = {
 /**
  * Grok-style vertical bot list — main ha2 surface after onboarding.
  * Top-left avatar → 档案建设; top-right search + plus (describe → create).
- * Fixed: 合拍 / 心动 / 完善档案 / 陪伴加日记. Everything else deletable.
+ * Fixed: 婚恋档案 / 合拍 / 心动 / 陪伴加日记. Everything else deletable.
  */
 export function BotListHome({
   archiveComplete,
@@ -107,6 +109,7 @@ export function BotListHome({
   heartbeatActive,
   prefs,
   onPrefsChange,
+  revealTier = "full",
   previews = [],
   onSelectAi,
   onSelectCustom,
@@ -133,6 +136,7 @@ export function BotListHome({
     addedIds: prefs.addedIds,
     removedIds: prefs.removedIds,
     customBots: prefs.customBots,
+    revealTier,
   };
 
   const bots = useMemo(() => {
@@ -153,6 +157,7 @@ export function BotListHome({
     prefs.addedIds,
     prefs.removedIds,
     prefs.customBots,
+    revealTier,
     query,
     user?.gender,
   ]);
@@ -449,7 +454,7 @@ export function BotListHome({
               </button>
             </div>
             <p className="mb-3 text-[12px] leading-relaxed text-[#9C95A8]">
-              描述你需要的帮助，会在列表里新建一个可对话的助手。合拍、心动、完善档案、陪伴加日记不可删除。
+              描述你需要的帮助，会在列表里新建一个可对话的助手。婚恋档案、合拍、心动、陪伴加日记不可删除。
             </p>
             <textarea
               value={requirement}

@@ -42,11 +42,20 @@
 
 ## 路由
 
-- `/spa/` — 首次进入显示双屏轨道欢迎（Meet fewer / Two lives；`localStorage spa_welcome_orbit_seen`）；之后 bot 列表 + Focus strip + 红/黄点（首页不展示 PA 营销文案）  
-- `/spa/bot/diary` — 陪伴加日记（riji 结构化问题 → 自由聊；经 `/companion/chat`）  
+- `/spa/` — 首次进入显示双屏轨道欢迎（Meet fewer / Two lives；`localStorage spa_welcome_orbit_seen`）；欢迎后若尚未完成档案 onboard，进入 `/spa/bot/archive?onboard=1`；之后 bot 列表 + Focus strip + 红/黄点（首页不展示 PA 营销文案）  
+- `/spa/bot/archive` — **婚恋档案**（permanent primary）：注册/欢迎后首落点；可随时「先去主页」；理解几轮后自动解锁后续 bot  
+- `/spa/bot/diary` — 陪伴加日记（riji 结构化问题 → 自由聊；经 `/companion/chat`；渐进解锁后出现）  
 - `/spa/profile` — 档案 + Personal Agent 控件面板（无硬约束/工程总结介绍块）  
-- `/spa/match` — 推荐人  
+- `/spa/match` — 推荐人（渐进解锁：档案 onboard 完成后先出现，可带红点）  
 - `/spa/api/hx/*` — 代理 FastAPI  
+
+### 婚恋档案 onboard → 渐进解锁
+
+- 状态：`localStorage spa_archive_onboard_v1`（`projects/spa/src/lib/home-bot-unlock.ts`）
+- 流程：欢迎 → 婚恋档案 chat（温情开场 + 基础信息引导）→ 跳过/理解几轮 → 主页，档案 bot 置顶常驻  
+- 解锁：`archive` → `core`（合拍·推荐人）→ `companion`（陪伴加日记）→ `full`；合拍可带红/黄点（既有 bot-status）  
+- 人设：personal 社交 agent；恋爱是找人场景之一，**不是**婚恋咨询师  
+
 
 ### 欢迎 / 轨道动画
 

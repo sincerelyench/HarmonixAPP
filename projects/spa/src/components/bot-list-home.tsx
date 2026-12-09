@@ -61,6 +61,8 @@ type Props = {
   prefs: SpaBotPrefs;
   onPrefsChange: (prefs: SpaBotPrefs) => void;
   previews?: BotListPreview[];
+  /** Gradual unlock after 婚恋档案 onboard */
+  revealTier?: import("@/lib/home-bot-unlock").RevealTier;
   onSelect: (bot: SpaBotDef) => void;
   onAvatar: () => void;
 };
@@ -69,6 +71,7 @@ export function BotListHome({
   prefs,
   onPrefsChange,
   previews = [],
+  revealTier = "full",
   onSelect,
   onAvatar,
 }: Props) {
@@ -79,7 +82,7 @@ export function BotListHome({
   const [creating, setCreating] = useState(false);
 
   const bots = useMemo(() => {
-    const list = visibleSpaBots(prefs);
+    const list = visibleSpaBots(prefs, { revealTier });
     const q = query.trim().toLowerCase();
     if (!q) return list;
     return list.filter((bot) => {
@@ -87,7 +90,7 @@ export function BotListHome({
       const s = botSubtitle(bot.id, prefs).toLowerCase();
       return t.includes(q) || s.includes(q) || (bot.requirement || "").toLowerCase().includes(q);
     });
-  }, [prefs, query]);
+  }, [prefs, query, revealTier]);
 
   const restorable = restorableSpaBots(prefs);
   const previewMap = useMemo(() => {

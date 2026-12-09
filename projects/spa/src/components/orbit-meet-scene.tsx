@@ -11,7 +11,9 @@ export type OrbitProgress = {
   s: number;
   /** Ready for primary CTA on meet mode */
   ready: boolean;
+  /** Primary reveal line (may be zh early, en at end — matches demo) */
   titleEn: string;
+  /** Secondary line under the title */
   titleZh: string;
 };
 
@@ -46,7 +48,10 @@ function personPaths() {
   );
 }
 
-function titlesFor(t: number, full: boolean): Pick<OrbitProgress, "titleEn" | "titleZh" | "ready"> {
+function titlesFor(
+  t: number,
+  full: boolean,
+): Pick<OrbitProgress, "titleEn" | "titleZh" | "ready"> {
   if (!full) {
     return {
       titleEn: "Meet fewer. Meet better.",
@@ -63,14 +68,14 @@ function titlesFor(t: number, full: boolean): Pick<OrbitProgress, "titleEn" | "t
   }
   if (t >= 3) {
     return {
-      titleEn: "Closer, still yourselves.",
-      titleZh: "慢慢靠近，保持独立。",
+      titleEn: "慢慢靠近，保持独立。",
+      titleZh: "两个独立的人，正在慢慢靠近。",
       ready: false,
     };
   }
   return {
-    titleEn: "Each on their own orbit.",
-    titleZh: "每个人，都有自己的轨道。",
+    titleEn: "每个人，都有自己的轨道。",
+    titleZh: "两个独立的人，正在慢慢靠近。",
     ready: false,
   };
 }
@@ -94,12 +99,12 @@ export function OrbitMeetScene({
     const svg = svgRef.current;
     if (!svg) return;
 
-    const orbitA = svg.querySelector<SVGPathElement>("#orbitA");
-    const orbitB = svg.querySelector<SVGPathElement>("#orbitB");
-    const pA = svg.querySelector<SVGGElement>("#pA");
-    const pB = svg.querySelector<SVGGElement>("#pB");
-    const armR = svg.querySelector<SVGPathElement>("#pA .armR");
-    const armL = svg.querySelector<SVGPathElement>("#pB .armL");
+    const orbitA = svg.querySelector<SVGPathElement>(`#orbitA-${uid}`);
+    const orbitB = svg.querySelector<SVGPathElement>(`#orbitB-${uid}`);
+    const pA = svg.querySelector<SVGGElement>(`#pA-${uid}`);
+    const pB = svg.querySelector<SVGGElement>(`#pB-${uid}`);
+    const armR = svg.querySelector<SVGPathElement>(`#pA-${uid} .armR`);
+    const armL = svg.querySelector<SVGPathElement>(`#pB-${uid} .armL`);
     if (!orbitA || !orbitB || !pA || !pB || !armR || !armL) return;
 
     let raf = 0;
@@ -152,16 +157,18 @@ export function OrbitMeetScene({
 
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [mode]);
+  }, [mode, uid]);
 
   const glowId = `glow-${uid}`;
 
   return (
-    <div className={`orbit-scene relative grid place-items-center ${className}`}>
+    <div
+      className={`orbit-scene relative grid place-items-center ${className}`}
+    >
       <svg
         ref={svgRef}
         viewBox="0 0 600 390"
-        className="h-auto w-full overflow-visible"
+        className="h-auto w-full max-w-[600px] overflow-visible"
         aria-label="两个独立的人与逐渐相遇的轨道"
       >
         <defs>
@@ -171,26 +178,47 @@ export function OrbitMeetScene({
           </radialGradient>
         </defs>
         <ellipse cx="300" cy="210" rx="270" ry="175" fill={`url(#${glowId})`} />
-        <path id="orbitA" className="orbit-path" fill="none" stroke="#b5a4f850" strokeWidth="1" />
         <path
-          id="orbitB"
+          id={`orbitA-${uid}`}
+          className="orbit-path"
+          fill="none"
+          stroke="#b5a4f850"
+          strokeWidth="1"
+        />
+        <path
+          id={`orbitB-${uid}`}
           className="orbit-path"
           fill="none"
           stroke="#8cbfff"
           strokeWidth="1"
           opacity="0.55"
         />
-        <g id="pA" fill="#b5a4f8" stroke="#b5a4f8" strokeLinecap="round">
+        <g
+          id={`pA-${uid}`}
+          fill="#b5a4f8"
+          stroke="#b5a4f8"
+          strokeLinecap="round"
+        >
           {personPaths()}
         </g>
-        <g id="pB" fill="#8cbfff" stroke="#8cbfff" strokeLinecap="round">
+        <g
+          id={`pB-${uid}`}
+          fill="#8cbfff"
+          stroke="#8cbfff"
+          strokeLinecap="round"
+        >
           {personPaths()}
         </g>
         <circle cx="460" cy="70" r="3" fill="#dfc5ff" />
-        <path d="M110 100v12m-6-6h12" stroke="#8cbfff" fill="none" strokeWidth="1.5" />
+        <path
+          d="M110 100v12m-6-6h12"
+          stroke="#8cbfff"
+          fill="none"
+          strokeWidth="1.5"
+        />
       </svg>
       {caption ? (
-        <span className="pointer-events-none absolute bottom-1 text-[11px] tracking-[0.28em] text-[#a5adc2]">
+        <span className="pointer-events-none absolute bottom-2.5 text-[13px] tracking-[3px] text-[#a5adc2] max-md:hidden">
           TWO LIVES. ONE ORBIT.
         </span>
       ) : null}

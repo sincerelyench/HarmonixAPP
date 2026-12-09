@@ -1101,7 +1101,7 @@ export default function AITabPage() {
             onSelectRoute={(href) => router.push(href)}
           />
         ) : (
-        <div className="relative mx-auto flex min-w-0 w-full max-w-md flex-1 flex-col">
+        <div className="relative mx-auto flex min-w-0 w-full max-w-md flex-1 flex-col overflow-x-hidden">
       <header
         className="relative z-10 flex shrink-0 items-center justify-between gap-3 px-4 pb-3"
         style={{ paddingTop: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))" }}
@@ -1563,12 +1563,11 @@ export default function AITabPage() {
           </div>
 
           <div
-            className="relative z-10 shrink-0 px-5 pt-3"
+            className="relative z-10 w-full min-w-0 max-w-full shrink-0 overflow-x-hidden px-4 pt-3 sm:px-5"
             style={{
+              // Shrink safe-bottom smoothly with keyboardInset (avoids footer jump/flash).
               paddingBottom:
-                viewport.keyboardInset > 0
-                  ? "0.75rem"
-                  : "calc(1rem + var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)))",
+                "calc(0.75rem + max(0px, var(--ha2-safe-bottom, 0px) - var(--ha2-keyboard-inset, 0px)))",
             }}
           >
             {aiMode === "companion" && diaryPhase === "structured" ? (
@@ -1594,7 +1593,7 @@ export default function AITabPage() {
                     </button>
                   </div>
                 ) : null}
-                <div className="flex items-end gap-2">
+                <div className="flex w-full min-w-0 max-w-full items-end gap-2">
                   <input
                     type="text"
                     value={draft}
@@ -1620,6 +1619,9 @@ export default function AITabPage() {
                     aria-label="输入消息"
                     className="h-10 min-w-0 flex-1 rounded-full bg-white/[0.06] px-4 text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8] focus:ring-1 focus:ring-[#F5C9A8]/50"
                     onChange={(e) => setDraft(e.target.value.slice(0, 500))}
+                    onFocus={() => {
+                      if (typeof window !== "undefined") window.scrollTo(0, 0);
+                    }}
                     onKeyDown={(e) => {
                       if (e.nativeEvent.isComposing) return;
                       if (e.key === "Enter") {

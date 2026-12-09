@@ -231,7 +231,7 @@ export default function BotChatPage() {
 
   return (
     <main style={visualViewportShellStyle(viewport)}>
-      <div className="mx-auto flex h-full w-full max-w-lg flex-col">
+      <div className="mx-auto flex h-full w-full min-w-0 max-w-lg flex-col overflow-x-hidden">
         <header
           className="flex shrink-0 items-center gap-2 border-b border-[var(--border)] px-2 pb-2"
           style={{ paddingTop: "calc(0.5rem + env(safe-area-inset-top))" }}
@@ -321,8 +321,10 @@ export default function BotChatPage() {
           />
         ) : (
           <div
-            className="shrink-0 border-t border-[var(--border)] bg-black/25 px-3 pt-2"
-            style={{ paddingBottom: "calc(0.5rem + env(safe-area-inset-bottom))" }}
+            className="w-full min-w-0 max-w-full shrink-0 overflow-x-hidden border-t border-[var(--border)] bg-black/25 px-3 pt-2"
+            style={{
+              paddingBottom: `calc(0.5rem + max(0px, env(safe-area-inset-bottom, 0px) - ${viewport.keyboardInset}px))`,
+            }}
           >
             {isDiary ? (
               <div className="mb-2 flex items-center justify-between">
@@ -339,12 +341,15 @@ export default function BotChatPage() {
                 </button>
               </div>
             ) : null}
-            <div className="flex items-end gap-2">
+            <div className="flex w-full min-w-0 max-w-full items-end gap-2">
               <textarea
-                className="h-12 max-h-28 flex-1 resize-none rounded-xl border border-[var(--border)] bg-black/30 px-3 py-2.5 text-sm outline-none focus:border-[var(--ring)]"
+                className="h-12 max-h-28 min-w-0 flex-1 resize-none rounded-xl border border-[var(--border)] bg-black/30 px-3 py-2.5 text-sm outline-none focus:border-[var(--ring)]"
                 placeholder={isDiary ? "继续聊聊今天…" : "说点什么…"}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
+                onFocus={() => {
+                  if (typeof window !== "undefined") window.scrollTo(0, 0);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
@@ -357,7 +362,7 @@ export default function BotChatPage() {
                 type="button"
                 disabled={busy || !input.trim()}
                 onClick={() => void sendText(input)}
-                className="rounded-xl bg-[var(--accent)] p-3 text-[var(--accent-foreground)] disabled:opacity-45"
+                className="shrink-0 rounded-xl bg-[var(--accent)] p-3 text-[var(--accent-foreground)] disabled:opacity-45"
                 aria-label="发送"
               >
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}

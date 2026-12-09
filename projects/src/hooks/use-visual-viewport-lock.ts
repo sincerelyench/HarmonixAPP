@@ -5,7 +5,10 @@ import { useEffect, useState, type CSSProperties } from "react";
 export type VisualViewportLock = {
   /** Layout fallback until measured. */
   height: number | null;
+  /** Visual viewport width — prefer over `100%` so keyboard / pinch cannot clip the right edge. */
+  width: number | null;
   offsetTop: number;
+  offsetLeft: number;
   /** Pixels the software keyboard (or browser chrome) has inset the visual viewport. */
   keyboardInset: number;
   safeTop: number;
@@ -41,7 +44,9 @@ function readSafeInsets(): { safeTop: number; safeBottom: number } {
 export function useVisualViewportLock(): VisualViewportLock {
   const [frame, setFrame] = useState<VisualViewportLock>({
     height: null,
+    width: null,
     offsetTop: 0,
+    offsetLeft: 0,
     keyboardInset: 0,
     safeTop: 0,
     safeBottom: 0,
@@ -53,7 +58,9 @@ export function useVisualViewportLock(): VisualViewportLock {
     if (!vv) {
       setFrame({
         height: window.innerHeight,
+        width: window.innerWidth,
         offsetTop: 0,
+        offsetLeft: 0,
         keyboardInset: 0,
         ...insets,
       });
@@ -61,10 +68,16 @@ export function useVisualViewportLock(): VisualViewportLock {
     }
 
     const update = () => {
+      // Focus/IME can scroll the document; reset so the fixed shell does not flash.
+      if (window.scrollX !== 0 || window.scrollY !== 0) {
+        window.scrollTo(0, 0);
+      }
       const keyboardInset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
       setFrame({
         height: vv.height,
+        width: vv.width,
         offsetTop: vv.offsetTop,
+        offsetLeft: vv.offsetLeft,
         keyboardInset,
         ...readSafeInsets(),
       });
@@ -87,16 +100,25 @@ export function useVisualViewportLock(): VisualViewportLock {
 export function visualViewportShellStyle(
   frame: VisualViewportLock,
 ): CSSProperties {
-  if (frame.height == null) {
-    return { height: "100dvh", maxHeight: "100dvh" };
+  if (frame.height == null || frame.width == null) {
+    return {
+      height: "100dvh",
+      maxHeight: "100dvh",
+      width: "100%",
+      maxWidth: "100%",
+      overflow: "hidden",
+      boxSizing: "border-box",
+    };
   }
   return {
     position: "fixed",
     top: frame.offsetTop,
-    left: 0,
-    right: 0,
-    width: "100%",
+    left: frame.offsetLeft,
+    width: `${frame.width}px`,
+    maxWidth: `${frame.width}px`,
     height: `${frame.height}px`,
     maxHeight: `${frame.height}px`,
+    overflow: "hidden",
+    boxSizing: "border-box",
   };
 }

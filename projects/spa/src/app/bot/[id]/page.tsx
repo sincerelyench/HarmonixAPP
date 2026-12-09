@@ -24,7 +24,14 @@ import {
   streamCompanionChat,
   type ChatMessage,
 } from "@/lib/harmonix-api";
-import { markBotReplied, markBotSeen } from "@/lib/bot-status";
+import { ensureDemoMatchInterest, markBotReplied, markBotSeen } from "@/lib/bot-status";
+import {
+  completeArchiveOnboard,
+  markHomeArrived,
+  recordArchiveUserTurn,
+  shouldForceArchiveOnboard,
+  readArchiveOnboardState,
+} from "@/lib/home-bot-unlock";
 import {
   enrichAgentBrief,
   readPersonalAgentState,
@@ -47,10 +54,12 @@ export default function BotChatPage() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   /** diary: structured riji questions first, then free chat */
   const [diaryPhase, setDiaryPhase] = useState<"structured" | "free">("structured");
+  const [archiveOnboardGate, setArchiveOnboardGate] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const seededRef = useRef(false);
   const sessionIdRef = useRef<string | null>(null);
   const isDiary = id === "diary";
+  const isArchive = id === "archive";
 
   useEffect(() => {
     sessionIdRef.current = sessionId;
@@ -71,10 +80,18 @@ export default function BotChatPage() {
     }
     setSessionId(storedSession);
 
+    const paramsQs =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search)
+        : null;
+    const wantOnboard =
+      id === "archive" &&
+      (paramsQs?.get("onboard") === "1" ||
+        shouldForceArchiveOnboard(readArchiveOnboardState()));
+    setArchiveOnboardGate(Boolean(wantOnboard));
+
     const wantSeed =
-      typeof window !== "undefined" &&
-      new URLSearchParams(window.location.search).get("seed") === "1" &&
-      isCustomBotId(id);
+      paramsQs?.get("seed") === "1" && isCustomBotId(id);
     const req = wantSeed
       ? p.customBots.find((b) => b.id === id)?.requirement?.trim()
       : "";
@@ -90,11 +107,25 @@ export default function BotChatPage() {
       return;
     }
 
+    if (wantOnboard && paramsQs?.get("onboard") === "1") {
+      router.replace(`/bot/${id}`);
+    }
+
     setDiaryPhase("structured");
     const opening = botOpening(id, p);
     setMessages([{ role: "assistant", content: opening }]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  function goHomeAfterArchiveOnboard() {
+    completeArchiveOnboard({
+      archiveUserTurns: readArchiveOnboardState().archiveUserTurns,
+    });
+    markHomeArrived();
+    setArchiveOnboardGate(false);
+    void ensureDemoMatchInterest();
+    router.push("/");
+  }
 
   useEffect(() => {
     const el = listRef.current;
@@ -191,6 +222,10 @@ export default function BotChatPage() {
     if (!trimmed || busy) return;
     setInput("");
     void markBotReplied(id);
+    if (isArchive) {
+      const next = recordArchiveUserTurn();
+      if (next.done) setArchiveOnboardGate(false);
+    }
     await runTurn(trimmed, readSpaBotPrefs(), sessionIdRef.current);
   }
 
@@ -204,23 +239,41 @@ export default function BotChatPage() {
           <button
             type="button"
             className="rounded-full p-2 hover:bg-white/10"
-            onClick={() => router.push("/")}
+            onClick={() => {
+              if (isArchive && (archiveOnboardGate || shouldForceArchiveOnboard(readArchiveOnboardState()))) {
+                goHomeAfterArchiveOnboard();
+                return;
+              }
+              router.push("/");
+            }}
             aria-label="返回"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <h1 className="truncate font-medium">{botTitle(id, prefs)}</h1>
             <p className="truncate text-xs text-[var(--muted-foreground)]">
               {isDiary
                 ? diaryPhase === "structured"
                   ? "记录一天 · 结构化问题"
                   : "记录一天 · 自由聊"
-                : isCustomBotId(id)
-                  ? "自定义助手 · personal 社交 agent"
-                  : "合拍 AI · personal 社交 agent"}
+                : isArchive
+                  ? "合拍 AI · 婚恋档案（找人场景之一）"
+                  : isCustomBotId(id)
+                    ? "自定义助手 · personal 社交 agent"
+                    : "合拍 AI · personal 社交 agent"}
             </p>
           </div>
+          {(archiveOnboardGate ||
+            (isArchive && shouldForceArchiveOnboard(readArchiveOnboardState()))) && (
+            <button
+              type="button"
+              className="shrink-0 rounded-full border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--accent)]"
+              onClick={goHomeAfterArchiveOnboard}
+            >
+              先去主页
+            </button>
+          )}
         </header>
 
         <div

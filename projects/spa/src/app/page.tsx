@@ -23,6 +23,17 @@ import {
   type SpaBotPrefs,
 } from "@/lib/home-bots";
 import {
+  COMPANION_REVEAL_MS,
+  FULL_REVEAL_MS,
+  markHomeArrived,
+  migrateArchiveOnboardIfNeeded,
+  readArchiveOnboardState,
+  resolveRevealTier,
+  shouldForceArchiveOnboard,
+  type ArchiveOnboardState,
+  type RevealTier,
+} from "@/lib/home-bot-unlock";
+import {
   ensureDemoMatchInterest,
   fetchBotStatus,
   getLocalBotPreview,
@@ -30,7 +41,7 @@ import {
   statusMapFromRows,
   type BotStatusRow,
 } from "@/lib/bot-status";
-import { readDiaryEntries } from "@/lib/harmonix-api";
+import { readDiaryEntries, readToken } from "@/lib/harmonix-api";
 import {
   emptyPersonalAgentState,
   markNudgeShown,
@@ -83,12 +94,19 @@ export default function HomePage() {
   const [previews, setPreviews] = useState<BotListPreview[]>([]);
   const [ready, setReady] = useState(false);
   const [showWelcome, setShowWelcome] = useState<boolean | null>(null);
+  const [onboard, setOnboard] = useState<ArchiveOnboardState | null>(null);
+  const [revealTier, setRevealTier] = useState<RevealTier>("full");
 
   useEffect(() => {
     setPrefs(readSpaBotPrefs());
     const state = readPersonalAgentState();
     setPa(state);
     setShowWelcome(!readSpaWelcomeSeen());
+
+    // JWT / demo login counts as durable enough to skip first-land trap.
+    const migrated = migrateArchiveOnboardIfNeeded(Boolean(readToken()));
+    setOnboard(migrated);
+    setRevealTier(resolveRevealTier(migrated));
     setReady(true);
 
     void (async () => {
@@ -119,6 +137,35 @@ export default function HomePage() {
     return () => document.removeEventListener("visibilitychange", onVis);
   }, []);
 
+  // After welcome: force 婚恋档案 before full bot list.
+  useEffect(() => {
+    if (!ready || showWelcome || showWelcome === null || !onboard) return;
+    if (shouldForceArchiveOnboard(onboard)) {
+      router.replace("/bot/archive?onboard=1");
+      return;
+    }
+    const arrived = markHomeArrived();
+    setOnboard(arrived);
+    setRevealTier(resolveRevealTier(arrived));
+  }, [ready, showWelcome, onboard, router]);
+
+  useEffect(() => {
+    if (!onboard?.done || showWelcome) return;
+    const refresh = () => {
+      const latest = readArchiveOnboardState();
+      setOnboard(latest);
+      setRevealTier(resolveRevealTier(latest));
+    };
+    const id = window.setInterval(refresh, 5_000);
+    const t1 = window.setTimeout(refresh, COMPANION_REVEAL_MS + 50);
+    const t2 = window.setTimeout(refresh, FULL_REVEAL_MS + 50);
+    return () => {
+      window.clearInterval(id);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [onboard?.done, showWelcome]);
+
   function onSelect(bot: SpaBotDef) {
     if (bot.href) {
       router.push(bot.href);
@@ -146,6 +193,17 @@ export default function HomePage() {
       <main style={visualViewportShellStyle(viewport)}>
         <div className="mx-auto h-full w-full max-w-lg">
           <WelcomeOrbitFlow onComplete={() => setShowWelcome(false)} />
+        </div>
+      </main>
+    );
+  }
+
+  // While redirecting to archive onboard, keep a quiet shell.
+  if (onboard && shouldForceArchiveOnboard(onboard)) {
+    return (
+      <main style={visualViewportShellStyle(viewport)}>
+        <div className="flex h-full items-center justify-center text-sm text-[var(--muted-foreground)]">
+          正在进入婚恋档案…
         </div>
       </main>
     );
@@ -184,6 +242,7 @@ export default function HomePage() {
               prefs={prefs}
               onPrefsChange={setPrefs}
               previews={previews}
+              revealTier={revealTier}
               onSelect={onSelect}
               onAvatar={() => router.push("/profile")}
             />

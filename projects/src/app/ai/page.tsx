@@ -11,6 +11,21 @@ import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
 import { createReplySpeaker, stopAllPlayback } from "@/lib/browser-tts";
 import { speakerForUserGender } from "@/lib/tts-speaker";
+import { hasCompletedOnboarding } from "@/lib/onboarding-status";
+import {
+  COMPANION_REVEAL_MS,
+  FULL_REVEAL_MS,
+  completeArchiveOnboard,
+  emptyArchiveOnboardState,
+  markHomeArrived,
+  migrateArchiveOnboardIfNeeded,
+  readArchiveOnboardState,
+  recordArchiveUserTurn,
+  resolveRevealTier,
+  shouldForceArchiveOnboard,
+  type ArchiveOnboardState,
+  type RevealTier,
+} from "@/lib/home-bot-unlock";
 import {
   AI_TAB_MODES,
   HA2_IDEAL_GF_STORAGE_KEY,
@@ -166,6 +181,12 @@ export default function AITabPage() {
   const [heartbeatActive, setHeartbeatActive] = useState(false);
   const [botStatusRows, setBotStatusRows] = useState<BotStatusRow[]>([]);
   const [botPrefs, setBotPrefs] = useState<HomeBotPrefs>(() => emptyHomeBotPrefs());
+  const [onboardState, setOnboardState] = useState<ArchiveOnboardState>(() =>
+    emptyArchiveOnboardState(),
+  );
+  const [revealTier, setRevealTier] = useState<RevealTier>("full");
+  const [archiveOnboardGate, setArchiveOnboardGate] = useState(false);
+  const archiveOnboardBootedRef = useRef(false);
   const botPrefsRef = useRef(botPrefs);
   const prefsSyncedRef = useRef(false);
   const voiceBubbleIndexRef = useRef(-1);
@@ -387,6 +408,74 @@ export default function AITabPage() {
     setDidDefault(true);
     // 不默认开麦：仅用户点麦克风才开始聆听。
   }, [user, archiveComplete, didDefault, historyReady]);
+
+  // Register / first visit → 婚恋档案 chat; then gradual bot reveal on home.
+  useEffect(() => {
+    if (!user || !historyReady || !didDefault) return;
+    if (archiveOnboardBootedRef.current) return;
+    archiveOnboardBootedRef.current = true;
+
+    const durable = hasCompletedOnboarding(user);
+    const state = migrateArchiveOnboardIfNeeded(durable);
+    setOnboardState(state);
+    setRevealTier(resolveRevealTier(state));
+
+    const wantOnboard =
+      (typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("onboard") === "archive") ||
+      shouldForceArchiveOnboard(state);
+
+    if (wantOnboard && shouldForceArchiveOnboard(state)) {
+      setAiMode("archive");
+      setChatActive(true);
+      setArchiveOnboardGate(true);
+      void markBotSeen("archive").then((rows) => setBotStatusRows(rows));
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has("onboard")) {
+          url.searchParams.delete("onboard");
+          window.history.replaceState({}, "", url.pathname + url.search);
+        }
+      }
+      return;
+    }
+
+    const arrived = markHomeArrived();
+    setOnboardState(arrived);
+    setRevealTier(resolveRevealTier(arrived));
+  }, [user, historyReady, didDefault]);
+
+  // Tick reveal tier while on list (合拍 → 陪伴 → full).
+  useEffect(() => {
+    if (!onboardState.done || chatActive) return;
+    const refresh = () => {
+      const latest = readArchiveOnboardState();
+      setOnboardState(latest);
+      setRevealTier(resolveRevealTier(latest));
+    };
+    refresh();
+    const id = window.setInterval(refresh, 5_000);
+    const t1 = window.setTimeout(refresh, COMPANION_REVEAL_MS + 50);
+    const t2 = window.setTimeout(refresh, FULL_REVEAL_MS + 50);
+    return () => {
+      window.clearInterval(id);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [onboardState.done, chatActive]);
+
+  const finishArchiveOnboardToHome = useCallback(() => {
+    const next = completeArchiveOnboard({
+      archiveUserTurns: readArchiveOnboardState().archiveUserTurns,
+    });
+    const arrived = markHomeArrived();
+    const merged = { ...next, homeAt: arrived.homeAt ?? next.homeAt };
+    setOnboardState(merged);
+    setRevealTier(resolveRevealTier(merged));
+    setArchiveOnboardGate(false);
+    setChatActive(false);
+    void ensureDemoMatchInterest().then((rows) => setBotStatusRows(rows));
+  }, []);
 
   useEffect(() => {
     if (!historyReady) return;
@@ -685,6 +774,13 @@ export default function AITabPage() {
       messagesByModeRef.current = { ...messagesByModeRef.current, [mode]: history };
       setMessagesByMode((prev) => ({ ...prev, [mode]: history }));
       noteCoverage(history, mode);
+      if (mode === "archive") {
+        const nextOnboard = recordArchiveUserTurn();
+        setOnboardState(nextOnboard);
+        setRevealTier(resolveRevealTier(nextOnboard));
+        // After some understanding, drop the forced-gate chrome but stay in chat until they leave.
+        if (nextOnboard.done) setArchiveOnboardGate(false);
+      }
 
       if (
         mode === "ideal_girlfriend" &&
@@ -941,7 +1037,7 @@ export default function AITabPage() {
       ? PLAN_PAGE_TITLE
       : isHomeAiBot(aiMode as AITabMode)
         ? aiBotSubtitle(aiMode as AITabMode, user.gender) ||
-          (aiMode === "archive" ? "围绕六个方面慢慢了解你" : "专属助手")
+          (aiMode === "archive" ? "先认识你 · 找人场景之一" : "专属助手")
         : homeBotSubtitle(aiMode as HomeBotId, user.gender, botPrefs.customBots) ||
           "自定义助手";
 
@@ -998,6 +1094,7 @@ export default function AITabPage() {
             heartbeatActive={heartbeatActive}
             prefs={botPrefs}
             onPrefsChange={setBotPrefs}
+            revealTier={revealTier}
             previews={listPreviews}
             onSelectAi={(mode) => switchMode(mode)}
             onSelectCustom={(bot) => openCustomBot(bot)}
@@ -1014,7 +1111,14 @@ export default function AITabPage() {
             type="button"
             onClick={() => {
               interruptAssistant();
+              if (archiveOnboardGate || shouldForceArchiveOnboard(readArchiveOnboardState())) {
+                finishArchiveOnboardToHome();
+                return;
+              }
               setChatActive(false);
+              const arrived = markHomeArrived();
+              setOnboardState(arrived);
+              setRevealTier(resolveRevealTier(arrived));
             }}
             className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#F5C9A8] hover:bg-white/5"
             aria-label="返回助手列表"
@@ -1029,6 +1133,18 @@ export default function AITabPage() {
             <p className="truncate text-[11px] text-[#9C95A8]">{headerSub}</p>
           </div>
         </div>
+        {(archiveOnboardGate || (aiMode === "archive" && shouldForceArchiveOnboard(onboardState))) && (
+          <button
+            type="button"
+            onClick={() => {
+              interruptAssistant();
+              finishArchiveOnboardToHome();
+            }}
+            className="shrink-0 rounded-full border border-white/15 px-3 py-1.5 text-[11px] text-[#F5C9A8] hover:bg-white/5"
+          >
+            先去主页
+          </button>
+        )}
       </header>
 
       {aiMode === "archive" && (

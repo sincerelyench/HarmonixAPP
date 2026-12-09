@@ -1,13 +1,22 @@
 /**
  * 合拍 AI home bot catalog (Grok-style list).
- * Fixed: 合拍/推荐人 · 陪伴加日记 · 完善档案
- * Rest: creatable / deletable.
+ * Fixed primary: 婚恋档案；另固定 合拍/推荐人 · 陪伴加日记。
+ * Rest: creatable / deletable. Gradual reveal via home-bot-unlock.
  */
 
 import {
   DIARY_COMPANION_AGENT_BRIEF,
   DIARY_COMPANION_OPENING,
 } from "@/lib/diary-format";
+import {
+  ARCHIVE_BOT_SUBTITLE,
+  ARCHIVE_BOT_TITLE,
+  archiveWelcomeOpening,
+  resolveRevealTier,
+  spaBotAllowedAtTier,
+  type RevealTier,
+  type ArchiveOnboardState,
+} from "@/lib/home-bot-unlock";
 
 export type SpaBotKind = "ai" | "route" | "custom";
 
@@ -51,10 +60,10 @@ export const SPA_HOME_BOTS_KEY = "someone_home_bots";
 
 export const SPA_BOT_CATALOG: SpaBotDef[] = [
   {
-    id: "diary",
+    id: "archive",
     kind: "ai",
-    title: "陪伴加日记",
-    subtitle: "记录一天：先结构化问题，再自由聊——目的就是让我理解你",
+    title: ARCHIVE_BOT_TITLE,
+    subtitle: ARCHIVE_BOT_SUBTITLE,
     fixed: true,
     pinned: true,
     defaultOn: true,
@@ -70,10 +79,10 @@ export const SPA_BOT_CATALOG: SpaBotDef[] = [
     href: "/match",
   },
   {
-    id: "archive",
+    id: "diary",
     kind: "ai",
-    title: "完善档案",
-    subtitle: "把你是谁、需要什么说清楚",
+    title: "陪伴加日记",
+    subtitle: "记录一天：先结构化问题，再自由聊——目的就是让我理解你",
     fixed: true,
     pinned: true,
     defaultOn: true,
@@ -199,7 +208,7 @@ export function botAgentContext(
   const briefs: Record<SpaFixedBotId | SpaPresetBotId, string> = {
     diary: DIARY_COMPANION_AGENT_BRIEF,
     archive:
-      "帮助用户把「你是谁 / 需要什么」说清楚，完善个人与需求档案。通用社交场景（兴趣、搭子、招聘、生意、共事等），不默认婚恋-only 或婚恋咨询师；不要打匹配分或改关系状态。",
+      "你是合拍 AI 的「婚恋档案」助手（permanent primary）。帮助用户把「你是谁 / 想找怎样的人」说清楚；恋爱是找人场景之一，不要扮演婚恋咨询师。可温和引导昵称、年龄、近况与期待；不要打匹配分或改关系状态。",
     recommend:
       "用户想找合适的人。基于已有理解澄清需求后，引导其使用合拍·推荐人能力。不要自己伪造候选人名单或打匹配分。",
     needs:
@@ -215,8 +224,7 @@ export function botAgentContext(
 
 export const BOT_OPENINGS: Record<SpaFixedBotId | SpaPresetBotId, string> = {
   diary: DIARY_COMPANION_OPENING,
-  archive:
-    "我们来完善档案：你是谁、平时怎样生活、最近真正需要什么人（兴趣、搭子、招聘、生意等）。不急着匹配，先把理解做扎实。",
+  archive: archiveWelcomeOpening(),
   recommend:
     "当你愿意让我推荐人时，我会基于已有理解与明确需求，走合拍语义（pending→mutual→heartbeat→closed）。评分与状态不由我决定。",
   needs: "说说你当下的压力或缺口——需要谁帮一把、想找怎样的人一起做事。",
@@ -224,23 +232,39 @@ export const BOT_OPENINGS: Record<SpaFixedBotId | SpaPresetBotId, string> = {
   todo: "今天做了什么、还想做什么？我们可以一起理清下一步。",
 };
 
-export function visibleSpaBots(prefs: SpaBotPrefs): SpaBotDef[] {
+export function visibleSpaBots(
+  prefs: SpaBotPrefs,
+  opts?: { revealTier?: RevealTier; onboard?: ArchiveOnboardState },
+): SpaBotDef[] {
+  const tier =
+    opts?.revealTier ??
+    (opts?.onboard ? resolveRevealTier(opts.onboard) : "full");
   const removed = new Set(prefs.removedIds);
   const added = new Set(prefs.addedIds);
   const catalog = SPA_BOT_CATALOG.filter((bot) => {
+    if (!spaBotAllowedAtTier(bot.id, tier)) return false;
     if (bot.fixed || bot.defaultOn) return !removed.has(bot.id);
     return added.has(bot.id) && !removed.has(bot.id);
   });
-  const customs: SpaBotDef[] = prefs.customBots.map((c) => ({
-    id: c.id,
-    kind: "custom" as const,
-    title: c.title,
-    subtitle: c.subtitle,
-    requirement: c.requirement,
-    systemPrompt: c.systemPrompt,
-    opening: c.opening,
-    addable: true,
-  }));
+  const customs: SpaBotDef[] =
+    tier === "full"
+      ? prefs.customBots.map((c) => ({
+          id: c.id,
+          kind: "custom" as const,
+          title: c.title,
+          subtitle: c.subtitle,
+          requirement: c.requirement,
+          systemPrompt: c.systemPrompt,
+          opening: c.opening,
+          addable: true,
+        }))
+      : [];
+  // Archive is always primary (first).
+  catalog.sort((a, b) => {
+    if (a.id === "archive") return -1;
+    if (b.id === "archive") return 1;
+    return 0;
+  });
   return [...catalog, ...customs];
 }
 

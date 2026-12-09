@@ -12,6 +12,14 @@ export function hasCompletedOnboarding(user: AppUser | null | undefined): boolea
   return Object.keys(user.profile).length > 0;
 }
 
-export function getPostLoginRoute(user: AppUser | null | undefined): "/" | "/ai" {
-  return hasCompletedOnboarding(user) ? "/ai" : "/";
+/**
+ * After login/register: go to Grok bot home.
+ * New users land on 婚恋档案 chat via `/ai?onboard=archive` (see home-bot-unlock).
+ * Legacy `/` OnboardingFlow remains available for ?redo=1.
+ */
+export function getPostLoginRoute(
+  user: AppUser | null | undefined,
+): "/" | "/ai" | "/ai?onboard=archive" {
+  if (hasCompletedOnboarding(user)) return "/ai";
+  return "/ai?onboard=archive";
 }

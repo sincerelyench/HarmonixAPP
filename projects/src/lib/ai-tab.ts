@@ -48,14 +48,14 @@ export type AiBotDef = {
 
 /**
  * ha2 web bot 目录（侧栏 / HOME_BOT_CATALOG 共用）。
- * 固定不可删（见 home-bots）：合拍、心动、完善档案、陪伴加日记。
+ * 固定不可删（见 home-bots）：婚恋档案、合拍、心动、陪伴加日记。
  * 预设可删可建：理想对象、婚恋优先级、婚恋故事；另有吸引力提升 / 自我提高 / 信息类。
  */
 export const AI_BOT_CATALOG: AiBotDef[] = [
   {
     id: "archive",
-    title: "完善档案",
-    subtitle: "建档、画像与持续理解你是谁",
+    title: "婚恋档案",
+    subtitle: "先认识你是谁、想找怎样的人——找人场景之一，不是婚恋咨询",
     visibility: "always",
   },
   {
@@ -202,7 +202,7 @@ export function idealPartnerCopy(gender: string | null | undefined): {
 }
 
 export const AI_TAB_LABELS: Record<AITabMode, string> = {
-  archive: "完善档案",
+  archive: "婚恋档案",
   companion: "陪伴加日记",
   plan: "吸引力提升",
   ideal_girlfriend: "理想对象",
@@ -527,8 +527,13 @@ export const VOICE_TURN_SUFFIX =
   "\n\n【语音，立刻开口】用户刚说完，正在等你出声。只用口语：先一句接住，再最多一个短问题。整段不超过两句，不要铺垫，不要列清单，不要报进度。";
 
 export function archiveOpeningMessage(nickname: string): string {
-  const name = nickname.trim() || "你";
-  return `你好 ${name}，最近过得怎么样？`;
+  const name = nickname.trim();
+  const greet = name ? `${name}，` : "";
+  return `欢迎你，${greet}我是你的合拍 AI 档案助手。
+
+在这里我们可以慢慢聊：你是谁、最近的生活、以及你想遇见怎样的人（恋爱只是找人场景之一）。不着急匹配，也不扮演咨询师——先把理解做扎实。
+
+想先说一句近况，或告诉我你的昵称和年龄也可以。随时可以点「先去主页」跳过。`;
 }
 
 export function isArchiveCompleteFromProfile(

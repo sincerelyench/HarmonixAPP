@@ -8,7 +8,7 @@ import { CognitiveTags } from "@/components/cognitive-tags";
 import { ImmersiveVoice } from "@/components/immersive-voice";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { ConversationProgress } from "@/components/conversation-progress";
-import { createReplySpeaker, playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
+import { createReplySpeaker, stopAllPlayback } from "@/lib/browser-tts";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import {
   type CognitiveCard,
@@ -170,19 +170,14 @@ export function ChatStep({
     };
   }, []);
 
-  const greet = useCallback(async () => {
+  const greet = useCallback(() => {
     const greeting = archiveOpeningMessage(profile.nickname);
     const id = makeId("a");
     setMessages((ms) => [
       ...ms,
       { id, role: "assistant", content: greeting, timestamp: Date.now() },
     ]);
-    setAiState("speaking");
-    try {
-      await playTTS(greeting);
-    } finally {
-      setAiState("idle");
-    }
+    // Text mode: opening stays a bubble only. TTS only in immersive voice turns.
   }, [profile.nickname]);
 
   // ===== LLM 流式对话 =====
@@ -278,16 +273,17 @@ export function ChatStep({
             m.id === id ? { ...m, streaming: false } : m
           )
         );
-        // 播放 TTS：如果还没被打断（abortRef 还指向这次 controller）才播
-        if (buffer.trim() && abortRef.current === controller) {
-          try {
-            if (speaker) await speaker.finish();
-            else await playTTS(buffer.trim());
-          } catch {
-            // TTS 失败不阻塞
+        // TTS only for spoken/immersive turns; text send = bubbles only.
+        if (speaker) {
+          if (buffer.trim() && abortRef.current === controller) {
+            try {
+              await speaker.finish();
+            } catch {
+              // TTS 失败不阻塞
+            }
+          } else {
+            speaker.cancel();
           }
-        } else {
-          speaker?.cancel();
         }
       } catch (e) {
         const aborted =
@@ -468,18 +464,6 @@ export function ChatStep({
       }, 1000);
     },
     [streamAssistantReply, extractInsights]
-  );
-
-  // ===== TTS 播放（豆包 iOS 音色；性别对调） =====
-  const playTTS = useCallback(
-    async (text: string) => {
-      await playHa2Tts(text, {
-        apiPath,
-        audioRef,
-        voice: speakerForUserGender(profile.gender),
-      });
-    },
-    [profile.gender],
   );
 
   // ===== 收尾 =====

@@ -9,7 +9,7 @@ import { fetchHasMutualContact } from "@/components/bottom-nav";
 import { formatDiaryFieldsAsMessage } from "@/lib/diary-format";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
-import { createReplySpeaker, playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
+import { createReplySpeaker, stopAllPlayback } from "@/lib/browser-tts";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import {
   AI_TAB_MODES,
@@ -820,14 +820,8 @@ export default function AITabPage() {
             }
           }
         }
+        // Text chat: bubbles only. TTS only when spoken=true (immersive voice mode).
         if (speaker) await speaker.finish();
-        else if (assistantText.trim()) {
-          void playHa2Tts(assistantText, {
-            apiPath,
-            audioRef,
-            voice: speakerForUserGender(user?.gender),
-          });
-        }
       } catch (err) {
         const aborted = err instanceof DOMException && err.name === "AbortError";
         if (!aborted && turnRef.current === myTurn) {

@@ -292,23 +292,35 @@ export interface ArchiveProbe {
   keywords: string[];
 }
 
+/**
+ * Product ask order after basic info (form or chat):
+ * 1) memorable / 刻骨铭心 relationship story
+ * 2) lifestyle habits
+ * 3) remaining probes
+ * Keep 24 ids stable; only reorder + retarget rel_past copy.
+ */
 export const ARCHIVE_PROBES: ArchiveProbe[] = [
-  { id: "work_day", facet: "work_identity", ask: "你现在每天具体在忙什么？", keywords: ["上班", "工作", "职业", "公司", "每天"] },
-  { id: "work_self", facet: "work_identity", ask: "这件工作让你觉得自己是什么样的人？", keywords: ["成就", "有用", "意义", "疲惫", "加班"] },
-  { id: "work_money", facet: "work_identity", ask: "收入和稳定，在你决定要不要一个人的时候占多大？", keywords: ["收入", "工资", "存款", "稳定", "房贷"] },
-  { id: "work_future", facet: "work_identity", ask: "三五年后你想把日子过成什么样，人在哪？", keywords: ["将来", "以后", "定居", "三五年", "规划"] },
-  { id: "rel_past", facet: "relationship_vision", ask: "上一段关系里，有一件你现在还记得自己当时怎么做的事吗？", keywords: ["前任", "分手", "上一段", "恋爱"] },
-  { id: "rel_care", facet: "relationship_vision", ask: "你希望被怎样对待？讲一个你被接住或被忽略的场景。", keywords: ["接住", "忽略", "在乎", "陪伴"] },
-  { id: "rel_person", facet: "relationship_vision", ask: "你心里那个人相处时是什么样，你们怎么过一个普通晚上？", keywords: ["理想", "对象", "相处", "晚上"] },
-  { id: "rel_line", facet: "relationship_vision", ask: "有没有一条你不会为了在一起而退让的？", keywords: ["底线", "不退", "不能接受", "原则"] },
-  { id: "conf_scene", facet: "conflict_approach", ask: "有没有一次吵完或冷下来，你还记得自己当时在想什么？", keywords: ["吵架", "冷战", "争吵", "生气"] },
-  { id: "conf_style", facet: "conflict_approach", ask: "你难受的时候是说出来，还是先躲开？", keywords: ["躲开", "沉默", "憋着", "说出来"] },
-  { id: "conf_repair", facet: "conflict_approach", ask: "怎样才算这件事过去了？", keywords: ["和好", "道歉", "原谅"] },
-  { id: "conf_voice", facet: "conflict_approach", ask: "对方让你失望时，你通常怎么开口？", keywords: ["委屈", "失望", "开口"] },
+  {
+    id: "rel_past",
+    facet: "relationship_vision",
+    ask: "有没有一段让你特别难忘、甚至刻骨铭心的感情经历？有的话简单讲讲就好，没有也可以直说。",
+    keywords: ["刻骨", "难忘", "感情", "经历", "前任", "恋爱", "没有"],
+  },
   { id: "life_weekend", facet: "lifestyle_values", ask: "一个没人安排的周末，你其实在干什么？", keywords: ["周末", "休息", "爱好", "兴趣"] },
   { id: "life_money", facet: "lifestyle_values", ask: "钱你怎么花，什么舍得什么不舍得？", keywords: ["花钱", "消费", "舍得", "省钱"] },
   { id: "life_value", facet: "lifestyle_values", ask: "有没有一个是非，你不愿意为了关系改口？", keywords: ["价值观", "诚实", "是非"] },
   { id: "life_pace", facet: "lifestyle_values", ask: "两个人生活节奏差很多时，你是迁就还是分开过？", keywords: ["节奏", "作息", "迁就"] },
+  { id: "rel_care", facet: "relationship_vision", ask: "你希望被怎样对待？讲一个你被接住或被忽略的场景。", keywords: ["接住", "忽略", "在乎", "陪伴"] },
+  { id: "rel_person", facet: "relationship_vision", ask: "你心里那个人相处时是什么样，你们怎么过一个普通晚上？", keywords: ["理想", "对象", "相处", "晚上"] },
+  { id: "rel_line", facet: "relationship_vision", ask: "有没有一条你不会为了在一起而退让的？", keywords: ["底线", "不退", "不能接受", "原则"] },
+  { id: "work_day", facet: "work_identity", ask: "你现在每天具体在忙什么？", keywords: ["上班", "工作", "职业", "公司", "每天"] },
+  { id: "work_self", facet: "work_identity", ask: "这件工作让你觉得自己是什么样的人？", keywords: ["成就", "有用", "意义", "疲惫", "加班"] },
+  { id: "work_money", facet: "work_identity", ask: "收入和稳定，在你决定要不要一个人的时候占多大？", keywords: ["收入", "工资", "存款", "稳定", "房贷"] },
+  { id: "work_future", facet: "work_identity", ask: "三五年后你想把日子过成什么样，人在哪？", keywords: ["将来", "以后", "定居", "三五年", "规划"] },
+  { id: "conf_scene", facet: "conflict_approach", ask: "有没有一次吵完或冷下来，你还记得自己当时在想什么？", keywords: ["吵架", "冷战", "争吵", "生气"] },
+  { id: "conf_style", facet: "conflict_approach", ask: "你难受的时候是说出来，还是先躲开？", keywords: ["躲开", "沉默", "憋着", "说出来"] },
+  { id: "conf_repair", facet: "conflict_approach", ask: "怎样才算这件事过去了？", keywords: ["和好", "道歉", "原谅"] },
+  { id: "conf_voice", facet: "conflict_approach", ask: "对方让你失望时，你通常怎么开口？", keywords: ["委屈", "失望", "开口"] },
   { id: "fam_parents", facet: "family_timeline", ask: "父母怎么看你的婚事，你怎么接这句话？", keywords: ["父母", "催婚", "妈妈", "爸爸"] },
   { id: "fam_when", facet: "family_timeline", ask: "你想不想结婚，大概放在什么时候，为什么是这个时候？", keywords: ["结婚", "婚姻", "什么时候"] },
   { id: "fam_child", facet: "family_timeline", ask: "孩子这件事你怎么想，是谁的生活会被它改变？", keywords: ["孩子", "小孩", "生育", "丁克"] },
@@ -490,6 +502,12 @@ export function buildArchiveSystemPrompt(
 3. 关系与协作优先级排序 — 找人时最看重什么、如何排序
 下游：提升计划 ← 自我短板 + 吸引理想对象特质；虚拟理想对象 ← 理想对象画像。
 
+【提问顺序（产品硬顺序，不要打乱）】
+1. 基本信息（昵称/年龄/常住城市等）若对话前表单已填好，不要再当问卷重问；若还缺，先温和补齐，再往下。
+2. 基本信息齐了之后，第一件建档细节必须是：有没有难忘/刻骨铭心的感情经历，并邀请对方简短讲故事；没有也可以直说。
+3. 故事问过（或对方明确没有）之后，再问生活习惯与生活方式。
+4. 然后再问其余细节。清单顺序已按此排好；「这一轮要问的细节」必须遵守。
+
 【六个对话切面（内部目录，不要念成问卷）】
 1. 工作与日常 — 工作、日常节奏、身份感（自我）
 2. 理想关系 — 理想亲密关系与理想对象期待
@@ -512,7 +530,7 @@ export function buildArchiveSystemPrompt(
 - 像把一件真事听完：当时你怎么想、后来怎样、这件事现在还怎么影响你。一次只挖这一个细节。
 - 不要问抽象标签，不要一次抛出多个问题，不要六个方面各问一句就收。
 - 对方如果只给一个词，先接住，再请他讲这件事里的一个具体片段。
-- 开场第一句仍然可以很轻，例如最近过得怎么样；从第二轮起就进入上面的细节。
+- 语气是熟悉的 personal 社交 agent：轻松、具体、尊重边界；不要婚恋咨询师腔。
 
 【对话规则】
 1. 用温和、接纳的语气倾听；先理解再共情，再问那一个细节。
@@ -528,12 +546,15 @@ export const VOICE_TURN_SUFFIX =
 
 export function archiveOpeningMessage(nickname: string): string {
   const name = nickname.trim();
-  const greet = name ? `${name}，` : "";
-  return `欢迎你，${greet}我是你的合拍 AI 档案助手。
+  if (name) {
+    // Basic info already known (e.g. onboarding form) → go straight to story.
+    return `你好 ${name}。我想先听一件对你重要的事——有没有一段让你特别难忘、甚至刻骨铭心的感情经历？有的话简单讲讲就好，没有也可以直说。`;
+  }
+  return `欢迎你，我是你的合拍 AI 档案助手。
 
 在这里我们可以慢慢聊：你是谁、最近的生活、以及你想遇见怎样的人（恋爱只是找人场景之一）。不着急匹配，也不扮演咨询师——先把理解做扎实。
 
-想先说一句近况，或告诉我你的昵称和年龄也可以。随时可以点「先去主页」跳过。`;
+想先告诉我你的昵称和年龄吗？认识你之后，我会先请你讲一段难忘的感情故事（如果有），再聊生活习惯和其他。随时可以点「先去主页」跳过。`;
 }
 
 export function isArchiveCompleteFromProfile(
@@ -893,11 +914,12 @@ export function buildCompanionSystemPrompt(opts?: {
       .map((d) => d.label)
       .join("、");
     const pendingZh = pending.map((d) => d.label).join("、");
+    const pendingSet = new Set(pending.map((d) => d.key));
     const nextProbe =
-      ARCHIVE_PROBES.find((probe) => probe.facet === pending[0]?.key)?.ask ||
+      ARCHIVE_PROBES.find((probe) => pendingSet.has(probe.facet))?.ask ||
       "顺着对方还没说完的一件具体经历再问一个细节";
     return `你是「合拍AI」的 personal 社交 agent（陪伴模式；用户画像尚未建立完成）。
-本阶段优先补齐匹配档案：关系与找人期待、相处方式、矛盾处理、生活方式、家庭/协作规划、自我认识等。兴趣、搭子、共事、恋爱都可谈；不要扮演婚恋咨询师，也不要无目的闲聊。
+本阶段优先补齐匹配档案。提问顺序：难忘/刻骨铭心感情故事 → 生活习惯 → 其余细节。兴趣、搭子、共事、恋爱都可谈；不要扮演婚恋咨询师，也不要无目的闲聊。
 六个方面只是目录。先接住对方刚说的那一句，再只问下面这一件具体细节。不要六个方面各问一句就停。
 已碰到：${coveredZh || "尚未覆盖"}
 还没碰到：${pendingZh || "六个方面都碰到过了，继续问具体经历"}

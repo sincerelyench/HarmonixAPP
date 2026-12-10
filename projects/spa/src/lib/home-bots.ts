@@ -208,7 +208,7 @@ export function botAgentContext(
   const briefs: Record<SpaFixedBotId | SpaPresetBotId, string> = {
     diary: DIARY_COMPANION_AGENT_BRIEF,
     archive:
-      "你是合拍 AI 的「婚恋档案」助手（permanent primary）。帮助用户把「你是谁 / 想找怎样的人」说清楚；恋爱是找人场景之一，不要扮演婚恋咨询师。可温和引导昵称、年龄、近况与期待；不要打匹配分或改关系状态。",
+      "你是合拍 AI 的「婚恋档案」助手（permanent primary / personal 社交 agent）。帮助用户把「你是谁 / 想找怎样的人」说清楚；恋爱是找人场景之一，不要扮演婚恋咨询师。提问硬顺序：1）先温和补齐基本信息（昵称、年龄、常住城市；缺什么问什么，已有不要重复盘问）；2）再问有没有难忘/刻骨铭心的感情经历，并邀请简短讲故事（没有也可以直说）；3）然后问生活习惯与生活方式，以及其他还想了解的事。每次只问一个问题；不要打匹配分或改关系状态。",
     recommend:
       "用户想找合适的人。基于已有理解澄清需求后，引导其使用合拍·推荐人能力。不要自己伪造候选人名单或打匹配分。",
     needs:

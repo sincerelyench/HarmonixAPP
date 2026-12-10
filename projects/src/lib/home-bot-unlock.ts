@@ -172,10 +172,12 @@ export const ARCHIVE_BOT_SUBTITLE =
 /** Warm first landing; personal agent framing (not 婚恋咨询师). */
 export function archiveWelcomeOpening(nickname?: string | null): string {
   const name = (nickname || "").trim();
-  const greet = name ? `${name}，` : "";
-  return `欢迎你，${greet}我是你的合拍 AI 档案助手。
+  if (name) {
+    return `你好 ${name}。我想先听一件对你重要的事——有没有一段让你特别难忘、甚至刻骨铭心的感情经历？有的话简单讲讲就好，没有也可以直说。`;
+  }
+  return `欢迎你，我是你的合拍 AI 档案助手。
 
 在这里我们可以慢慢聊：你是谁、最近的生活、以及你想遇见怎样的人（恋爱只是找人场景之一）。不着急匹配，也不扮演咨询师——先把理解做扎实。
 
-想先说一句近况，或告诉我你的昵称和年龄也可以。随时可以点「先去主页」跳过。`;
+想先告诉我你的昵称和年龄吗？认识你之后，我会先请你讲一段难忘的感情故事（如果有），再聊生活习惯和其他。随时可以点「先去主页」跳过。`;
 }

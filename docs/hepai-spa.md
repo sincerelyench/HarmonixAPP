@@ -52,7 +52,7 @@
 ### 婚恋档案 onboard → 渐进解锁
 
 - 状态：`localStorage spa_archive_onboard_v1`（`projects/spa/src/lib/home-bot-unlock.ts`）
-- 流程：欢迎 → 婚恋档案 chat（温情开场 + 基础信息引导）→ 跳过/理解几轮 → 主页，档案 bot 作 Grok 式主入口（hero），其余为子助手区  
+- 流程：欢迎 → 婚恋档案 chat（基本信息 → 难忘/刻骨铭心感情故事 → 生活习惯与其他）→ 跳过/理解几轮 → 主页，档案 bot 作 Grok 式主入口（hero），其余为子助手区  
 
 - 解锁：`archive` → `core`（合拍·推荐人）→ `companion`（陪伴加日记）→ `full`；合拍可带红/黄点（既有 bot-status）  
 - 人设：personal 社交 agent；恋爱是找人场景之一，**不是**婚恋咨询师  

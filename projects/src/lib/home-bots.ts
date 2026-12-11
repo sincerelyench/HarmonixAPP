@@ -1,8 +1,8 @@
 /**
  * ha2 web 主界面 bot 列表（Grok 式）。
- * 固定不可删：婚恋档案（permanent primary）、合拍、心动、陪伴加日记。
- * 其余预设（含理想对象 / 婚恋优先级 / 婚恋故事）可删可建；+ 按需求描述新建自定义助手。
- * Gradual reveal via home-bot-unlock after register → archive onboard.
+ * 默认可见：婚恋档案（permanent primary）+ 合拍；心动仅在有 heartbeat 时显示。
+ * 陪伴加日记与预设默认隐藏，经 Focus / 「+」表达意图后添加；自定义助手同。
+ * First-land unlock via home-bot-unlock（archive → home shell only）.
  */
 
 import {
@@ -36,10 +36,10 @@ export type HomeBotDef = {
   kind: HomeBotKind;
   title: string;
   subtitle: string;
-  visibility: AiBotVisibility | "always" | "heartbeat_hide_match";
+  visibility: AiBotVisibility | "always" | "heartbeat_hide_match" | "heartbeat_only";
   /** Featured / pinned near top of the list */
   pinned?: boolean;
-  /** Exactly 婚恋档案 / 合拍 / 心动 / 陪伴加日记 — cannot delete */
+  /** 婚恋档案 / 合拍 / 心动 — cannot delete when shown */
   fixed?: boolean;
   /** Shown in the + restore list when removed; long-press / trash delete */
   addable?: boolean;
@@ -65,7 +65,7 @@ export type CustomHomeBot = {
 
 export const HOME_ADDED_BOTS_KEY = "ha2_home_added_bots";
 
-/** Core catalog. Only archive / match / crush / companion are fixed. Archive is primary. */
+/** Core catalog. Fixed shell: archive / match / crush. Archive is primary. */
 export const HOME_BOT_CATALOG: HomeBotDef[] = [
   {
     id: "archive",
@@ -93,7 +93,7 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     kind: "route",
     title: "心动",
     subtitle: "双方确认后的专属对话空间",
-    visibility: "always",
+    visibility: "heartbeat_only",
     pinned: true,
     fixed: true,
     defaultOn: true,
@@ -104,9 +104,9 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     kind: "ai",
     title: "陪伴加日记",
     subtitle: "记录一天：先结构化问题，再自由聊",
-    visibility: "archive_complete",
-    fixed: true,
-    defaultOn: true,
+    visibility: "always",
+    addable: true,
+    defaultOn: false,
   },
   {
     id: "ideal_girlfriend",
@@ -115,7 +115,7 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     subtitle: "按理想画像演练相处与沟通",
     visibility: "always",
     addable: true,
-    defaultOn: true,
+    defaultOn: false,
   },
   {
     id: "marriage_priority",
@@ -124,7 +124,7 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     subtitle: "把看重的条件排清楚，少走冤枉路",
     visibility: "always",
     addable: true,
-    defaultOn: true,
+    defaultOn: false,
   },
   {
     id: "marriage_story",
@@ -133,7 +133,7 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     subtitle: "讲一段感情或人生故事，慢慢被听懂",
     visibility: "always",
     addable: true,
-    defaultOn: true,
+    defaultOn: false,
   },
   {
     id: "plan",
@@ -142,7 +142,7 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     subtitle: "围绕你说的短板或可练习的拒绝理由",
     visibility: "plan_offer",
     addable: true,
-    defaultOn: true,
+    defaultOn: false,
   },
   {
     id: "self_improve",
@@ -151,7 +151,7 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     subtitle: "习惯、边界与长期成长，陪你慢慢练",
     visibility: "always",
     addable: true,
-    defaultOn: true,
+    defaultOn: false,
   },
   {
     id: "dating_steward",
@@ -160,7 +160,7 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     subtitle: "相处节奏、见面准备与下一步提醒（通用社交）",
     visibility: "always",
     addable: true,
-    defaultOn: true,
+    defaultOn: false,
   },
   {
     id: "message_coach",
@@ -169,7 +169,7 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     subtitle: "起草消息、换个说法，不替你发",
     visibility: "always",
     addable: true,
-    defaultOn: true,
+    defaultOn: false,
   },
   {
     id: "emotion_care",
@@ -178,11 +178,11 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     subtitle: "关系或日常压力大时先稳住情绪，再慢慢想",
     visibility: "always",
     addable: true,
-    defaultOn: true,
+    defaultOn: false,
   },
 ];
 
-export const FIXED_HOME_BOT_IDS: HomeBotId[] = ["archive", "match", "crush", "companion"];
+export const FIXED_HOME_BOT_IDS: HomeBotId[] = ["archive", "match", "crush"];
 
 export type VisibleHomeBotsOpts = VisibleAiBotsOpts & {
   /** Active mutual heartbeat → hide 合拍 bot (same rule as old tab). */
@@ -202,7 +202,12 @@ function passesVisibility(
   if (bot.visibility === "heartbeat_hide_match") {
     return !opts.heartbeatActive;
   }
+  if (bot.visibility === "heartbeat_only") {
+    return Boolean(opts.heartbeatActive);
+  }
   if (bot.kind === "ai") {
+    // Home catalog "always" overrides AI_BOT_CATALOG gates (e.g. companion addable before archive_complete).
+    if (bot.visibility === "always") return true;
     return visibleAiBots(opts).some((b) => b.id === bot.id) || bot.id === "self_improve";
   }
   return true;
@@ -284,17 +289,12 @@ export function visibleHomeBots(opts: VisibleHomeBotsOptsWithReveal): HomeBotDef
   const added = new Set(opts.addedIds ?? []);
   const tier =
     opts.revealTier ??
-    (opts.onboard ? resolveRevealTier(opts.onboard) : "full");
+    (opts.onboard ? resolveRevealTier(opts.onboard) : "core");
 
   const catalog = HOME_BOT_CATALOG.filter((bot) => {
     if (!ha2BotAllowedAtTier(bot.id, tier)) return false;
-    // Gradual unlock may surface 陪伴加日记 before archive_complete.
-    if (bot.id === "companion" && (tier === "companion" || tier === "full")) {
-      /* allowed by reveal tier */
-    } else if (!passesVisibility(bot, opts)) {
-      return false;
-    }
-    // Fixed bots ignore removedIds
+    if (!passesVisibility(bot, opts)) return false;
+    // Fixed shell bots ignore removedIds (crush still gated by heartbeat_only).
     if (bot.fixed) return true;
     if (removed.has(bot.id)) return false;
     if (bot.defaultOn) return true;
@@ -310,22 +310,29 @@ export function visibleHomeBots(opts: VisibleHomeBotsOptsWithReveal): HomeBotDef
   });
 
   const customs =
-    tier === "full"
-      ? (opts.customBots ?? [])
+    tier === "archive"
+      ? []
+      : (opts.customBots ?? [])
           .filter((b) => !removed.has(b.id))
-          .map(customToDef)
-      : [];
+          .map(customToDef);
 
   return [...catalog, ...customs];
 }
 
-/** Catalog bots that were removed and can be restored (not fixed). */
+/**
+ * Catalog bots not currently on the list that can be added via 「+」
+ * (removed defaults, or never-on presets like 陪伴加日记).
+ */
 export function restorableHomeBots(opts: VisibleHomeBotsOpts): HomeBotDef[] {
   const removed = new Set(opts.removedIds ?? []);
+  const added = new Set(opts.addedIds ?? []);
   return HOME_BOT_CATALOG.filter((bot) => {
     if (bot.fixed) return false;
-    if (!removed.has(bot.id)) return false;
-    return passesVisibility(bot, opts);
+    if (!bot.addable) return false;
+    if (!passesVisibility(bot, opts)) return false;
+    if (removed.has(bot.id)) return true;
+    if (bot.defaultOn) return false;
+    return !added.has(bot.id);
   });
 }
 

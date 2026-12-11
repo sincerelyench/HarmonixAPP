@@ -1,7 +1,8 @@
 /**
  * 合拍 AI home bot catalog (Grok-style list).
- * Fixed primary: 婚恋档案；另固定 合拍/推荐人 · 陪伴加日记。
- * Rest: creatable / deletable. Gradual reveal via home-bot-unlock.
+ * Default visible: 婚恋档案（primary）+ 合拍·推荐人.
+ * 陪伴加日记 / presets / customs: hide until Focus / 「+」 adds them.
+ * First-land unlock via home-bot-unlock（archive → home shell only）.
  */
 
 import {
@@ -20,8 +21,8 @@ import {
 
 export type SpaBotKind = "ai" | "route" | "custom";
 
-export type SpaFixedBotId = "recommend" | "diary" | "archive";
-export type SpaPresetBotId = "needs" | "gratitude" | "todo";
+export type SpaFixedBotId = "recommend" | "archive";
+export type SpaPresetBotId = "diary" | "needs" | "gratitude" | "todo";
 export type CustomBotId = `custom_${string}`;
 export type SpaBotId = SpaFixedBotId | SpaPresetBotId | CustomBotId;
 
@@ -83,9 +84,8 @@ export const SPA_BOT_CATALOG: SpaBotDef[] = [
     kind: "ai",
     title: "陪伴加日记",
     subtitle: "记录一天：先结构化问题，再自由聊——目的就是让我理解你",
-    fixed: true,
-    pinned: true,
-    defaultOn: true,
+    addable: true,
+    defaultOn: false,
   },
   {
     id: "needs",
@@ -93,7 +93,7 @@ export const SPA_BOT_CATALOG: SpaBotDef[] = [
     title: "当下需要",
     subtitle: "压力、缺口、想被谁帮一把",
     addable: true,
-    defaultOn: true,
+    defaultOn: false,
   },
   {
     id: "gratitude",
@@ -205,7 +205,7 @@ export function botAgentContext(
     };
   }
   const title = botTitle(id, prefs);
-  const briefs: Record<SpaFixedBotId | SpaPresetBotId, string> = {
+  const briefs: Record<"archive" | "recommend" | SpaPresetBotId, string> = {
     diary: DIARY_COMPANION_AGENT_BRIEF,
     archive:
       "你是合拍 AI 的「婚恋档案」助手（permanent primary / personal 社交 agent）。帮助用户把「你是谁 / 想找怎样的人」说清楚；恋爱是找人场景之一，不要扮演婚恋咨询师。提问硬顺序：1）先温和补齐基本信息（昵称、年龄、常住城市；缺什么问什么，已有不要重复盘问）；2）再问有没有难忘/刻骨铭心的感情经历，并邀请简短讲故事（没有也可以直说）；3）然后问生活习惯与生活方式，以及其他还想了解的事。每次只问一个问题；不要打匹配分或改关系状态。",
@@ -222,7 +222,7 @@ export function botAgentContext(
   };
 }
 
-export const BOT_OPENINGS: Record<SpaFixedBotId | SpaPresetBotId, string> = {
+export const BOT_OPENINGS: Record<"archive" | "recommend" | SpaPresetBotId, string> = {
   diary: DIARY_COMPANION_OPENING,
   archive: archiveWelcomeOpening(),
   recommend:
@@ -238,27 +238,31 @@ export function visibleSpaBots(
 ): SpaBotDef[] {
   const tier =
     opts?.revealTier ??
-    (opts?.onboard ? resolveRevealTier(opts.onboard) : "full");
+    (opts?.onboard ? resolveRevealTier(opts.onboard) : "core");
   const removed = new Set(prefs.removedIds);
   const added = new Set(prefs.addedIds);
   const catalog = SPA_BOT_CATALOG.filter((bot) => {
     if (!spaBotAllowedAtTier(bot.id, tier)) return false;
-    if (bot.fixed || bot.defaultOn) return !removed.has(bot.id);
-    return added.has(bot.id) && !removed.has(bot.id);
+    if (bot.fixed) return true;
+    if (removed.has(bot.id)) return false;
+    if (bot.defaultOn) return true;
+    return Boolean(bot.addable && added.has(bot.id));
   });
   const customs: SpaBotDef[] =
-    tier === "full"
-      ? prefs.customBots.map((c) => ({
-          id: c.id,
-          kind: "custom" as const,
-          title: c.title,
-          subtitle: c.subtitle,
-          requirement: c.requirement,
-          systemPrompt: c.systemPrompt,
-          opening: c.opening,
-          addable: true,
-        }))
-      : [];
+    tier === "archive"
+      ? []
+      : prefs.customBots
+          .filter((c) => !removed.has(c.id))
+          .map((c) => ({
+            id: c.id,
+            kind: "custom" as const,
+            title: c.title,
+            subtitle: c.subtitle,
+            requirement: c.requirement,
+            systemPrompt: c.systemPrompt,
+            opening: c.opening,
+            addable: true,
+          }));
   // Archive is always primary (first).
   catalog.sort((a, b) => {
     if (a.id === "archive") return -1;

@@ -23,11 +23,8 @@ import {
   type SpaBotPrefs,
 } from "@/lib/home-bots";
 import {
-  COMPANION_REVEAL_MS,
-  FULL_REVEAL_MS,
   markHomeArrived,
   migrateArchiveOnboardIfNeeded,
-  readArchiveOnboardState,
   resolveRevealTier,
   shouldForceArchiveOnboard,
   type ArchiveOnboardState,
@@ -95,7 +92,8 @@ export default function HomePage() {
   const [ready, setReady] = useState(false);
   const [showWelcome, setShowWelcome] = useState<boolean | null>(null);
   const [onboard, setOnboard] = useState<ArchiveOnboardState | null>(null);
-  const [revealTier, setRevealTier] = useState<RevealTier>("full");
+  const [revealTier, setRevealTier] = useState<RevealTier>("core");
+  const [botIntent, setBotIntent] = useState<string | null>(null);
 
   useEffect(() => {
     setPrefs(readSpaBotPrefs());
@@ -148,23 +146,6 @@ export default function HomePage() {
     setOnboard(arrived);
     setRevealTier(resolveRevealTier(arrived));
   }, [ready, showWelcome, onboard, router]);
-
-  useEffect(() => {
-    if (!onboard?.done || showWelcome) return;
-    const refresh = () => {
-      const latest = readArchiveOnboardState();
-      setOnboard(latest);
-      setRevealTier(resolveRevealTier(latest));
-    };
-    const id = window.setInterval(refresh, 5_000);
-    const t1 = window.setTimeout(refresh, COMPANION_REVEAL_MS + 50);
-    const t2 = window.setTimeout(refresh, FULL_REVEAL_MS + 50);
-    return () => {
-      window.clearInterval(id);
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [onboard?.done, showWelcome]);
 
   function onSelect(bot: SpaBotDef) {
     if (bot.href) {
@@ -232,6 +213,7 @@ export default function HomePage() {
                 state={pa}
                 onChange={setPa}
                 onOpenProfile={() => router.push("/profile")}
+                onMakeBot={(intent) => setBotIntent(intent)}
               />
             </>
           ) : null}
@@ -243,6 +225,8 @@ export default function HomePage() {
               onPrefsChange={setPrefs}
               previews={previews}
               revealTier={revealTier}
+              intentToCreate={botIntent}
+              onIntentConsumed={() => setBotIntent(null)}
               onSelect={onSelect}
               onAvatar={() => router.push("/profile")}
             />

@@ -143,10 +143,13 @@ export function FocusStrip({
   state,
   onChange,
   onOpenProfile,
+  onMakeBot,
 }: {
   state: PersonalAgentState;
   onChange: (next: PersonalAgentState) => void;
   onOpenProfile?: () => void;
+  /** Open 「+」 invent sheet with this intent (Focus → bot). */
+  onMakeBot?: (intent: string) => void;
 }) {
   const active = activeFocusGoals(state);
   const [draft, setDraft] = useState("");
@@ -157,6 +160,12 @@ export function FocusStrip({
     persist(upsertFocusGoal(state, { title }), onChange);
     void paUpsertFocus({ title });
     setDraft("");
+  }
+
+  function makeBotFrom(text: string) {
+    const intent = text.trim();
+    if (!intent || !onMakeBot) return;
+    onMakeBot(intent);
   }
 
   return (
@@ -173,6 +182,9 @@ export function FocusStrip({
           </button>
         ) : null}
       </div>
+      <p className="mb-2 text-[11px] leading-relaxed text-[var(--muted-foreground)]">
+        写下你想推进的事；需要专属助手时用「+」从意图创建。
+      </p>
       {active.length > 0 ? (
         <ul className="mb-2 space-y-1.5">
           {active.slice(0, 3).map((g) => (
@@ -190,6 +202,15 @@ export function FocusStrip({
                   </span>
                 ) : null}
               </span>
+              {onMakeBot ? (
+                <button
+                  type="button"
+                  className="shrink-0 text-[11px] text-[var(--accent)] hover:underline"
+                  onClick={() => makeBotFrom(g.title)}
+                >
+                  用「+」
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="shrink-0 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--accent)]"
@@ -223,7 +244,7 @@ export function FocusStrip({
       <div className="flex gap-2">
         <input
           className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-black/25 px-2.5 py-1.5 text-sm outline-none focus:border-[var(--ring)]"
-          placeholder="新增 Focus（例：找周末徒步搭子）"
+          placeholder="例：找周末徒步搭子"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -238,6 +259,22 @@ export function FocusStrip({
         >
           委托
         </button>
+        {onMakeBot ? (
+          <button
+            type="button"
+            className="shrink-0 rounded-lg border border-[var(--accent)]/40 px-3 py-1.5 text-sm text-[var(--accent)] disabled:opacity-40"
+            disabled={!draft.trim()}
+            onClick={() => {
+              const text = draft.trim();
+              if (!text) return;
+              addFocus();
+              makeBotFrom(text);
+            }}
+            title="委托并打开「+」创建助手"
+          >
+            +
+          </button>
+        ) : null}
       </div>
     </section>
   );

@@ -41,11 +41,24 @@ import type { AITabMode } from "@/lib/ai-tab";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
 import { FocusStrip } from "@/components/personal-agent-panel";
+import { ProgressiveBotCreateTip } from "@/components/progressive-bot-create-tip";
 import {
   emptyPersonalAgentState,
   readPersonalAgentState,
   type PersonalAgentState,
 } from "@/lib/personal-agent";
+import {
+  dismissProgressiveTip,
+  emptyProgressiveTipState,
+  homePrefsHasProgressiveBot,
+  markProgressiveBotCreated,
+  readCachedArchiveProgress,
+  readProgressiveTipState,
+  resolveProgressiveBotTip,
+  writeProgressiveTipState,
+  type ProgressiveBotTip,
+  type ProgressiveTipState,
+} from "@/lib/progressive-bot-tips";
 
 const BOT_ICON: Partial<Record<HomeBotId, typeof UserRound>> & {
   custom: typeof Bot;
@@ -122,15 +135,41 @@ export function BotListHome({
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [pa, setPa] = useState<PersonalAgentState>(emptyPersonalAgentState());
+  const [tipState, setTipState] = useState<ProgressiveTipState>(() =>
+    emptyProgressiveTipState(),
+  );
+  const [homeTip, setHomeTip] = useState<ProgressiveBotTip | null>(null);
 
   useEffect(() => {
     setPa(readPersonalAgentState());
+    setTipState(readProgressiveTipState());
   }, []);
+
+  useEffect(() => {
+    const percent = readCachedArchiveProgress();
+    setHomeTip(
+      resolveProgressiveBotTip(percent, {
+        state: tipState,
+        hasBot: (botId) => homePrefsHasProgressiveBot(botId, prefs),
+      }),
+    );
+  }, [tipState, prefs]);
 
   function openPlusWithIntent(intent?: string) {
     setCreateError(null);
     if (intent?.trim()) setRequirement(intent.trim());
     setPlusOpen(true);
+  }
+
+  function commitTipState(next: ProgressiveTipState) {
+    writeProgressiveTipState(next);
+    setTipState(next);
+  }
+
+  function createFromProgressiveTip(tip: ProgressiveBotTip) {
+    restoreBot(tip.botId);
+    commitTipState(markProgressiveBotCreated(tipState, tip.botId));
+    if (isHomeAiBot(tip.botId)) onSelectAi(tip.botId);
   }
 
   const visibilityOpts = {
@@ -450,6 +489,18 @@ export function BotListHome({
           }}
           onMakeBot={openPlusWithIntent}
         />
+        {homeTip ? (
+          <div className="mt-2">
+            <ProgressiveBotCreateTip
+              tip={homeTip}
+              compact
+              onCreate={() => createFromProgressiveTip(homeTip)}
+              onDismiss={() =>
+                commitTipState(dismissProgressiveTip(tipState, homeTip.milestone))
+              }
+            />
+          </div>
+        ) : null}
       </div>
 
       <nav

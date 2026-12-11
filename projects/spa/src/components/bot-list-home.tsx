@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
   BookUser,
@@ -61,8 +61,11 @@ type Props = {
   prefs: SpaBotPrefs;
   onPrefsChange: (prefs: SpaBotPrefs) => void;
   previews?: BotListPreview[];
-  /** Gradual unlock after 婚恋档案 onboard */
+  /** archive → home shell after 婚恋档案 onboard */
   revealTier?: import("@/lib/home-bot-unlock").RevealTier;
+  /** Prefill 「+」 invent sheet (Focus → bot). */
+  intentToCreate?: string | null;
+  onIntentConsumed?: () => void;
   onSelect: (bot: SpaBotDef) => void;
   onAvatar: () => void;
 };
@@ -71,7 +74,9 @@ export function BotListHome({
   prefs,
   onPrefsChange,
   previews = [],
-  revealTier = "full",
+  revealTier = "core",
+  intentToCreate = null,
+  onIntentConsumed,
   onSelect,
   onAvatar,
 }: Props) {
@@ -80,6 +85,14 @@ export function BotListHome({
   const [plusOpen, setPlusOpen] = useState(false);
   const [requirement, setRequirement] = useState("");
   const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    const intent = intentToCreate?.trim();
+    if (!intent) return;
+    setRequirement(intent);
+    setPlusOpen(true);
+    onIntentConsumed?.();
+  }, [intentToCreate, onIntentConsumed]);
 
   const bots = useMemo(() => {
     const list = visibleSpaBots(prefs, { revealTier });
@@ -351,7 +364,7 @@ export function BotListHome({
               </button>
             </div>
             <p className="mb-2 text-sm text-[var(--muted-foreground)]">
-              描述你需要的助手（兴趣、搭子、招聘、生意、共事…均可）。
+              用意图描述新建助手，或添加目录里的陪伴加日记等。默认首页只留婚恋档案与合拍。
             </p>
             <textarea
               className="mb-3 h-24 w-full resize-none rounded-xl border border-[var(--border)] bg-black/25 px-3 py-2 text-sm outline-none focus:border-[var(--ring)]"
@@ -370,7 +383,7 @@ export function BotListHome({
             </button>
             {restorable.length ? (
               <div>
-                <p className="mb-2 text-xs text-[var(--muted-foreground)]">恢复已移除</p>
+                <p className="mb-2 text-xs text-[var(--muted-foreground)]">添加目录助手</p>
                 <div className="flex flex-wrap gap-2">
                   {restorable.map((bot) => (
                     <button

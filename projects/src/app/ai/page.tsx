@@ -13,8 +13,6 @@ import { createReplySpeaker, stopAllPlayback } from "@/lib/browser-tts";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import { hasCompletedOnboarding } from "@/lib/onboarding-status";
 import {
-  COMPANION_REVEAL_MS,
-  FULL_REVEAL_MS,
   completeArchiveOnboard,
   emptyArchiveOnboardState,
   markHomeArrived,
@@ -184,7 +182,7 @@ export default function AITabPage() {
   const [onboardState, setOnboardState] = useState<ArchiveOnboardState>(() =>
     emptyArchiveOnboardState(),
   );
-  const [revealTier, setRevealTier] = useState<RevealTier>("full");
+  const [revealTier, setRevealTier] = useState<RevealTier>("core");
   const [archiveOnboardGate, setArchiveOnboardGate] = useState(false);
   const archiveOnboardBootedRef = useRef(false);
   const botPrefsRef = useRef(botPrefs);
@@ -444,25 +442,6 @@ export default function AITabPage() {
     setOnboardState(arrived);
     setRevealTier(resolveRevealTier(arrived));
   }, [user, historyReady, didDefault]);
-
-  // Tick reveal tier while on list (合拍 → 陪伴 → full).
-  useEffect(() => {
-    if (!onboardState.done || chatActive) return;
-    const refresh = () => {
-      const latest = readArchiveOnboardState();
-      setOnboardState(latest);
-      setRevealTier(resolveRevealTier(latest));
-    };
-    refresh();
-    const id = window.setInterval(refresh, 5_000);
-    const t1 = window.setTimeout(refresh, COMPANION_REVEAL_MS + 50);
-    const t2 = window.setTimeout(refresh, FULL_REVEAL_MS + 50);
-    return () => {
-      window.clearInterval(id);
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [onboardState.done, chatActive]);
 
   const finishArchiveOnboardToHome = useCallback(() => {
     const next = completeArchiveOnboard({

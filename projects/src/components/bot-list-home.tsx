@@ -99,8 +99,7 @@ type BotListHomeProps = {
 
 /**
  * Grok-style vertical bot list — main ha2 surface after onboarding.
- * Top-left avatar → 档案建设; top-right search + plus (describe → create).
- * Fixed: 婚恋档案 / 合拍 / 心动 / 陪伴加日记. Everything else deletable.
+ * Default: 婚恋档案 + 合拍; 心动 only with heartbeat; others via Focus / 「+」.
  */
 export function BotListHome({
   archiveComplete,
@@ -109,7 +108,7 @@ export function BotListHome({
   heartbeatActive,
   prefs,
   onPrefsChange,
-  revealTier = "full",
+  revealTier = "core",
   previews = [],
   onSelectAi,
   onSelectCustom,
@@ -127,6 +126,12 @@ export function BotListHome({
   useEffect(() => {
     setPa(readPersonalAgentState());
   }, []);
+
+  function openPlusWithIntent(intent?: string) {
+    setCreateError(null);
+    if (intent?.trim()) setRequirement(intent.trim());
+    setPlusOpen(true);
+  }
 
   const visibilityOpts = {
     archiveComplete,
@@ -427,10 +432,7 @@ export function BotListHome({
           ) : null}
           <button
             type="button"
-            onClick={() => {
-              setCreateError(null);
-              setPlusOpen(true);
-            }}
+            onClick={() => openPlusWithIntent()}
             className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#F5C9A8] hover:bg-white/5"
             aria-label="新建助手"
           >
@@ -446,6 +448,7 @@ export function BotListHome({
           onOpenProfile={() => {
             window.location.href = apiPath("/settings");
           }}
+          onMakeBot={openPlusWithIntent}
         />
       </div>
 
@@ -516,7 +519,7 @@ export function BotListHome({
               </button>
             </div>
             <p className="mb-3 text-[12px] leading-relaxed text-[#9C95A8]">
-              描述你需要的帮助，会在列表里新建一个可对话的助手。婚恋档案、合拍、心动、陪伴加日记不可删除。
+              用一句话描述你需要的帮助，或从下方恢复目录助手。默认首页只留婚恋档案与合拍；心动有状态时才出现。
             </p>
             <textarea
               value={requirement}
@@ -552,7 +555,7 @@ export function BotListHome({
 
             {restorable.length > 0 ? (
               <div className="mt-5 border-t border-white/10 pt-4">
-                <p className="mb-2 text-[11px] text-[#9C95A8]">恢复已移除的助手</p>
+                <p className="mb-2 text-[11px] text-[#9C95A8]">添加目录助手</p>
                 <ul className="space-y-1">
                   {restorable.map((bot) => {
                     const Icon = iconFor(bot.id);

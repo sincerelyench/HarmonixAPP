@@ -8,7 +8,7 @@
 
 - Always-on Personal Agent：委托离开后常驻、随时 Steering；事件推进；知识材料只影响方案、不产生授权。
 - General Social：兴趣 / 搭子 / 招聘 / 生意 / 共事 / 恋爱等——**不是**婚恋咨询师。
-- Grok 式 bot 列表：**婚恋档案**为 primary/hero 行；合拍·推荐人 / 陪伴加日记 / 自定义等为「更多助手」nested sub-bots（缩进 + 左边线）。日记优先加深理解，再按需求找人。
+- Grok 式 bot 列表：**婚恋档案**为 primary/hero 行；默认另见 **合拍·推荐人**；陪伴加日记 / 自定义等经 Focus / 「+」添加后进「更多助手」nested sub-bots（缩进 + 左边线）。日记优先加深理解，再按需求找人。
 - 匹配语义：`pending → mutual → heartbeat → closed`；LLM 不打分。
 
 ## Personal Agents 硬边界（摘要）
@@ -44,17 +44,17 @@
 
 - `/spa/` — 首次进入显示双屏轨道欢迎（Meet fewer / Two lives；`localStorage spa_welcome_orbit_seen`）；欢迎后若尚未完成档案 onboard，进入 `/spa/bot/archive?onboard=1`；之后 bot 列表 + Focus strip + 红/黄点（首页不展示 PA 营销文案）  
 - `/spa/bot/archive` — **婚恋档案**（permanent primary）：注册/欢迎后首落点；可随时「先去主页」；理解几轮后自动解锁后续 bot  
-- `/spa/bot/diary` — 陪伴加日记（riji 结构化问题 → 自由聊；经 `/companion/chat`；渐进解锁后出现）  
+- `/spa/bot/diary` — 陪伴加日记（riji 结构化问题 → 自由聊；经 `/companion/chat`；经「+」添加后出现）  
 - `/spa/profile` — 档案 + Personal Agent 控件面板（无硬约束/工程总结介绍块）  
-- `/spa/match` — 推荐人（渐进解锁：档案 onboard 完成后先出现，可带红点）  
+- `/spa/match` — 推荐人（档案 onboard 完成后默认与档案同页可见，可带红点）  
 - `/spa/api/hx/*` — 代理 FastAPI  
 
-### 婚恋档案 onboard → 渐进解锁
+### 婚恋档案 onboard → 简洁首页
 
 - 状态：`localStorage spa_archive_onboard_v1`（`projects/spa/src/lib/home-bot-unlock.ts`）
-- 流程：欢迎 → 婚恋档案 chat（基本信息 → 难忘/刻骨铭心感情故事 → 生活习惯与其他）→ 跳过/理解几轮 → 主页，档案 bot 作 Grok 式主入口（hero），其余为子助手区  
+- 流程：欢迎 → 婚恋档案 chat（基本信息 → 难忘/刻骨铭心感情故事 → 生活习惯与其他）→ 跳过/理解几轮 → 主页，档案 bot 作 Grok 式主入口（hero），合拍为子助手  
 
-- 解锁：`archive` → `core`（合拍·推荐人）→ `companion`（陪伴加日记）→ `full`；合拍可带红/黄点（既有 bot-status）  
+- 解锁：`archive` → `core` 首页壳（默认仅婚恋档案 + 合拍·推荐人）；陪伴加日记/预设/自定义经 Focus / 「+」添加；合拍可带红/黄点（既有 bot-status）  
 - 人设：personal 社交 agent；恋爱是找人场景之一，**不是**婚恋咨询师  
 
 

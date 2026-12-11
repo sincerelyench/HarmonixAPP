@@ -48,7 +48,7 @@ export type AiBotDef = {
 
 /**
  * ha2 web bot 目录（侧栏 / HOME_BOT_CATALOG 共用）。
- * 固定不可删（见 home-bots）：婚恋档案、合拍、心动、陪伴加日记。
+ * 固定不可删（见 home-bots）：婚恋档案、合拍、心动；陪伴加日记等经「+」添加。
  * 预设可删可建：理想对象、婚恋优先级、婚恋故事；另有吸引力提升 / 自我提高 / 信息类。
  */
 export const AI_BOT_CATALOG: AiBotDef[] = [

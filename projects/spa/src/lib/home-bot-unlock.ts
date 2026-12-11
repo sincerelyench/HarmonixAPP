@@ -1,5 +1,7 @@
 /**
- * Post-register / first-entry: land on 婚恋档案, then gradually reveal other bots.
+ * Post-register / first-entry: land on 婚恋档案, then show a simple home shell.
+ * Default home: 婚恋档案 + 合拍·推荐人. Other bots are not time-unlocked —
+ * they appear via Focus / 「+」 intent.
  * Client-local unlock state; does not change match scoring or relationship status.
  */
 
@@ -10,15 +12,15 @@ export type ArchiveOnboardState = {
   done: boolean;
   /** First time user reached bot-list home after archive onboard */
   homeAt: number | null;
-  /** User turns in archive (helps auto-advance reveal) */
+  /** User turns in archive (helps auto-complete onboard) */
   archiveUserTurns: number;
 };
 
 const STORAGE_KEY = "spa_archive_onboard_v1";
 
-/** Delay before 陪伴加日记 appears after arriving home */
+/** @deprecated No longer used for auto-reveal; kept for call-site compatibility. */
 export const COMPANION_REVEAL_MS = 45_000;
-/** Delay before remaining default bots appear */
+/** @deprecated No longer used for auto-reveal; kept for call-site compatibility. */
 export const FULL_REVEAL_MS = 120_000;
 
 export function emptyArchiveOnboardState(): ArchiveOnboardState {
@@ -62,11 +64,10 @@ export function migrateArchiveOnboardIfNeeded(hasDurableProfile: boolean): Archi
   const state = readArchiveOnboardState();
   if (state.done) return state;
   if (!hasDurableProfile) return state;
-  // Backdate homeAt so reveal tier is immediately "full".
   const next: ArchiveOnboardState = {
     done: true,
-    homeAt: state.homeAt ?? Date.now() - FULL_REVEAL_MS,
-    archiveUserTurns: Math.max(state.archiveUserTurns, 4),
+    homeAt: state.homeAt ?? Date.now(),
+    archiveUserTurns: Math.max(state.archiveUserTurns, 2),
   };
   writeArchiveOnboardState(next);
   return next;
@@ -119,39 +120,27 @@ export function markHomeArrived(at = Date.now()): ArchiveOnboardState {
 }
 
 /**
- * Gradual reveal:
+ * Home shell unlock only:
  * - archive: only 婚恋档案 (forced chat / pre-home)
- * - core: + 合拍·推荐人 (right after skip/complete)
- * - companion: + 陪伴加日记
- * - full: remaining default bots
+ * - core(+): home may show 合拍·推荐人 + user-added bots
+ *
+ * companion / full are retained as aliases of core so old callers don't break;
+ * they no longer auto-surface 陪伴加日记 or presets.
  */
 export function resolveRevealTier(
   state: ArchiveOnboardState,
-  now = Date.now(),
+  _now = Date.now(),
 ): RevealTier {
   if (!state.done) return "archive";
-  const homeAt = state.homeAt ?? now;
-  const elapsed = Math.max(0, now - homeAt);
-  const turns = state.archiveUserTurns;
-
-  if (elapsed >= FULL_REVEAL_MS || turns >= 4) return "full";
-  if (elapsed >= COMPANION_REVEAL_MS || turns >= 2) return "companion";
   return "core";
 }
 
-/** Spa bot ids unlocked at each tier (fixed + defaultOn presets). */
-const SPA_TIER_IDS: Record<RevealTier, ReadonlySet<string>> = {
-  archive: new Set(["archive"]),
-  core: new Set(["archive", "recommend"]),
-  companion: new Set(["archive", "recommend", "diary"]),
-  full: new Set(["archive", "recommend", "diary", "needs", "gratitude", "todo"]),
-};
-
 export function spaBotAllowedAtTier(botId: string, tier: RevealTier): boolean {
-  if (botId.startsWith("custom_")) return tier === "full";
-  const allowed = SPA_TIER_IDS[tier];
-  if (tier === "full") return true;
-  return allowed.has(botId);
+  if (tier === "archive") return botId === "archive";
+  // Past first-land: catalog + customs may appear; visibility still gated by
+  // defaultOn / addedIds in visibleSpaBots.
+  void botId;
+  return true;
 }
 
 export const ARCHIVE_BOT_TITLE = "婚恋档案";

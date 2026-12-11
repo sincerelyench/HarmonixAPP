@@ -10,7 +10,7 @@ import {
 import { cn } from "@/lib/utils";
 
 const SELECT_BASE =
-  "w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3.5 text-sm text-[#F2EDE5] outline-none focus:border-[#F5C9A8]/40";
+  "w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3.5 text-sm text-[#F5F7FF] outline-none focus:border-[#B5A8F7]/50";
 
 /**
  * Single 常住城市 control: province → city cascade under one label.
@@ -45,7 +45,7 @@ export function CityField({
   return (
     <div>
       {showLabel && (
-        <label className="mb-2 block text-xs text-[#9C95A8]">{label}</label>
+        <label className="mb-2 block text-xs text-[#a5adc2]">{label}</label>
       )}
       <div className="grid grid-cols-2 gap-3">
         <select
@@ -64,11 +64,11 @@ export function CityField({
           }}
           className={cn(SELECT_BASE, selectClassName)}
         >
-          <option value="" className="bg-[#1A1430]">
+          <option value="" className="bg-[#080b16]">
             请选择省
           </option>
           {provinces.map((name) => (
-            <option key={name} value={name} className="bg-[#1A1430]">
+            <option key={name} value={name} className="bg-[#080b16]">
               {name}
             </option>
           ))}
@@ -80,17 +80,17 @@ export function CityField({
           onChange={(event) => onChange(event.target.value)}
           className={cn(SELECT_BASE, "disabled:opacity-50", selectClassName)}
         >
-          <option value="" className="bg-[#1A1430]">
+          <option value="" className="bg-[#080b16]">
             {province ? "请选择市" : "先选省"}
           </option>
           {cities.map((name) => (
-            <option key={name} value={name} className="bg-[#1A1430]">
+            <option key={name} value={name} className="bg-[#080b16]">
               {name}
             </option>
           ))}
         </select>
       </div>
-      {hint ? <p className="mt-2 text-xs text-[#9C95A8]">{hint}</p> : null}
+      {hint ? <p className="mt-2 text-xs text-[#a5adc2]">{hint}</p> : null}
     </div>
   );
 }

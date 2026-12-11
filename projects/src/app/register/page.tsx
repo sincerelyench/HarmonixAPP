@@ -1,18 +1,23 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import type { FormEvent } from "react";
 import { Eye, EyeOff, Mail, Lock, Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
-import { apiPath } from "@/lib/base-path";
+import { apiPath, withBasePath } from "@/lib/base-path";
 import { getPostLoginRoute } from "@/lib/onboarding-status";
 import { normalizeCityName } from "@/lib/city";
 import { CityField } from "@/components/city-field";
+import { BrandMark } from "@/components/brand-mark";
+import {
+  useVisualViewportLock,
+  visualViewportShellStyle,
+} from "@/hooks/use-visual-viewport-lock";
 import Link from "next/link";
 
 export default function RegisterPage() {
-  const router = useRouter();
   const { isAuthenticated, refreshSession, user } = useAuth();
+  const viewport = useVisualViewportLock();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -24,11 +29,12 @@ export default function RegisterPage() {
 
   useEffect(() => {
     if (isAuthenticated) {
-      router.replace(getPostLoginRoute(user));
+      // Hard navigation matches login: avoids client router + middleware fighting under /ha2.
+      window.location.replace(withBasePath(getPostLoginRoute(user)));
     }
-  }, [isAuthenticated, router, user]);
+  }, [isAuthenticated, user]);
 
-  const handleRegister = async (e: React.FormEvent) => {
+  const handleRegister = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
 
@@ -64,7 +70,10 @@ export default function RegisterPage() {
           city: cityName,
         }),
       });
-      const data = (await res.json()) as { error?: string; session?: unknown };
+      const data = (await res.json()) as {
+        error?: string;
+        session?: { user?: typeof user };
+      };
       if (!res.ok) {
         setError(data.error ?? "注册失败，请稍后重试");
         return;
@@ -72,7 +81,8 @@ export default function RegisterPage() {
 
       if (data.session) {
         await refreshSession();
-        router.replace(getPostLoginRoute((data.session as { user?: typeof user })?.user ?? user));
+        const next = getPostLoginRoute(data.session.user ?? user);
+        window.location.replace(withBasePath(next));
       }
     } catch (err) {
       setError("注册失败，请稍后重试");
@@ -83,75 +93,70 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#0E0B1A] px-6">
+    <div
+      className="flex min-h-screen flex-col items-center justify-center bg-[#080b16] px-6"
+      style={visualViewportShellStyle(viewport)}
+    >
       <div className="w-full max-w-sm">
-        {/* App Icon */}
-        <div className="mb-6 flex justify-center">
-          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F5C9A8]/20 to-[#9B7FE8]/20 backdrop-blur-sm">
-            <span className="text-2xl font-serif text-[#F5C9A8]">合</span>
-          </div>
+        <div className="mb-8 flex justify-center">
+          <BrandMark />
         </div>
 
-        {/* App Name */}
-        <h1 className="mb-2 text-center font-serif text-2xl font-medium tracking-wide text-[#F2EDE5]">
+        <h1 className="mb-2 text-center font-serif text-2xl font-medium tracking-wide text-[#F5F7FF]">
           创建账号
         </h1>
-        <p className="mb-10 text-center text-sm text-[#9C95A8]">
+        <p className="mb-10 text-center text-sm text-[#a5adc2]">
           开始你的自我探索之旅
         </p>
 
-        {/* Register Form */}
         <form onSubmit={handleRegister} className="space-y-5">
-          {/* Email */}
           <div>
-            <label className="mb-2 block text-xs text-[#9C95A8]">邮箱</label>
+            <label className="mb-2 block text-xs text-[#a5adc2]">邮箱</label>
             <div className="relative">
-              <Mail className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9C95A8]" />
+              <Mail className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a5adc2]" />
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="your@email.com"
-                className="w-full rounded-xl border border-white/10 bg-white/5 py-3.5 pl-11 pr-4 text-sm text-[#F2EDE5] placeholder-[#9C95A8]/50 outline-none transition-colors focus:border-[#F5C9A8]/40"
+                className="w-full rounded-xl border border-white/10 bg-white/5 py-3.5 pl-11 pr-4 text-sm text-[#F5F7FF] placeholder-[#a5adc2]/50 outline-none transition-colors focus:border-[#B5A8F7]/50"
                 autoComplete="email"
               />
             </div>
           </div>
 
-          {/* Password */}
           <div>
-            <label className="mb-2 block text-xs text-[#9C95A8]">密码</label>
+            <label className="mb-2 block text-xs text-[#a5adc2]">密码</label>
             <div className="relative">
-              <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9C95A8]" />
+              <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a5adc2]" />
               <input
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="至少 6 个字符"
-                className="w-full rounded-xl border border-white/10 bg-white/5 py-3.5 pl-11 pr-11 text-sm text-[#F2EDE5] placeholder-[#9C95A8]/50 outline-none transition-colors focus:border-[#F5C9A8]/40"
+                className="w-full rounded-xl border border-white/10 bg-white/5 py-3.5 pl-11 pr-11 text-sm text-[#F5F7FF] placeholder-[#a5adc2]/50 outline-none transition-colors focus:border-[#B5A8F7]/50"
                 autoComplete="new-password"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-[#9C95A8] hover:text-[#F2EDE5]"
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-[#a5adc2] hover:text-[#F5F7FF]"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
           </div>
 
-          {/* Confirm Password */}
           <div>
-            <label className="mb-2 block text-xs text-[#9C95A8]">确认密码</label>
+            <label className="mb-2 block text-xs text-[#a5adc2]">确认密码</label>
             <div className="relative">
-              <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9C95A8]" />
+              <Lock className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a5adc2]" />
               <input
                 type={showPassword ? "text" : "password"}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="再次输入密码"
-                className="w-full rounded-xl border border-white/10 bg-white/5 py-3.5 pl-11 pr-4 text-sm text-[#F2EDE5] placeholder-[#9C95A8]/50 outline-none transition-colors focus:border-[#F5C9A8]/40"
+                className="w-full rounded-xl border border-white/10 bg-white/5 py-3.5 pl-11 pr-4 text-sm text-[#F5F7FF] placeholder-[#a5adc2]/50 outline-none transition-colors focus:border-[#B5A8F7]/50"
                 autoComplete="new-password"
               />
             </div>
@@ -159,25 +164,22 @@ export default function RegisterPage() {
 
           <CityField value={city} onChange={setCity} />
 
-          {/* Error */}
           {error && (
             <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-400">{error}</p>
           )}
 
-          {/* Submit */}
           <button
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#F5C9A8] py-3.5 text-sm font-medium text-[#0E0B1A] transition-all hover:shadow-[0_4px_20px_rgba(245,201,168,0.3)] disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#B5A8F7] py-3.5 text-sm font-medium text-[#080b16] transition-all hover:shadow-[0_4px_20px_rgba(181,168,247,0.35)] disabled:opacity-50"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "注册"}
           </button>
         </form>
 
-        {/* Login Link */}
-        <p className="mt-6 text-center text-sm text-[#9C95A8]">
+        <p className="mt-6 text-center text-sm text-[#a5adc2]">
           已有账号？{" "}
-          <Link href="/login" className="text-[#F5C9A8] hover:underline">
+          <Link href="/login" className="text-[#B5A8F7] hover:underline">
             去登录
           </Link>
         </p>

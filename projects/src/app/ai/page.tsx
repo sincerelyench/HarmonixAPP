@@ -67,6 +67,19 @@ import {
   type HomeBotPrefs,
 } from "@/lib/home-bots";
 import {
+  dismissProgressiveTip,
+  emptyProgressiveTipState,
+  homePrefsHasProgressiveBot,
+  markProgressiveBotCreated,
+  readProgressiveTipState,
+  resolveProgressiveBotTip,
+  writeCachedArchiveProgress,
+  writeProgressiveTipState,
+  type ProgressiveBotTip,
+  type ProgressiveTipState,
+} from "@/lib/progressive-bot-tips";
+import { ProgressiveBotCreateTip } from "@/components/progressive-bot-create-tip";
+import {
   applyFocusNudgeToCompanion,
   ensureDemoMatchInterest,
   fetchBotStatus,
@@ -173,6 +186,10 @@ export default function AITabPage() {
   const [coverageTip, setCoverageTip] = useState<string | null>(null);
   const [archiveProgress, setArchiveProgress] = useState(0);
   const [archiveDetailLabel, setArchiveDetailLabel] = useState("0/24");
+  const [progressiveTipState, setProgressiveTipState] = useState<ProgressiveTipState>(
+    () => emptyProgressiveTipState(),
+  );
+  const [progressiveTip, setProgressiveTip] = useState<ProgressiveBotTip | null>(null);
   const [immersive, setImmersive] = useState(false);
   /** false = Grok 列表主界面；true = 全屏对话。 */
   const [chatActive, setChatActive] = useState(false);
@@ -217,7 +234,37 @@ export default function AITabPage() {
     probeIdsRef.current = depth.probeIds;
     setArchiveProgress(depth.percent);
     setArchiveDetailLabel(`${depth.done}/${depth.total}`);
+    writeCachedArchiveProgress(depth.percent);
   }, []);
+
+  useEffect(() => {
+    setProgressiveTipState(readProgressiveTipState());
+  }, []);
+
+  useEffect(() => {
+    const tip = resolveProgressiveBotTip(archiveProgress, {
+      state: progressiveTipState,
+      hasBot: (botId) => homePrefsHasProgressiveBot(botId, botPrefs),
+    });
+    setProgressiveTip(tip);
+  }, [archiveProgress, progressiveTipState, botPrefs]);
+
+  function applyProgressiveTipState(next: ProgressiveTipState) {
+    writeProgressiveTipState(next);
+    setProgressiveTipState(next);
+  }
+
+  function createProgressiveCatalogBot(tip: ProgressiveBotTip) {
+    const nextPrefs: HomeBotPrefs = {
+      ...botPrefs,
+      addedIds: [...new Set([...botPrefs.addedIds, tip.botId as HomeBotId])],
+      removedIds: botPrefs.removedIds.filter((id) => id !== tip.botId),
+    };
+    writeHomeBotPrefs(nextPrefs);
+    setBotPrefs(nextPrefs);
+    applyProgressiveTipState(markProgressiveBotCreated(progressiveTipState, tip.botId));
+    switchMode(tip.botId);
+  }
 
   const dropEmptyVoiceBubble = useCallback((mode: string) => {
     const idx = voiceBubbleIndexRef.current;
@@ -1140,6 +1187,17 @@ export default function AITabPage() {
               style={{ width: `${archiveProgress}%` }}
             />
           </div>
+          {progressiveTip ? (
+            <ProgressiveBotCreateTip
+              tip={progressiveTip}
+              onCreate={() => createProgressiveCatalogBot(progressiveTip)}
+              onDismiss={() =>
+                applyProgressiveTipState(
+                  dismissProgressiveTip(progressiveTipState, progressiveTip.milestone),
+                )
+              }
+            />
+          ) : null}
         </div>
       )}
 

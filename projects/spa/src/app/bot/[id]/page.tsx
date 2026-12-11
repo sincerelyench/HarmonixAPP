@@ -15,6 +15,7 @@ import {
   emptySpaBotPrefs,
   isCustomBotId,
   readSpaBotPrefs,
+  writeSpaBotPrefs,
   type SpaBotId,
   type SpaBotPrefs,
 } from "@/lib/home-bots";
@@ -38,6 +39,20 @@ import {
   recordDiaryAlignment,
   writePersonalAgentState,
 } from "@/lib/personal-agent";
+import {
+  dismissProgressiveTip,
+  emptyProgressiveTipState,
+  markProgressiveBotCreated,
+  readProgressiveTipState,
+  resolveProgressiveBotTip,
+  spaArchiveProgressFromMessages,
+  spaPrefsHasProgressiveBot,
+  writeCachedArchiveProgress,
+  writeProgressiveTipState,
+  type ProgressiveBotTip,
+  type ProgressiveTipState,
+} from "@/lib/progressive-bot-tips";
+import { ProgressiveBotCreateTip } from "@/components/progressive-bot-create-tip";
 
 const SESSION_KEY = "someone_companion_session";
 
@@ -55,6 +70,12 @@ export default function BotChatPage() {
   /** diary: structured riji questions first, then free chat */
   const [diaryPhase, setDiaryPhase] = useState<"structured" | "free">("structured");
   const [archiveOnboardGate, setArchiveOnboardGate] = useState(false);
+  const [archiveProgress, setArchiveProgress] = useState(0);
+  const [archiveDetailLabel, setArchiveDetailLabel] = useState("0/24");
+  const [tipState, setTipState] = useState<ProgressiveTipState>(() =>
+    emptyProgressiveTipState(),
+  );
+  const [progressiveTip, setProgressiveTip] = useState<ProgressiveBotTip | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const seededRef = useRef(false);
   const sessionIdRef = useRef<string | null>(null);
@@ -131,6 +152,45 @@ export default function BotChatPage() {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, busy]);
+
+  useEffect(() => {
+    setTipState(readProgressiveTipState());
+  }, []);
+
+  useEffect(() => {
+    if (!isArchive) {
+      setArchiveProgress(0);
+      setProgressiveTip(null);
+      return;
+    }
+    const depth = spaArchiveProgressFromMessages(messages);
+    setArchiveProgress(depth.percent);
+    setArchiveDetailLabel(`${depth.done}/${depth.total}`);
+    writeCachedArchiveProgress(depth.percent);
+    setProgressiveTip(
+      resolveProgressiveBotTip(depth.percent, {
+        state: tipState,
+        hasBot: (botId) => spaPrefsHasProgressiveBot(botId, prefs),
+      }),
+    );
+  }, [isArchive, messages, tipState, prefs]);
+
+  function applyTipState(next: ProgressiveTipState) {
+    writeProgressiveTipState(next);
+    setTipState(next);
+  }
+
+  function createProgressiveCatalogBot(tip: ProgressiveBotTip) {
+    const nextPrefs: SpaBotPrefs = {
+      ...prefs,
+      addedIds: Array.from(new Set([...prefs.addedIds, tip.botId])),
+      removedIds: prefs.removedIds.filter((x) => x !== tip.botId),
+    };
+    writeSpaBotPrefs(nextPrefs);
+    setPrefs(nextPrefs);
+    applyTipState(markProgressiveBotCreated(tipState, tip.botId));
+    router.push(`/bot/${tip.botId}`);
+  }
 
   async function runTurn(
     text: string,
@@ -275,6 +335,34 @@ export default function BotChatPage() {
             </button>
           )}
         </header>
+
+        {isArchive ? (
+          <div className="mx-3 mb-2 shrink-0 rounded-2xl border border-[var(--border)] bg-black/20 px-3 py-2.5">
+            <div className="flex items-center justify-between text-[10px] text-[var(--muted-foreground)]">
+              <span>对话进度</span>
+              <span>
+                {archiveProgress}% · {archiveDetailLabel}
+              </span>
+            </div>
+            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/5">
+              <div
+                className="h-full rounded-full bg-[var(--accent)] transition-all duration-500"
+                style={{ width: `${archiveProgress}%` }}
+              />
+            </div>
+            {progressiveTip ? (
+              <ProgressiveBotCreateTip
+                tip={progressiveTip}
+                onCreate={() => createProgressiveCatalogBot(progressiveTip)}
+                onDismiss={() =>
+                  applyTipState(
+                    dismissProgressiveTip(tipState, progressiveTip.milestone),
+                  )
+                }
+              />
+            ) : null}
+          </div>
+        ) : null}
 
         <div
           ref={listRef}

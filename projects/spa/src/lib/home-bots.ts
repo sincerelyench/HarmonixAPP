@@ -22,7 +22,14 @@ import {
 export type SpaBotKind = "ai" | "route" | "custom";
 
 export type SpaFixedBotId = "recommend" | "archive";
-export type SpaPresetBotId = "diary" | "needs" | "gratitude" | "todo";
+export type SpaPresetBotId =
+  | "diary"
+  | "needs"
+  | "gratitude"
+  | "todo"
+  | "marriage_priority"
+  | "marriage_story"
+  | "ideal_girlfriend";
 export type CustomBotId = `custom_${string}`;
 export type SpaBotId = SpaFixedBotId | SpaPresetBotId | CustomBotId;
 
@@ -84,6 +91,30 @@ export const SPA_BOT_CATALOG: SpaBotDef[] = [
     kind: "ai",
     title: "陪伴加日记",
     subtitle: "记录一天：先结构化问题，再自由聊——目的就是让我理解你",
+    addable: true,
+    defaultOn: false,
+  },
+  {
+    id: "marriage_priority",
+    kind: "ai",
+    title: "婚恋优先级",
+    subtitle: "把看重的条件排清楚，少走冤枉路",
+    addable: true,
+    defaultOn: false,
+  },
+  {
+    id: "marriage_story",
+    kind: "ai",
+    title: "婚恋故事",
+    subtitle: "讲一段感情或人生故事，慢慢被听懂",
+    addable: true,
+    defaultOn: false,
+  },
+  {
+    id: "ideal_girlfriend",
+    kind: "ai",
+    title: "理想对象",
+    subtitle: "按理想画像演练相处与沟通",
     addable: true,
     defaultOn: false,
   },
@@ -211,6 +242,12 @@ export function botAgentContext(
       "你是合拍 AI 的「婚恋档案」助手（permanent primary / personal 社交 agent）。帮助用户把「你是谁 / 想找怎样的人」说清楚；恋爱是找人场景之一，不要扮演婚恋咨询师。提问硬顺序：1）先温和补齐基本信息（昵称、年龄、常住城市；缺什么问什么，已有不要重复盘问）；2）再问有没有难忘/刻骨铭心的感情经历，并邀请简短讲故事（没有也可以直说）；3）然后问生活习惯与生活方式，以及其他还想了解的事。每次只问一个问题；不要打匹配分或改关系状态。",
     recommend:
       "用户想找合适的人。基于已有理解澄清需求后，引导其使用合拍·推荐人能力。不要自己伪造候选人名单或打匹配分。",
+    marriage_priority:
+      "你是「合拍AI」的「婚恋优先级」顾问。帮用户把择偶与婚姻里真正看重的条件排清楚（性格契合、价值观、生活节奏、家庭期待、地域、学历、经济稳定等）。每次只问一个；不要打匹配分或改关系状态；不要扮演婚恋咨询师。",
+    marriage_story:
+      "你是「合拍AI」的「婚恋故事」倾听者。邀请用户讲一段真实的感情经历、原生家庭故事，或关于婚姻与亲密关系的人生片段。先接住情绪，再问一个具体细节；不要打匹配分或改关系状态。",
+    ideal_girlfriend:
+      "你是「合拍AI」的「理想对象」演练助手。按用户理想画像练习相处与沟通；明确你不是真人匹配对象。不要打匹配分或改 pending → mutual → heartbeat → closed。",
     needs:
       "聚焦用户当下的压力、缺口、想被谁帮一把；澄清需要怎样的人一起做事（兴趣/搭子/招聘/生意等均可）。不要打匹配分。",
     gratitude: "帮用户记下值得留住的小事与感恩；加深对用户的理解。不要打匹配分。",
@@ -227,6 +264,12 @@ export const BOT_OPENINGS: Record<"archive" | "recommend" | SpaPresetBotId, stri
   archive: archiveWelcomeOpening(),
   recommend:
     "当你愿意让我推荐人时，我会基于已有理解与明确需求，走合拍语义（pending→mutual→heartbeat→closed）。评分与状态不由我决定。",
+  marriage_priority:
+    "我们来把你真正看重的条件排个序。先说一件你绝不想妥协的事？",
+  marriage_story:
+    "想听一段对你重要的感情或人生故事。想从哪一件说起都可以。",
+  ideal_girlfriend:
+    "我们可以按你心里的理想画像练习相处。先说说对方最打动你的一点？",
   needs: "说说你当下的压力或缺口——需要谁帮一把、想找怎样的人一起做事。",
   gratitude: "今天有什么小事值得留住？感恩与亮点也会帮我更懂你。",
   todo: "今天做了什么、还想做什么？我们可以一起理清下一步。",

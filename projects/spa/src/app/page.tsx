@@ -19,6 +19,7 @@ import {
 import {
   emptySpaBotPrefs,
   readSpaBotPrefs,
+  writeSpaBotPrefs,
   type SpaBotDef,
   type SpaBotPrefs,
 } from "@/lib/home-bots";
@@ -49,6 +50,19 @@ import {
   type PersonalAgentState,
   type ProactiveNudge,
 } from "@/lib/personal-agent";
+import {
+  dismissProgressiveTip,
+  emptyProgressiveTipState,
+  markProgressiveBotCreated,
+  readCachedArchiveProgress,
+  readProgressiveTipState,
+  resolveProgressiveBotTip,
+  spaPrefsHasProgressiveBot,
+  writeProgressiveTipState,
+  type ProgressiveBotTip,
+  type ProgressiveTipState,
+} from "@/lib/progressive-bot-tips";
+import { ProgressiveBotCreateTip } from "@/components/progressive-bot-create-tip";
 
 function buildPreviews(statusRows: BotStatusRow[]): BotListPreview[] {
   const map = statusMapFromRows(statusRows);
@@ -94,9 +108,14 @@ export default function HomePage() {
   const [onboard, setOnboard] = useState<ArchiveOnboardState | null>(null);
   const [revealTier, setRevealTier] = useState<RevealTier>("core");
   const [botIntent, setBotIntent] = useState<string | null>(null);
+  const [tipState, setTipState] = useState<ProgressiveTipState>(() =>
+    emptyProgressiveTipState(),
+  );
+  const [homeTip, setHomeTip] = useState<ProgressiveBotTip | null>(null);
 
   useEffect(() => {
     setPrefs(readSpaBotPrefs());
+    setTipState(readProgressiveTipState());
     const state = readPersonalAgentState();
     setPa(state);
     setShowWelcome(!readSpaWelcomeSeen());
@@ -146,6 +165,33 @@ export default function HomePage() {
     setOnboard(arrived);
     setRevealTier(resolveRevealTier(arrived));
   }, [ready, showWelcome, onboard, router]);
+
+  useEffect(() => {
+    const percent = readCachedArchiveProgress();
+    setHomeTip(
+      resolveProgressiveBotTip(percent, {
+        state: tipState,
+        hasBot: (botId) => spaPrefsHasProgressiveBot(botId, prefs),
+      }),
+    );
+  }, [tipState, prefs]);
+
+  function applyTipState(next: ProgressiveTipState) {
+    writeProgressiveTipState(next);
+    setTipState(next);
+  }
+
+  function createFromHomeTip(tip: ProgressiveBotTip) {
+    const nextPrefs: SpaBotPrefs = {
+      ...prefs,
+      addedIds: Array.from(new Set([...prefs.addedIds, tip.botId])),
+      removedIds: prefs.removedIds.filter((x) => x !== tip.botId),
+    };
+    writeSpaBotPrefs(nextPrefs);
+    setPrefs(nextPrefs);
+    applyTipState(markProgressiveBotCreated(tipState, tip.botId));
+    router.push(`/bot/${tip.botId}`);
+  }
 
   function onSelect(bot: SpaBotDef) {
     if (bot.href) {
@@ -215,6 +261,20 @@ export default function HomePage() {
                 onOpenProfile={() => router.push("/profile")}
                 onMakeBot={(intent) => setBotIntent(intent)}
               />
+              {homeTip ? (
+                <div className="mt-2">
+                  <ProgressiveBotCreateTip
+                    tip={homeTip}
+                    compact
+                    onCreate={() => createFromHomeTip(homeTip)}
+                    onDismiss={() =>
+                      applyTipState(
+                        dismissProgressiveTip(tipState, homeTip.milestone),
+                      )
+                    }
+                  />
+                </div>
+              ) : null}
             </>
           ) : null}
         </div>

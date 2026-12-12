@@ -63,6 +63,29 @@ function stableOpenid(): string {
   return openid;
 }
 
+/**
+ * Viewer gender for ideal-portrait opposite-sex samples.
+ * Prefer Harmonix GET /user/me; no demo-persona fallback (HX-19).
+ */
+export async function fetchViewerGender(): Promise<string | null> {
+  const token = readToken();
+  if (!token) return null;
+  try {
+    const res = await fetch(`${harmonixApiBase()}/user/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { gender?: string | null };
+      if (typeof data.gender === "string" && data.gender.trim()) {
+        return data.gender.trim();
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
 export type WxLoginResult = {
   access_token: string;
   user_id: number;

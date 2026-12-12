@@ -8,7 +8,7 @@ import { ImmersiveVoice } from "@/components/immersive-voice";
 import { fetchHasMutualContact } from "@/components/bottom-nav";
 import { formatDiaryFieldsAsMessage } from "@/lib/diary-format";
 import { useAuth } from "@/lib/auth-context";
-import { apiPath } from "@/lib/base-path";
+import { apiPath, withBasePath } from "@/lib/base-path";
 import { createReplySpeaker, stopAllPlayback } from "@/lib/browser-tts";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import { hasCompletedOnboarding } from "@/lib/onboarding-status";
@@ -26,7 +26,6 @@ import {
 } from "@/lib/home-bot-unlock";
 import {
   AI_TAB_MODES,
-  HA2_IDEAL_GF_STORAGE_KEY,
   MODE_SYSTEM_PROMPTS,
   OPENING_MESSAGES,
   PLAN_PAGE_TITLE,
@@ -38,20 +37,14 @@ import {
   buildArchiveSystemPrompt,
   buildCompanionSystemPrompt,
   VOICE_TURN_SUFFIX,
-  buildIdealGirlfriendSystemPrompt,
   defaultAITabMode,
   derivePlanTasksFromLocalProfile,
   derivePlanIntroFromLocalProfile,
   deriveSuggestionsFromLocalProfile,
-  idealGfSummaryMeta,
-  idealPartnerCopy,
   inferCoveredFromMessages,
   isArchiveCompleteFromProfile,
-  isIdealGirlfriendProfileReady,
-  mergeIdealGfTagPool,
   visibleAiBots,
   type AITabMode,
-  type LocalIdealGfProfile,
 } from "@/lib/ai-tab";
 import {
   emptyHomeBotPrefs,
@@ -79,6 +72,18 @@ import {
   type ProgressiveTipState,
 } from "@/lib/progressive-bot-tips";
 import { ProgressiveBotCreateTip } from "@/components/progressive-bot-create-tip";
+import { IdealPartnerPortraitPanel } from "@/components/ideal-partner-portrait-panel";
+import {
+  IDEAL_PORTRAIT_OPENING,
+  buildIdealPortraitGuideSystemPrompt,
+  emptyIdealPartnerPortraitPrefs,
+  normalizeIdealPartnerPortraitPrefs,
+  portraitPrefsToIdealProfile,
+  portraitReady,
+  readIdealPartnerPortraitPrefs,
+  writeIdealPartnerPortraitPrefs,
+  type IdealPartnerPortraitPrefs,
+} from "@/lib/ideal-partner-portrait";
 import {
   applyFocusNudgeToCompanion,
   ensureDemoMatchInterest,
@@ -126,19 +131,6 @@ export default function AITabPage() {
   const portraitSuggestion = deriveSuggestionsFromLocalProfile(
     (user?.profile as Record<string, unknown> | null | undefined) ?? null,
   );
-  const portraitLine = [
-    portraitSuggestion.ideal_partner_profile.length
-      ? `理想对象：${portraitSuggestion.ideal_partner_profile.slice(0, 4).join("、")}`
-      : "",
-    portraitSuggestion.relationship_priorities.length
-      ? `优先级：${portraitSuggestion.relationship_priorities.slice(0, 3).join("、")}`
-      : "",
-    portraitSuggestion.self_profile.length
-      ? `沟通画像：${portraitSuggestion.self_profile.slice(0, 3).join("、")}`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
   const [aiMode, setAiMode] = useState<string>("companion");
   /** companion: riji structured questions first, then free chat */
   const [diaryPhase, setDiaryPhase] = useState<"structured" | "free">("structured");
@@ -149,7 +141,7 @@ export default function AITabPage() {
     archive: [{ role: "assistant", content: archiveOpeningMessage("") }],
     companion: [{ role: "assistant", content: OPENING_MESSAGES.companion }],
     plan: [{ role: "assistant", content: OPENING_MESSAGES.plan }],
-    ideal_girlfriend: [{ role: "assistant", content: OPENING_MESSAGES.ideal_girlfriend }],
+    ideal_girlfriend: [{ role: "assistant", content: IDEAL_PORTRAIT_OPENING }],
     marriage_priority: [{ role: "assistant", content: OPENING_MESSAGES.marriage_priority }],
     marriage_story: [{ role: "assistant", content: OPENING_MESSAGES.marriage_story }],
     dating_steward: [{ role: "assistant", content: OPENING_MESSAGES.dating_steward }],
@@ -168,18 +160,10 @@ export default function AITabPage() {
         (user?.profile as Record<string, unknown> | undefined) || null,
         planTasks.length || 3,
       );
-  const [idealEditing, setIdealEditing] = useState(true);
-  const [idealReady, setIdealReady] = useState(false);
-  const [idealDescription, setIdealDescription] = useState("");
-  const [idealPersonalityText, setIdealPersonalityText] = useState("");
-  const [idealTags, setIdealTags] = useState<string[]>([]);
-  const [idealTagPool, setIdealTagPool] = useState<string[]>(() =>
-    mergeIdealGfTagPool(portraitSuggestion.suggested_personality_tags),
+  const [portraitPrefs, setPortraitPrefs] = useState<IdealPartnerPortraitPrefs>(() =>
+    emptyIdealPartnerPortraitPrefs(),
   );
-  const [idealPhotoDataUrl, setIdealPhotoDataUrl] = useState("");
-  const [, setIdealSummaryMeta] = useState("无标签");
-  const [idealSaveHint, setIdealSaveHint] = useState<string | null>(null);
-  const photoInputRef = useRef<HTMLInputElement>(null);
+  const idealReady = portraitReady(portraitPrefs);
   const [loading, setLoading] = useState(false);
   const [draft, setDraft] = useState("");
   const [liveCaption, setLiveCaption] = useState("");
@@ -641,67 +625,59 @@ export default function AITabPage() {
     });
   }, [user]);
 
-  const applyIdealTagState = useCallback(
-    (selected: string[], pool?: string[], hasPhoto = false, fromPortrait = false) => {
-      const sel = selected.slice(0, 12);
-      const all = mergeIdealGfTagPool([...(pool || selected), ...sel]);
-      setIdealTags(sel);
-      setIdealTagPool(all);
-      setIdealSummaryMeta(idealGfSummaryMeta(sel, hasPhoto, fromPortrait));
+  const persistPortraitPrefs = useCallback(
+    (next: IdealPartnerPortraitPrefs) => {
+      writeIdealPartnerPortraitPrefs(next);
+      setPortraitPrefs(next);
+      const ideal = portraitPrefsToIdealProfile(next);
+      void fetch(apiPath("/api/profile"), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          profile: {
+            ideal_partner_portrait: next,
+            ideal: {
+              description: ideal.description,
+              appearance: ideal.appearance,
+              personality: ideal.personality,
+              values: ideal.values,
+              preference_tags: ideal.preference_tags,
+            },
+          },
+        }),
+      }).catch(() => {
+        /* local prefs already saved */
+      });
     },
     [],
   );
 
-  const loadLocalIdealGf = useCallback(() => {
-    const suggestion = deriveSuggestionsFromLocalProfile(
-      (user?.profile as Record<string, unknown> | null | undefined) ?? null,
-    );
-    try {
-      const fromDb = (user?.profile as { ideal_girlfriend?: LocalIdealGfProfile } | null)
-        ?.ideal_girlfriend;
-      const raw = localStorage.getItem(HA2_IDEAL_GF_STORAGE_KEY);
-      const fromLocal = raw ? (JSON.parse(raw) as LocalIdealGfProfile) : null;
-      const saved = fromDb && typeof fromDb === "object" ? fromDb : fromLocal;
-      if (!saved || typeof saved !== "object") {
-        const tags = suggestion.suggested_personality_tags;
-        setIdealDescription(suggestion.suggested_description || "");
-        setIdealPersonalityText(suggestion.suggested_personality_text || "");
-        setIdealPhotoDataUrl("");
-        setIdealReady(false);
-        setIdealEditing(true);
-        applyIdealTagState(tags, tags, false, suggestion.has_portrait);
-        return;
-      }
-      const tags =
-        saved.personality_tags?.length
-          ? saved.personality_tags
-          : suggestion.suggested_personality_tags;
-      const description = saved.description || suggestion.suggested_description || "";
-      const personalityText =
-        saved.personality_text || suggestion.suggested_personality_text || "";
-      const photo = saved.photo_path || "";
-      const ready =
-        isIdealGirlfriendProfileReady({
-          description,
-          personality_tags: tags,
-          personality_text: personalityText,
-        }) && suggestion.has_portrait;
-      setIdealDescription(description);
-      setIdealPersonalityText(personalityText);
-      setIdealPhotoDataUrl(photo);
-      setIdealReady(ready);
-      setIdealEditing(!ready);
-      applyIdealTagState(tags || [], tags || [], !!photo, suggestion.has_portrait);
-    } catch {
-      const tags = suggestion.suggested_personality_tags;
-      applyIdealTagState([], tags, false, false);
-    }
-  }, [applyIdealTagState, user?.profile]);
+  const loadPortraitPrefs = useCallback(() => {
+    const fromLocal = readIdealPartnerPortraitPrefs();
+    const fromDb = (user?.profile as { ideal_partner_portrait?: unknown } | null)
+      ?.ideal_partner_portrait;
+    const merged = fromDb
+      ? normalizeIdealPartnerPortraitPrefs(fromDb)
+      : fromLocal;
+    // Prefer whichever has more tags / newer stamp
+    const localScore =
+      fromLocal.preferenceTags.length + (fromLocal.freeText ? 1 : 0);
+    const mergedScore =
+      merged.preferenceTags.length + (merged.freeText ? 1 : 0);
+    const pick =
+      fromLocal.updatedAt > (merged.updatedAt || 0) && localScore >= mergedScore
+        ? fromLocal
+        : mergedScore > 0
+          ? merged
+          : fromLocal;
+    setPortraitPrefs(pick);
+  }, [user?.profile]);
 
   useEffect(() => {
     if (!user) return;
     if (aiMode !== "ideal_girlfriend") return;
-    loadLocalIdealGf();
+    loadPortraitPrefs();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: mode + profile only
   }, [user, aiMode, user?.profile]);
 
@@ -808,25 +784,6 @@ export default function AITabPage() {
         if (nextOnboard.done) setArchiveOnboardGate(false);
       }
 
-      if (
-        mode === "ideal_girlfriend" &&
-        (!idealReady ||
-          !isIdealGirlfriendProfileReady({
-            description: idealDescription,
-            personality_tags: idealTags,
-            personality_text: idealPersonalityText,
-          }))
-      ) {
-        setMessagesByMode((prev) => ({
-          ...prev,
-          [mode]: [
-            ...(prev[mode] ?? []),
-            { role: "assistant", content: "请先完善理想对象档案（描述 + 性格）后再开始对话。" },
-          ],
-        }));
-        return;
-      }
-
       setLoading(true);
       setLiveCaption("");
       let speaker: ReturnType<typeof createReplySpeaker> | null = null;
@@ -851,17 +808,9 @@ export default function AITabPage() {
             coveredKeys: coveredKeysRef.current,
           });
         } else if (mode === "ideal_girlfriend") {
-          system = buildIdealGirlfriendSystemPrompt({
-            description: idealDescription,
-            personalityTags: idealTags,
-            personalityText: idealPersonalityText,
-            hasPhoto: !!idealPhotoDataUrl,
+          system = buildIdealPortraitGuideSystemPrompt({
+            prefs: portraitPrefs,
             gender: user?.gender,
-            portrait: {
-              self_profile: portraitSuggestion.self_profile,
-              ideal_partner_profile: portraitSuggestion.ideal_partner_profile,
-              relationship_priorities: portraitSuggestion.relationship_priorities,
-            },
           });
         } else if (mode === "plan") {
           const offer = planOfferRef.current;
@@ -964,15 +913,10 @@ export default function AITabPage() {
       aiMode,
       loading,
       archiveComplete,
-      idealDescription,
-      idealTags,
-      idealPersonalityText,
-      idealPhotoDataUrl,
-      idealReady,
+      portraitPrefs,
       planTasks,
       user?.gender,
       user?.nickname,
-      portraitSuggestion,
       noteCoverage,
       rememberOffer,
     ],
@@ -1043,15 +987,13 @@ export default function AITabPage() {
       ? (user.profile!.growthPlan as string[])
       : [];
 
-  const idealCopy = idealPartnerCopy(user.gender);
   const showIdealBot =
-    portraitSuggestion.has_portrait ||
     idealReady ||
-    isIdealGirlfriendProfileReady({
-      description: idealDescription,
-      personality_tags: idealTags,
-      personality_text: idealPersonalityText,
-    });
+    portraitSuggestion.has_portrait ||
+    portraitPrefs.preferenceTags.length > 0;
+  const portraitUploadUrl = Object.values(portraitPrefs.picks)
+    .map((p) => p?.uploadDataUrl)
+    .find((u) => typeof u === "string" && u.startsWith("data:"));
   const headerTitle = activeCustom
     ? activeCustom.title
     : isHomeAiBot(aiMode as AITabMode)
@@ -1323,235 +1265,16 @@ export default function AITabPage() {
       )}
 
       {aiMode === "ideal_girlfriend" && (
-        <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-3 py-2">
-          <div className="flex items-center gap-2">
-            <p className="min-w-0 flex-1 truncate text-xs text-[#F2EDE5]">
-              {idealReady && !idealEditing
-                ? idealDescription || idealCopy.pageTitle
-                : idealCopy.pageTitle}
-            </p>
-            {idealReady && (
-              <button
-                type="button"
-                className="shrink-0 text-[11px] text-[#F5C9A8]"
-                onClick={() => {
-                  setIdealSaveHint(null);
-                  setIdealEditing((open) => !open);
-                }}
-              >
-                {idealEditing ? "收起" : "编辑"}
-              </button>
-            )}
-          </div>
-          {idealEditing ? (
-            <div className="mt-2 max-h-[28dvh] space-y-2 overflow-y-auto overscroll-contain hp-scroll-touch">
-              <label className="block text-[11px] text-[#9C95A8]">理想对象描述</label>
-              {portraitLine ? (
-                <p className="line-clamp-2 text-[11px] leading-snug text-[#9C95A8]">{portraitLine}</p>
-              ) : (
-                <p className="text-[11px] text-[#f0b27a]">暂无足够画像，请先完成引导总结。</p>
-              )}
-              <textarea
-                value={idealDescription}
-                onChange={(e) => setIdealDescription(e.target.value)}
-                rows={2}
-                placeholder="外貌、气质、价值观、相处方式…"
-                maxLength={800}
-                className="w-full rounded-xl bg-white/5 px-3 py-2 text-sm text-[#F2EDE5]"
-              />
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-[#9C95A8]">性格标签（画像建议优先）</span>
-                <button
-                  type="button"
-                  className="text-[11px] text-[#F5C9A8] disabled:opacity-40"
-                  disabled={!portraitSuggestion.has_portrait}
-                  onClick={() => {
-                    if (!portraitSuggestion.has_portrait) {
-                      setIdealSaveHint("画像不足：请先完成引导 总结中的理想对象/计划");
-                      return;
-                    }
-                    const tags = portraitSuggestion.suggested_personality_tags;
-                    setIdealPersonalityText(portraitSuggestion.suggested_personality_text);
-                    if (!idealDescription.trim()) {
-                      setIdealDescription(portraitSuggestion.suggested_description);
-                    }
-                    applyIdealTagState(tags, tags, !!idealPhotoDataUrl, true);
-                    setIdealSaveHint("已应用理想对象画像性格");
-                  }}
-                >
-                  应用画像性格
-                </button>
-              </div>
-              <p className="text-[10px] text-[#6B6578]">点选添加，再点或点 × 删除</p>
-              <div className="flex flex-wrap gap-1.5">
-                {idealTagPool.map((tag) => {
-                  const on = idealTags.includes(tag);
-                  return (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => {
-                        const next = on
-                          ? idealTags.filter((t) => t !== tag)
-                          : [...idealTags, tag].slice(0, 12);
-                        applyIdealTagState(next, idealTagPool, !!idealPhotoDataUrl, false);
-                      }}
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] ${
-                        on ? "bg-[#F5C9A8] text-[#0E0B1A]" : "bg-white/10 text-[#9C95A8]"
-                      }`}
-                      aria-pressed={on}
-                      title={on ? `移除「${tag}」` : `添加「${tag}」`}
-                    >
-                      <span>{tag}</span>
-                      {on ? (
-                        <span className="text-[13px] leading-none opacity-80" aria-hidden>
-                          ×
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-              <label className="block text-[11px] text-[#9C95A8]">性格补充</label>
-              <input
-                value={idealPersonalityText}
-                onChange={(e) => setIdealPersonalityText(e.target.value)}
-                placeholder="画像建议会自动填入，可微调…"
-                className="w-full rounded-xl bg-white/5 px-3 py-2 text-sm text-[#F2EDE5]"
-              />
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (!file) return;
-                  if (file.size > 1.5 * 1024 * 1024) {
-                    setIdealSaveHint("照片过大（请选小于约 1.5MB 的图片）");
-                    return;
-                  }
-                  const reader = new FileReader();
-                  reader.onload = () => {
-                    const dataUrl = typeof reader.result === "string" ? reader.result : "";
-                    setIdealPhotoDataUrl(dataUrl);
-                    setIdealSummaryMeta(
-                      idealGfSummaryMeta(idealTags, !!dataUrl, portraitSuggestion.has_portrait),
-                    );
-                    setIdealSaveHint(null);
-                  };
-                  reader.onerror = () => setIdealSaveHint("读取照片失败");
-                  reader.readAsDataURL(file);
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => photoInputRef.current?.click()}
-                className="flex w-full items-center gap-3 rounded-xl bg-white/5 px-3 py-2 text-left"
-              >
-                {idealPhotoDataUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={idealPhotoDataUrl}
-                    alt="理想形象参考"
-                    className="h-10 w-10 rounded-lg object-cover"
-                  />
-                ) : (
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 text-[10px] text-[#9C95A8]">
-                    无照片
-                  </div>
-                )}
-                <div>
-                  <p className="text-[11px] text-[#F5C9A8]">
-                    {idealPhotoDataUrl ? "已选照片 · 点此更换" : "选择形象参考照片"}
-                  </p>
-                  <p className="text-[10px] text-[#6B6578]">照片仅作虚拟伴侣形象参考 · 仅本机</p>
-                </div>
-              </button>
-              {idealSaveHint && (
-                <p className="text-[11px] text-[#f0b27a]">{idealSaveHint}</p>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  let description = idealDescription.trim();
-                  let personality_tags = idealTags;
-                  let personality_text = idealPersonalityText.trim();
-                  if (
-                    !personality_tags.length &&
-                    !personality_text &&
-                    portraitSuggestion.has_portrait
-                  ) {
-                    personality_tags = portraitSuggestion.suggested_personality_tags;
-                    personality_text = portraitSuggestion.suggested_personality_text;
-                    if (!description) description = portraitSuggestion.suggested_description;
-                    setIdealTags(personality_tags);
-                    setIdealPersonalityText(personality_text);
-                    setIdealDescription(description);
-                  }
-                  const profile: LocalIdealGfProfile = {
-                    description,
-                    personality_tags,
-                    personality_text,
-                    photo_path: idealPhotoDataUrl || "",
-                  };
-                  if (!portraitSuggestion.has_portrait) {
-                    setIdealSaveHint("画像不足：请先完成引导 中的理想对象偏好/提升计划");
-                    return;
-                  }
-                  if (!isIdealGirlfriendProfileReady(profile)) {
-                    setIdealSaveHint("请填写描述，并应用或选择性格");
-                    return;
-                  }
-                  try {
-                    localStorage.setItem(HA2_IDEAL_GF_STORAGE_KEY, JSON.stringify(profile));
-                  } catch {
-                    setIdealSaveHint("本地保存失败（照片可能过大）");
-                    return;
-                  }
-                  const stored = {
-                    ...profile,
-                    photo_path:
-                      profile.photo_path && profile.photo_path.length > 120_000
-                        ? ""
-                        : profile.photo_path,
-                  };
-                  void fetch(apiPath("/api/profile"), {
-                    method: "POST",
-                    credentials: "include",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ profile: { ideal_girlfriend: stored } }),
-                  }).catch(() => {
-                    setIdealSaveHint("已记在这台设备上，写到账号失败");
-                  });
-                  setIdealReady(true);
-                  setIdealEditing(false);
-                  setIdealSaveHint(null);
-                  applyIdealTagState(
-                    personality_tags,
-                    personality_tags,
-                    !!profile.photo_path,
-                    true,
-                  );
-                  setMessagesByMode((prev) => ({
-                    ...prev,
-                    ideal_girlfriend: [
-                      {
-                        role: "assistant",
-                        content:
-                          "我是按你的沟通画像、理想对象偏好与关系优先级塑造的理想伴侣。想先聊聊今天的心情，还是做一次沟通演练？",
-                      },
-                    ],
-                  }));
-                }}
-                className="w-full rounded-xl bg-[#F5C9A8] py-2 text-xs font-semibold text-[#0E0B1A]"
-              >
-                保存并开始互动
-              </button>
-            </div>
-          ) : null}
-        </div>
+        <IdealPartnerPortraitPanel
+          prefs={portraitPrefs}
+          onChange={setPortraitPrefs}
+          onPersist={persistPortraitPrefs}
+          viewerGender={user.gender}
+          withBasePath={withBasePath}
+          onSeedChat={(text) => {
+            void sendMessage(text, "ideal_girlfriend");
+          }}
+        />
       )}
 
       {showComposer && (
@@ -1565,10 +1288,10 @@ export default function AITabPage() {
                   className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
                 >
                   {msg.role === "assistant" && (
-                    aiMode === "ideal_girlfriend" && idealPhotoDataUrl ? (
+                    aiMode === "ideal_girlfriend" && portraitUploadUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={idealPhotoDataUrl}
+                        src={portraitUploadUrl}
                         alt=""
                         className="mr-2 mt-1 h-7 w-7 shrink-0 rounded-full object-cover"
                       />
@@ -1642,7 +1365,7 @@ export default function AITabPage() {
                         : aiMode === "companion"
                           ? "继续聊聊今天…"
                           : aiMode === "ideal_girlfriend"
-                            ? "和你的理想对象聊聊…"
+                            ? "描述偏好，或问我怎么对比…"
                             : aiMode === "marriage_priority"
                               ? "说说你最看重的条件…"
                               : aiMode === "marriage_story"

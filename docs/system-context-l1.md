@@ -93,9 +93,9 @@ Purpose: ultra-compact context for agents before coding.
 
 ## Demo Defaults
 
-- Quick users in UI: `101~105`
-- Seed data script: `backend/scripts/seed_demo.py`
-- Demo flow script: `backend/scripts/demo_three_users_flow.py` (5 users)
+- **None.** Seeded personas 101~105 / ha2 `111@111` removed (HX-19).
+- Purge leftover rows: `backend/scripts/seed_demo.py` / `docs/purge-demo-users.md`
+- `demo_three_users_flow.py` retired
 
 ## Read Order for Agents
 

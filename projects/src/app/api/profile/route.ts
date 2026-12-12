@@ -106,27 +106,9 @@ async function updateUserProfile(request: NextRequest) {
   const profileJson =
     profile && Object.keys(profile).length > 0 ? JSON.stringify(profile) : null;
 
-  // Demo / ephemeral session users may not have a DB row yet.
   if (currentUser && currentUser.id === targetUserId) {
     const persisted = await ensureHa2UserPersisted(currentUser);
     targetUserId = persisted.id;
-  } else if (requestedId === targetUserId) {
-    const stub: Ha2User = {
-      id: targetUserId,
-      email: `${targetUserId}@ha2.local`,
-      nickname,
-      age,
-      gender,
-      profile,
-    };
-    // Only ensure when we know it's the known demo id; otherwise require auth.
-    if (targetUserId === "ha2-demo-111") {
-      await ensureHa2UserPersisted({
-        ...stub,
-        email: "111@111",
-        nickname: nickname ?? "演示用户",
-      });
-    }
   }
 
   const result = await pool.query(

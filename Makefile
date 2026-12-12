@@ -1,4 +1,4 @@
-.PHONY: up down logs backend-install backend-run backend-smoke backend-seed backend-test backend-lint backend-typecheck frontend-install frontend-dev frontend-build frontend-lint frontend-test ngrok-probe ngrok-agent-state ngrok-timeline ngrok-collect check verify
+.PHONY: up down logs backend-install backend-run backend-smoke backend-seed backend-purge-demo backend-test backend-lint backend-typecheck frontend-install frontend-dev frontend-build frontend-lint frontend-test ngrok-probe ngrok-agent-state ngrok-timeline ngrok-collect check verify
 
 up:
 	docker compose up -d --build
@@ -18,7 +18,10 @@ backend-run:
 backend-smoke:
 	. .venv/bin/activate && python backend/scripts/smoke_e2e.py
 
-backend-seed:
+# HX-19: seed_demo.py only purges demo users 101–115 (no re-seed).
+backend-seed: backend-purge-demo
+
+backend-purge-demo:
 	. .venv/bin/activate && python backend/scripts/seed_demo.py
 
 backend-test:

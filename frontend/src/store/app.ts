@@ -16,7 +16,7 @@ type AppState = {
 };
 
 export const useAppStore = create<AppState>((set) => ({
-  currentUserId: 101,
+  currentUserId: 0,
   token: null,
   selectedMatchId: null,
   customUserInput: "",

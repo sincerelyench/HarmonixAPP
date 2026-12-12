@@ -101,9 +101,9 @@ def upload_file(
 
 
 def main() -> int:
-    print("[1/10] login demo users")
-    user_a, token_a = login_as("101")
-    user_b, token_b = login_as("102")
+    print("[1/10] login two stable openids (no seeded demo personas)")
+    user_a, token_a = login_as("smoke_e2e_user_a")
+    user_b, token_b = login_as("smoke_e2e_user_b")
 
     print("[2/10] onboard users")
     request_json(

@@ -8,20 +8,11 @@ import {
   onboardingStageLabel,
 } from './displayLabels'
 
-const DEMO_NAMES: Record<number, string> = {
-  101: '苏菲亚',
-  102: '詹姆斯',
-  103: '艾米丽',
-  104: '凯文',
-  105: '莉莉',
-  106: '埃里克',
-}
-
 const FALLBACK_NAMES = ['晓雨', '俊杰', '思琪', '浩然', '雨涵']
 
 /** Returns a display name for a user/match ID */
 export function getDisplayName(id: number): string {
-  return DEMO_NAMES[id] ?? FALLBACK_NAMES[id % FALLBACK_NAMES.length]
+  return FALLBACK_NAMES[Math.abs(id) % FALLBACK_NAMES.length]
 }
 
 /** Format a score (0–1) as a percentage string, e.g. "87%" */

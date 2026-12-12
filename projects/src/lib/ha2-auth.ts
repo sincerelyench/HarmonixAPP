@@ -2,8 +2,6 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHmac } from
 import type { NextRequest, NextResponse } from "next/server";
 import { getDbPool, ensureHa2Schema } from "@/lib/db";
 import { getRedisClient } from "@/lib/redis";
-import { ensureDemoMutualCrush } from "@/lib/ha2-crush-seed";
-
 export const HA2_SESSION_COOKIE = "ha2_session";
 const HA2_SESSION_PREFIX = "ha2:session:";
 const HA2_SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
@@ -13,16 +11,9 @@ const HA2_TOKEN_SIGN_SECRET =
 
 const SELF_CONTAINED_PREFIX = "H2S1.";
 
+/** Removed (HX-19). Kept as constants only so old docs/scripts can grep. */
 export const HA2_DEMO_USER_EMAIL = "111@111";
 export const HA2_DEMO_USER_PASSWORD = "111111";
-const HA2_DEMO_USER: Ha2User = {
-  id: "ha2-demo-111",
-  email: HA2_DEMO_USER_EMAIL,
-  nickname: "演示用户",
-  age: null,
-  gender: null,
-  profile: null,
-};
 
 declare global {
   // eslint-disable-next-line no-var
@@ -153,25 +144,21 @@ export async function findHa2UserById(userId: string): Promise<Ha2User | null> {
 }
 
 /**
- * Demo login returns an in-memory user that may not exist in ha2_users.
- * Profile/onboarding updates then hit UPDATE 0 rows (404) or fail hard.
- * Persist the row so PUT /profile and finish saves work for 111@111.
+ * Ensure the session user exists in ha2_users so profile/onboarding writes
+ * do not hit UPDATE 0 rows.
  */
 export async function ensureHa2UserPersisted(user: Ha2User): Promise<Ha2User> {
   await ensureHa2Schema();
   const pool = getDbPool();
   const existingById = await findHa2UserById(user.id);
   if (existingById) {
-    await ensureDemoMutualCrush(existingById.id).catch((err) => {
-      console.warn("[ha2-auth] ensureDemoMutualCrush skipped:", err);
-    });
     return existingById;
   }
 
   const email = user.email.trim().toLowerCase();
   const byEmail = await findHa2UserByEmail(email);
   if (byEmail) {
-    const normalized = {
+    return {
       id: byEmail.id,
       email: byEmail.email,
       nickname: byEmail.nickname,
@@ -179,10 +166,6 @@ export async function ensureHa2UserPersisted(user: Ha2User): Promise<Ha2User> {
       gender: byEmail.gender,
       profile: byEmail.profile,
     };
-    await ensureDemoMutualCrush(normalized.id).catch((err) => {
-      console.warn("[ha2-auth] ensureDemoMutualCrush skipped:", err);
-    });
-    return normalized;
   }
 
   const placeholderHash = hashPassword(`ha2-ensure-${randomUUID()}`);
@@ -201,11 +184,7 @@ export async function ensureHa2UserPersisted(user: Ha2User): Promise<Ha2User> {
       JSON.stringify(user.profile ?? {}),
     ],
   );
-  const created = normalizeUser(result.rows[0]);
-  await ensureDemoMutualCrush(created.id).catch((err) => {
-    console.warn("[ha2-auth] ensureDemoMutualCrush skipped:", err);
-  });
-  return created;
+  return normalizeUser(result.rows[0]);
 }
 
 export async function createHa2User(
@@ -241,14 +220,6 @@ export async function saveHa2City(userId: string, city: string): Promise<Ha2User
 }
 
 export async function verifyHa2User(identifier: string, password: string): Promise<Ha2User | null> {
-  const normalized = (identifier || "").trim().toLowerCase();
-  // Default demo user — enabled for onboarding/demo without having to register.
-  if (
-    (normalized === HA2_DEMO_USER_EMAIL || identifier.trim() === HA2_DEMO_USER_EMAIL) &&
-    password === HA2_DEMO_USER_PASSWORD
-  ) {
-    return { ...HA2_DEMO_USER };
-  }
   const user = await findHa2UserByIdentifier(identifier);
   if (!user) return null;
   if (!verifyPassword(password, user.passwordHash)) {
@@ -378,34 +349,7 @@ export async function resolveHa2UserFromRequest(request: NextRequest): Promise<H
   if (!raw) return null;
   try {
     const session = JSON.parse(raw) as Ha2SessionPayload;
-    let user: Ha2User | null = null;
-    if (
-      session.email === HA2_DEMO_USER_EMAIL ||
-      session.userId === HA2_DEMO_USER.id
-    ) {
-      // Prefer DB row so onboarding profile persists across sessions for 111@111.
-      try {
-        user =
-          (await findHa2UserById(HA2_DEMO_USER.id)) ||
-          (await findHa2UserByEmail(HA2_DEMO_USER_EMAIL).then((u) =>
-            u
-              ? {
-                  id: u.id,
-                  email: u.email,
-                  nickname: u.nickname,
-                  age: u.age,
-                  gender: u.gender,
-                  profile: u.profile,
-                }
-              : null,
-          ));
-      } catch {
-        user = null;
-      }
-      if (!user) user = { ...HA2_DEMO_USER } as Ha2User;
-    } else {
-      user = await findHa2UserById(session.userId);
-    }
+    const user = await findHa2UserById(session.userId);
     if (!user) {
       if (redis && redis.isOpen) await redis.del(`${HA2_SESSION_PREFIX}${innerToken}`).catch(() => null);
       const store = getMemorySessions();

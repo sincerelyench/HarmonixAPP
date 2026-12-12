@@ -29,7 +29,7 @@ function deadlineInDays(days: number): string {
 
 /**
  * ha2 local candidates shaped like Harmonix MatchItem for iOS parity UI.
- * Scores here are fixture constants — not LLM ranking.
+ * Candidate fixtures were removed (HX-19); list is empty unless real crush/DB rows exist.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -259,9 +259,9 @@ export async function GET(request: NextRequest) {
         paymentMode: PAYMENT_MODE,
         label: PAYMENT_LABEL,
       },
-      source: "ha2_mock_candidates_ios_parity",
+      source: "ha2_candidates",
       notice:
-        "ha2 本地候选 + crush 已表达 + fixture 入站心动；确认感兴趣→已表达；评分非 LLM。",
+        "合拍候选来自真实用户数据；无测试假人。确认感兴趣→已表达；评分非 LLM。",
     });
   } catch (error) {
     console.error("[match/candidates]", error);

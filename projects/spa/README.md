@@ -37,7 +37,7 @@ PORT=15100 HOST=127.0.0.1 COZE_PROJECT_ENV=PROD pnpm start
 | `/spa/profile` | 档案壳 |
 | `/spa/api/hx/*` | 代理到 Harmonix FastAPI `/ha/api/v1` |
 
-演示用户：顶部 **101–105**。
+无演示用户切换（HX-19 已移除 101–105）。
 
 ## 部署（东京，由协调者执行）
 

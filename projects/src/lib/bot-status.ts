@@ -230,38 +230,8 @@ export async function markBotReplied(
   return listLocalBotStatus();
 }
 
-/** Demo interest ping into 合拍 bot when no active attention. */
+/** Former demo interest ping — no-op (HX-19). */
 export async function ensureDemoMatchInterest(): Promise<BotStatusRow[]> {
-  const local = listLocalBotStatus();
-  const match =
-    local.find((b) => b.bot_id === "match") ||
-    local.find((b) => b.bot_id === "recommend");
-  if (match?.dot) return local;
-
-  const res = await paFetch("/api/personal-agent/bot-status/ensure-demo", {
-    method: "POST",
-    body: JSON.stringify({
-      preview: "有人表达了对你的兴趣（演示推送）。打开合拍查看「收到的心动」。",
-    }),
-  });
-  if (res?.ok) {
-    const data = (await res.json()) as { bots?: BotStatusRow[] };
-    if (Array.isArray(data.bots)) {
-      mergeRemote(data.bots);
-      return listLocalBotStatus();
-    }
-  }
-
-  if (!match || !match.last_proactive_at) {
-    markLocalProactive(
-      "match",
-      "有人表达了对你的兴趣（演示推送）。打开合拍查看「收到的心动」。",
-      {
-        event_kind: "match_interest",
-        event_id: "demo_match_interest_ping",
-      },
-    );
-  }
   return listLocalBotStatus();
 }
 

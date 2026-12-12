@@ -20,7 +20,7 @@ import {
 export default function ProfilePage() {
   const router = useRouter();
   const viewport = useVisualViewportLock();
-  const [userId, setUserId] = useState(101);
+  const [userId, setUserId] = useState(0);
   const [entries, setEntries] = useState<DiaryEntry[]>([]);
   const [pa, setPa] = useState<PersonalAgentState>(emptyPersonalAgentState());
 

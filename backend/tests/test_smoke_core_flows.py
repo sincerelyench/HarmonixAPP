@@ -63,24 +63,26 @@ def test_smoke_jwt_roundtrip() -> None:
 
 
 @pytest.mark.smoke
-def test_smoke_wx_login_demo_code_path(monkeypatch) -> None:
-    """Dev login contract used by quick users 101~105 (mocked DB upsert)."""
+def test_smoke_wx_login_dev_openid_path(monkeypatch) -> None:
+    """Dev login uses a stable openid code (mocked); no demo personas."""
     _patch_lifespan(monkeypatch)
 
     async def _wx_login(*, code: str, db):
-        assert code == "101"
-        return "demo.jwt.token", 101, False, "dev_openid"
+        assert code == "device-openid-keep"
+        return "dev.jwt.token", 42, False, "dev_openid"
 
     monkeypatch.setattr("app.api.auth.auth_service.wx_login", _wx_login)
 
     _install_overrides()
     try:
         with TestClient(app) as client:
-            resp = client.post("/ha/api/v1/auth/wx_login", json={"code": "101"})
+            resp = client.post(
+                "/ha/api/v1/auth/wx_login", json={"code": "device-openid-keep"}
+            )
         assert resp.status_code == 200
         data = resp.json()
-        assert data["user_id"] == 101
-        assert data["access_token"] == "demo.jwt.token"
+        assert data["user_id"] == 42
+        assert data["access_token"] == "dev.jwt.token"
         assert data["is_new_user"] is False
         assert data["identity_mode"] == "dev_openid"
     finally:
@@ -442,15 +444,17 @@ def test_smoke_verify_status_forbidden_for_other_user(monkeypatch) -> None:
         _clear_overrides()
 
 
-# ── Demo quick users consistency (canonical 101~105) ─────────────────────────
+# ── Demo personas removed (HX-19) ────────────────────────────────────────────
 
 
 @pytest.mark.smoke
-def test_smoke_demo_quick_users_101_to_105_in_web_app() -> None:
+def test_smoke_demo_quick_users_removed_from_web_and_seed() -> None:
     repo = Path(__file__).resolve().parents[2]
     app_tsx = (repo / "frontend" / "src" / "App.tsx").read_text(encoding="utf-8")
-    assert "[101, 102, 103, 104, 105]" in app_tsx
+    assert "[101, 102, 103, 104, 105]" not in app_tsx
 
     seed = (repo / "backend" / "scripts" / "seed_demo.py").read_text(encoding="utf-8")
+    assert "PURGE ONLY" in seed or "purge" in seed.lower()
+    assert '"nickname": "苏菲亚"' not in seed
     for uid in (101, 102, 103, 104, 105):
-        assert f'"id": {uid}' in seed or f"'id': {uid}" in seed
+        assert f'"id": {uid}' not in seed and f"'id': {uid}" not in seed

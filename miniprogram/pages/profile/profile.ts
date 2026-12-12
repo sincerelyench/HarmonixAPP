@@ -12,7 +12,7 @@ Page({
   data: {
     loading: true,
     error: '',
-    userId: 101,
+    userId: 0,
     displayName: '',
     age: 28,
     location: '',

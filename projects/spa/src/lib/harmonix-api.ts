@@ -1,7 +1,7 @@
 /**
  * Client helpers for Harmonix FastAPI.
  * Browser calls same-origin `/api/hx/*` (Next proxy → /ha/api/v1) to avoid CORS.
- * Demo login codes 101–105; companion chat SSE when token present.
+ * Companion chat SSE when token present. Demo codes 101–105 removed (HX-19).
  */
 
 import { apiPath } from "@/lib/base-path";
@@ -12,7 +12,8 @@ import {
 } from "@/lib/diary-format";
 
 const TOKEN_KEY = "someone_harmonix_token";
-const USER_KEY = "someone_demo_user";
+const USER_KEY = "someone_user_id";
+const OPENID_KEY = "someone_stable_openid";
 
 /** Same-origin proxy base (preferred). */
 export function harmonixApiBase(): string {
@@ -38,10 +39,10 @@ export function writeToken(token: string | null): void {
 }
 
 export function readDemoUserId(): number {
-  if (typeof window === "undefined") return 101;
+  if (typeof window === "undefined") return 0;
   const raw = localStorage.getItem(USER_KEY);
-  const n = raw ? Number(raw) : 101;
-  return Number.isFinite(n) ? n : 101;
+  const n = raw ? Number(raw) : 0;
+  return Number.isFinite(n) ? n : 0;
 }
 
 export function writeDemoUserId(id: number): void {
@@ -49,37 +50,40 @@ export function writeDemoUserId(id: number): void {
   localStorage.setItem(USER_KEY, String(id));
 }
 
-/** Demo fallback gender (seed_demo aligned) when /user/me is unavailable. */
-export function demoUserGender(userId?: number): "female" | "male" | null {
-  const id = userId ?? readDemoUserId();
-  // 101/103/105 female, 102/104 male — same as backend seed_demo
-  if (id === 101 || id === 103 || id === 105) return "female";
-  if (id === 102 || id === 104) return "male";
-  return null;
+function stableOpenid(): string {
+  if (typeof window === "undefined") return "spa_ssr";
+  let openid = localStorage.getItem(OPENID_KEY);
+  if (!openid) {
+    openid =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? `spa_${crypto.randomUUID()}`
+        : `spa_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem(OPENID_KEY, openid);
+  }
+  return openid;
 }
 
 /**
  * Viewer gender for ideal-portrait opposite-sex samples.
- * Prefer Harmonix GET /user/me; fall back to demo user table.
+ * Prefer Harmonix GET /user/me; no demo-persona fallback (HX-19).
  */
 export async function fetchViewerGender(): Promise<string | null> {
   const token = readToken();
-  if (token) {
-    try {
-      const res = await fetch(`${harmonixApiBase()}/user/me`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { gender?: string | null };
-        if (typeof data.gender === "string" && data.gender.trim()) {
-          return data.gender.trim();
-        }
+  if (!token) return null;
+  try {
+    const res = await fetch(`${harmonixApiBase()}/user/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { gender?: string | null };
+      if (typeof data.gender === "string" && data.gender.trim()) {
+        return data.gender.trim();
       }
-    } catch {
-      /* fall through */
     }
+  } catch {
+    /* ignore */
   }
-  return demoUserGender();
+  return null;
 }
 
 export type WxLoginResult = {
@@ -88,11 +92,16 @@ export type WxLoginResult = {
   is_new_user?: boolean;
 };
 
-export async function demoLogin(code: string | number): Promise<WxLoginResult> {
+/** Login with a stable local openid (dev) or an explicit code. */
+export async function demoLogin(code?: string | number): Promise<WxLoginResult> {
+  const resolved =
+    code === undefined || code === null || code === ""
+      ? stableOpenid()
+      : String(code);
   const res = await fetch(`${harmonixApiBase()}/auth/wx_login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code: String(code) }),
+    body: JSON.stringify({ code: resolved }),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
@@ -236,7 +245,7 @@ export async function streamCompanionChat(opts: {
   if (!token) {
     return {
       sessionId: null,
-      error: "尚未登录 Harmonix（可用顶部 101–105 演示账号）。",
+      error: "尚未登录 Harmonix。",
     };
   }
 

@@ -67,7 +67,7 @@ Scope: native iOS app + supporting backend. Ignore `miniprogram/` unless explici
 
 ## 6) Notes
 
-- Demo quick users remain `101~105` (see `docs/onboarding-demo.md`).
+- Demo quick users removed (HX-19); see `docs/purge-demo-users.md`.
 - Backend has no Alembic; schema changes live in `backend/app/db/schema.sql` with
   idempotent `DO $$ ... ADD COLUMN` guards (B1 added `occupation`, `avatar_url`,
   `verification_status` to `users`).

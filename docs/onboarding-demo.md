@@ -1,6 +1,8 @@
 # Harmonix Onboarding Demo Guide (合拍AI Flow)
 
-This guide is the single source for running a high-quality onboarding demo in Harmonix (合拍AI). It covers the revised flow per PM doc (合拍AI.pdf), live demo steps, and copy-paste answers for 15 demo personas.
+This guide covers Harmonix (合拍AI) onboarding architecture and live ops.
+
+**HX-19:** Seeded demo personas **101–115 / 101~105 quick switch / ha2 `111@111`** were **removed**. Do not seed or document them as available. To wipe leftover DB rows see `docs/purge-demo-users.md`. Paste-answer blocks below are optional sample dialogue only — they are **not** live accounts.
 
 ## 1) Architecture at a glance
 
@@ -28,7 +30,7 @@ Harmonix onboarding and matching follow a strict split:
 
 Important: onboarding trait extraction is real AI-only in runtime flow. If AI is temporarily unavailable, API returns `503 USER_ONBOARD_AI_UNAVAILABLE`. Extraction can take 30–90s; nginx `/ha/api/` `proxy_read_timeout` and the iOS extract request timeout must stay ≥ 120s, otherwise the client shows "服务暂时不可用" while the backend may still succeed.
 
-Tokyo CVM demo URLs: web `http://8.216.53.29/ha/`；API `http://8.216.53.29/ha/api/v1`（header 101–105 / `wx_login` code）。ha2：`http://8.216.53.29/ha2`（`111@111` / `111111`）。
+Tokyo CVM URLs: web `http://8.216.53.29/ha/`；API `http://8.216.53.29/ha/api/v1`（stable `dev_openid` when WECHAT_* unset）。ha2：`http://8.216.53.29/ha2`（真实注册/登录，无演示号）。
 
 ## 1.1) Live Chat Session Protocol
 
@@ -170,69 +172,37 @@ Note: the Discover tab P2 layout (婚恋进度卡 / 今日一题 / AI陪伴入�
 make up
 make backend-install
 make frontend-install
-make backend-seed
+# optional: wipe leftover demo users 101–115
+make backend-purge-demo
 make frontend-dev
 ```
 
 Open `http://localhost:5173`.
 
-#### Seed what you get (合拍 / 心动 test data)
+#### Demo seed status (HX-19)
 
-`make backend-seed` (or `python backend/scripts/seed_demo.py`) inserts users **101–115** with traits + embeddings + all pairwise match scores. It also pre-sets interest states (deterministic flags only; no LLM scoring):
+`make backend-purge-demo` (alias `make backend-seed`) **deletes** leftover users 101–115; it does **not** re-seed. See `docs/purge-demo-users.md`. There are no NPC match fixtures anymore.
 
-| Login as | 合拍候选 | 已表达 | 收到的心动 | 其他 |
-|----------|----------|--------|------------|------|
-| **101** 苏菲亚 | 多位异性候选人（pending） | 109 等待回应 | 102 / 104 / 113 | **111** 已是 `mutual`（Decision 绿横幅，可继续点 heartbeat） |
-| **103** 或 **104** | — | — | — | 两人已是 `heartbeat`（导航切到「心动」tab，有示例私聊） |
+### 3.2 How to exercise the flow
 
-Login contract (demo allowlist): `POST /auth/wx_login` with `code: "101"` … `"115"` (or `demo_101`) issues a JWT for that seeded user. Works even when `WECHAT_*` is set if `APP_ENV!=production` **or** `ALLOW_DEMO_LOGIN=true` (prod compose sets the flag). Random/non-allowlisted codes still go through real WeChat jscode2session. Frontend header quick buttons and iOS Debug「设置 → Demo 快速切换」use this. `/ha` web has **no** email/password — that is ha2 (`/ha2`).
-
-**Production re-seed** (only wipes users 101–115; other accounts kept; colliding openids renamed to `legacy_*`):
-
-```bash
-# from laptop, after pulling latest seed_demo.py
-scp backend/scripts/seed_demo.py ubuntu@124.156.175.113:/tmp/seed_demo.py
-ssh ubuntu@124.156.175.113 '
-  sudo docker cp /tmp/seed_demo.py harmonix-backend:/tmp/seed_demo.py &&
-  sudo docker exec -e DATABASE_URL=postgresql://harmonix:harmonix@postgres:5432/harmonix \
-    harmonix-backend python /tmp/seed_demo.py &&
-  sudo docker exec harmonix-redis redis-cli KEYS "matches:*" | xargs -r sudo docker exec -i harmonix-redis redis-cli DEL
-'
-```
-
-### 3.2 Demo modes
-
-- **Recommended preparation for major presentations:**
-  - **1. Reset NPCs:** Run `make backend-seed` to reset the 15 NPCs in the database (includes crush / mutual / heartbeat fixtures above).
-  - **2. Clear Storage:** Click "Compile/Reload" (编译) in WeChat DevTools to clear the local storage and start as a completely fresh user.
-  - *Why?* This sequence ensures the best experience for showing off the dynamic matching without leftover state.
-- Manual UI demo (general usage):
-  - Use header quick users `101~105` (web) or iOS Debug settings persona switcher
-  - Seeded 101 already has candidates + 收到的心动 — open 合拍 tab without manually confirming first
-  - Or: onboarding from scratch via Intro → Onboarding → Matches
-  - Confirm interest from both sides (or use pre-seeded mutual 101↔111), then complete heartbeat
-  - Switch to 103/104 to demo the 心动 tab with an existing heartbeat
-- Scripted API demo:
-  - Requires AI service to be available first (check header status indicator shows "AI可用")
-  - `source .venv/bin/activate && python backend/scripts/demo_three_users_flow.py`
-  - This script runs all 15 users (101~115) through onboarding and finalizes one heartbeat pair
-  - Note: file is named `demo_three_users_flow.py` for historical reasons but covers all 15 demo users
+- Log in with a stable `dev_openid` (WECHAT_* unset) or real WeChat / ha2 register.
+- Walk Intro → Onboarding → Matches with **real** users only.
+- Confirm interest from both sides, then heartbeat — no pre-seeded mutual pairs.
+- `demo_three_users_flow.py` is retired.
 
 ### 3.3 UI walkthrough (manual)
 
 1. Open `http://localhost:5173` — `IntroGate` detects missing `harmonix_intro_seen` flag, redirects to `/intro`.
-2. Step through the 4 Intro slides (no skip). On Step 4, fill in nickname (e.g. 苏菲亚), age (28), gender (女).
+2. Step through the 4 Intro slides (no skip). On Step 4, fill in nickname, age, gender.
 3. Tap "开始我的故事 →" — `ConsentModal` appears. Choose privacy tiers and confirm.
 4. App writes `harmonix_intro_seen=1` to localStorage, navigates to `/onboarding`.
 5. AI generates a personalized opening message (LLM call, ~1–2s).
 6. Chat naturally — each AI reply streams in real-time word by word. Nudge chips appear after each turn.
 7. Continue until extract button appears (≥4 topics covered OR ≥8 messages sent).
 8. Click "✨ 提炼我的特质，开始匹配". Review card appears — edit/delete any tags, then confirm → Matches.
-9. Repeat for the other 14 users (`102` to `115`) (can use seed data shortcut; or clear localStorage to re-run Intro).
-10. Go to Matches for user `101`, pick top candidate.
-11. Confirm interest from both sides (switch users in header).
-12. Enter Decision, heartbeat confirm from both sides.
-13. Success: match status becomes `heartbeat`; nav switches to 心动 tab.
+9. 合拍列表仅在有真实候选时有数据；可用第二节样例对话文案练 onboarding。
+10. 用两个真实账号各自确认兴趣 → Decision → 双方 heartbeat。
+11. Success: match status becomes `heartbeat`; nav switches to 心动 tab.
 
 To demo the Discover companion chat:
 - Return to AI tab (`/`) — DiscoverPage now shows because `harmonix_intro_seen` is set
@@ -265,9 +235,9 @@ To demo the Discover companion chat:
 
 ## 4) Demo persona answers (open-conversation format)
 
-These answers are for users **101–105** (personas unchanged). The live AI opens with one simple question, then may invite a story or ask a direct profile question. Paste a short 近况 line first if you want to follow that shape; the paragraphs below still work as either story turns or answers to a direct question. You can also use the scripts in section 4.1.
+These answers are **sample dialogue only** (not live accounts; HX-19 removed 101–105). The live AI opens with one simple question, then may invite a story or ask a direct profile question. Paste a short 近况 line first if you want to follow that shape; the paragraphs below still work as either story turns or answers to a direct question. You can also use the scripts in section 4.1.
 
-### User 101 - 苏菲亚
+### 样例对话 A（原 101 / 苏菲亚，非账号）
 
 - 我叫苏菲亚，现在在上海做品牌策略。性格外向，喜欢和不同背景的人交流。
 - 我想找认真且有成长型思维的关系，彼此能表达情绪，也能一起做长期规划，不是随便聊聊。
@@ -275,7 +245,7 @@ These answers are for users **101–105** (personas unchanged). The live AI open
 - 我平时会去看展、和朋友聚会，也会安排运动和短途旅行；理想周末是白天户外、晚上深度聊天。
 - 我重视家庭温度，希望两年左右进入婚姻，未来想要孩子，也希望双方都能兼顾事业和家庭。
 
-### User 102 - 詹姆斯
+### 样例对话 B（原 102 / 詹姆斯，非账号）
 
 - 我叫詹姆斯，在北京做技术产品经理。平时理性务实，但对亲密关系很投入。
 - 理想关系是稳定、互相支持、可持续经营的，我希望双方都真诚负责，能一起面对现实问题。
@@ -283,7 +253,7 @@ These answers are for users **101–105** (personas unchanged). The live AI open
 - 我的生活方式比较平衡，工作日规律，周末会健身、做饭、和朋友小范围见面，也会读书充电。
 - 我对婚姻是积极态度，愿意在两到三年内进入婚姻，核心是建立稳定温暖、互相成就的家庭。
 
-### User 103 - 艾米丽
+### 样例对话 C（原 103 / 艾米丽，非账号）
 
 - 我叫艾米丽，在广州做插画相关工作。日常偏安静，熟悉以后会比较爱表达。
 - 我期待一段有安全感、情绪上被看见的关系，希望对方温柔可靠，愿意花时间经营日常陪伴。
@@ -291,7 +261,7 @@ These answers are for users **101–105** (personas unchanged). The live AI open
 - 我比较宅，喜欢做饭、看电影、整理家里，理想周末是一起散步、喝咖啡、慢慢聊天。
 - 我很重视家庭，希望关系稳定后再谈婚姻，节奏可以稳一点，但希望双方都以长期为前提。
 
-### User 104 - 凯文
+### 样例对话 D（原 104 / 凯文，非账号）
 
 - 我叫凯文，在深圳创业做消费科技。节奏快，精力旺盛，喜欢和有想法的人相处。
 - 我想找既有情绪连接又有生活热情的关系，彼此鼓励探索，不把关系经营成打卡任务。
@@ -299,7 +269,7 @@ These answers are for users **101–105** (personas unchanged). The live AI open
 - 我生活偏冒险，周末常去骑行、徒步、短途自驾，也会和朋友组织运动局。
 - 我并不排斥婚姻，但更看重关系质量和共同成长，时机成熟再进入婚姻会更稳。
 
-### User 105 - 莉莉
+### 样例对话 E（原 105 / 莉莉，非账号）
 
 - 我叫莉莉，在成都做视觉设计。平时慢热，但熟悉后会很细腻地照顾关系。
 - 我期待稳定而平等的长期关系，双方可以独立也可以互相依靠，愿意一起把生活过好。
@@ -381,28 +351,13 @@ These three scripts provide detailed narratives covering different relationship 
   - Unified companion history now lives in the canonical conversation surface.
   - Check `/api/v1/conversation/sessions` instead of legacy `/api/v1/companion/sessions`.
 
-## 6) Demo user registry
+## 6) Former demo registry (deleted)
 
-| ID  | 昵称   | 性别 | 年龄 | 城市 |
-|-----|--------|------|------|------|
-| 101 | 苏菲亚 | 女   | 28   | 上海 |
-| 102 | 詹姆斯 | 男   | 30   | 北京 |
-| 103 | 艾米丽 | 女   | 26   | 广州 |
-| 104 | 凯文   | 男   | 32   | 深圳 |
-| 105 | 莉莉   | 女   | 29   | 成都 |
-| 106 | 艾瑞克 | 男   | 27   | 杭州（非主要 demo） |
-| 107 | 大卫   | 男   | 34   | 南京 |
-| 108 | 艾莉丝 | 女   | 25   | 武汉 |
-| 109 | 汤姆   | 男   | 29   | 西安 |
-| 110 | 柔伊   | 女   | 31   | 重庆 |
-| 111 | 迈克尔 | 男   | 28   | 苏州 |
-| 112 | 菲奥娜 | 女   | 27   | 厦门 |
-| 113 | 理查德 | 男   | 33   | 长沙 |
-| 114 | 格蕾丝 | 女   | 30   | 青岛 |
-| 115 | 卢卡斯 | 男   | 26   | 大连 |
+Seeded users 101–115 are **gone** (HX-19). Do not recreate them. Purge leftovers with `docs/purge-demo-users.md`. Section 4 paste answers remain as sample dialogue only.
 
 ## 7) Related docs
 
+- `docs/purge-demo-users.md`
 - `docs/system-context-l1.md`
 - `docs/system-context-l2.md`
 - `docs/agent-error-prevention.md`

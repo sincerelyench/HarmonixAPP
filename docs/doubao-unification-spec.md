@@ -13,12 +13,12 @@ Unify backend AI capabilities under Doubao with clear service boundaries and no 
 - Backend tests: `make backend-test`
 - Targeted tests: `PYTHONPATH=backend .venv/bin/pytest backend/tests/test_provider_session_broker.py backend/tests/test_asr_service.py`
 - Doubao chain verifier:
-  `PYTHONPATH=backend .venv/bin/python backend/scripts/verify_doubao_stack.py --base-url <backend-api-prefix> --token <jwt> --user-id 101 --audio-file <short-audio-file>`
+  `PYTHONPATH=backend .venv/bin/python backend/scripts/verify_doubao_stack.py --base-url <backend-api-prefix> --token <jwt> --user-id <real-user-id> --audio-file <short-audio-file>`
 
 Verifier auth note:
 - `--token` must be Harmonix backend JWT (`Authorization: Bearer <jwt>`), not WeChat access token.
 - Development shortcut: when `WECHAT_APP_ID` is unset, `POST /api/v1/auth/wx_login` accepts any `code` string as raw openid.
-- Demo allowlist: codes `101`–`115` / `demo_*` skip WeChat when `APP_ENV!=production` or `ALLOW_DEMO_LOGIN=true` (even if WECHAT_* is set).
+- Demo allowlist 101–115 removed (HX-19); use real WeChat or stable openid when WECHAT_* unset.
 - Verifier preflight now fails fast when local provider env values are empty/placeholders for `DOUBAO_API_KEY`, `DOUBAO_SPEECH_API_KEY`, or `DOUBAO_SPEECH_RESOURCE_ID`.
 
 ## Project Structure

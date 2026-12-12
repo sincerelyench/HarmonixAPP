@@ -107,7 +107,7 @@ Page({
     extracting: false,
     extractionStage: 'collecting' as 'collecting' | 'extracting' | 'preparing',
     extractionError: '',
-    userId: 101,
+    userId: 0,
     // Streaming cursor visibility (toggled by blink interval)
     cursorVisible: true,
     // Nudge chips (max 2 uncovered topics shown after AI reply)

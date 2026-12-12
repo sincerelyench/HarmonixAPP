@@ -11,7 +11,7 @@ import { useAppStore } from "../store/app";
 import { useToastStore } from "../store/toast";
 
 // ── Name helpers ─────────────────────────────────────────────────────────────
-function matchName(matchId: number, _candidateId?: number) {
+function matchName(matchId: number) {
   const names = ["晓雨", "俊杰", "思琪", "浩然", "雨涵"];
   return names[matchId % names.length];
 }

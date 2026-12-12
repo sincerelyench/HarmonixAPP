@@ -56,6 +56,7 @@
 
 - 解锁：`archive` → `core` 首页壳（默认仅婚恋档案 + 合拍·推荐人）；陪伴加日记/预设/自定义经 Focus / 「+」添加；合拍可带红/黄点（既有 bot-status）  
 - **默认可见 bot**：婚恋档案 + 合拍·推荐人 + **理想对象（画像）**（`ideal_girlfriend`；长相/身材用真实异性 Unsplash 样本 + 性格等文字举例；性别来自 `/user/me` 或演示账号表；偏好写 `spa_ideal_partner_portrait_v1` + `someone_ideal_profile_v1`；上传参考图先本机预览 stub）
+- **子 bot → 婚恋档案写回**：画像对比/描述、婚恋优先级/故事等录完一轮后写入 `archive_memory` + FastAPI `relationship-profile`；约 10s 后婚恋档案会话主动：「我对你的了解又加深了，已经存到档案里。」（`lib/archive-sync.ts`；非 toast；不打分/不改状态）
 - **渐进建 bot 提示**：婚恋档案了解进度约 25% / 50% / 75%（实质用户回合 / 24）时，提示创建「婚恋优先级 → 婚恋故事」；75% 打开已默认可见的理想对象（画像）（`progressive-bot-tips`；不改匹配分/状态）  
 - 人设：personal 社交 agent；恋爱是找人场景之一，**不是**婚恋咨询师  
 

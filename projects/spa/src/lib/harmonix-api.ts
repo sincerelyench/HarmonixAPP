@@ -419,6 +419,85 @@ export async function paIdleCompress(): Promise<{ state?: unknown; error?: strin
   return (await res.json()) as { state?: unknown };
 }
 
+export type RelationshipProfilePillars = {
+  self_profile?: string[];
+  ideal_partner_profile?: string[];
+  relationship_priorities?: string[];
+  growth_plan?: string[];
+};
+
+function mergeProfileLines(existing: string[], incoming: string[], max = 20): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of [...existing, ...incoming]) {
+    const s = String(raw || "").trim();
+    if (!s || seen.has(s)) continue;
+    seen.add(s);
+    out.push(s.slice(0, 80));
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/**
+ * Merge specialty-bot deposits into FastAPI relationship-profile (readable archive).
+ * Replaces only provided pillars after merging with GET; never scores / transitions.
+ */
+export async function mergeRelationshipProfile(
+  partial: RelationshipProfilePillars,
+): Promise<{ ok: boolean; error?: string }> {
+  const token = readToken();
+  if (!token) return { ok: false, error: "未登录" };
+  try {
+    const getRes = await fetch(`${harmonixApiBase()}/user/relationship-profile`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const current = getRes.ok
+      ? ((await getRes.json()) as RelationshipProfilePillars)
+      : {};
+    const body: RelationshipProfilePillars = {};
+    if (partial.ideal_partner_profile) {
+      body.ideal_partner_profile = mergeProfileLines(
+        current.ideal_partner_profile || [],
+        partial.ideal_partner_profile,
+      );
+    }
+    if (partial.relationship_priorities) {
+      body.relationship_priorities = mergeProfileLines(
+        current.relationship_priorities || [],
+        partial.relationship_priorities,
+      );
+    }
+    if (partial.self_profile) {
+      body.self_profile = mergeProfileLines(
+        current.self_profile || [],
+        partial.self_profile,
+      );
+    }
+    if (partial.growth_plan) {
+      body.growth_plan = mergeProfileLines(
+        current.growth_plan || [],
+        partial.growth_plan,
+      );
+    }
+    if (!Object.keys(body).length) return { ok: true };
+    const patchRes = await fetch(`${harmonixApiBase()}/user/relationship-profile`, {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(body),
+    });
+    if (!patchRes.ok) {
+      return { ok: false, error: `写回档案失败 (${patchRes.status})` };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "写回档案网络失败" };
+  }
+}
+
 /** Ranked matches — deterministic scoring lives on Harmonix backend. */
 export async function fetchMatches(): Promise<{
   items: unknown[];

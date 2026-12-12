@@ -34,9 +34,41 @@
   <view wx:if="{{loading}}" class="empty muted">加载中…</view>
 
   <block wx:elif="{{subTab === 'candidates'}}">
-    <view wx:if="{{fresh.length === 0}}" class="empty-card">
-      <text class="empty-title">暂时没有新候选</text>
-      <text class="muted">已表达兴趣的人会移到「已表达」。</text>
+    <view wx:if="{{fresh.length === 0}}" class="empty-card empty-guide">
+      <text class="empty-title">暂时没有合拍推荐</text>
+      <text class="muted">{{emptyIntro}}</text>
+      <text wx:if="{{emptyShallow}}" class="empty-warn">对你了解可能还不够透；完善档案后双向判断更稳。</text>
+      <view class="empty-block">
+        <text class="empty-h">为什么列表是空的</text>
+        <text class="muted">1. 对你了解还不够透</text>
+        <text class="muted">2. 有人符合你，但你还不符合对方</text>
+      </view>
+      <view class="empty-block empty-fits">
+        <view class="row-between">
+          <text class="empty-h">符合你要求的人</text>
+          <text class="fits-n">{{emptyFitsLabel}}</text>
+        </view>
+        <text class="muted">具体是谁需付费才能看</text>
+        <view class="btn-warm" bindtap="openPlans">付费查看大概有谁（演示）</view>
+      </view>
+      <view class="empty-block">
+        <text class="empty-h">你不符合他们的条件（汇总）</text>
+        <text class="muted">详情付费后可看每人维度</text>
+        <view wx:for="{{emptyGaps}}" wx:key="dimension" class="gap-row">
+          <view class="row-between">
+            <text class="gap-dim">{{item.dimension}}</text>
+            <text wx:if="{{item.placeholder}}" class="tag-ph">占位</text>
+          </view>
+          <text class="muted">{{item.summary}}</text>
+        </view>
+      </view>
+      <view class="empty-block">
+        <text class="empty-h">可以怎么做</text>
+        <text class="muted">· 看对方反馈（付费）</text>
+        <text class="muted">· 看绝对符合你要求的人（付费）</text>
+        <text class="muted">· 或放宽：调整优先级 / 理想对象条件</text>
+      </view>
+      <text class="empty-source">{{emptySourceNote}}</text>
     </view>
     <view wx:for="{{fresh}}" wx:key="id" class="card item">
       <view class="row-top">

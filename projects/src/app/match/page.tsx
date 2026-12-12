@@ -14,6 +14,8 @@ import { FEEDBACK_TAG_OPTIONS } from "@/lib/match-inbound";
 import { scoreKeyLabel, matchStatusLabel } from "@/lib/display-labels";
 import { getLocalBotDot, markBotReplied, markBotSeen } from "@/lib/bot-status";
 import { CreditCard, Lock, SlidersHorizontal } from "lucide-react";
+import { MatchEmptyGuide } from "@/components/match-empty-guide";
+import type { EmptyInsightApiPayload } from "@/lib/match-empty-insight";
 
 type SubTab = "candidates" | "expressed" | "received";
 
@@ -160,6 +162,9 @@ export default function MatchPage() {
   const [prefLocations, setPrefLocations] = useState("");
   const [prefPriority, setPrefPriority] = useState("");
   const [prefDealbreakers, setPrefDealbreakers] = useState("");
+  const [emptyInsight, setEmptyInsight] = useState<EmptyInsightApiPayload | null>(
+    null,
+  );
 
   const price = billing?.perActionPriceYuan ?? 10;
 
@@ -211,9 +216,10 @@ export default function MatchPage() {
 
   const reload = useCallback(async () => {
     if (!user?.id) return;
-    const [candRes, billRes] = await Promise.all([
+    const [candRes, billRes, insightRes] = await Promise.all([
       fetch(apiPath("/api/match/candidates"), { credentials: "include" }),
       fetch(apiPath("/api/match/billing"), { credentials: "include" }),
+      fetch(apiPath("/api/match/empty-insight"), { credentials: "include" }),
     ]);
     if (!candRes.ok) {
       setLoadFailed(true);
@@ -221,6 +227,9 @@ export default function MatchPage() {
     }
     const candData = await candRes.json();
     const billData = await billRes.json().catch(() => ({}));
+    const insightData = insightRes.ok
+      ? await insightRes.json().catch(() => null)
+      : null;
     setMatches(candData.matches || []);
     setExpressedApi(Array.isArray(candData.expressed) ? candData.expressed : []);
     setReceived(Array.isArray(candData.received) ? candData.received : []);
@@ -229,6 +238,11 @@ export default function MatchPage() {
     }
     if (billData.status) setBilling(billData.status);
     if (Array.isArray(billData.plans)) setPlans(billData.plans);
+    if (insightData && typeof insightData === "object" && !insightData.error) {
+      setEmptyInsight(insightData as EmptyInsightApiPayload);
+    } else {
+      setEmptyInsight(null);
+    }
     setLoadFailed(false);
   }, [user?.id]);
 
@@ -610,9 +624,13 @@ export default function MatchPage() {
                 onAction={() => void reload()}
               />
             ) : fresh.length === 0 ? (
-              <Empty
-                title="暂时没有新候选"
-                message="已表达兴趣的人会移到「已表达」标签。完成更多表达后会出现新的匹配候选。"
+              <MatchEmptyGuide
+                insight={emptyInsight}
+                onOpenPrefs={() => void openPrefs()}
+                onOpenPlans={() => {
+                  setPayError(null);
+                  setShowPlans(true);
+                }}
               />
             ) : (
               fresh.map((row, index) => (

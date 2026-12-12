@@ -169,6 +169,7 @@ Purpose: compact but actionable architecture and implementation notes for agents
   - "收到的心动": `GET /api/v1/match/received-interests`
   - Overview metrics + 匹配偏好 + **合拍套餐** (A/B/C demo billing)
   - Candidate actions: 申请聊天 / 申请看照片（B） / 确认感兴趣 / 不合适告诉AI
+  - **空状态引导**（spa `/spa/match` + ha2 web `/match` + ha2 mini `pages/match`）：双向门槛文案；`GET /api/v1/match/empty-insight`（Harmonix）/ `GET /api/match/empty-insight`（ha2）返回 `fits_you_count` + 反向 gap 汇总（不返回名单）；偏好/候选不足时 `source=placeholder` 并标明。付费 CTA 走既有演示套餐 sheet。
   - 申请聊天 writes a request and real user messages only. It does not change `pending → mutual → heartbeat → closed` and does not invent the other person's reply.
   - Photo URLs are omitted until A/C membership or per-candidate B unlock (`photo_unlocked`). Existing demo billing is the paywall; no new payment provider.
   - When a photo exists, `photo_presentation=unretouched_confirmed` and the label「已确认无美颜，与真人一致」. That is a display attestation, not face detection.

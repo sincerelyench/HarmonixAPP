@@ -3,12 +3,14 @@ import {
   declineReceived,
   expressInterest,
   fetchBilling,
+  fetchEmptyInsight,
   fetchMatchBundle,
   fetchReceived,
   purchaseAction,
   purchasePlan,
   submitMatchFeedback,
   updateProfile,
+  type EmptyInsightPayload,
   type ExpressedItem,
   type MatchItem,
   type ReceivedItem,
@@ -95,6 +97,12 @@ Page({
     feedbackTags: DEFAULT_FEEDBACK_TAGS,
     feedbackSelectedTags: [] as string[],
     feedbackSubmitting: false,
+    emptyIntro:
+      '合拍只推荐双向都够匹配的人：你符合对方，对方也符合你。达不到这个门槛，就不会推。',
+    emptyFitsLabel: '暂无法统计（占位）',
+    emptyGaps: [] as Array<{ dimension: string; summary: string; placeholder: boolean }>,
+    emptySourceNote: '暂无足够偏好/对方条件数据，人数与原因均为诚实占位。',
+    emptyShallow: true,
   },
 
   onShow() {
@@ -118,9 +126,10 @@ Page({
   async load() {
     this.setData({ loading: true })
     try {
-      const [bundle, billing] = await Promise.all([
+      const [bundle, billing, insight] = await Promise.all([
         fetchMatchBundle(),
         fetchBilling().catch(() => null),
+        fetchEmptyInsight().catch(() => null as EmptyInsightPayload | null),
       ])
       const status = billing?.status || bundle.billing
       const price =
@@ -172,6 +181,11 @@ Page({
           ? bundle.feedback_tags
           : DEFAULT_FEEDBACK_TAGS
 
+      const gaps = (insight?.gap_reasons || []).map((g) => ({
+        dimension: g.dimension,
+        summary: g.summary,
+        placeholder: !g.from_data,
+      }))
       this.setData({
         loading: false,
         fresh,
@@ -189,6 +203,21 @@ Page({
             }`
           : `按次 ¥${price}：看照片 / 增加对象（演示支付）`,
         plans: (billing?.plans || []).filter((p) => p.code !== 'per_action'),
+        emptyFitsLabel: insight?.fits_you_count_label || '暂无法统计（占位）',
+        emptyGaps:
+          gaps.length > 0
+            ? gaps
+            : [
+                {
+                  dimension: '对方偏好',
+                  summary: '暂无足够数据（占位）。',
+                  placeholder: true,
+                },
+              ],
+        emptySourceNote:
+          insight?.source_note ||
+          '暂无足够偏好/对方条件数据，人数与原因均为诚实占位。',
+        emptyShallow: insight?.understanding_shallow ?? true,
       })
     } catch (e) {
       this.setData({ loading: false })

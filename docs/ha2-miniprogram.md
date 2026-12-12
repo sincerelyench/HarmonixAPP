@@ -108,7 +108,9 @@ Web `/match` 与 mini `pages/match` 对齐 iOS 三栏交互：**合拍候选 / �
 - **查看决策**（`/match/candidate/[id]` / mini `match-detail`）：对齐 iOS `DecisionView` — 匹配分 + AI 解释 + 心动资格检查 + 确认感兴趣/进心动；**不是**旧的大图「表达心动」壳
 - 概览条：**匹配偏好** sheet + **套餐** A/B/C（增加对象在套餐 sheet 内）
 
-API：`GET /api/match/candidates`（matches + expressed + received）；`GET/POST /api/match/received`；`GET/POST /api/match/feedback`；`GET/PATCH /api/match/preferences`；`GET/POST /api/match/billing`。评分仍为 fixture 常量，非 LLM。
+API：`GET /api/match/candidates`（matches + expressed + received）；`GET /api/match/empty-insight`（空状态：符合你要求的人数 + 反向维度汇总，不返回名单）；`GET/POST /api/match/received`；`GET/POST /api/match/feedback`；`GET/PATCH /api/match/preferences`；`GET/POST /api/match/billing`。候选来自真实数据（HX-19 已去 mock）；LLM 不打分。
+
+**合拍空状态（web + mini）**：双向门槛说明；展示「符合你要求的人：有 N 个」（付费才看是谁）；汇总「你不符合对方」的维度（详情付费）；N/原因尽量接偏好+候选，否则诚实占位并标明。人设 social personal agent。
 
 小程序：逻辑同上；**不改 look&feel**（复用既有 card/sheet 样式，仅改文案与接线）。
 

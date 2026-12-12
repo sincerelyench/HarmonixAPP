@@ -42,7 +42,7 @@ function HeartbeatCelebration({
 }) {
   const [visible, setVisible] = useState(false);
   const pct = score != null ? Math.round(score * 100) : null;
-  const myName = DEMO_NAMES[userId] ?? `用户 ${userId}`;
+  const myName = userId > 0 ? `用户 ${userId}` : "我";
   const partnerName = matchName(matchId);
 
   useEffect(() => {

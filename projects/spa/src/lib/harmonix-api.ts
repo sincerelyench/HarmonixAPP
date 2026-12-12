@@ -49,6 +49,39 @@ export function writeDemoUserId(id: number): void {
   localStorage.setItem(USER_KEY, String(id));
 }
 
+/** Demo fallback gender (seed_demo aligned) when /user/me is unavailable. */
+export function demoUserGender(userId?: number): "female" | "male" | null {
+  const id = userId ?? readDemoUserId();
+  // 101/103/105 female, 102/104 male — same as backend seed_demo
+  if (id === 101 || id === 103 || id === 105) return "female";
+  if (id === 102 || id === 104) return "male";
+  return null;
+}
+
+/**
+ * Viewer gender for ideal-portrait opposite-sex samples.
+ * Prefer Harmonix GET /user/me; fall back to demo user table.
+ */
+export async function fetchViewerGender(): Promise<string | null> {
+  const token = readToken();
+  if (token) {
+    try {
+      const res = await fetch(`${harmonixApiBase()}/user/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { gender?: string | null };
+        if (typeof data.gender === "string" && data.gender.trim()) {
+          return data.gender.trim();
+        }
+      }
+    } catch {
+      /* fall through */
+    }
+  }
+  return demoUserGender();
+}
+
 export type WxLoginResult = {
   access_token: string;
   user_id: number;

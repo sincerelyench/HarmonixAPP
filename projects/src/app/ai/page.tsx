@@ -8,7 +8,7 @@ import { ImmersiveVoice } from "@/components/immersive-voice";
 import { fetchHasMutualContact } from "@/components/bottom-nav";
 import { formatDiaryFieldsAsMessage } from "@/lib/diary-format";
 import { useAuth } from "@/lib/auth-context";
-import { apiPath } from "@/lib/base-path";
+import { apiPath, withBasePath } from "@/lib/base-path";
 import { createReplySpeaker, stopAllPlayback } from "@/lib/browser-tts";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import { hasCompletedOnboarding } from "@/lib/onboarding-status";
@@ -1269,6 +1269,8 @@ export default function AITabPage() {
           prefs={portraitPrefs}
           onChange={setPortraitPrefs}
           onPersist={persistPortraitPrefs}
+          viewerGender={user.gender}
+          withBasePath={withBasePath}
           onSeedChat={(text) => {
             void sendMessage(text, "ideal_girlfriend");
           }}

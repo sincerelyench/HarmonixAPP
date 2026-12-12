@@ -289,13 +289,6 @@ final class AppStore {
         setReviewPending(false)
     }
 
-    /// Switch to a seeded demo persona (openid == "\(userID)"). Resets local
-    /// flow cache and re-bootstraps so 合拍 / 心动 reflect that user's matches.
-    func switchDemoUser(_ userID: Int) async {
-        resetLocalSession()
-        UserDefaults.standard.set(String(userID), forKey: AuthService.demoOpenIDKey)
-        await bootstrap()
-    }
     #endif
 
     func setHasHeartbeat(_ value: Bool) {

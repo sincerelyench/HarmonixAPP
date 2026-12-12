@@ -8,7 +8,7 @@
 2. 导入项目：选择仓库内 **`projects/`** 目录（不是 `projects/miniprogram/`，也不是仓库根）
 3. `project.config.json` 已设置 `"miniprogramRoot": "miniprogram/"`；公共 appid 为 `touristappid`，真实 AppID 在 `project.private.config.json`
 4. `app.json` 已声明 **微信同声传译** `WechatSI`（`wx069ba97219f66d99` @ `0.3.5`）用于陪聊流式字幕。请用 `project.private.config.json` 里已授权该插件的真实 AppID 打开；裸 `touristappid` 会因插件未授权而启动失败
-5. 本地调试勾选 **不校验合法域名**；编译后从登录页开始：演示账号 `111@111` / `111111`
+5. 本地调试勾选 **不校验合法域名**；编译后从登录页开始：使用真实注册账号登录（演示号已移除）
 6. **隐私合规：** 登录/注册须勾选《用户服务协议》《隐私政策》后才能提交邮箱账号；协议页 `pages/legal/legal?doc=terms|privacy`
 
 ## API Base

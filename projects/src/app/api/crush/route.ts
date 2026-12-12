@@ -1,31 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
 import { getDbPool, ensureHa2Schema } from "@/lib/db";
-import { ensureDemoMutualCrush } from "@/lib/ha2-crush-seed";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MOCK_CANDIDATES: Record<string, { id: string; nickname: string; age: number; bio: string }> = {
-  "a1b2c3d4-e5f6-7890-abcd-ef1234567890": {
-    id: "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
-    nickname: "林清",
-    age: 29,
-    bio: "喜欢阅读和旅行，希望找到一个能一起探索世界的人",
-  },
-  "b2c3d4e5-f6a7-8901-bcde-f12345678901": {
-    id: "b2c3d4e5-f6a7-8901-bcde-f12345678901",
-    nickname: "苏然",
-    age: 31,
-    bio: "设计师，热爱艺术和生活美学",
-  },
-  "c3d4e5f6-a7b8-9012-cdef-123456789012": {
-    id: "c3d4e5f6-a7b8-9012-cdef-123456789012",
-    nickname: "陈悦",
-    age: 27,
-    bio: "医生，工作忙碌但渴望真诚的陪伴",
-  },
-};
+/** Optional snapshot hints for crush create when client omits candidate_snapshot. */
+const KNOWN_CANDIDATES: Record<
+  string,
+  { id: string; nickname: string; age: number; bio: string }
+> = {};
 
 export async function GET(request: NextRequest) {
   try {
@@ -37,11 +21,6 @@ export async function GET(request: NextRequest) {
     if (!userId) {
       return NextResponse.json({ error: "缺少 userId" }, { status: 400 });
     }
-
-    // Demo 111: ensure mutual crush exists before listing (idempotent).
-    await ensureDemoMutualCrush(userId).catch((err) => {
-      console.warn("[crush] ensureDemoMutualCrush:", err);
-    });
 
     const result = await pool.query(
       `SELECT id, user_id, candidate_id, candidate_snapshot, status, created_at
@@ -109,7 +88,7 @@ export async function POST(request: NextRequest) {
       if (!candidateId) {
         return NextResponse.json({ error: "缺少参数" }, { status: 400 });
       }
-      const candidate = MOCK_CANDIDATES[candidateId] ?? {
+      const candidate = KNOWN_CANDIDATES[candidateId] ?? {
         id: candidateId,
         nickname: "候选人",
         age: 28,
@@ -139,7 +118,7 @@ export async function POST(request: NextRequest) {
       }
 
       // iOS parity: express interest → pending "interested" (已表达), not instant mutual.
-      // Demo mutual (林清) is seeded separately for 心动 tab.
+      // Mutual crush comes only from real user actions.
       const crushId = randomUUID();
       const inserted = await pool.query(
         `INSERT INTO ha2_crushes (id, user_id, candidate_id, candidate_snapshot, status)
@@ -206,7 +185,7 @@ export async function POST(request: NextRequest) {
           source: "ha2_local_crush",
         });
       }
-      const candidate = MOCK_CANDIDATES[candidateId] ?? {
+      const candidate = KNOWN_CANDIDATES[candidateId] ?? {
         id: candidateId,
         nickname: "候选人",
         age: 28,

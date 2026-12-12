@@ -12,7 +12,7 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
   - 正式发布须在公众平台配置 request 合法域名 `yqchen.blog`。DevTools 走本机 HTTP 时勾选「不校验合法域名」。
   - 本机 `/api/llm/chat` 若 webpack 下 500（`__webpack_require__.add`）：`HA2_USE_TURBOPACK=1 pnpm dev`。
 - Auth uses login/register `token` + Bearer / `X-Ha2-Session` (cookie still used by web).
-- See `projects/miniprogram/README.md` for pages, gaps (no Doubao duplex), and demo login `111@111` / `111111`.
+- See `projects/miniprogram/README.md` for pages, gaps (no Doubao duplex), （演示登录 `111@111` 已移除）。
 
 ## 隐私合规（微信审核 · 邮箱）
 
@@ -27,7 +27,7 @@ Port of the `projects/` (ha2) Next.js app into a WeChat mini program package at 
 - Chat + AI「完善档案」show the progress bar and `n/24` only. Do not list facet names or the three-pillar sentence under the bar. **First enter is 0% / 0/24** (coverage from user text only, not the assistant opening). Counting stays in `projects/src/lib/ai-tab.ts` → `utils/aiTab.ts`.
 - 「我说完了 · 生成画像」is always visible in chat but only enabled when local `can_extract` (all 6 facets, or ≥4 facets, or ≥8 user turns). The progress fraction is detail probes `n/24`, not facets/6. Disabled copy:「再聊几轮后可生成画像（细节 n/24）」. Users can generate before 100%.
 - Summary step renders structured cards（自我状态 / 性格标签 / 核心议题 / 成长点 / 理想对象 / 行动计划）— never dump raw JSON.
-- 「确认并进入 AI」uses `POST /onboarding/save` (`action: finish`) + `POST /api/profile`. Generating the portrait already finishes that save (same session `id`, real messages, summary on `ha2_users.profile`) so leaving before confirm does not drop the transcript. Reopen loads `GET /onboarding/save?latest=1` or jumps to AI when the profile is non-empty. Demo user `111@111` is upserted into `ha2_users` so profile updates no longer 404/500.
+- 「确认并进入 AI」uses `POST /onboarding/save` (`action: finish`) + `POST /api/profile`. Generating the portrait already finishes that save (same session `id`, real messages, summary on `ha2_users.profile`) so leaving before confirm does not drop the transcript. Reopen loads `GET /onboarding/save?latest=1` or jumps to AI when the profile is non-empty. Users must register/login; demo `111@111` was removed.
 - 提升计划 confirm seeds tasks from self shortfalls + ideal attraction traits (`derivePlanTasksFromLocalProfile`); 理想对象 tags support tap add / tap or × remove, grounded on archive ideal portrait.
 
 ## ASR / live caption
@@ -88,12 +88,12 @@ PDF 要点（`合拍AI需求文档` p23 / p26 / p29）：
 - Web：`/crush` 列表（状态条 + 对象卡 + PDF 工具箱）→ `/crush/[id]` 对话（状态条、下一步 chips、工具箱草稿）。
 - API：`GET/POST /api/crush`、`/api/crush/conversation`；`source: ha2_local_crush`。
 - **不是** FastAPI `/api/v1/heartbeat/*`（演示用户 `ha2-demo-111` 无 Harmonix 数值 user_id）。根包 `frontend` / `miniprogram/pages/chat` 才是正式 heartbeat。
-- 演示账号 **`111@111` / `111111`**：登录或 `GET /api/crush?userId=ha2-demo-111` 时幂等种子 mutual 对象「林清」+ 一条对方开场白。也可手动：`cd projects && pnpm exec tsx scripts/seed-demo-crush.ts`。
+- 演示账号与林清 seed 已移除（HX-19）。
 
 ### 如何看到心动
 
 1. 本地：`cd projects && pnpm dev`（多为 `http://localhost:5001`；生产 basePath `/ha2`）。
-2. 打开登录页 → `111@111` / `111111`。
+2. 打开登录页 → 使用已注册账号。
 3. 底栏始终为 **专属AI | 合拍 | 心动 | 我的**；点「心动」见林清；点进对话可用工具箱生成草稿后手动发送。
 4. 生产：`https://yqchen.blog/ha2`（需先 `pnpm build` + 重启 `harmonix-ha2` 使 seed/API 生效）。
 
@@ -112,11 +112,11 @@ API：`GET /api/match/candidates`（matches + expressed + received）；`GET/POS
 
 小程序：逻辑同上；**不改 look&feel**（复用既有 card/sheet 样式，仅改文案与接线）。
 
-确认感兴趣：`POST /api/crush` → `status=interested` →「已表达」；**不再**一键 mutual。Demo `111@111` 仍靠 seed 林清 `mutual` 切「心动」Tab。
+确认感兴趣：`POST /api/crush` → `status=interested` →「已表达」；**不再**一键 mutual。心动 Tab 仅在真实 mutual/heartbeat 时出现。
 
 套餐（全部**演示支付**）：A ¥2000 三年保障（含退款承诺）/ B ¥10 次 / C ¥500 永久会员（无退款）。旧 `POST /api/match/photo-unlock` 仍可用。
 
-Demo：用非 `111@111` 进合拍 → 确认感兴趣看「已表达」；「收到的心动」有 fixture；套餐/看照片走演示支付。`111@111` 因种子 mutual 进心动。
+用真实账号进合拍；无 fixture 假候选；套餐/看照片仍可用演示支付开关。
 
 - Custom tab bar / web `BottomNav`: `专属AI | 合拍 | 心动 | 我的`. 合拍在心动进行中隐藏；成功结束或一方退出后恢复。
 - 合拍 → `pages/match` / `/match`；心动 → `pages/crush` / `/crush`（无 mutual 时 empty state，不互跳）。

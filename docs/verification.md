@@ -33,7 +33,7 @@ Pytest marker: `@pytest.mark.smoke`
 - Deterministic scoring boundary (weights / stable scores; LLM not involved)
 - Verification ownership `403` + cheap COS-config helper
 - Voice: `listening_record` open/detail + bootstrap `PROVIDER_NOT_CONFIGURED`
-- Demo quick users `101~105` present in `frontend/src/App.tsx` + `seed_demo.py`
+- Demo quick users `101~105` **absent** from `frontend/src/App.tsx`; `seed_demo.py` is purge-only
 
 ## What smoke does NOT cover
 
@@ -51,7 +51,7 @@ Shared backend smoke is the default gate. After client-facing changes, spot-chec
 
 **iOS (real device preferred)**
 
-1. Demo switch 101~105 still logs in
+1. Login uses stable openid / real WeChat (no 101~105 switcher)
 2. Onboarding extract: success **or** clear AI-unavailable / retry UI (no silent fake traits)
 3. 合拍 list shows ranked cards; confirm both sides → mutual banner
 4. Heartbeat both sides → 心动 tab
@@ -68,5 +68,6 @@ Shared backend smoke is the default gate. After client-facing changes, spot-chec
 ## Related
 
 - `AGENTS.md` § Fast Verification Checklist
-- `docs/onboarding-demo.md` — demo personas & live demo ops
+- `docs/onboarding-demo.md` — onboarding ops (no seeded personas)
+- `docs/purge-demo-users.md` — purge leftover 101–115 / ha2 demo rows
 - `make backend-smoke` → `backend/scripts/smoke_e2e.py` (needs running backend)

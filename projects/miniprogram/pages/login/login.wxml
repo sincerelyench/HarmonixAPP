@@ -29,7 +29,6 @@
 
     <view class="error" wx:if="{{error}}">{{error}}</view>
     <view class="btn-primary {{!agreed ? 'disabled' : ''}}" bindtap="onSubmit">{{loading ? '登录中…' : '登录'}}</view>
-    <view class="btn-ghost demo {{!agreed ? 'disabled' : ''}}" bindtap="onDemo">使用演示账号 111@111</view>
     <view class="link" bindtap="goRegister">还没有账号？去注册</view>
   </view>
 </view>

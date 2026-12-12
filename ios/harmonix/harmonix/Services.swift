@@ -525,13 +525,16 @@ final class AuthService {
         self.api = api
     }
 
-    /// Dev login. Uses a stable demo openid so seeded personas (101–115) are
-    /// reachable. Pass an explicit code to switch personas; default comes from
-    /// UserDefaults (`harmonix_demo_openid`, fallback `"101"`).
+    /// Dev login with a stable openid (reused across launches). Demo personas
+    /// 101–115 were removed (HX-19); do not default to those ids.
     func loginDev(code: String? = nil) async throws -> WxLoginResponse {
         let resolved = code
             ?? UserDefaults.standard.string(forKey: Self.demoOpenIDKey)
-            ?? "101"
+            ?? {
+                let generated = "ios_\(UUID().uuidString)"
+                UserDefaults.standard.set(generated, forKey: Self.demoOpenIDKey)
+                return generated
+            }()
         let req = try api.makeRequest(
             path: "auth/wx_login",
             method: "POST",

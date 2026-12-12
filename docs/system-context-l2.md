@@ -161,7 +161,7 @@ Purpose: compact but actionable architecture and implementation notes for agents
 ## 6. Frontend behavior notes
 
 - Current user is switched from header quick buttons
-- Quick users are demo personas (`101~105`)
+- No seeded quick users (HX-19); login uses stable openid or WeChat
 - Page data uses React Query and re-fetch/invalidation patterns
 - 合拍 page has **three** sub-tabs (iOS source of truth): "合拍候选" / "已表达" / "收到的心动"
   - "合拍候选": fresh pending matches (`confirmed_by_me=false`)
@@ -255,7 +255,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 - Auth: email/login password → `token` in JSON + `Authorization: Bearer` / `X-Ha2-Session` (web keeps httpOnly cookie).
 - **Privacy / WeChat review:** login + register require勾选《用户服务协议》《隐私政策》 before email/account submit; pages at `pages/legal/legal?doc=terms|privacy`; flag `harmonix_privacy_accepted`. Root Harmonix mini: same docs + Intro consent checkboxes; `wx.login` deferred until accepted.
 - ha2 **web**: no bottom tabs — Grok bot list; 合拍 bot hides while crush status is `mutual`. ha2 **miniprogram** tabs: 专属AI | 合拍 | 心动 | 我的（合拍 hides while mutual）. 成功结束 / 我退出 sets `closed` and shows 合拍 again. Details: `docs/ha2-miniprogram.md`.
-- Demo `111@111`: auto-seeds mutual crush「林清」via `ensureDemoMutualCrush` (ha2 local, not FastAPI heartbeat). Crush UI follows PDF toolbox + status strip; AI drafts only.
+- ha2 demo `111@111` / 林清 seed removed (HX-19). Crush UI still follows toolbox + status strip for real mutual rows.
 - First info step collects nickname, age, gender, and required current city (`profile.city`). City is merged into `ha2_users.profile` and used to rank ha2 match fixtures: same city first. Onboarding summary: structured cards (not JSON dump); generating the portrait persists `POST /onboarding/save` `action: finish` (messages + summary on `ha2_users.profile` and the same `ha2_onboarding_sessions` row). Confirm still calls `/onboarding/save` + `POST /profile`. Reopen restores `GET /onboarding/save?latest=1` or skips to AI when `profile` is non-empty. Explicit redo is `/?redo=1`. Do not wipe local onboarding state while the auth snapshot is still empty. A completed profile must not paint the localStorage transcript before `router.replace("/ai")`. AI tab modes persist in `ha2_ai_threads` via `GET/PUT /api/ai/history`. After the portrait is saved, open 陪伴 (not 完善档案). The companion opening says understanding continues and invites everyday stories, relationship feelings, and past life experiences. If companion has no user turns yet, still stay on 陪伴. Profile / edit / history pages read `GET /api/profile` and `GET /api/onboarding/save`, not `onboarding-profile` localStorage. Empty `messages: []` must not overwrite a stored transcript; profile JSON updates merge.
 - Host deploy: systemd ha2 must use `127.0.0.1` for DB/Redis (not docker DNS `postgres`).
 
@@ -265,7 +265,7 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 - Native Harmonix mini program lives under `miniprogram/` (TypeScript, custom tab bar). ha2 port: `projects/miniprogram/`.
 - AI Tab three modes + companion voice are on `pages/discover/` (see `docs/miniprogram-ai-tab.md`). After onboarding review confirm, root mini opens 专属AI 陪伴 (`hx_land_companion`), resumes the latest companion thread or shows the story invitation, and does not return to 完善档案 just because the archive transcript still exists. The virtual-partner editor stays a short card above that chat. Login after intro shows the city picker and writes `users.location`.
 - API base (`miniprogram/config.ts`): **develop 默认** `http://127.0.0.1:8000/ha/api/v1`；trial/release 用东京 CVM `http://8.216.53.29/ha/api/v1`。可用 `wx.setStorageSync('harmonix_api_base', ...)` 覆盖。DevTools 须「不校验合法域名」。历史域名 `https://yqchen.blog` 若 ICP 未备案会被拦截。
-- Login identity: do not `store.reset()` / `clearStorageSync` on launch. Reuse the JWT. Without `WECHAT_*`, `POST /auth/wx_login` treats `code` as `users.openid` (`identity_mode=dev_openid`) — a new code is a new user, so the client stores `harmonix_stable_openid` and resends it. `identity_mode=wechat` uses jscode2session and must not reuse the js code. Seeded demo codes `101`–`115` still hit the same row.
+- Login identity: do not `store.reset()` / `clearStorageSync` on launch. Reuse the JWT. Without `WECHAT_*`, `POST /auth/wx_login` treats `code` as `users.openid` (`identity_mode=dev_openid`) — a new code is a new user, so the client stores `harmonix_stable_openid` and resends it. `identity_mode=wechat` uses jscode2session and must not reuse the js code. Demo codes 101–115 were removed.
 - Open `miniprogram/` (root Harmonix) or `projects/` (ha2) in DevTools; public `appid` is `touristappid`, real AppID goes in `project.private.config.json` (do not use invalid `__LOCAL_WECHAT_APPID__`).
 - Root + ha2 `app.json` include `plugins.WechatSI` after MP authorization; open with real AppID in `project.private.config.json`. Do **not** declare the plugin on unauthorized / tourist AppIDs — DevTools will refuse to start.
 - Mini program tab mode (custom tab bar; both pages stay in `app.json` `tabBar.list`):
@@ -292,9 +292,9 @@ Legacy P3 Discover-only companion overlay is replaced by the four-mode surface a
 ha2 小程序包：`projects/miniprogram/`（调 ha2 `/ha2/api`，三模式 + RecorderManager ASR；见 `docs/ha2-miniprogram.md`）。
 ## 7. Scripts and demo operations
 
-- Seed personas and initial matches: `make backend-seed`
-- Smoke flow: `make backend-smoke`
-- Five-user onboarding/match flow: `python backend/scripts/demo_three_users_flow.py`
+- Purge leftover demo personas 101–115: `make backend-purge-demo` (alias `make backend-seed`)
+- Smoke flow: `make backend-smoke` (uses stable openids, not 101/102)
+- `demo_three_users_flow.py` retired (HX-19)
 
 ## 7.1 Running backend tests
 

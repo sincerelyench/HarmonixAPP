@@ -1,7 +1,6 @@
 import { login } from '../../api/auth'
 import { store } from '../../store/store'
 import { hasCompletedOnboarding } from '../../utils/aiTab'
-import { HA2_DEMO_LOGIN, HA2_DEMO_PASSWORD } from '../../config'
 import { toast } from '../../utils/toast'
 import { isPrivacyAccepted, setPrivacyAccepted } from '../../utils/legalContent'
 import {
@@ -84,15 +83,6 @@ Page({
 
   openPrivacy() {
     wx.navigateTo({ url: '/pages/legal/legal?doc=privacy' })
-  },
-
-  onDemo() {
-    if (!this.data.agreed) {
-      this.setData({ error: '请先阅读并同意《用户服务协议》和《隐私政策》' })
-      return
-    }
-    this.setData({ login: HA2_DEMO_LOGIN, password: HA2_DEMO_PASSWORD })
-    this.onSubmit()
   },
 
   async onSubmit() {

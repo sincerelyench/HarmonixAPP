@@ -25,7 +25,7 @@
 
 | 调用 | 路径（经 `/spa/api/hx`） |
 |------|-------------------------|
-| 登录 | `POST /auth/wx_login`（101–105） |
+| 登录 | `POST /auth/wx_login`（稳定 openid / WeChat） |
 | 对话 | `POST /companion/chat` + `agent_brief`（含 PA 固定前缀+尾部） |
 | 创建助手 | `POST /bots/invent` |
 | 推荐人 | `GET /match/{user_id}` |

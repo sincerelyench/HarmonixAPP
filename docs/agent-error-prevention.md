@@ -34,8 +34,8 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Symptom: logs/docs mention wrong quick users (`202/303`) while UI uses others.
 - Root cause: stale copy after data changes.
 - Prevention:
-  - keep one canonical quick-user range in UI/docs/scripts
-  - when changing quick users, update `frontend/src/App.tsx`, seed script logs, and docs together
+  - seeded quick users were removed (HX-19); do not reintroduce 101~105
+  - purge leftovers via `docs/purge-demo-users.md` / `seed_demo.py`
 
 ### 3) Mistake: script success assumed without service readiness
 
@@ -158,7 +158,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Symptom: miniprogram onboarding「确认并进入 AI」toasts profile update failure; summary showed raw JSON.
 - Root causes (stacked):
   1. Host systemd ha2 used `DATABASE_URL=...@postgres:5432` (Docker DNS). Host cannot resolve `postgres` → `EAI_AGAIN` → 500「更新用户信息失败」.
-  2. Demo `111@111` was in-memory only (`ha2-demo-111`); even with reachable DB, UPDATE 0 rows until upserted.
+  2. (Historical) Demo `111@111` was in-memory only (`ha2-demo-111`); HX-19 removed that demo account entirely.
   3. Client dumped `JSON.stringify(summary)` instead of cards; confirm used PUT `/profile` without finish-save alignment.
 - Prevention:
   - ha2 host override: `DATABASE_URL`/`REDIS_URL` → `127.0.0.1` published ports (`harmonix-ha2.service.d/override.conf`)
@@ -191,7 +191,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Root cause: P0 introduced four tightly coupled pieces — `Welcome`, `ConsentModal`, `Onboarding` (agent-paced), `OnboardingReview` — but agents edited one in isolation.
 - Prevention:
   - treat `Welcome` → `ConsentModal` → `Onboarding` → `OnboardingReview` as one atomic unit
-  - any change to this flow must be reflected in `seed_demo.py`, `demo_three_users_flow.py`, `onboarding-demo.md`, and `App.tsx` quick users at the same time
+  - any change to this flow must be reflected in `onboarding-demo.md` and client Intro/Onboarding pages together (no demo quick users)
 
 ### 7) Mistake: adding fixed-step logic back to agent-paced onboarding
 
@@ -214,7 +214,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - if the user only gives a label, ask for a concrete episode or one follow-up direct question
   - prompt version is `story_and_direct_v4` (`onboard_chat_service`); ha2 uses the same shape in `buildArchiveSystemPrompt` (web `projects/src/lib/ai-tab.ts` and mini `projects/miniprogram/utils/aiTab.ts`); iOS realtime uses `buildOnboardingSystemRole`
   - extraction (`user_modeling._build_onboarding_prompt`, ha2 `/llm/summary`) may infer traits and explanations from stories and direct answers; it must not emit match scores, rankings, or state transitions
-  - demo users stay `101~105`; their paste answers in `docs/onboarding-demo.md` stay the personas
+  - demo users `101~105` were removed; paste answers in `docs/onboarding-demo.md` are sample dialogue only
 
 ### 7b) Mistake: virtual ideal girlfriend as fixed persona / fake match data
 
@@ -275,18 +275,14 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Prevention:
   - upsert may refresh score/breakdown, but must not replace non-deterministic (seed/LLM) reasons
   - deterministic stubs use Chinese prefix `"规则估算："` (legacy English `"Overall compatibility"` still recognized); seed reasons must not start with either
-  - demo login openids are `"101"`…`"115"` (not `demo_101`) so quick-switch hits seeded personas
-  - after prod `WECHAT_*` is set, demo codes must still bypass jscode2session via allowlist + (`APP_ENV!=production` or `ALLOW_DEMO_LOGIN=true`); otherwise `/ha` header 101–105 and iOS Debug switch fail with `WX_LOGIN_FAILED`
+  - demo login allowlist 101–115 was removed (HX-19)
+  - clients reuse a stable openid when WECHAT_* is unset; production uses real WeChat
   - demo `location` / match-card city labels stay Chinese (上海 / 北京…), not `Shanghai, CN`
 
 ### 8b) Mistake: WECHAT_* credentials break /ha web demo login
 
-- Symptom: https://yqchen.blog/ha/ header buttons 101–105 no longer authenticate; API calls 401; console `wx_login failed`.
-- Root cause: with `WECHAT_APP_ID`/`SECRET` set, `POST /auth/wx_login` sent `code:"101"` to real WeChat jscode2session → fail. Frontend fell back to unauthenticated mode.
-- Prevention:
-  - allowlisted demo codes `101`–`115` / `demo_*` skip WeChat when non-production **or** `ALLOW_DEMO_LOGIN=true` (prod compose sets the flag)
-  - do not require unsetting WECHAT_* to demo; random codes still use real WeChat
-  - `/ha` has no email/password — that is `/ha2`; Harmonix onboarding ≠ ha2 register
+- Symptom (historical): `/ha` header buttons 101–105 failed after WECHAT_* was set.
+- Resolution (HX-19): demo quick-switch and allowlist removed. `/ha` uses stable openid (dev) or real WeChat; `/ha2` uses email/password register.
 
 ### 9a) Mistake: allowing multiple concurrent 心动 partners
 
@@ -539,7 +535,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - persist one `harmonix_stable_openid` and resend it while `identity_mode` is not `wechat`
   - develop must not mint a new openid per launch
   - `identity_mode=wechat` means the openid comes from jscode2session; do not reuse the one-time js code
-  - demo codes `101`–`115` stay on the seeded row
+  - do not mint a new openid per launch; never reintroduce seeded 101–115
 
 ## Fast verification list
 

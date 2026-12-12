@@ -22,9 +22,6 @@ struct SettingsView: View {
     var body: some View {
         Form {
             accountSection
-            #if DEBUG
-            demoPersonaSection
-            #endif
             notificationSection
             privacySection
             aboutSection
@@ -71,42 +68,6 @@ struct SettingsView: View {
         }
     }
 
-    #if DEBUG
-    private var demoPersonaSection: some View {
-        Section {
-            ForEach([101, 102, 103, 104, 105], id: \.self) { id in
-                Button {
-                    Task { await store.switchDemoUser(id) }
-                } label: {
-                    HStack {
-                        Text(demoPersonaLabel(id))
-                            .foregroundStyle(HXColor.textPrimary)
-                        Spacer()
-                        if store.currentUserID == id {
-                            Image(systemName: "checkmark")
-                                .foregroundStyle(HXColor.accent)
-                        }
-                    }
-                }
-            }
-        } header: {
-            Text("演示快速切换")
-        } footer: {
-            Text("仅调试环境：切换到演示用户 101–105，用于测试合拍候选 / 收到的心动 / 双向确认 / 心动页。103 或 104 已预置心动关系。")
-        }
-    }
-
-    private func demoPersonaLabel(_ id: Int) -> String {
-        switch id {
-        case 101: return "101 苏菲亚（候选+收到的心动）"
-        case 102: return "102 詹姆斯"
-        case 103: return "103 艾米丽（心动页）"
-        case 104: return "104 凯文（心动页）"
-        case 105: return "105 莉莉"
-        default: return "\(id)"
-        }
-    }
-    #endif
 
     private var notificationSection: some View {
         Section {

@@ -53,7 +53,7 @@ frontend/src/
   pages/         # Onboarding / Matches / Chat / Decision / Verify
   api/           # typed api client
 backend/scripts/
-  seed_demo.py   # 演示数据注入
+  seed_demo.py   # 清除演示用户 101–115（不再注入）
   smoke_e2e.py   # 端到端烟雾测试
   ngrok_diag.py  # ngrok 间歇性 hostname 故障证据采集与时间线分析
 ```
@@ -217,7 +217,7 @@ cp .env.example .env
 3. 创建 Python venv（`.venv`）
 4. 安装 Python 依赖（`requirements.txt` 未变动时跳过）
 5. 安装 Node 依赖（`package.json` 未变动时跳过）
-6. 注入 demo 数据（users 101-105 已存在时跳过）
+6. 如需清掉历史 demo 用户：`make backend-purge-demo`
 7. 启动后端（uvicorn，日志写入 `/tmp/harmonix-backend.log`）
 8. 启动前端（vite dev，日志写入 `/tmp/harmonix-frontend.log`）
 
@@ -419,7 +419,7 @@ curl "http://localhost:8000/api/v1/chat/stream?match_id=<match_id>&token=$TOKEN&
 ## 7. 前端演示说明
 
 - 前端默认访问 `http://localhost:8000/api/v1`
-- 页面提供快速切换测试用户（header 区域，默认 `101~105`）
+- 测试演示号 101~105 已移除（HX-19）；登录用稳定 openid / 微信 / ha2 注册
 - 推荐演示顺序：Onboarding -> Matches -> Chat -> Decision -> Verify
 
 ---

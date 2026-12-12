@@ -17,7 +17,7 @@ Page({
     name: '',
     candidateUserId: null as number | null,
     matchId: 1,
-    userId: 101,
+    userId: 0,
     traitBars: [] as TraitBar[],
     isHeartbeat: false,
     isMutual: false,

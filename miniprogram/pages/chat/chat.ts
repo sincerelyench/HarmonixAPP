@@ -94,7 +94,7 @@ function mapMessages(items: HeartbeatMessageItem[], userId: number): Message[] {
 
 Page({
   data: {
-    userId: 101,
+    userId: 0,
     matchId: 0,
     draft: '',
     sending: false,

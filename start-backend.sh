@@ -135,17 +135,17 @@ else
   ok "Python dependencies installed"
 fi
 
-# ── 5. Demo seed ──────────────────────────────────────────────────────────────
-SEEDED=$(docker compose exec -T postgres psql -U harmonix -d harmonix -tAc \
-  "SELECT COUNT(*) FROM users WHERE id BETWEEN 101 AND 105;" 2>/dev/null || echo "0")
-SEEDED=$(echo "$SEEDED" | tr -d '[:space:]')
+# ── 5. Purge leftover demo users (HX-19; no re-seed) ─────────────────────────
+DEMO_LEFT=$(docker compose exec -T postgres psql -U harmonix -d harmonix -tAc \
+  "SELECT COUNT(*) FROM users WHERE id BETWEEN 101 AND 115;" 2>/dev/null || echo "0")
+DEMO_LEFT=$(echo "$DEMO_LEFT" | tr -d '[:space:]')
 
-if [[ "$SEEDED" == "5" ]]; then
-  skip "Demo data already seeded (users 101-105 present)"
+if [[ "$DEMO_LEFT" == "0" || -z "$DEMO_LEFT" ]]; then
+  skip "No leftover demo users 101-115"
 else
-  info "Seeding demo data..."
+  info "Purging leftover demo users ($DEMO_LEFT)..."
   python backend/scripts/seed_demo.py
-  ok "Demo data seeded"
+  ok "Demo users purged"
 fi
 
 # ── 5c. Clear shell-level Doubao overrides ───────────────────────────────────

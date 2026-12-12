@@ -1,7 +1,7 @@
 /**
  * Post-register / first-entry: land on 婚恋档案, then show a simple home shell.
- * Default home: 婚恋档案 + 合拍. 心动 / other bots are not time-unlocked —
- * they appear via heartbeat state or Focus / 「+」 intent.
+ * Default home: 婚恋档案 + 合拍 + 理想对象（画像）. 心动 / other bots are not
+ * time-unlocked — they appear via heartbeat state or Focus / 「+」 intent.
  * Client-local unlock state; does not change match scoring or relationship status.
  */
 

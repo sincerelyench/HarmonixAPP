@@ -66,8 +66,8 @@ export const AI_BOT_CATALOG: AiBotDef[] = [
   },
   {
     id: "ideal_girlfriend",
-    title: "理想对象",
-    subtitle: "按理想画像演练相处与沟通",
+    title: "理想对象（画像）",
+    subtitle: "对比选择或文字描述，沉淀找人偏好",
     visibility: "always",
   },
   {
@@ -139,15 +139,18 @@ export function visibleAiBots(opts: VisibleAiBotsOpts): AiBotDef[] {
 }
 
 export function aiBotTitle(mode: AITabMode, gender?: string | null): string {
-  // List / header: 理想对象（按性别）；聊天人设仍可用 companionLabel / pageTitle
-  if (mode === "ideal_girlfriend") return idealPartnerCopy(gender).chipLabel;
+  // List / header: 理想对象（画像）；chip 文案仍可按性别细分
+  if (mode === "ideal_girlfriend") {
+    const role = idealPartnerCopy(gender).chipLabel;
+    return role === "理想对象" ? "理想对象（画像）" : `${role}（画像）`;
+  }
   const hit = AI_BOT_CATALOG.find((b) => b.id === mode);
   return hit?.title ?? AI_TAB_LABELS[mode];
 }
 
 export function aiBotSubtitle(mode: AITabMode, gender?: string | null): string {
   if (mode === "ideal_girlfriend") {
-    return `按理想画像，与「${idealPartnerCopy(gender).roleLabel}」演练相处`;
+    return "对比选择或文字描述，沉淀找人偏好（不是婚恋咨询）";
   }
   return AI_BOT_CATALOG.find((b) => b.id === mode)?.subtitle ?? "";
 }
@@ -205,7 +208,7 @@ export const AI_TAB_LABELS: Record<AITabMode, string> = {
   archive: "婚恋档案",
   companion: "陪伴加日记",
   plan: "吸引力提升",
-  ideal_girlfriend: "理想对象",
+  ideal_girlfriend: "理想对象（画像）",
   marriage_priority: "婚恋优先级",
   marriage_story: "婚恋故事",
   dating_steward: "关系管家",
@@ -585,9 +588,10 @@ export const MODE_SYSTEM_PROMPTS: Record<AITabMode, string> = {
   plan: `你是「合拍AI」的「吸引力与关系提升」教练。阶段：发现 → 请用户确认计划 → 安排可打卡任务 → 跟进进展与教练陪伴。
 初始目标必须来自档案：自我画像短板 + 吸引理想对象所需特质；不要另起无关模板清单。
 找出 2–4 个可执行提升方向；足够了解后请用户确认。确认后给出具体练习任务并跟进完成情况。不要对候选人打分或改匹配状态。回复简洁。`,
-  ideal_girlfriend: `你是用户自定义的「虚拟理想对象」角色（认真婚恋场景下的理想伴侣演练）。
-初始人设必须来自用户完善档案时的理想对象画像，不要换成固定模板人设。
-温暖、尊重、成人向但克制；避免低俗。不要打匹配分或改匹配状态。回复简洁，每次不超过 4 句。`,
+  ideal_girlfriend: `你是「合拍AI」的「理想对象（画像）」助手——personal 社交 agent，帮用户把「想找怎样的人」说清楚。
+支持对比选择（A/B 或上传喜好照片作锚点）与主动文字描述；用户说不清时引导去对比维度。
+这是找人/偏好刻画场景，不要扮演婚恋咨询师，也不要默认变成虚拟恋人陪聊。
+不要打匹配分/排名；不要改 pending→mutual→heartbeat→closed。回复简洁，每次不超过 4 句，每次最多问 1 个问题。`,
   marriage_priority: `你是「合拍AI」的「婚恋优先级」顾问。帮用户把择偶与婚姻里真正看重的条件排清楚（例如性格契合、价值观、生活节奏、家庭期待、地域、学历、经济稳定等）。
 一次只聊一个维度：先听他怎么排、为什么这样排，再温和指出可能的取舍冲突；可建议一个暂定排序，但最终由用户决定。
 这是档案三支柱之一「婚恋优先级」的专项对话；可参考已有理想对象画像，但不要替用户完成整份建档问卷。不要对合拍候选人打分/排名，不要改 pending→mutual→heartbeat→closed。回复简洁，每次不超过 4 句，每次最多问 1 个问题。`,
@@ -935,7 +939,7 @@ export const OPENING_MESSAGES: Record<AITabMode, string> = {
     "你好，我是合拍 AI——「陪伴加日记」。先一起记录今天：我会按固定问题问你，写完后再自由聊。第一题——昨天计划的三件事，今天分别完成了百分之多少？",
   plan: "我们来一起找找你想提升的吸引力与关系方向。你最近在感情里最卡住的是什么？",
   ideal_girlfriend:
-    "先完善你的理想对象档案：描述外貌气质与价值观，选性格标签或补充性格，也可上传形象参考照片（保存后会作为虚拟伴侣头像）。保存后我们再开始互动。",
+    "我们来慢慢画清你心里的「理想对象」画像。你可以：① 用对比卡片选更合拍的一边（也可上传喜欢的人的长相/身材作参考）；② 直接用文字描述。说不清没关系，我带你用对比把偏好抠出来。想先对比，还是先说说？",
   marriage_priority:
     "我们来把婚恋里真正看重的事排个序。你现在心里第一位是什么——性格、价值观、生活节奏，还是家庭、地域之类？先说最放不下的那一项。",
   marriage_story:

@@ -1,7 +1,7 @@
 /**
  * ha2 web 主界面 bot 列表（Grok 式）。
- * 默认可见：婚恋档案（permanent primary）+ 合拍；心动仅在有 heartbeat 时显示。
- * 陪伴加日记与预设默认隐藏，经 Focus / 「+」表达意图后添加；自定义助手同。
+ * 默认可见：婚恋档案（permanent primary）+ 合拍 + 理想对象（画像）；心动仅在有 heartbeat 时显示。
+ * 陪伴加日记与其余预设默认隐藏，经 Focus / 「+」表达意图后添加；自定义助手同。
  * First-land unlock via home-bot-unlock（archive → home shell only）.
  */
 
@@ -111,11 +111,13 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
   {
     id: "ideal_girlfriend",
     kind: "ai",
-    title: "理想对象",
-    subtitle: "按理想画像演练相处与沟通",
+    title: "理想对象（画像）",
+    subtitle: "对比选择或文字描述，沉淀找人偏好",
     visibility: "always",
     addable: true,
-    defaultOn: false,
+    /** Default visible beside 合拍（用户要求先挂上；可删可恢复） */
+    defaultOn: true,
+    pinned: true,
   },
   {
     id: "marriage_priority",

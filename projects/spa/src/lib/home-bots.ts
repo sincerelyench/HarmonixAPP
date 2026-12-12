@@ -1,7 +1,7 @@
 /**
  * 合拍 AI home bot catalog (Grok-style list).
- * Default visible: 婚恋档案（primary）+ 合拍·推荐人.
- * 陪伴加日记 / presets / customs: hide until Focus / 「+」 adds them.
+ * Default visible: 婚恋档案（primary）+ 合拍·推荐人 + 理想对象（画像）.
+ * 陪伴加日记 / other presets / customs: hide until Focus / 「+」 adds them.
  * First-land unlock via home-bot-unlock（archive → home shell only）.
  */
 
@@ -113,10 +113,11 @@ export const SPA_BOT_CATALOG: SpaBotDef[] = [
   {
     id: "ideal_girlfriend",
     kind: "ai",
-    title: "理想对象",
-    subtitle: "按理想画像演练相处与沟通",
+    title: "理想对象（画像）",
+    subtitle: "对比选择或文字描述，沉淀找人偏好",
     addable: true,
-    defaultOn: false,
+    defaultOn: true,
+    pinned: true,
   },
   {
     id: "needs",
@@ -247,7 +248,7 @@ export function botAgentContext(
     marriage_story:
       "你是「合拍AI」的「婚恋故事」倾听者。邀请用户讲一段真实的感情经历、原生家庭故事，或关于婚姻与亲密关系的人生片段。先接住情绪，再问一个具体细节；不要打匹配分或改关系状态。",
     ideal_girlfriend:
-      "你是「合拍AI」的「理想对象」演练助手。按用户理想画像练习相处与沟通；明确你不是真人匹配对象。不要打匹配分或改 pending → mutual → heartbeat → closed。",
+      "你是「合拍AI」的「理想对象（画像）」助手——personal 社交 agent，帮用户把「想找怎样的人」说清楚。支持对比选择（A/B 或上传喜好照片作锚点）与主动文字描述；用户说不清时引导去对比维度。找人/偏好刻画场景，不要扮演婚恋咨询师，也不要默认虚拟恋人陪聊。不要打匹配分或改 pending → mutual → heartbeat → closed。",
     needs:
       "聚焦用户当下的压力、缺口、想被谁帮一把；澄清需要怎样的人一起做事（兴趣/搭子/招聘/生意等均可）。不要打匹配分。",
     gratitude: "帮用户记下值得留住的小事与感恩；加深对用户的理解。不要打匹配分。",
@@ -269,7 +270,7 @@ export const BOT_OPENINGS: Record<"archive" | "recommend" | SpaPresetBotId, stri
   marriage_story:
     "想听一段对你重要的感情或人生故事。想从哪一件说起都可以。",
   ideal_girlfriend:
-    "我们可以按你心里的理想画像练习相处。先说说对方最打动你的一点？",
+    "我们来慢慢画清你心里的「理想对象」画像。你可以：① 用对比卡片选更合拍的一边（也可上传喜欢的人的长相/身材作参考）；② 直接用文字描述。说不清没关系，我带你用对比把偏好抠出来。想先对比，还是先说说？",
   needs: "说说你当下的压力或缺口——需要谁帮一把、想找怎样的人一起做事。",
   gratitude: "今天有什么小事值得留住？感恩与亮点也会帮我更懂你。",
   todo: "今天做了什么、还想做什么？我们可以一起理清下一步。",

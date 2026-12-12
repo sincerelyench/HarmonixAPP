@@ -503,13 +503,15 @@ class MatchEngineService:
         recall_users = await self._load_users_batch(db=db, user_ids=candidate_ids)
         all_trait_rows = await self._load_traits_batch(db=db, user_ids=candidate_ids)
 
-        peer_prefs_rows = (
-            await db.scalars(
-                select(MatchPreferences).where(MatchPreferences.user_id.in_(candidate_ids))
+        peer_prefs_rows: list[MatchPreferences] = []
+        if candidate_ids:
+            peer_prefs_rows = list(
+                await db.scalars(
+                    select(MatchPreferences).where(
+                        MatchPreferences.user_id.in_(candidate_ids)
+                    )
+                )
             )
-            if candidate_ids
-            else []
-        )
         peer_prefs: dict[int, MatchPreferences] = {
             row.user_id: row for row in peer_prefs_rows
         }

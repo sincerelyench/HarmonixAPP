@@ -23,11 +23,29 @@ import {
   appendDiaryEntry,
   fetchViewerGender,
   formatDiaryAsMessage,
+  mergeRelationshipProfile,
   streamCompanionChat,
   type ChatMessage,
 } from "@/lib/harmonix-api";
 import { withBasePath } from "@/lib/base-path";
-import { ensureDemoMatchInterest, markBotReplied, markBotSeen } from "@/lib/bot-status";
+import {
+  ensureDemoMatchInterest,
+  markBotReplied,
+  markBotSeen,
+  pushBotProactive,
+} from "@/lib/bot-status";
+import {
+  ARCHIVE_SYNC_MESSAGE,
+  appendArchiveSyncMessages,
+  consumeDueArchiveSyncMessages,
+  depositArchiveMemory,
+  idealPortraitRoundFingerprint,
+  marriageChatFingerprint,
+  portraitPrefsToArchiveLines,
+  priorityLinesFromChat,
+  scheduleArchiveDeepenNudge,
+  storyLinesFromChat,
+} from "@/lib/archive-sync";
 import {
   completeArchiveOnboard,
   markHomeArrived,
@@ -66,6 +84,32 @@ import {
 } from "@/lib/ideal-partner-portrait";
 
 const SESSION_KEY = "someone_companion_session";
+const SPA_ARCHIVE_THREAD_KEY = "spa_archive_thread_v1";
+
+function readSpaArchiveThread(): ChatMessage[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(SPA_ARCHIVE_THREAD_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as ChatMessage[];
+    return Array.isArray(parsed) ? parsed.slice(-40) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSpaArchiveThread(messages: ChatMessage[]) {
+  if (typeof window === "undefined") return;
+  try {
+    // Persist assistant sync lines (+ recent turns) so reopen shows deposits.
+    const slim = messages
+      .filter((m) => m.content?.trim())
+      .slice(-40);
+    localStorage.setItem(SPA_ARCHIVE_THREAD_KEY, JSON.stringify(slim));
+  } catch {
+    /* ignore */
+  }
+}
 
 export default function BotChatPage() {
   const params = useParams<{ id: string }>();
@@ -95,12 +139,17 @@ export default function BotChatPage() {
   const listRef = useRef<HTMLDivElement>(null);
   const seededRef = useRef(false);
   const sessionIdRef = useRef<string | null>(null);
+  const messagesRef = useRef<ChatMessage[]>([]);
   const isDiary = id === "diary";
   const isArchive = id === "archive";
 
   useEffect(() => {
     sessionIdRef.current = sessionId;
   }, [sessionId]);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     void markBotSeen(id);
@@ -156,7 +205,30 @@ export default function BotChatPage() {
 
     setDiaryPhase("structured");
     const opening = botOpening(id, p);
-    setMessages([{ role: "assistant", content: opening }]);
+    if (id === "archive") {
+      const due = consumeDueArchiveSyncMessages({ forceAll: true });
+      const stored = readSpaArchiveThread();
+      const base: ChatMessage[] = stored.length
+        ? stored
+        : [{ role: "assistant", content: opening }];
+      const withSync = appendArchiveSyncMessages(base, due);
+      // Ensure opening exists once at the head when thread was empty sync-only.
+      const headOk =
+        withSync[0]?.role === "assistant" && withSync[0]?.content === opening;
+      const seeded: ChatMessage[] = headOk
+        ? withSync
+        : appendArchiveSyncMessages(
+            [
+              { role: "assistant", content: opening },
+              ...withSync.filter((m) => m.content !== opening),
+            ],
+            [],
+          );
+      setMessages(seeded);
+      writeSpaArchiveThread(seeded);
+    } else {
+      setMessages([{ role: "assistant", content: opening }]);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
@@ -223,10 +295,15 @@ export default function BotChatPage() {
     if (!trimmed) return;
     setBusy(true);
     setError(null);
-    setMessages((prev) => [...prev, { role: "user", content: trimmed }]);
+    let transcript: ChatMessage[] = [
+      ...messagesRef.current,
+      { role: "user", content: trimmed },
+      { role: "assistant", content: "" },
+    ];
+    messagesRef.current = transcript;
+    setMessages(transcript);
 
     let assistant = "";
-    setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
 
     const ctx = botAgentContext(id, prefsSnap);
     const paState = readPersonalAgentState();
@@ -246,14 +323,13 @@ export default function BotChatPage() {
       agentTitle: ctx.agentTitle,
       onDelta: (delta) => {
         assistant += delta;
-        setMessages((prev) => {
-          const next = [...prev];
-          const last = next[next.length - 1];
-          if (last?.role === "assistant") {
-            next[next.length - 1] = { role: "assistant", content: assistant };
-          }
-          return next;
-        });
+        transcript = transcript.map((m, i) =>
+          i === transcript.length - 1 && m.role === "assistant"
+            ? { role: "assistant", content: assistant }
+            : m,
+        );
+        messagesRef.current = transcript;
+        setMessages(transcript);
       },
       onMeta: (meta) => {
         if (typeof meta.session_id === "string") {
@@ -281,24 +357,65 @@ export default function BotChatPage() {
     if (result.error) {
       setError(result.error);
       if (!assistant) {
-        setMessages((prev) => {
-          const next = [...prev];
-          next[next.length - 1] = {
-            role: "assistant",
-            content: `暂时无法回复：${result.error}`,
-          };
-          return next;
-        });
+        transcript = transcript.map((m, i) =>
+          i === transcript.length - 1
+            ? {
+                role: "assistant",
+                content: `暂时无法回复：${result.error}`,
+              }
+            : m,
+        );
+        messagesRef.current = transcript;
+        setMessages(transcript);
       }
     } else if (!assistant) {
-      setMessages((prev) => {
-        const next = [...prev];
-        next[next.length - 1] = {
-          role: "assistant",
-          content: "（没有收到回复内容）",
-        };
-        return next;
-      });
+      transcript = transcript.map((m, i) =>
+        i === transcript.length - 1
+          ? { role: "assistant", content: "（没有收到回复内容）" }
+          : m,
+      );
+      messagesRef.current = transcript;
+      setMessages(transcript);
+    }
+
+    const latest = transcript;
+    if (id === "archive") {
+      writeSpaArchiveThread(latest);
+    }
+
+    // marriage_* OCP-like rounds → write archive pillars + delayed 婚恋档案 nudge
+    if (id === "marriage_priority" || id === "marriage_story") {
+      const fingerprint = marriageChatFingerprint(id, latest);
+      if (fingerprint) {
+        if (id === "marriage_priority") {
+          const lines = priorityLinesFromChat(latest);
+          depositArchiveMemory({
+            source: "marriage_priority",
+            relationship_priorities: lines,
+          });
+          void mergeRelationshipProfile({ relationship_priorities: lines });
+        } else {
+          const lines = storyLinesFromChat(latest);
+          depositArchiveMemory({
+            source: "marriage_story",
+            self_profile: lines,
+          });
+          void mergeRelationshipProfile({ self_profile: lines });
+        }
+        scheduleArchiveDeepenNudge({
+          source: id,
+          fingerprint,
+          pushProactive: (input) => void pushBotProactive(input),
+          onDeliver: (msg) => {
+            const text = msg.trim() || ARCHIVE_SYNC_MESSAGE;
+            const thread = appendArchiveSyncMessages(readSpaArchiveThread(), [
+              text,
+            ]);
+            writeSpaArchiveThread(thread);
+            void consumeDueArchiveSyncMessages({ forceAll: true });
+          },
+        });
+      }
     }
 
     setBusy(false);
@@ -402,17 +519,47 @@ export default function BotChatPage() {
             onPersist={(next) => {
               writeIdealPartnerPortraitPrefs(next);
               setPortraitPrefs(next);
+              const ideal = portraitPrefsToIdealProfile(next);
+              const archiveLines = portraitPrefsToArchiveLines(next);
+              depositArchiveMemory({
+                source: "ideal_girlfriend",
+                ideal_partner_profile: archiveLines,
+              });
               // Persist preference tags into local PA memory shape (no match scoring).
               try {
-                const ideal = portraitPrefsToIdealProfile(next);
                 const raw = localStorage.getItem("someone_ideal_profile_v1");
                 const prev = raw ? JSON.parse(raw) : {};
                 localStorage.setItem(
                   "someone_ideal_profile_v1",
-                  JSON.stringify({ ...prev, ...ideal, updatedAt: Date.now() }),
+                  JSON.stringify({
+                    ...prev,
+                    ...ideal,
+                    preference_tags: archiveLines.slice(0, 12),
+                    updatedAt: Date.now(),
+                  }),
                 );
               } catch {
                 /* ignore */
+              }
+              void mergeRelationshipProfile({
+                ideal_partner_profile: archiveLines,
+              });
+              const fingerprint = idealPortraitRoundFingerprint(next);
+              if (fingerprint) {
+                scheduleArchiveDeepenNudge({
+                  source: "ideal_girlfriend",
+                  fingerprint,
+                  pushProactive: (input) => void pushBotProactive(input),
+                  onDeliver: (msg) => {
+                    const text = msg.trim() || ARCHIVE_SYNC_MESSAGE;
+                    const thread = appendArchiveSyncMessages(
+                      readSpaArchiveThread(),
+                      [text],
+                    );
+                    writeSpaArchiveThread(thread);
+                    void consumeDueArchiveSyncMessages({ forceAll: true });
+                  },
+                });
               }
             }}
             onSeedChat={(text) => {

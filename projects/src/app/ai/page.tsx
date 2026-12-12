@@ -88,11 +88,25 @@ import {
   applyFocusNudgeToCompanion,
   ensureDemoMatchInterest,
   fetchBotStatus,
+  pushBotProactive,
   statusMapFromRows,
   markBotReplied,
   markBotSeen,
   type BotStatusRow,
 } from "@/lib/bot-status";
+import {
+  ARCHIVE_SYNC_MESSAGE,
+  appendArchiveSyncMessages,
+  archiveMemoryToProfileFragment,
+  consumeDueArchiveSyncMessages,
+  depositArchiveMemory,
+  idealPortraitRoundFingerprint,
+  marriageChatFingerprint,
+  portraitPrefsToArchiveLines,
+  priorityLinesFromChat,
+  scheduleArchiveDeepenNudge,
+  storyLinesFromChat,
+} from "@/lib/archive-sync";
 import {
   enrichAgentBrief,
   markNudgeShown,
@@ -625,11 +639,40 @@ export default function AITabPage() {
     });
   }, [user]);
 
+  const deliverArchiveSyncToChat = useCallback((message: string) => {
+    const text = message.trim() || ARCHIVE_SYNC_MESSAGE;
+    setMessagesByMode((prev) => {
+      const archive = appendArchiveSyncMessages(prev.archive ?? [], [text]);
+      if (archive === prev.archive) return prev;
+      const next = { ...prev, archive };
+      messagesByModeRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const maybeInjectArchiveSync = useCallback(() => {
+    const due = consumeDueArchiveSyncMessages({ forceAll: true });
+    if (!due.length) return;
+    setMessagesByMode((prev) => {
+      const archive = appendArchiveSyncMessages(prev.archive ?? [], due);
+      if (archive === prev.archive) return prev;
+      const next = { ...prev, archive };
+      messagesByModeRef.current = next;
+      return next;
+    });
+  }, []);
+
   const persistPortraitPrefs = useCallback(
     (next: IdealPartnerPortraitPrefs) => {
       writeIdealPartnerPortraitPrefs(next);
       setPortraitPrefs(next);
       const ideal = portraitPrefsToIdealProfile(next);
+      const archiveLines = portraitPrefsToArchiveLines(next);
+      const memory = depositArchiveMemory({
+        source: "ideal_girlfriend",
+        ideal_partner_profile: archiveLines,
+      });
+      const memoryFragment = archiveMemoryToProfileFragment(memory);
       void fetch(apiPath("/api/profile"), {
         method: "POST",
         credentials: "include",
@@ -638,19 +681,40 @@ export default function AITabPage() {
           profile: {
             ideal_partner_portrait: next,
             ideal: {
-              description: ideal.description,
+              description: ideal.description || String(
+                (memoryFragment.ideal as { description?: string })?.description || "",
+              ),
               appearance: ideal.appearance,
               personality: ideal.personality,
               values: ideal.values,
-              preference_tags: ideal.preference_tags,
+              preference_tags: ideal.preference_tags.length
+                ? ideal.preference_tags
+                : archiveLines.slice(0, 12),
             },
+            archive_memory: memory,
+            priorities: memory.relationship_priorities.slice(0, 12),
           },
         }),
       }).catch(() => {
         /* local prefs already saved */
       });
+
+      const fingerprint = idealPortraitRoundFingerprint(next);
+      if (fingerprint) {
+        scheduleArchiveDeepenNudge({
+          source: "ideal_girlfriend",
+          fingerprint,
+          pushProactive: (input) =>
+            pushBotProactive(input).then((rows) => setBotStatusRows(rows)),
+          onDeliver: (msg) => {
+            // Deliver into 婚恋档案 thread even if user is still on ideal bot.
+            deliverArchiveSyncToChat(msg);
+            void consumeDueArchiveSyncMessages({ forceAll: true });
+          },
+        });
+      }
     },
-    [],
+    [deliverArchiveSyncToChat],
   );
 
   const loadPortraitPrefs = useCallback(() => {
@@ -893,6 +957,69 @@ export default function AITabPage() {
         }
         // Text chat: bubbles only. TTS only when spoken=true (immersive voice mode).
         if (speaker) await speaker.finish();
+
+        // OCP-like specialty bots: after enough user turns, write back to archive + delay nudge.
+        if (mode === "marriage_priority" || mode === "marriage_story") {
+          const finalHistory = messagesByModeRef.current[mode] ?? history;
+          const fingerprint = marriageChatFingerprint(mode, finalHistory);
+          if (fingerprint) {
+            if (mode === "marriage_priority") {
+              const lines = priorityLinesFromChat(finalHistory);
+              const memory = depositArchiveMemory({
+                source: "marriage_priority",
+                relationship_priorities: lines,
+              });
+              void fetch(apiPath("/api/profile"), {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  profile: {
+                    archive_memory: memory,
+                    priorities: memory.relationship_priorities.slice(0, 12),
+                  },
+                }),
+              }).catch(() => {
+                /* local memory saved */
+              });
+            } else {
+              const lines = storyLinesFromChat(finalHistory);
+              const memory = depositArchiveMemory({
+                source: "marriage_story",
+                self_profile: lines,
+              });
+              void fetch(apiPath("/api/profile"), {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  profile: {
+                    archive_memory: memory,
+                    self: {
+                      ...(typeof user?.profile?.self === "object" && user.profile?.self
+                        ? (user.profile.self as Record<string, unknown>)
+                        : {}),
+                      relationship: lines[0] || undefined,
+                      growthPoints: lines.slice(0, 6),
+                    },
+                  },
+                }),
+              }).catch(() => {
+                /* local memory saved */
+              });
+            }
+            scheduleArchiveDeepenNudge({
+              source: mode,
+              fingerprint,
+              pushProactive: (input) =>
+                pushBotProactive(input).then((rows) => setBotStatusRows(rows)),
+              onDeliver: (msg) => {
+                deliverArchiveSyncToChat(msg);
+                void consumeDueArchiveSyncMessages({ forceAll: true });
+              },
+            });
+          }
+        }
       } catch (err) {
         const aborted = err instanceof DOMException && err.name === "AbortError";
         if (!aborted && turnRef.current === myTurn) {
@@ -917,8 +1044,10 @@ export default function AITabPage() {
       planTasks,
       user?.gender,
       user?.nickname,
+      user?.profile,
       noteCoverage,
       rememberOffer,
+      deliverArchiveSyncToChat,
     ],
   );
 
@@ -946,8 +1075,12 @@ export default function AITabPage() {
       setChatActive(true);
       // Open/read: red → yellow when proactive pending.
       void markBotSeen(mode).then((rows) => setBotStatusRows(rows));
+      if (mode === "archive") {
+        // Specialty-bot deposits land here as delayed proactive assistant lines.
+        maybeInjectArchiveSync();
+      }
     },
-    [aiMode, chatActive, dropEmptyVoiceBubble],
+    [aiMode, chatActive, dropEmptyVoiceBubble, maybeInjectArchiveSync],
   );
 
   const openCustomBot = useCallback(

@@ -35,6 +35,7 @@ Purpose: ultra-compact context for agents before coding.
     - **两种模式**：① 对比选择 ② 主动文字描述；说不清时 AI 引导回对比
     - **对比素材**：长相/身材用**真实异性**样本照片（`public/ideal-portrait/{female|male}/…`，按 `users.gender` / spa `fetchViewerGender` 取反；Unsplash 可商用，见 ATTRIBUTION.md；可上传本机锚点 stub）。性格/生活步调/价值观用**文字举例选项**（无图）
     - **偏好沉淀**：`ideal_partner_portrait`（localStorage + `profile.ideal_partner_portrait` / `profile.ideal`）；LLM 只引导解释，不打分/不改状态
+    - **写回婚恋档案**：理想对象画像 / 婚恋优先级 / 婚恋故事等子 bot 录完一轮后，沉淀进可读 `archive_memory`（ha2 `profile.archive_memory` + pillars；spa 另 `PATCH /user/relationship-profile`）。隔约 10s 婚恋档案 bot 主动发「我对你的了解又加深了，已经存到档案里。」（`archive-sync` + bot-status red；不是 toast）
     - iOS/Harmonix `/ideal-girlfriend` 虚拟人陪聊仍可并存；ha2/spa 主路径是画像引导，不是婚恋咨询师 framing
   - iOS AI Tab：无右上角「通话」全屏入口；composer = 输入 + 麦 + 发送；没有陪聊/倾听切换。ha2 web 与 ha2 小程序点麦克风进入沉浸式连续对话，不留在一次性录音。ha2 web 专属 AI 的文字在页面底部输入框直接打字发送，不要再弹出第二层输入框。
   - **开麦策略**：进入页面不自动开麦。点麦克风才进入沉浸式。语音一律是陪聊：安静约 0.4 秒就接话并提问，回复时可以打断，然后继续听。ha2 web 在第一句生成后就开始出声，不等整段回复和整段 TTS。不提供「倾听」（一直听到「我说完了」才回应），界面没有模式切换。Onboarding 对话页同样是沉浸式连续会话；建档里的「我说完了 · 生成画像」仍是生成画像，不是倾听模式。

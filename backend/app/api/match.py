@@ -12,6 +12,7 @@ from app.schemas.match import (
     HarmonyChatStateResponse,
     MatchConfirmResponse,
     MatchDeclineResponse,
+    MatchEmptyInsightResponse,
     MatchFeedbackRequest,
     MatchFeedbackResponse,
     MatchListResponse,
@@ -107,6 +108,27 @@ async def get_matches(
         )
 
     return MatchListResponse(user_id=current_user_id, matches=matches)
+
+
+@router.get("/empty-insight", response_model=MatchEmptyInsightResponse)
+async def get_match_empty_insight(
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> MatchEmptyInsightResponse:
+    """合拍空状态引导数据：符合你要求的人数 + 你不符合对方的维度汇总。
+
+    不返回具体名单。计数与原因均为确定性规则；LLM 不打分、不改状态。
+    """
+    try:
+        return await match_engine_service.get_empty_insight(
+            db=db, user_id=current_user_id
+        )
+    except ValueError as exc:
+        raise_http_error(
+            status_code=404,
+            code="MATCH_EMPTY_INSIGHT_NOT_FOUND",
+            message=str(exc),
+        )
 
 
 @router.get("/preferences", response_model=MatchPreferencesResponse)

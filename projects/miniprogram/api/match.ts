@@ -78,6 +78,19 @@ export interface ReceivedItem {
   }
 }
 
+export interface EmptyInsightPayload {
+  fits_you_count: number
+  fits_you_count_label: string
+  gap_reasons: Array<{
+    dimension: string
+    summary: string
+    from_data: boolean
+  }>
+  understanding_shallow: boolean
+  source: 'preferences+candidates' | 'placeholder'
+  source_note: string
+}
+
 export function fetchMatchBundle() {
   return apiRequest<{
     matches: MatchItem[]
@@ -88,6 +101,10 @@ export function fetchMatchBundle() {
     photoUnlock?: { priceYuan: number; label?: string }
     source?: string
   }>('/match/candidates')
+}
+
+export function fetchEmptyInsight() {
+  return apiRequest<EmptyInsightPayload>('/match/empty-insight')
 }
 
 export function fetchReceived() {

@@ -190,3 +190,28 @@ class MatchPreferencesResponse(BaseModel):
     dealbreakers: list[str]
     priority_tags: list[str]
     updated_at: datetime | None = None
+
+
+class MatchEmptyGapReason(BaseModel):
+    dimension: str
+    summary: str
+    from_data: bool = False
+
+
+class MatchEmptyInsightResponse(BaseModel):
+    """合拍空状态洞察：符合你要求的人数 + 你不符合对方的维度汇总。
+
+    不返回具体名单。LLM 不参与计数/排序/状态。
+    """
+
+    user_id: int
+    fits_you_count: int
+    fits_you_count_label: str
+    gap_reasons: list[MatchEmptyGapReason] = Field(default_factory=list)
+    understanding_shallow: bool = True
+    source: Literal["preferences+candidates", "placeholder"] = "placeholder"
+    source_note: str = ""
+    pool_size: int = 0
+    notice: str = (
+        "合拍空状态洞察：确定性偏好过滤 + 对方偏好反推；名单不返回；LLM 不打分。"
+    )

@@ -4,12 +4,14 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, Loader2 } from "lucide-react";
 import { DemoUserBar } from "@/components/demo-user-bar";
+import { MatchEmptyGuide } from "@/components/match-empty-guide";
 import {
   useVisualViewportLock,
   visualViewportShellStyle,
 } from "@/hooks/use-visual-viewport-lock";
 import { getLocalBotDot, markBotReplied, markBotSeen } from "@/lib/bot-status";
-import { fetchMatches } from "@/lib/harmonix-api";
+import { fetchMatches, fetchMatchEmptyInsight } from "@/lib/harmonix-api";
+import type { EmptyInsightApiPayload } from "@/lib/match-empty-insight";
 
 type MatchRow = {
   id?: number | string;
@@ -28,13 +30,20 @@ export default function MatchPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [attentionDot, setAttentionDot] = useState<"red" | "yellow" | null>(null);
+  const [emptyInsight, setEmptyInsight] = useState<EmptyInsightApiPayload | null>(
+    null,
+  );
 
   async function load() {
     setLoading(true);
     setError(null);
-    const res = await fetchMatches();
+    const [res, insight] = await Promise.all([
+      fetchMatches(),
+      fetchMatchEmptyInsight(),
+    ]);
     if (res.error) setError(res.error);
     setItems(res.items as MatchRow[]);
+    setEmptyInsight(insight.insight);
     setLoading(false);
   }
 
@@ -69,7 +78,7 @@ export default function MatchPage() {
           <div className="min-w-0 flex-1">
             <h1 className="font-medium">合拍 · 推荐人</h1>
             <p className="text-xs text-[var(--muted-foreground)]">
-              pending → mutual → heartbeat → closed（确定性；LLM 不打分）
+              双向都够匹配才推；LLM 不打分
             </p>
           </div>
         </header>
@@ -79,9 +88,6 @@ export default function MatchPage() {
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-6">
-          <p className="mb-3 text-sm leading-relaxed text-[var(--muted-foreground)]">
-            日记与档案理解够深、需求更清晰后，再推荐合适的人。兴趣、搭子、招聘、生意、共事等都可能——复用 Harmonix 合拍语义。本页为接线 stub；完整表达/心动 UI 可后续 PR 深化。
-          </p>
           {attentionDot === "yellow" ? (
             <div className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-[#E8C15D]/35 bg-[#E8C15D]/10 px-3 py-2 text-sm">
               <span>已查看主动提醒，反馈或处理后可清除黄点。</span>
@@ -108,9 +114,7 @@ export default function MatchPage() {
           ) : null}
 
           {!loading && !error && items.length === 0 ? (
-            <p className="text-sm text-[var(--muted-foreground)]">
-              暂无推荐。先去「陪伴加日记」多写几天，并完善档案。
-            </p>
+            <MatchEmptyGuide insight={emptyInsight} />
           ) : null}
 
           <ul className="space-y-2">

@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Any, Literal, cast
 from time import perf_counter
 
 from sqlalchemy import and_, select
@@ -14,6 +14,8 @@ from app.models.user import MatchPreferences, User, UserEmbedding, UserTrait
 from app.schemas.match import (
     CandidateProfile,
     ExpressedInterestItem,
+    MatchEmptyGapReason,
+    MatchEmptyInsightResponse,
     MatchItem,
     ReceivedInterestItem,
 )
@@ -461,6 +463,187 @@ class MatchEngineService:
             ttl_seconds=15 * 60,
         )
         return await self._apply_photo_gate(db, user_id, results)
+
+    async def get_empty_insight(
+        self, db: AsyncSession, user_id: int
+    ) -> MatchEmptyInsightResponse:
+        """合拍空状态：符合你要求的人数 + 你不符合对方的维度汇总。
+
+        Deterministic preference filters only. Does not return names/ids of the
+        fits-you set (paywalled). LLM must not score/rank/transition.
+        """
+        user = await db.scalar(select(User).where(User.id == user_id))
+        if user is None:
+            raise ValueError("User not found")
+
+        prefs = await db.scalar(
+            select(MatchPreferences).where(MatchPreferences.user_id == user_id)
+        )
+        my_traits = await self._load_traits(db=db, user_id=user_id)
+        my_blob = _candidate_trait_blob(my_traits)
+
+        prefs_ready = bool(
+            prefs is not None
+            and (
+                prefs.min_age is not None
+                or prefs.max_age is not None
+                or prefs.preferred_gender is not None
+                or (prefs.preferred_locations or [])
+                or (prefs.dealbreakers or [])
+                or (prefs.priority_tags or [])
+            )
+        )
+
+        target_gender = _resolve_target_gender(
+            user.gender, prefs.preferred_gender if prefs else None
+        )
+        candidate_ids = await self._recall_candidates(
+            db=db, user_id=user_id, limit=80, target_gender=target_gender
+        )
+        recall_users = await self._load_users_batch(db=db, user_ids=candidate_ids)
+        all_trait_rows = await self._load_traits_batch(db=db, user_ids=candidate_ids)
+
+        peer_prefs_rows: list[MatchPreferences] = []
+        if candidate_ids:
+            peer_prefs_rows = list(
+                await db.scalars(
+                    select(MatchPreferences).where(
+                        MatchPreferences.user_id.in_(candidate_ids)
+                    )
+                )
+            )
+        peer_prefs: dict[int, MatchPreferences] = {
+            row.user_id: row for row in peer_prefs_rows
+        }
+
+        fits_ids: list[int] = []
+        for cid in candidate_ids:
+            cand = recall_users.get(cid)
+            traits = all_trait_rows.get(cid, [])
+            if prefs_ready:
+                if not _passes_age_band(prefs, cand.age if cand else None):
+                    continue
+                if _violates_dealbreakers(prefs, traits):
+                    continue
+                if prefs and prefs.preferred_locations and cand and cand.location:
+                    if cand.location not in prefs.preferred_locations:
+                        continue
+                elif prefs and prefs.preferred_locations and (not cand or not cand.location):
+                    continue
+            fits_ids.append(cid)
+
+        gap_counter: dict[str, int] = {}
+        any_peer_prefs = False
+        for cid in fits_ids:
+            their = peer_prefs.get(cid)
+            if their is None:
+                continue
+            any_peer_prefs = True
+            cand = recall_users.get(cid)
+            gaps: list[str] = []
+            if their.min_age is not None and user.age is not None and user.age < their.min_age:
+                gaps.append("年龄")
+            if their.max_age is not None and user.age is not None and user.age > their.max_age:
+                gaps.append("年龄")
+            if their.preferred_gender in {"male", "female"} and user.gender != their.preferred_gender:
+                gaps.append("性别偏好")
+            if their.preferred_locations:
+                if not user.location or user.location not in their.preferred_locations:
+                    gaps.append("常住城市")
+            if their.dealbreakers and any(
+                tag and tag in my_blob for tag in their.dealbreakers
+            ):
+                gaps.append("生活方式 / 排雷项")
+            if their.priority_tags:
+                hits = [tag for tag in their.priority_tags if tag and tag in my_blob]
+                if not hits:
+                    gaps.append("对方看重的优先级")
+            for dim in dict.fromkeys(gaps):
+                gap_counter[dim] = gap_counter.get(dim, 0) + 1
+
+        archive_complete = user.onboarding_stage in {
+            "traits_extracted",
+            "active",
+            "completed",
+            "confirmed",
+        }
+        understanding_shallow = not archive_complete
+
+        placeholder_gaps = [
+            MatchEmptyGapReason(
+                dimension="了解深度",
+                summary="档案与日常信号还不够，暂无法对照对方条件（占位）。",
+                from_data=False,
+            ),
+            MatchEmptyGapReason(
+                dimension="对方偏好",
+                summary="对方侧偏好数据暂不足；达标后可汇总你不符合的维度（占位）。",
+                from_data=False,
+            ),
+        ]
+
+        if not candidate_ids:
+            gap_reasons = placeholder_gaps
+            source: Literal["preferences+candidates", "placeholder"] = "placeholder"
+            source_note = "暂无可用候选池；人数与原因均为诚实占位，不编造名单。"
+            fits_count = 0
+        elif any_peer_prefs and gap_counter:
+            gap_reasons = [
+                MatchEmptyGapReason(
+                    dimension=dim,
+                    summary=f"约 {n} 人侧更看重「{dim}」，你目前尚未对齐。",
+                    from_data=True,
+                )
+                for dim, n in sorted(gap_counter.items(), key=lambda x: x[1], reverse=True)[:4]
+            ]
+            source = "preferences+candidates"
+            source_note = (
+                "人数按你的匹配偏好过滤候选；原因由对方偏好反推。"
+                if prefs_ready
+                else "未设匹配偏好时，人数按召回池计；原因由对方偏好反推。"
+            )
+            fits_count = len(fits_ids)
+        elif prefs_ready and fits_ids:
+            gap_reasons = [
+                MatchEmptyGapReason(
+                    dimension="双向门槛",
+                    summary=(
+                        f"有 {len(fits_ids)} 人符合你的条件，"
+                        "但尚未确认你也符合对方（对方偏好未齐）。"
+                    ),
+                    from_data=True,
+                ),
+                placeholder_gaps[0],
+            ]
+            source = "preferences+candidates"
+            source_note = (
+                "人数来自偏好过滤；「你不符合对方」细节暂缺对方偏好，已标明占位。"
+            )
+            fits_count = len(fits_ids)
+        else:
+            gap_reasons = placeholder_gaps
+            source = "placeholder"
+            source_note = (
+                "暂无足够偏好/对方条件数据，人数与原因均为诚实占位，不编造假名单。"
+            )
+            fits_count = 0 if not prefs_ready else len(fits_ids)
+
+        label = (
+            "暂无法统计（占位）"
+            if source == "placeholder" and fits_count == 0
+            else f"有 {fits_count} 个"
+        )
+
+        return MatchEmptyInsightResponse(
+            user_id=user_id,
+            fits_you_count=fits_count,
+            fits_you_count_label=label,
+            gap_reasons=gap_reasons,
+            understanding_shallow=understanding_shallow,
+            source=source,
+            source_note=source_note,
+            pool_size=len(candidate_ids),
+        )
 
     async def _photo_access(
         self, db: AsyncSession, user_id: int

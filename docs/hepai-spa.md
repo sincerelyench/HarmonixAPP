@@ -47,6 +47,7 @@
 - `/spa/bot/diary` — 陪伴加日记（riji 结构化问题 → 自由聊；经 `/companion/chat`；经「+」添加后出现）  
 - `/spa/profile` — 档案 + Personal Agent 控件面板（无硬约束/工程总结介绍块）  
 - `/spa/match` — 推荐人（档案 onboard 完成后默认与档案同页可见，可带红点）  
+- **合拍空状态**：双向门槛短介绍 +「符合你要求的人：有 N 个」（名单付费）+「你不符合对方」维度汇总（详情付费）；接 `GET /match/empty-insight`；无数据时诚实占位并标明。人设 social personal agent，非婚恋咨询师。  
 - `/spa/api/hx/*` — 代理 FastAPI  
 
 ### 婚恋档案 onboard → 简洁首页

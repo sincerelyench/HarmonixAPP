@@ -528,3 +528,30 @@ export async function fetchMatches(): Promise<{
         : [];
   return { items };
 }
+
+/** Empty-state insight: fits-you count + reverse gap summaries (no names). */
+export async function fetchMatchEmptyInsight(): Promise<{
+  insight: import("./match-empty-insight").EmptyInsightApiPayload | null;
+  error?: string;
+}> {
+  const token = readToken();
+  if (!token) return { insight: null, error: "未登录" };
+  const res = await fetch(`${harmonixApiBase()}/match/empty-insight`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    // Soft-fail: UI still shows honest placeholder copy without API.
+    return {
+      insight: null,
+      error:
+        res.status === 404
+          ? undefined
+          : `空状态说明暂不可用 (${res.status})`,
+    };
+  }
+  const data = await res.json();
+  if (!data || typeof data !== "object" || data.error) {
+    return { insight: null };
+  }
+  return { insight: data as import("./match-empty-insight").EmptyInsightApiPayload };
+}

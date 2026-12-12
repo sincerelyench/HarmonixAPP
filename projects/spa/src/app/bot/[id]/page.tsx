@@ -53,6 +53,15 @@ import {
   type ProgressiveTipState,
 } from "@/lib/progressive-bot-tips";
 import { ProgressiveBotCreateTip } from "@/components/progressive-bot-create-tip";
+import { IdealPartnerPortraitPanel } from "@/components/ideal-partner-portrait-panel";
+import {
+  buildIdealPortraitGuideSystemPrompt,
+  emptyIdealPartnerPortraitPrefs,
+  portraitPrefsToIdealProfile,
+  readIdealPartnerPortraitPrefs,
+  writeIdealPartnerPortraitPrefs,
+  type IdealPartnerPortraitPrefs,
+} from "@/lib/ideal-partner-portrait";
 
 const SESSION_KEY = "someone_companion_session";
 
@@ -76,6 +85,10 @@ export default function BotChatPage() {
     emptyProgressiveTipState(),
   );
   const [progressiveTip, setProgressiveTip] = useState<ProgressiveBotTip | null>(null);
+  const [portraitPrefs, setPortraitPrefs] = useState<IdealPartnerPortraitPrefs>(() =>
+    emptyIdealPartnerPortraitPrefs(),
+  );
+  const isIdealPortrait = id === "ideal_girlfriend";
   const listRef = useRef<HTMLDivElement>(null);
   const seededRef = useRef(false);
   const sessionIdRef = useRef<string | null>(null);
@@ -88,6 +101,11 @@ export default function BotChatPage() {
 
   useEffect(() => {
     void markBotSeen(id);
+  }, [id]);
+
+  useEffect(() => {
+    if (id !== "ideal_girlfriend") return;
+    setPortraitPrefs(readIdealPartnerPortraitPrefs());
   }, [id]);
 
   useEffect(() => {
@@ -208,7 +226,12 @@ export default function BotChatPage() {
 
     const ctx = botAgentContext(id, prefsSnap);
     const paState = readPersonalAgentState();
-    const agentBrief = enrichAgentBrief(ctx.agentBrief, paState, {
+    let baseBrief = ctx.agentBrief;
+    if (id === "ideal_girlfriend") {
+      const portrait = readIdealPartnerPortraitPrefs();
+      baseBrief = buildIdealPortraitGuideSystemPrompt({ prefs: portrait });
+    }
+    const agentBrief = enrichAgentBrief(baseBrief, paState, {
       nowIso: new Date().toISOString(),
       newInput: trimmed,
     });
@@ -319,9 +342,11 @@ export default function BotChatPage() {
                   : "记录一天 · 自由聊"
                 : isArchive
                   ? "合拍 AI · 婚恋档案（找人场景之一）"
-                  : isCustomBotId(id)
-                    ? "自定义助手 · personal 社交 agent"
-                    : "合拍 AI · personal 社交 agent"}
+                  : isIdealPortrait
+                    ? "对比或描述 · 沉淀找人偏好"
+                    : isCustomBotId(id)
+                      ? "自定义助手 · personal 社交 agent"
+                      : "合拍 AI · personal 社交 agent"}
             </p>
           </div>
           {(archiveOnboardGate ||
@@ -362,6 +387,32 @@ export default function BotChatPage() {
               />
             ) : null}
           </div>
+        ) : null}
+
+        {isIdealPortrait ? (
+          <IdealPartnerPortraitPanel
+            prefs={portraitPrefs}
+            onChange={setPortraitPrefs}
+            onPersist={(next) => {
+              writeIdealPartnerPortraitPrefs(next);
+              setPortraitPrefs(next);
+              // Persist preference tags into local PA memory shape (no match scoring).
+              try {
+                const ideal = portraitPrefsToIdealProfile(next);
+                const raw = localStorage.getItem("someone_ideal_profile_v1");
+                const prev = raw ? JSON.parse(raw) : {};
+                localStorage.setItem(
+                  "someone_ideal_profile_v1",
+                  JSON.stringify({ ...prev, ...ideal, updatedAt: Date.now() }),
+                );
+              } catch {
+                /* ignore */
+              }
+            }}
+            onSeedChat={(text) => {
+              void sendText(text);
+            }}
+          />
         ) : null}
 
         <div
@@ -432,7 +483,7 @@ export default function BotChatPage() {
             <div className="flex w-full min-w-0 max-w-full items-end gap-2">
               <textarea
                 className="h-12 max-h-28 min-w-0 flex-1 resize-none rounded-xl border border-[var(--border)] bg-black/30 px-3 py-2.5 text-sm outline-none focus:border-[var(--ring)]"
-                placeholder={isDiary ? "继续聊聊今天…" : "说点什么…"}
+                placeholder={isDiary ? "继续聊聊今天…" : isIdealPortrait ? "描述偏好，或问我怎么对比…" : "说点什么…"}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onFocus={() => {

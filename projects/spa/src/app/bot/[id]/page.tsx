@@ -21,10 +21,12 @@ import {
 } from "@/lib/home-bots";
 import {
   appendDiaryEntry,
+  fetchViewerGender,
   formatDiaryAsMessage,
   streamCompanionChat,
   type ChatMessage,
 } from "@/lib/harmonix-api";
+import { withBasePath } from "@/lib/base-path";
 import { ensureDemoMatchInterest, markBotReplied, markBotSeen } from "@/lib/bot-status";
 import {
   completeArchiveOnboard,
@@ -88,6 +90,7 @@ export default function BotChatPage() {
   const [portraitPrefs, setPortraitPrefs] = useState<IdealPartnerPortraitPrefs>(() =>
     emptyIdealPartnerPortraitPrefs(),
   );
+  const [viewerGender, setViewerGender] = useState<string | null>(null);
   const isIdealPortrait = id === "ideal_girlfriend";
   const listRef = useRef<HTMLDivElement>(null);
   const seededRef = useRef(false);
@@ -106,6 +109,7 @@ export default function BotChatPage() {
   useEffect(() => {
     if (id !== "ideal_girlfriend") return;
     setPortraitPrefs(readIdealPartnerPortraitPrefs());
+    void fetchViewerGender().then(setViewerGender);
   }, [id]);
 
   useEffect(() => {
@@ -393,6 +397,8 @@ export default function BotChatPage() {
           <IdealPartnerPortraitPanel
             prefs={portraitPrefs}
             onChange={setPortraitPrefs}
+            viewerGender={viewerGender}
+            withBasePath={withBasePath}
             onPersist={(next) => {
               writeIdealPartnerPortraitPrefs(next);
               setPortraitPrefs(next);

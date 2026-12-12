@@ -5,8 +5,10 @@ import {
   COMPARE_DIMENSIONS,
   applyComparePick,
   applyFreeText,
+  idealPortraitPhotoSrc,
   portraitReady,
   portraitSummaryLine,
+  resolveSamplePhotoGender,
   setPortraitWorkMode,
   type CompareDimensionId,
   type IdealPartnerPortraitPrefs,
@@ -17,8 +19,11 @@ type Props = {
   prefs: IdealPartnerPortraitPrefs;
   onChange: (next: IdealPartnerPortraitPrefs) => void;
   onPersist: (next: IdealPartnerPortraitPrefs) => void;
-  /** Inject a short user turn into chat (e.g. after a compare pick) */
   onSeedChat?: (text: string) => void;
+  /** Viewer gender from profile / demo user — drives opposite-sex sample photos */
+  viewerGender?: string | null;
+  /** Map public path through app base (/ha2, /spa, …) */
+  withBasePath?: (path: string) => string;
 };
 
 export function IdealPartnerPortraitPanel({
@@ -26,12 +31,15 @@ export function IdealPartnerPortraitPanel({
   onChange,
   onPersist,
   onSeedChat,
+  viewerGender = null,
+  withBasePath = (p) => p,
 }: Props) {
   const [dimIndex, setDimIndex] = useState(0);
   const [hint, setHint] = useState<string | null>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
   const dim = COMPARE_DIMENSIONS[dimIndex] ?? COMPARE_DIMENSIONS[0];
   const ready = portraitReady(prefs);
+  const sampleSide = resolveSamplePhotoGender(viewerGender);
 
   function switchMode(mode: PortraitWorkMode) {
     const next = setPortraitWorkMode(prefs, mode);
@@ -67,7 +75,9 @@ export function IdealPartnerPortraitPanel({
       const next = applyComparePick(prefs, dimensionId, "upload", label, dataUrl);
       onChange(next);
       onPersist(next);
-      setHint(`已用上传图作为「${COMPARE_DIMENSIONS.find((d) => d.id === dimensionId)?.title}」参考`);
+      setHint(
+        `已用上传图作为「${COMPARE_DIMENSIONS.find((d) => d.id === dimensionId)?.title}」参考`,
+      );
       onSeedChat?.(
         `我上传了一张喜欢的人的参考照片，作为「${COMPARE_DIMENSIONS.find((d) => d.id === dimensionId)?.title}」偏好锚点`,
       );
@@ -81,7 +91,7 @@ export function IdealPartnerPortraitPanel({
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 truncate text-xs text-[#F2EDE5]">
           理想对象（画像）
-          {ready ? ` · ${portraitSummaryLine(prefs)}` : " · 对比或描述都可以"}
+          {ready ? ` · ${portraitSummaryLine(prefs)}` : " · 照片对比或文字举例"}
         </p>
       </div>
 
@@ -121,34 +131,79 @@ export function IdealPartnerPortraitPanel({
               {dimIndex + 1}/{COMPARE_DIMENSIONS.length}
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            {dim.options.map((opt) => {
-              const selected = prefs.picks[dim.id]?.choice === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => pickOption(opt.id, opt.label)}
-                  className={`overflow-hidden rounded-xl text-left transition ${
-                    selected ? "ring-2 ring-[#F5C9A8]" : "ring-1 ring-white/10"
-                  }`}
-                >
-                  <div
-                    className="h-16 w-full"
-                    style={{ background: opt.swatch }}
-                    aria-hidden
-                  />
-                  <div className="bg-black/25 px-2 py-1.5">
-                    <p className="text-[11px] font-medium text-[#F2EDE5]">
+          {dim.kind === "photo" ? (
+            <p className="text-[10px] text-[#6B6578]">
+              样本为真实{sampleSide === "female" ? "女性" : "男性"}照片（按你的性别匹配异性）·
+              Unsplash 可商用素材
+            </p>
+          ) : (
+            <p className="text-[10px] text-[#6B6578]">本维用具体文字例子，不配图</p>
+          )}
+
+          {dim.kind === "photo" ? (
+            <div className="grid grid-cols-2 gap-2">
+              {dim.options.map((opt) => {
+                const selected = prefs.picks[dim.id]?.choice === opt.id;
+                const src = idealPortraitPhotoSrc(
+                  viewerGender,
+                  dim.id as "appearance" | "body",
+                  opt.id,
+                  withBasePath,
+                );
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => pickOption(opt.id, opt.label)}
+                    className={`overflow-hidden rounded-xl text-left transition ${
+                      selected ? "ring-2 ring-[#F5C9A8]" : "ring-1 ring-white/10"
+                    }`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={src}
+                      alt={`${opt.label}样本`}
+                      className="h-36 w-full object-cover"
+                      loading="lazy"
+                    />
+                    <div className="bg-black/25 px-2 py-1.5">
+                      <p className="text-[11px] font-medium text-[#F2EDE5]">
+                        {opt.id}. {opt.label}
+                      </p>
+                      <p className="text-[10px] leading-snug text-[#9C95A8]">{opt.hint}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {dim.options.map((opt) => {
+                const selected = prefs.picks[dim.id]?.choice === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => pickOption(opt.id, opt.label)}
+                    className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
+                      selected
+                        ? "bg-[#F5C9A8]/20 ring-2 ring-[#F5C9A8]"
+                        : "bg-white/5 ring-1 ring-white/10"
+                    }`}
+                  >
+                    <p className="text-[12px] font-medium text-[#F2EDE5]">
                       {opt.id}. {opt.label}
                     </p>
-                    <p className="text-[10px] leading-snug text-[#9C95A8]">{opt.hint}</p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-          {dim.allowUpload ? (
+                    <p className="mt-1 text-[11px] leading-relaxed text-[#C8BFD6]">
+                      {opt.hint}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {dim.allowUpload && dim.kind === "photo" ? (
             <>
               <input
                 ref={uploadRef}
@@ -188,6 +243,7 @@ export function IdealPartnerPortraitPanel({
               </button>
             </>
           ) : null}
+
           <div className="flex gap-2">
             <button
               type="button"
@@ -219,7 +275,7 @@ export function IdealPartnerPortraitPanel({
       ) : (
         <div className="mt-2.5 space-y-2">
           <p className="text-[11px] text-[#C8BFD6]">
-            用你自己的话描述喜欢的人。觉得难写时，可切回对比卡片。
+            用你自己的话描述喜欢的人。觉得难写时，可切回照片对比或文字举例。
           </p>
           <textarea
             value={prefs.freeText}

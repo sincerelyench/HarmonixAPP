@@ -76,20 +76,15 @@ check("default mode by archive completeness", () => {
   assert(isArchiveCompleteFromProfile({}) === false, "empty incomplete");
 });
 
-check("archive opening lists six facets", () => {
+check("archive opening is self-discovery warm opener", () => {
   const msg = archiveOpeningMessage("小鹿");
-  for (const need of [
-    "工作与日常",
-    "理想关系",
-    "处理矛盾",
-    "生活方式与价值观",
-    "家庭与婚姻期待",
-    "自我认识",
-    "自我画像",
-    "理想对象",
-    "婚恋优先级",
-  ]) {
-    assert(msg.includes(need), `opening missing ${need}`);
+  assert(msg.includes("自我发现"), "opening should frame self-discovery");
+  assert(
+    msg.includes("如果可以重来一次") || msg.includes("上一段感情"),
+    "opening should lead with past opener",
+  );
+  for (const ban of ["婚恋咨询师", "传统婚恋", "传统 vs"]) {
+    assert(!msg.includes(ban), `opening must not include ${ban}`);
   }
 });
 

@@ -146,17 +146,17 @@ export function spaBotAllowedAtTier(botId: string, tier: RevealTier): boolean {
 export const ARCHIVE_BOT_TITLE = "婚恋档案";
 
 export const ARCHIVE_BOT_SUBTITLE =
-  "先认识你是谁、想找怎样的人——找人场景之一，不是婚恋咨询";
+  "自我发现：先认识你是谁、想找怎样的人——不是婚恋咨询";
 
-/** Warm first landing; personal agent framing (not 婚恋咨询师). */
+/** Warm first landing; self-discovery framing (not 婚恋咨询师). */
 export function archiveWelcomeOpening(nickname?: string | null): string {
   const name = (nickname || "").trim();
   if (name) {
-    return `你好 ${name}。我想先听一件对你重要的事——有没有一段让你特别难忘、甚至刻骨铭心的感情经历？有的话简单讲讲就好，没有也可以直说。`;
+    return `你好 ${name}。我们慢慢做一点自我发现就好——先从大家都愿意聊的事开始：如果可以重来一次，你最想改变上一段感情中的什么？`;
   }
-  return `欢迎你，我是你的合拍 AI 档案助手。
+  return `欢迎你，我是你的合拍 AI——陪你做自我发现的 personal 社交 agent。
 
-在这里我们可以慢慢聊：你是谁、最近的生活、以及你想遇见怎样的人（恋爱只是找人场景之一）。不着急匹配，也不扮演咨询师——先把理解做扎实。
+在这里我们可以慢慢聊：你是谁、最近的生活、以及你想遇见怎样的人（恋爱只是找人场景之一）。不着急匹配，也不扮演咨询师。
 
-想先告诉我你的昵称和年龄吗？认识你之后，我会先请你讲一段难忘的感情故事（如果有），再聊生活习惯和其他。随时可以点「先去主页」跳过。`;
+想先告诉我你的昵称和年龄吗？认识你之后，我会先从「过去 / 心动 / 未来」三道轻松题开始，再往下聊。随时可以点「先去主页」跳过。`;
 }

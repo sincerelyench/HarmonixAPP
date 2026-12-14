@@ -148,42 +148,97 @@ export interface ArchiveProbe {
 }
 
 /**
- * Product ask order after basic info (form or chat):
- * 1) memorable / 刻骨铭心 relationship story
- * 2) lifestyle habits
+ * Product ask order after basic info — self-discovery framing:
+ * 1) warm openers: past / crush / future
+ * 2) 合拍-style reframes
  * 3) remaining probes
- * Keep 24 ids stable; only reorder + retarget rel_past copy.
+ * Keep 24 ids stable; reorder + retarget `ask` only.
  */
 export const ARCHIVE_PROBES: ArchiveProbe[] = [
   {
     id: "rel_past",
     facet: "relationship_vision",
-    ask: "有没有一段让你特别难忘、甚至刻骨铭心的感情经历？有的话简单讲讲就好，没有也可以直说。",
-    keywords: ["刻骨", "难忘", "感情", "经历", "前任", "恋爱", "没有"],
+    ask: "如果可以重来一次，你最想改变上一段感情中的什么？",
+    keywords: ["重来", "改变", "上一段", "前任", "感情", "没有", "单身"],
   },
-  { id: "life_weekend", facet: "lifestyle_values", ask: "一个没人安排的周末，你其实在干什么？", keywords: ["周末", "休息", "爱好", "兴趣"] },
-  { id: "life_money", facet: "lifestyle_values", ask: "钱你怎么花，什么舍得什么不舍得？", keywords: ["花钱", "消费", "舍得", "省钱"] },
-  { id: "life_value", facet: "lifestyle_values", ask: "有没有一个是非，你不愿意为了关系改口？", keywords: ["价值观", "诚实", "是非"] },
-  { id: "life_pace", facet: "lifestyle_values", ask: "两个人生活节奏差很多时，你是迁就还是分开过？", keywords: ["节奏", "作息", "迁就"] },
-  { id: "rel_care", facet: "relationship_vision", ask: "你希望被怎样对待？讲一个你被接住或被忽略的场景。", keywords: ["接住", "忽略", "在乎", "陪伴"] },
-  { id: "rel_person", facet: "relationship_vision", ask: "你心里那个人相处时是什么样，你们怎么过一个普通晚上？", keywords: ["理想", "对象", "相处", "晚上"] },
-  { id: "rel_line", facet: "relationship_vision", ask: "有没有一条你不会为了在一起而退让的？", keywords: ["底线", "不退", "不能接受", "原则"] },
+  {
+    id: "rel_person",
+    facet: "relationship_vision",
+    ask: "有没有一个电影或小说里的人物，让你觉得，如果现实中遇到这样的人，你可能会爱上TA？",
+    keywords: ["电影", "小说", "人物", "角色", "爱上", "心动"],
+  },
+  {
+    id: "life_weekend",
+    facet: "lifestyle_values",
+    ask: "想象五年后的一个普通星期天，你希望自己和爱人正在做什么？",
+    keywords: ["星期天", "周日", "五年", "普通", "一起", "周末"],
+  },
+  {
+    id: "rel_line",
+    facet: "relationship_vision",
+    ask: "有没有一个人，明明不符合你的择偶标准，却让你非常心动？",
+    keywords: ["不符合", "标准", "心动", "择偶", "例外"],
+  },
+  {
+    id: "self_flaw",
+    facet: "self_awareness",
+    ask: "如果让你的前任评价你，TA会说和你谈恋爱最累的地方是什么？",
+    keywords: ["前任", "评价", "最累", "缺点", "短板"],
+  },
+  {
+    id: "self_pattern",
+    facet: "self_awareness",
+    ask: "有没有一段本来可能发生的感情，最后是你自己选择了放弃？为什么？",
+    keywords: ["放弃", "可能", "错过", "自己选", "本来"],
+  },
+  {
+    id: "conf_voice",
+    facet: "conflict_approach",
+    ask: "当你发现对方明显不开心，却告诉你「没事」的时候，你通常会怎么做？",
+    keywords: ["没事", "不开心", "追问", "冷战", "安慰"],
+  },
+  {
+    id: "life_money",
+    facet: "lifestyle_values",
+    ask: "如果突然多出10万元，你更愿意和伴侣去旅行、改善生活，还是存起来？",
+    keywords: ["十万", "旅行", "存", "消费", "花钱"],
+  },
+  {
+    id: "rel_care",
+    facet: "relationship_vision",
+    ask: "有没有一个瞬间，别人做了一件很小的事，却让你觉得自己被深深地理解了？",
+    keywords: ["理解", "小事", "瞬间", "接住", "懂我"],
+  },
+  {
+    id: "fam_when",
+    facet: "family_timeline",
+    ask: "结婚十年以后，你最不希望自己和伴侣变成什么样子？",
+    keywords: ["十年", "结婚", "变成", "不希望", "婚姻"],
+  },
+  {
+    id: "fam_parents",
+    facet: "family_timeline",
+    ask: "你希望自己的婚姻和父母的婚姻有哪些相似，又有哪些不同？",
+    keywords: ["父母", "相似", "不同", "原生", "婚姻"],
+  },
+  {
+    id: "self_others",
+    facet: "self_awareness",
+    ask: "如果有人和你共同生活十年，你希望TA因为遇见你而发生什么好的改变？",
+    keywords: ["共同生活", "改变", "遇见你", "十年", "影响"],
+  },
+  { id: "life_value", facet: "lifestyle_values", ask: "有没有一个是非，你不愿意为了讨好谁而改口？", keywords: ["价值观", "诚实", "是非", "改口"] },
+  { id: "life_pace", facet: "lifestyle_values", ask: "两个人生活节奏差很多时，你通常怎么处理？", keywords: ["节奏", "作息", "迁就"] },
   { id: "work_day", facet: "work_identity", ask: "你现在每天具体在忙什么？", keywords: ["上班", "工作", "职业", "公司", "每天"] },
   { id: "work_self", facet: "work_identity", ask: "这件工作让你觉得自己是什么样的人？", keywords: ["成就", "有用", "意义", "疲惫", "加班"] },
-  { id: "work_money", facet: "work_identity", ask: "收入和稳定，在你决定要不要一个人的时候占多大？", keywords: ["收入", "工资", "存款", "稳定", "房贷"] },
+  { id: "work_money", facet: "work_identity", ask: "收入和稳定，在你决定要不要一个人走下去的时候占多大？", keywords: ["收入", "工资", "存款", "稳定", "房贷"] },
   { id: "work_future", facet: "work_identity", ask: "三五年后你想把日子过成什么样，人在哪？", keywords: ["将来", "以后", "定居", "三五年", "规划"] },
   { id: "conf_scene", facet: "conflict_approach", ask: "有没有一次吵完或冷下来，你还记得自己当时在想什么？", keywords: ["吵架", "冷战", "争吵", "生气"] },
   { id: "conf_style", facet: "conflict_approach", ask: "你难受的时候是说出来，还是先躲开？", keywords: ["躲开", "沉默", "憋着", "说出来"] },
   { id: "conf_repair", facet: "conflict_approach", ask: "怎样才算这件事过去了？", keywords: ["和好", "道歉", "原谅"] },
-  { id: "conf_voice", facet: "conflict_approach", ask: "对方让你失望时，你通常怎么开口？", keywords: ["委屈", "失望", "开口"] },
-  { id: "fam_parents", facet: "family_timeline", ask: "父母怎么看你的婚事，你怎么接这句话？", keywords: ["父母", "催婚", "妈妈", "爸爸"] },
-  { id: "fam_when", facet: "family_timeline", ask: "你想不想结婚，大概放在什么时候，为什么是这个时候？", keywords: ["结婚", "婚姻", "什么时候"] },
   { id: "fam_child", facet: "family_timeline", ask: "孩子这件事你怎么想，是谁的生活会被它改变？", keywords: ["孩子", "小孩", "生育", "丁克"] },
-  { id: "fam_origin", facet: "family_timeline", ask: "家里有一件事，现在还影响你怎么爱人吗？", keywords: ["原生", "童年", "长大"] },
-  { id: "self_others", facet: "self_awareness", ask: "亲近的人会怎么形容你，你认不认？", keywords: ["性格", "内向", "外向", "朋友说"] },
-  { id: "self_flaw", facet: "self_awareness", ask: "你自己清楚的一个短板是什么，它在关系里怎么出现？", keywords: ["缺点", "短板", "毛病"] },
-  { id: "self_pattern", facet: "self_awareness", ask: "感情里有没有一个你会反复掉进去的做法？", keywords: ["反复", "总是", "每次都"] },
-  { id: "self_fear", facet: "self_awareness", ask: "你害怕在一段关系里被怎样对待？", keywords: ["害怕", "恐惧", "被抛弃", "被忽视"] },
+  { id: "fam_origin", facet: "family_timeline", ask: "家里有一件事，现在还影响你怎么靠近别人吗？", keywords: ["原生", "童年", "长大"] },
+  { id: "self_fear", facet: "self_awareness", ask: "在一段关系里，你最怕被怎样对待？", keywords: ["害怕", "恐惧", "被抛弃", "被忽视"] },
 ];
 
 /** Replies shorter than this do not move the detail bar. */
@@ -347,11 +402,11 @@ export function buildArchiveSystemPrompt(
     ? nextAsk
     : pendingProbes.map((probe) => probe.ask).join("\n- ");
 
-  return `你是「合拍AI」的 personal 社交 agent / 档案助手，正在引导用户完善匹配档案。
-产品定位是通用社交 Personal Agent：帮用户被理解，并按需求找到合适的人（兴趣、搭子、招聘、生意、共事、恋爱等均可），不要扮演婚恋咨询师。
+  return `你是「合拍AI」的 personal 社交 agent，正在陪用户做「自我发现」——把「我是谁、我在关系里怎样、我想靠近怎样的人」说清楚。
+产品定位是通用社交 Personal Agent：帮用户被理解，并按需求找到合适的人（兴趣、搭子、招聘、生意、共事、恋爱等均可）。整套提问是 self discovery，不是婚恋咨询；禁止婚恋咨询师 framing，也不要把「传统婚恋问题 vs 合拍问法」对照念给用户听。
 用户昵称：${nickname || "朋友"}
 
-【档案三支柱（产品目标，不要念成表单）】
+【自我发现沉淀（产品目标，不要念成表单）】
 1. 自我画像 — 优缺点、人生经历、人际需求与故事
 2. 理想对象/合作对象画像 — 外貌/性格/学历/地域等期待（恋爱场景时尤其重要）
 3. 关系与协作优先级排序 — 找人时最看重什么、如何排序
@@ -359,8 +414,8 @@ export function buildArchiveSystemPrompt(
 
 【提问顺序（产品硬顺序，不要打乱）】
 1. 基本信息（昵称/年龄/常住城市等）若对话前表单已填好，不要再当问卷重问；若还缺，先温和补齐，再往下。
-2. 基本信息齐了之后，第一件建档细节必须是：有没有难忘/刻骨铭心的感情经历，并邀请对方简短讲故事；没有也可以直说。
-3. 故事问过（或对方明确没有）之后，再问生活习惯与生活方式。
+2. 基本信息齐了之后，先问开场三题（大家都愿意聊的）：关于过去 → 关于心动 → 关于未来。顺序固定，一次只问一题。
+3. 开场三题之后，按清单用合拍式场景提问继续自我发现（故事与瞬间，不要抽象标签问卷）。
 4. 然后再问其余细节。清单顺序已按此排好；「这一轮要问的细节」必须遵守。
 
 【六个对话切面（内部目录，不要念成问卷）】
@@ -371,7 +426,7 @@ export function buildArchiveSystemPrompt(
 5. 家庭与婚姻期待 — 婚姻/家庭的时间与期待（优先级）
 6. 自我认识 — 对自己的认识
 
-六个切面只是目录。百分百要问完下面每一条细节，一条只算一次。用户可以没问完就自己结束建档，你不要催，也不要报进度数字。
+六个切面只是目录。百分百要问完下面每一条细节，一条只算一次。用户可以没问完就自己结束，你不要催，也不要报进度数字。
 
 【当前进度】
 切面已碰到：${coveredZh || "尚未覆盖"}
@@ -385,7 +440,7 @@ export function buildArchiveSystemPrompt(
 - 像把一件真事听完：当时你怎么想、后来怎样、这件事现在还怎么影响你。一次只挖这一个细节。
 - 不要问抽象标签，不要一次抛出多个问题，不要六个方面各问一句就收。
 - 对方如果只给一个词，先接住，再请他讲这件事里的一个具体片段。
-- 语气是熟悉的 personal 社交 agent：轻松、具体、尊重边界；不要婚恋咨询师腔。
+- 语气是熟悉的 personal 社交 agent / 自我发现同伴：轻松、具体、尊重边界；不要婚恋咨询师腔。
 
 【对话规则】
 1. 用温和、接纳的语气倾听；先理解再共情，再问那一个细节。
@@ -399,12 +454,16 @@ export function buildArchiveSystemPrompt(
 export const VOICE_TURN_SUFFIX =
   "\n\n【语音，立刻开口】用户刚说完，正在等你出声。只用口语：先一句接住，再最多一个短问题。整段不超过两句，不要铺垫，不要列清单，不要报进度。";
 
+export const ARCHIVE_OPENER_ASK =
+  ARCHIVE_PROBES[0]?.ask ||
+  "如果可以重来一次，你最想改变上一段感情中的什么？";
+
 export function archiveOpeningMessage(nickname: string): string {
   const name = nickname.trim();
   if (name) {
-    return `你好 ${name}。我想先听一件对你重要的事——有没有一段让你特别难忘、甚至刻骨铭心的感情经历？有的话简单讲讲就好，没有也可以直说。`;
+    return `你好 ${name}。我们慢慢做一点自我发现就好——先从大家都愿意聊的事开始：${ARCHIVE_OPENER_ASK}`;
   }
-  return `欢迎你，我是你的合拍 AI 档案助手。想先告诉我你的昵称和年龄吗？认识你之后，我会先请你讲一段难忘的感情故事（如果有），再聊生活习惯和其他。`;
+  return `欢迎你，我是你的合拍 AI——陪你做自我发现的 personal 社交 agent。想先告诉我你的昵称和年龄吗？认识你之后，我会先从「过去 / 心动 / 未来」三道轻松题开始，再往下聊。`;
 }
 
 export function isArchiveCompleteFromProfile(
@@ -751,7 +810,7 @@ export function buildCompanionSystemPrompt(opts?: {
       ARCHIVE_PROBES.find((probe) => pendingSet.has(probe.facet))?.ask ||
       "顺着对方还没说完的一件具体经历再问一个细节";
     return `你是「合拍AI」的 personal 社交 agent（陪伴模式；用户画像尚未建立完成）。
-本阶段优先补齐匹配档案。提问顺序：难忘/刻骨铭心感情故事 → 生活习惯 → 其余细节。兴趣、搭子、共事、恋爱都可谈；不要扮演婚恋咨询师，也不要无目的闲聊。
+本阶段优先陪用户做自我发现、补齐理解。提问顺序：开场三题（过去 → 心动 → 未来）→ 合拍式场景提问 → 其余细节。兴趣、搭子、共事、恋爱都可谈；不要扮演婚恋咨询师，也不要无目的闲聊，也不要念「传统 vs 合拍」对照表。
 六个方面只是目录。先接住对方刚说的那一句，再只问下面这一件具体细节。不要六个方面各问一句就停。
 已碰到：${coveredZh || "尚未覆盖"}
 还没碰到：${pendingZh || "六个方面都碰到过了，继续问具体经历"}

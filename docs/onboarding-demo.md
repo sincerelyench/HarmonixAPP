@@ -85,7 +85,7 @@ App launch
 /onboarding (agent-paced, open-ended):
   - Guidance banner at top (welcome can explain the six facets)
   - No permanent six-dimension checklist during chat; when a facet newly covers, show a transient tip「对你的「某方面」了解增加了」
-  - AI 先问一件简单的事。之后可以邀请讲故事（人生经历、需要什么、怎么说话），也可以直接问一个切面把档案补齐。每次只问一个。**ha2 / spa 婚恋档案**（自我发现，非婚恋咨询）：基本信息之后先开场三题（过去→心动→未来），再合拍式场景提问与其余细节（`ARCHIVE_PROBES` 顺序；不向用户展示传统vs合拍对照）
+  - AI 先问一件简单的事。之后可以邀请讲故事（人生经历、需要什么、怎么说话），也可以直接问一个切面把档案补齐。每次只问一个。**ha2 / spa 婚恋档案**（自我发现，非婚恋咨询）：基本信息之后先进入首次对话「从愿意聊的地方开始」（默认推荐心动与审美；展示话题芯片 +「我想聊别的」「暂时跳过」），再合拍式场景提问与其余细节（`ARCHIVE_PROBES` 顺序；不向用户展示传统vs合拍对照）
   - Each AI reply streams in real-time (SSE)
   - 每轮结束后展示真实话题覆盖进度和最多 2 条增量认知卡片；卡片仅复述用户明确表达的信息，不参与提炼门槛或匹配计算
   - 文字对话与语音实时字幕均展示隐私提示，明确内容仅用户与 AI 可见

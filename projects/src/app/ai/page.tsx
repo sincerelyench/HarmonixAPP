@@ -31,11 +31,13 @@ import {
   PLAN_PAGE_TITLE,
   aiBotSubtitle,
   aiBotTitle,
+  ARCHIVE_FIRST_TOPIC_CHIPS,
   archiveDepthFromMessages,
   archiveOpeningMessage,
   archiveTopicLabel,
   buildArchiveSystemPrompt,
   buildCompanionSystemPrompt,
+  shouldShowArchiveFirstTopicChips,
   VOICE_TURN_SUFFIX,
   defaultAITabMode,
   derivePlanTasksFromLocalProfile,
@@ -864,7 +866,7 @@ export default function AITabPage() {
             user?.nickname || "",
             coveredKeysRef.current,
             probeIdsRef.current,
-            { voice: opts?.spoken },
+            { voice: opts?.spoken, messages: history },
           );
         } else if (mode === "companion") {
           system = buildCompanionSystemPrompt({
@@ -1484,6 +1486,28 @@ export default function AITabPage() {
                     >
                       再写一篇
                     </button>
+                  </div>
+                ) : null}
+                {aiMode === "archive" &&
+                shouldShowArchiveFirstTopicChips(messages) ? (
+                  <div className="mb-3 flex flex-wrap gap-2">
+                    {ARCHIVE_FIRST_TOPIC_CHIPS.map((chip) => (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => {
+                          void sendMessage(chip.sendText, "archive");
+                        }}
+                        className={`rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
+                          chip.kind === "topic"
+                            ? "bg-[#F5C9A8]/15 text-[#F5C9A8] hover:bg-[#F5C9A8]/25"
+                            : "bg-white/[0.06] text-[#9C95A8] hover:bg-white/[0.1]"
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
                   </div>
                 ) : null}
                 <div className="flex w-full min-w-0 max-w-full items-end gap-2">

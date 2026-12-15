@@ -993,7 +993,7 @@ export function buildCompanionSystemPrompt(opts?: {
 还没碰到：${pendingZh || "六个方面都碰到过了，继续问具体经历"}
 这一轮只问：${nextProbe}
 规则：每次只问 1 个问题；若用户情绪低落先简短共情再问这一个细节；不要对候选人打分/排名或改匹配状态。回复简洁。`;
-}  }
+  }
   return MODE_SYSTEM_PROMPTS.companion;
 }
 

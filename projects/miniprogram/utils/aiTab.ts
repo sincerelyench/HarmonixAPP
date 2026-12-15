@@ -9,7 +9,7 @@ export const AI_TAB_MODES: AITabMode[] = [
   "ideal_girlfriend",
 ];
 
-/** Top tabs. Virtual partner stays inside 陪伴, not its own tab. */
+/** Top tabs. Virtual partner stays inside 日常生活记录, not its own tab. */
 export const AI_TOP_TABS: AITabMode[] = ["archive", "companion", "plan"];
 
 export type IdealPartnerRole = "girlfriend" | "boyfriend" | "partner";
@@ -64,7 +64,7 @@ export function idealPartnerCopy(gender: string | null | undefined): {
 
 export const AI_TAB_LABELS: Record<AITabMode, string> = {
   archive: "完善档案",
-  companion: "陪伴",
+  companion: "日常生活记录",
   plan: "提升计划",
   ideal_girlfriend: "理想对象",
 };

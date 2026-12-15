@@ -1,7 +1,7 @@
 /**
  * 合拍 AI home bot catalog (Grok-style list).
- * Default visible: 婚恋档案（primary）+ 合拍·推荐人 + 理想对象（画像）.
- * 陪伴加日记 / other presets / customs: hide until Focus / 「+」 adds them.
+ * Default visible: 婚恋档案（primary）+ 合拍·推荐人 + 日常生活记录（diary）.
+ * 理想对象 / other presets / customs: hide until Focus / 「+」 adds them.
  * First-land unlock via home-bot-unlock（archive → home shell only）.
  */
 
@@ -21,9 +21,8 @@ import {
 
 export type SpaBotKind = "ai" | "route" | "custom";
 
-export type SpaFixedBotId = "recommend" | "archive";
+export type SpaFixedBotId = "recommend" | "archive" | "diary";
 export type SpaPresetBotId =
-  | "diary"
   | "needs"
   | "gratitude"
   | "todo"
@@ -89,10 +88,11 @@ export const SPA_BOT_CATALOG: SpaBotDef[] = [
   {
     id: "diary",
     kind: "ai",
-    title: "陪伴加日记",
+    title: "日常生活记录",
     subtitle: "记录一天：先结构化问题，再自由聊——目的就是让我理解你",
-    addable: true,
-    defaultOn: false,
+    fixed: true,
+    pinned: true,
+    defaultOn: true,
   },
   {
     id: "marriage_priority",
@@ -116,8 +116,7 @@ export const SPA_BOT_CATALOG: SpaBotDef[] = [
     title: "理想对象（画像）",
     subtitle: "对比选择或文字描述，沉淀找人偏好",
     addable: true,
-    defaultOn: true,
-    pinned: true,
+    defaultOn: false,
   },
   {
     id: "needs",
@@ -175,7 +174,13 @@ export function readSpaBotPrefs(): SpaBotPrefs {
 
 export function writeSpaBotPrefs(prefs: SpaBotPrefs): void {
   if (typeof window === "undefined") return;
-  localStorage.setItem(SPA_HOME_BOTS_KEY, JSON.stringify(prefs));
+  localStorage.setItem(
+    SPA_HOME_BOTS_KEY,
+    JSON.stringify({
+      ...prefs,
+      removedIds: prefs.removedIds.filter((id) => !isFixedSpaBot(id)),
+    }),
+  );
 }
 
 const BRAND_OPENING_HINT = "目的就是让我理解你。";
@@ -237,7 +242,7 @@ export function botAgentContext(
     };
   }
   const title = botTitle(id, prefs);
-  const briefs: Record<"archive" | "recommend" | SpaPresetBotId, string> = {
+  const briefs: Record<SpaFixedBotId | SpaPresetBotId, string> = {
     diary: DIARY_COMPANION_AGENT_BRIEF,
     archive:
       "你是合拍 AI 的「婚恋档案」助手（permanent primary / personal 社交 agent），定位是陪用户做「自我发现」（self discovery），不是婚恋咨询。帮助用户把「你是谁 / 想找怎样的人」说清楚；恋爱是找人场景之一，禁止婚恋咨询师 framing，也不要把「传统婚恋问题 vs 合拍问法」对照念给用户听。提问硬顺序：1）先温和补齐基本信息（昵称、年龄、常住城市；缺什么问什么，已有不要重复盘问）；2）开场三题（大家都愿意聊）：关于过去「如果可以重来一次，你最想改变上一段感情中的什么？」→ 关于心动「有没有一个电影或小说里的人物，让你觉得，如果现实中遇到这样的人，你可能会爱上TA？」→ 关于未来「想象五年后的一个普通星期天，你希望自己和爱人正在做什么？」；3）再按合拍式场景提问继续自我发现（例如：不符合标准却心动；前任会说谈恋爱最累的地方；自己放弃过的感情；对方说「没事」时你怎么做；突然多出10万怎么用；被小事深深理解的瞬间；结婚十年最不希望变成什么；与父母婚姻的异同；共同生活十年希望TA因你发生什么好的改变）；4）其余细节。每次只问一个问题；不要打匹配分或改关系状态。",
@@ -260,7 +265,7 @@ export function botAgentContext(
   };
 }
 
-export const BOT_OPENINGS: Record<"archive" | "recommend" | SpaPresetBotId, string> = {
+export const BOT_OPENINGS: Record<SpaFixedBotId | SpaPresetBotId, string> = {
   diary: DIARY_COMPANION_OPENING,
   archive: archiveWelcomeOpening(),
   recommend:

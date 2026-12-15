@@ -41,7 +41,7 @@ export const PROGRESSIVE_BOT_TIPS: readonly ProgressiveBotTip[] = [
     milestone: 75,
     botId: "ideal_girlfriend",
     title: "理想对象（画像）",
-    body: "了解已较深。首页默认有「理想对象（画像）」：可用对比选择或文字描述继续完善找人偏好。",
+    body: "了解已较深。可以添加「理想对象（画像）」助手：用对比选择或文字描述继续完善找人偏好。",
     inventRequirement:
       "打开理想对象（画像）：用对比卡片或文字描述，把我想找的人的偏好沉淀下来（不是打匹配分）",
   },
@@ -195,11 +195,6 @@ export function resolveProgressiveBotTip(
   return null;
 }
 
-/** Catalog bots that ship defaultOn — treat as already present unless removed. */
-const DEFAULT_ON_PROGRESSIVE_BOTS: ReadonlySet<ProgressiveCatalogBotId> = new Set([
-  "ideal_girlfriend",
-]);
-
 /** Whether a home-prefs snapshot already includes this catalog bot. */
 export function homePrefsHasProgressiveBot(
   botId: ProgressiveCatalogBotId,
@@ -207,6 +202,5 @@ export function homePrefsHasProgressiveBot(
 ): boolean {
   const removed = new Set(prefs.removedIds ?? []);
   if (removed.has(botId)) return false;
-  if (DEFAULT_ON_PROGRESSIVE_BOTS.has(botId)) return true;
   return (prefs.addedIds ?? []).includes(botId);
 }

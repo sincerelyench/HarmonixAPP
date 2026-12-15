@@ -76,7 +76,7 @@ export default function ProfilePage() {
             <h2 className="mb-2 text-sm font-medium">最近日记（本地）</h2>
             {entries.length === 0 ? (
               <p className="text-sm text-[var(--muted-foreground)]">
-                还没有日记。回到首页打开「陪伴加日记」。
+                还没有日记。回到首页打开「日常生活记录」。
               </p>
             ) : (
               <ul className="space-y-2">

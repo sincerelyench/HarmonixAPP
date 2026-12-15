@@ -368,7 +368,7 @@ export function BotListHome({
               </button>
             </div>
             <p className="mb-2 text-sm text-[var(--muted-foreground)]">
-              用意图描述新建助手，或添加目录里的陪伴加日记等。默认首页只留婚恋档案与合拍。
+              用意图描述新建助手，或添加目录里的理想对象等。默认首页：婚恋档案、合拍·推荐人、日常生活记录。
             </p>
             <textarea
               className="mb-3 h-24 w-full resize-none rounded-xl border border-[var(--border)] bg-black/25 px-3 py-2 text-sm outline-none focus:border-[var(--ring)]"

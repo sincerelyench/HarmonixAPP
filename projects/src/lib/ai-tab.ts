@@ -48,8 +48,8 @@ export type AiBotDef = {
 
 /**
  * ha2 web bot 目录（侧栏 / HOME_BOT_CATALOG 共用）。
- * 固定不可删（见 home-bots）：婚恋档案、合拍、心动；陪伴加日记等经「+」添加。
- * 预设可删可建：理想对象、婚恋优先级、婚恋故事；另有吸引力提升 / 自我提高 / 信息类。
+ * 固定不可删（见 home-bots）：婚恋档案、合拍、心动、日常生活记录。
+ * 其余预设可删可建：理想对象、婚恋优先级、婚恋故事；另有吸引力提升 / 自我提高 / 信息类。
  */
 export const AI_BOT_CATALOG: AiBotDef[] = [
   {
@@ -60,7 +60,7 @@ export const AI_BOT_CATALOG: AiBotDef[] = [
   },
   {
     id: "companion",
-    title: "陪伴加日记",
+    title: "日常生活记录",
     subtitle: "记录一天：先结构化问题，再自由聊",
     visibility: "archive_complete",
   },
@@ -206,7 +206,7 @@ export function idealPartnerCopy(gender: string | null | undefined): {
 
 export const AI_TAB_LABELS: Record<AITabMode, string> = {
   archive: "婚恋档案",
-  companion: "陪伴加日记",
+  companion: "日常生活记录",
   plan: "吸引力提升",
   ideal_girlfriend: "理想对象（画像）",
   marriage_priority: "婚恋优先级",

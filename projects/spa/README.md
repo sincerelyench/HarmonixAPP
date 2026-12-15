@@ -5,7 +5,7 @@
 ## 产品
 
 - 通用社交 + Personal Agent：兴趣 / 搭子 / 招聘 / 生意 / 共事…
-- Grok 式 bot 列表主页；固定主 bot：婚恋档案；另固定合拍·推荐人、陪伴加日记；欢迎后先落档案 onboard，再渐进解锁
+- Grok 式 bot 列表主页；固定主 bot：婚恋档案；另固定合拍·推荐人、日常生活记录；欢迎后先落档案 onboard，再渐进解锁
 - 日记优先：目的就是让我理解你；理解够深再推荐合适的人
 - 合拍语义复用 Harmonix：`pending → mutual → heartbeat → closed`；LLM 不打分
 - **不是**婚恋咨询师 framing（ha2 / SPA / backend 统一为 personal 社交 agent）

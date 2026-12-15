@@ -1,7 +1,7 @@
 /**
  * ha2 web 主界面 bot 列表（Grok 式）。
- * 默认可见：婚恋档案（permanent primary）+ 合拍 + 理想对象（画像）；心动仅在有 heartbeat 时显示。
- * 陪伴加日记与其余预设默认隐藏，经 Focus / 「+」表达意图后添加；自定义助手同。
+ * 默认可见：婚恋档案（permanent primary）+ 合拍 + 日常生活记录（companion+diary）；
+ * 心动仅在有 heartbeat 时显示。理想对象与其余预设默认隐藏，经 Focus / 「+」添加。
  * First-land unlock via home-bot-unlock（archive → home shell only）.
  */
 
@@ -39,7 +39,7 @@ export type HomeBotDef = {
   visibility: AiBotVisibility | "always" | "heartbeat_hide_match" | "heartbeat_only";
   /** Featured / pinned near top of the list */
   pinned?: boolean;
-  /** 婚恋档案 / 合拍 / 心动 — cannot delete when shown */
+  /** 婚恋档案 / 合拍 / 心动 / 日常生活记录 — cannot delete when shown */
   fixed?: boolean;
   /** Shown in the + restore list when removed; long-press / trash delete */
   addable?: boolean;
@@ -65,7 +65,7 @@ export type CustomHomeBot = {
 
 export const HOME_ADDED_BOTS_KEY = "ha2_home_added_bots";
 
-/** Core catalog. Fixed shell: archive / match / crush. Archive is primary. */
+/** Core catalog. Fixed shell: archive / match / crush / companion. Archive is primary. */
 export const HOME_BOT_CATALOG: HomeBotDef[] = [
   {
     id: "archive",
@@ -102,11 +102,12 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
   {
     id: "companion",
     kind: "ai",
-    title: "陪伴加日记",
+    title: "日常生活记录",
     subtitle: "记录一天：先结构化问题，再自由聊",
     visibility: "always",
-    addable: true,
-    defaultOn: false,
+    pinned: true,
+    fixed: true,
+    defaultOn: true,
   },
   {
     id: "ideal_girlfriend",
@@ -115,9 +116,7 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     subtitle: "对比选择或文字描述，沉淀找人偏好",
     visibility: "always",
     addable: true,
-    /** Default visible beside 合拍（用户要求先挂上；可删可恢复） */
-    defaultOn: true,
-    pinned: true,
+    defaultOn: false,
   },
   {
     id: "marriage_priority",
@@ -184,7 +183,12 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
   },
 ];
 
-export const FIXED_HOME_BOT_IDS: HomeBotId[] = ["archive", "match", "crush"];
+export const FIXED_HOME_BOT_IDS: HomeBotId[] = [
+  "archive",
+  "match",
+  "crush",
+  "companion",
+];
 
 export type VisibleHomeBotsOpts = VisibleAiBotsOpts & {
   /** Active mutual heartbeat → hide 合拍 bot (same rule as old tab). */
@@ -323,7 +327,7 @@ export function visibleHomeBots(opts: VisibleHomeBotsOptsWithReveal): HomeBotDef
 
 /**
  * Catalog bots not currently on the list that can be added via 「+」
- * (removed defaults, or never-on presets like 陪伴加日记).
+ * (removed defaults, or never-on presets like 理想对象 / 婚恋优先级).
  */
 export function restorableHomeBots(opts: VisibleHomeBotsOpts): HomeBotDef[] {
   const removed = new Set(opts.removedIds ?? []);

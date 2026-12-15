@@ -419,14 +419,15 @@ If a task conflicts with these docs, update docs first or document exception in 
   - verify `curl -N -X POST http://127.0.0.1:5001/api/llm/chat -H 'Content-Type: application/json' -d '{"system":"x","messages":[{"role":"user","content":"你好"}]}'` streams `data: {"content":...}`
   - keep `HA2_USE_WEBPACK=1` only when Turbopack cache on iCloud path is corrupted; then wipe `projects/.next`
 
-### 15e) Mistake: `next build` Collecting page data crashes on `/api/supabase-config`
+### 15e) Mistake: `next build` Collecting page data crashes on coze SDK (`A.Q.add is not a function`)
 
-- Symptom: `pnpm build` / `next build` fails during "Collecting page data" for `/api/supabase-config` with `TypeError: A.Q.add is not a function`.
-- Root cause: `projects/src/app/api/supabase-config/route.ts` imported `getSupabaseCredentials` from `@/storage/database/supabase-client`, which top-level-imports `createWrappedFetch` from `coze-coding-dev-sdk`; that SDK crashes page-data collection under Next 16.1.
+- Symptom: `pnpm build` / `next build` fails during "Collecting page data" for API routes (`/api/supabase-config`, `/api/llm/insight`, …) with `TypeError: A.Q.add is not a function`.
+- Root cause: bundling `coze-coding-dev-sdk` (or modules that top-level-import it, e.g. `supabase-client`) into the Next 16.1 server graph breaks page-data collection.
 - Prevention:
-  - `/api/supabase-config` must read `COZE_SUPABASE_URL` / `COZE_SUPABASE_ANON_KEY` from `process.env` directly — do not import `supabase-client` or `coze-coding-dev-sdk`
-  - keep `export const dynamic = "force-dynamic"` and `export const runtime = "nodejs"` on that route
-  - other API routes that only need env credentials should likewise avoid pulling the coze SDK into the build graph when a thin `process.env` read suffices
+  - keep `serverExternalPackages: ['coze-coding-dev-sdk', '@langchain/core', '@langchain/openai']` in `projects/next.config.ts` so the published CJS loads via Node `require`
+  - `/api/supabase-config` still reads `COZE_SUPABASE_URL` / `COZE_SUPABASE_ANON_KEY` from `process.env` directly (no `supabase-client` import) with `dynamic = "force-dynamic"` + `runtime = "nodejs"`
+  - do not remove those externals when adding new LLM/Supabase API routes that import the SDK
+  - verify with `cd projects && NEXT_PUBLIC_BASE_PATH=/ha2 pnpm next build` past "Collecting page data"
 
 ### 15c) Mistake: Mini program「后端未接通/助手不可用」while CVM backend is healthy
 

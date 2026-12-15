@@ -1,6 +1,6 @@
 /**
  * Post-register / first-entry: land on 婚恋档案, then show a simple home shell.
- * Default home: 婚恋档案 + 合拍·推荐人 + 理想对象（画像）. Other bots are not
+ * Default home: 婚恋档案 + 合拍·推荐人 + 日常生活记录. Other bots are not
  * time-unlocked — they appear via Focus / 「+」 intent.
  * Client-local unlock state; does not change match scoring or relationship status.
  */
@@ -122,10 +122,10 @@ export function markHomeArrived(at = Date.now()): ArchiveOnboardState {
 /**
  * Home shell unlock only:
  * - archive: only 婚恋档案 (forced chat / pre-home)
- * - core(+): home may show 合拍·推荐人 + user-added bots
+ * - core(+): home may show 合拍·推荐人 + 日常生活记录 + user-added bots
  *
  * companion / full are retained as aliases of core so old callers don't break;
- * they no longer auto-surface 陪伴加日记 or presets.
+ * they no longer auto-surface specialty presets (ideal / priority / story).
  */
 export function resolveRevealTier(
   state: ArchiveOnboardState,

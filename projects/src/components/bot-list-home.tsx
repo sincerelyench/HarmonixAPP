@@ -570,7 +570,7 @@ export function BotListHome({
               </button>
             </div>
             <p className="mb-3 text-[12px] leading-relaxed text-[#9C95A8]">
-              用一句话描述你需要的帮助，或从下方恢复目录助手。默认首页只留婚恋档案与合拍；心动有状态时才出现。
+              用一句话描述你需要的帮助，或从下方恢复目录助手。默认首页：婚恋档案、合拍、日常生活记录；心动有状态时才出现。
             </p>
             <textarea
               value={requirement}

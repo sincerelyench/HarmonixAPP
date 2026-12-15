@@ -172,6 +172,15 @@
     </scroll-view>
 
     <view class="composer-wrap" style="{{composerPadStyle}}">
+      <view wx:if="{{aiMode === 'archive' && showFirstTopicChips}}" class="topic-chips">
+        <view
+          wx:for="{{firstTopicChips}}"
+          wx:key="id"
+          class="topic-chip {{item.kind === 'topic' ? 'topic' : 'action'}}"
+          data-send="{{item.sendText}}"
+          bindtap="onFirstTopicChip"
+        >{{item.label}}</view>
+      </view>
       <view class="composer">
         <input
           class="input flex"

@@ -419,6 +419,15 @@ If a task conflicts with these docs, update docs first or document exception in 
   - verify `curl -N -X POST http://127.0.0.1:5001/api/llm/chat -H 'Content-Type: application/json' -d '{"system":"x","messages":[{"role":"user","content":"你好"}]}'` streams `data: {"content":...}`
   - keep `HA2_USE_WEBPACK=1` only when Turbopack cache on iCloud path is corrupted; then wipe `projects/.next`
 
+### 15e) Mistake: `next build` Collecting page data crashes on `/api/supabase-config`
+
+- Symptom: `pnpm build` / `next build` fails during "Collecting page data" for `/api/supabase-config` with `TypeError: A.Q.add is not a function`.
+- Root cause: `projects/src/app/api/supabase-config/route.ts` imported `getSupabaseCredentials` from `@/storage/database/supabase-client`, which top-level-imports `createWrappedFetch` from `coze-coding-dev-sdk`; that SDK crashes page-data collection under Next 16.1.
+- Prevention:
+  - `/api/supabase-config` must read `COZE_SUPABASE_URL` / `COZE_SUPABASE_ANON_KEY` from `process.env` directly — do not import `supabase-client` or `coze-coding-dev-sdk`
+  - keep `export const dynamic = "force-dynamic"` and `export const runtime = "nodejs"` on that route
+  - other API routes that only need env credentials should likewise avoid pulling the coze SDK into the build graph when a thin `process.env` read suffices
+
 ### 15c) Mistake: Mini program「后端未接通/助手不可用」while CVM backend is healthy
 
 - Symptom: 微信 DevTools AI Tab subtitle shows `后端未接通` or `助手不可用`; ha2 专属AI 发消息显示 `抱歉，暂时无法回复：request:fail TypeError: Failed to fetch`; `curl https://yqchen.blog/healthz`（或 `/ha2/api`）from Mac fails (TLS reset); HTTP may show Aliyun「未备案/Non-compliance ICP Filing」page.

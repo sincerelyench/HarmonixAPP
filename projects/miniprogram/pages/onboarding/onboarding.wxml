@@ -74,6 +74,15 @@
         <view class="bubble">{{item.content || (item.role === 'user' ? '正在聆听…' : '…')}}</view>
       </view>
     </scroll-view>
+    <view wx:if="{{showFirstTopicChips}}" class="topic-chips">
+      <view
+        wx:for="{{firstTopicChips}}"
+        wx:key="id"
+        class="topic-chip {{item.kind === 'topic' ? 'topic' : 'action'}}"
+        data-send="{{item.sendText}}"
+        bindtap="onFirstTopicChip"
+      >{{item.label}}</view>
+    </view>
     <view class="composer">
       <input
         class="input flex"

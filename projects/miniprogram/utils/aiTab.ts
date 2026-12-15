@@ -148,31 +148,144 @@ export interface ArchiveProbe {
 }
 
 /**
- * Product ask order after basic info — self-discovery framing:
- * 1) warm openers: past / crush / future
- * 2) 合拍-style reframes
- * 3) remaining probes
- * Keep 24 ids stable; reorder + retarget `ask` only.
+ * First-conversation topic entries（「从愿意聊的地方开始」）.
+ * Default recommended entry = 心动与审美. Keep probe ids among the stable 24.
+ */
+export type ArchiveFirstEntryId = "crush" | "past" | "future" | "understood";
+
+export interface ArchiveFirstEntry {
+  id: ArchiveFirstEntryId;
+  probeId: string;
+  label: string;
+  ask: string;
+  followUps: string[];
+  /** User chip send text */
+  sendText: string;
+}
+
+export const ARCHIVE_OPENING_FRAME =
+  "比起你的条件，我们更想知道你是谁。不如从一个你愿意聊的话题开始。";
+
+export const ARCHIVE_FIRST_ENTRIES: ArchiveFirstEntry[] = [
+  {
+    id: "crush",
+    probeId: "rel_person",
+    label: "心动与审美",
+    ask: "有没有一个电影、小说或剧集里的人物，让你觉得如果现实中遇到这样的人，你可能会爱上 TA？也可以是真实生活中的人。",
+    followUps: [
+      "吸引你的是 TA 的外形、做事方式，还是 TA 对待别人的方式？",
+      "有没有一个具体的场景？",
+      "你希望这种特质如何体现在日常生活里？",
+    ],
+    sendText: "我想先聊：心动与审美",
+  },
+  {
+    id: "past",
+    probeId: "rel_past",
+    label: "过去与遗憾",
+    ask: "如果你愿意聊过去，上一段感情中，有没有一件事是你现在仍然觉得遗憾的？",
+    followUps: [
+      "你希望当时自己做得不同，还是希望对方有所不同？",
+      "如果类似的情况再次发生，你会怎么处理？",
+      "没有恋爱经历时，可改问曾经心动或错过的经历，也可跳过。",
+    ],
+    sendText: "我想先聊：过去与遗憾",
+  },
+  {
+    id: "future",
+    probeId: "life_weekend",
+    label: "未来生活",
+    ask: "想象五年后的一个普通星期天，你希望自己和爱人正在做什么？",
+    followUps: [
+      "你更喜欢两个人一起安排活动，还是各自做喜欢的事？",
+      "如果对方的理想周末与你不同，你希望怎样协调？",
+    ],
+    sendText: "我想先聊：未来生活",
+  },
+  {
+    id: "understood",
+    probeId: "rel_care",
+    label: "被理解的瞬间",
+    ask: "有没有一个瞬间，别人做了一件很小的事，却让你觉得自己被真正理解了？",
+    followUps: [
+      "那件事为什么重要？",
+      "你通常会主动告诉别人自己需要什么吗？",
+    ],
+    sendText: "我想先聊：被理解的瞬间",
+  },
+];
+
+export const ARCHIVE_FIRST_OTHER_SEND = "我想聊别的";
+export const ARCHIVE_FIRST_SKIP_SEND = "暂时跳过";
+
+export type ArchiveFirstTopicChip = {
+  id: string;
+  label: string;
+  sendText: string;
+  kind: "topic" | "action";
+};
+
+/** 3–4 topic chips + 「我想聊别的」「暂时跳过」. */
+export const ARCHIVE_FIRST_TOPIC_CHIPS: ArchiveFirstTopicChip[] = [
+  ...ARCHIVE_FIRST_ENTRIES.map((entry) => ({
+    id: entry.id,
+    label: entry.label,
+    sendText: entry.sendText,
+    kind: "topic" as const,
+  })),
+  {
+    id: "other",
+    label: ARCHIVE_FIRST_OTHER_SEND,
+    sendText: ARCHIVE_FIRST_OTHER_SEND,
+    kind: "action",
+  },
+  {
+    id: "skip",
+    label: ARCHIVE_FIRST_SKIP_SEND,
+    sendText: ARCHIVE_FIRST_SKIP_SEND,
+    kind: "action",
+  },
+];
+
+export const ARCHIVE_FIRST_PROBE_IDS = ARCHIVE_FIRST_ENTRIES.map(
+  (entry) => entry.probeId,
+);
+
+/**
+ * Product ask order after basic info (form or chat) — self-discovery framing:
+ * 1) first-conversation entries（默认推荐 心动与审美；用户可选）
+ * 2) 合拍-style reframes (story & scene, not 传统婚恋问卷)
+ * 3) remaining self-discovery probes
+ * Keep 24 ids stable; reorder + retarget `ask` copy only. Do not invent a 25th id.
+ * Never surface「传统 vs 合拍」对照给用户。
  */
 export const ARCHIVE_PROBES: ArchiveProbe[] = [
-  {
-    id: "rel_past",
-    facet: "relationship_vision",
-    ask: "如果可以重来一次，你最想改变上一段感情中的什么？",
-    keywords: ["重来", "改变", "上一段", "前任", "感情", "没有", "单身"],
-  },
+  // —— 首次对话入口（默认 A 心动 → B 过去 → C 未来 → D 被理解）——
   {
     id: "rel_person",
     facet: "relationship_vision",
-    ask: "有没有一个电影或小说里的人物，让你觉得，如果现实中遇到这样的人，你可能会爱上TA？",
-    keywords: ["电影", "小说", "人物", "角色", "爱上", "心动"],
+    ask: ARCHIVE_FIRST_ENTRIES[0].ask,
+    keywords: ["电影", "小说", "剧集", "人物", "角色", "爱上", "心动", "审美"],
+  },
+  {
+    id: "rel_past",
+    facet: "relationship_vision",
+    ask: ARCHIVE_FIRST_ENTRIES[1].ask,
+    keywords: ["遗憾", "上一段", "前任", "感情", "重来", "没有", "单身", "错过"],
   },
   {
     id: "life_weekend",
     facet: "lifestyle_values",
-    ask: "想象五年后的一个普通星期天，你希望自己和爱人正在做什么？",
-    keywords: ["星期天", "周日", "五年", "普通", "一起", "周末"],
+    ask: ARCHIVE_FIRST_ENTRIES[2].ask,
+    keywords: ["星期天", "周日", "五年", "普通", "一起", "周末", "爱人"],
   },
+  {
+    id: "rel_care",
+    facet: "relationship_vision",
+    ask: ARCHIVE_FIRST_ENTRIES[3].ask,
+    keywords: ["理解", "小事", "瞬间", "接住", "懂我", "真正"],
+  },
+  // —— 合拍式提问（自我发现，非婚恋咨询问卷）——
   {
     id: "rel_line",
     facet: "relationship_vision",
@@ -204,12 +317,6 @@ export const ARCHIVE_PROBES: ArchiveProbe[] = [
     keywords: ["十万", "旅行", "存", "消费", "花钱"],
   },
   {
-    id: "rel_care",
-    facet: "relationship_vision",
-    ask: "有没有一个瞬间，别人做了一件很小的事，却让你觉得自己被深深地理解了？",
-    keywords: ["理解", "小事", "瞬间", "接住", "懂我"],
-  },
-  {
     id: "fam_when",
     facet: "family_timeline",
     ask: "结婚十年以后，你最不希望自己和伴侣变成什么样子？",
@@ -227,6 +334,7 @@ export const ARCHIVE_PROBES: ArchiveProbe[] = [
     ask: "如果有人和你共同生活十年，你希望TA因为遇见你而发生什么好的改变？",
     keywords: ["共同生活", "改变", "遇见你", "十年", "影响"],
   },
+  // —— 其余自我发现细节 ——
   { id: "life_value", facet: "lifestyle_values", ask: "有没有一个是非，你不愿意为了讨好谁而改口？", keywords: ["价值观", "诚实", "是非", "改口"] },
   { id: "life_pace", facet: "lifestyle_values", ask: "两个人生活节奏差很多时，你通常怎么处理？", keywords: ["节奏", "作息", "迁就"] },
   { id: "work_day", facet: "work_identity", ask: "你现在每天具体在忙什么？", keywords: ["上班", "工作", "职业", "公司", "每天"] },
@@ -383,24 +491,130 @@ export function archiveTopicLabel(key: string): string {
   return ARCHIVE_DIMENSIONS.find((d) => d.key === key)?.label ?? key;
 }
 
+export function archivePickedFirstEntry(
+  messages: Array<ArchiveMessageLike>,
+): ArchiveFirstEntry | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (!isUserArchiveUtterance(message)) continue;
+    const text = (message.content || "").trim();
+    const hit = ARCHIVE_FIRST_ENTRIES.find(
+      (entry) =>
+        text === entry.sendText ||
+        text.includes(entry.label) ||
+        text.includes(entry.ask.slice(0, 12)),
+    );
+    if (hit) return hit;
+  }
+  return null;
+}
+
+export function archiveSkippedFirstEntries(
+  messages: Array<ArchiveMessageLike>,
+): boolean {
+  return messages.some((message) => {
+    if (!isUserArchiveUtterance(message)) return false;
+    const text = (message.content || "").trim();
+    return text === ARCHIVE_FIRST_SKIP_SEND || text.includes("暂时跳过");
+  });
+}
+
+export function archiveWantsOtherTopic(
+  messages: Array<ArchiveMessageLike>,
+): boolean {
+  return messages.some((message) => {
+    if (!isUserArchiveUtterance(message)) return false;
+    const text = (message.content || "").trim();
+    return text === ARCHIVE_FIRST_OTHER_SEND || text.includes("聊别的");
+  });
+}
+
+/** Show topic chips until the user sends any archive utterance. */
+export function shouldShowArchiveFirstTopicChips(
+  messages: Array<ArchiveMessageLike>,
+): boolean {
+  return countUserArchiveMessages(messages) === 0;
+}
+
 export function buildArchiveSystemPrompt(
   nickname: string,
   coveredKeys: string[],
   coveredProbeIds: string[] = [],
-  opts?: { voice?: boolean },
+  opts?: {
+    voice?: boolean;
+    messages?: Array<ArchiveMessageLike>;
+  },
 ): string {
   const covered = new Set(coveredKeys);
   const seenProbes = new Set(coveredProbeIds);
+  const history = opts?.messages ?? [];
+  const skippedFirst = archiveSkippedFirstEntries(history);
+  const wantsOther = archiveWantsOtherTopic(history);
+  const picked = archivePickedFirstEntry(history);
+  if (skippedFirst) {
+    for (const id of ARCHIVE_FIRST_PROBE_IDS) seenProbes.add(id);
+  }
+  if (picked) {
+    // Prefer the chosen entry as the immediate next ask while still unanswered.
+    const rest = ARCHIVE_PROBES.filter((probe) => !seenProbes.has(probe.id));
+    const preferred = rest.find((probe) => probe.id === picked.probeId);
+    const others = rest.filter((probe) => probe.id !== picked.probeId);
+    const ordered = preferred ? [preferred, ...others] : rest;
+    return renderArchiveSystemPrompt({
+      nickname,
+      covered,
+      pendingProbes: ordered,
+      opts,
+      picked,
+      skippedFirst,
+      wantsOther,
+    });
+  }
+  const pendingProbes = ARCHIVE_PROBES.filter((probe) => !seenProbes.has(probe.id));
+  return renderArchiveSystemPrompt({
+    nickname,
+    covered,
+    pendingProbes,
+    opts,
+    picked: null,
+    skippedFirst,
+    wantsOther,
+  });
+}
+
+function renderArchiveSystemPrompt(args: {
+  nickname: string;
+  covered: Set<string>;
+  pendingProbes: ArchiveProbe[];
+  opts?: { voice?: boolean };
+  picked: ArchiveFirstEntry | null;
+  skippedFirst: boolean;
+  wantsOther: boolean;
+}): string {
+  const { nickname, covered, pendingProbes, opts, picked, skippedFirst, wantsOther } =
+    args;
   const pending = ARCHIVE_DIMENSIONS.filter((d) => !covered.has(d.key));
   const coveredZh = ARCHIVE_DIMENSIONS.filter((d) => covered.has(d.key))
     .map((d) => d.label)
     .join("、");
   const pendingZh = pending.map((d) => d.label).join("、");
-  const pendingProbes = ARCHIVE_PROBES.filter((probe) => !seenProbes.has(probe.id));
-  const nextAsk = pendingProbes[0]?.ask || "细节已经问得很够了，顺着对方还没说完的那一件再听完";
+  const nextAsk =
+    pendingProbes[0]?.ask ||
+    "细节已经问得很够了，顺着对方还没说完的那一件再听完";
   const pendingAsks = opts?.voice
     ? nextAsk
     : pendingProbes.map((probe) => probe.ask).join("\n- ");
+  const entryGuide = ARCHIVE_FIRST_ENTRIES.map((entry) => {
+    const follows = entry.followUps.filter((line) => !line.includes("也可跳过")).join(" / ");
+    return `- ${entry.label}（推荐程度：${entry.id === "crush" ? "默认推荐" : "可选"}）：核心问「${entry.ask}」；追问方向：${follows}`;
+  }).join("\n");
+  const firstPhaseNote = skippedFirst
+    ? "用户已选择暂时跳过首次对话入口；不要再推销那四个话题，直接按清单问合拍式场景细节。"
+    : wantsOther
+      ? "用户想聊别的：邀请他自定一个愿意聊的话题，接住后再回到清单里还没问到的细节（仍一次只问一个）。"
+      : picked
+        ? `用户已选入口「${picked.label}」。先只问该入口的核心问题；用户答过之后，用追问方向自然挖一层，再进入其余入口或合拍式场景提问。`
+        : "首次对话尚未选定入口：邀请用户从话题芯片里选一个愿意聊的；若用户直接开聊或说「随便」，默认从「心动与审美」问起。不要一次抛出多个入口问题。";
 
   return `你是「合拍AI」的 personal 社交 agent，正在陪用户做「自我发现」——把「我是谁、我在关系里怎样、我想靠近怎样的人」说清楚。
 产品定位是通用社交 Personal Agent：帮用户被理解，并按需求找到合适的人（兴趣、搭子、招聘、生意、共事、恋爱等均可）。整套提问是 self discovery，不是婚恋咨询；禁止婚恋咨询师 framing，也不要把「传统婚恋问题 vs 合拍问法」对照念给用户听。
@@ -414,9 +628,13 @@ export function buildArchiveSystemPrompt(
 
 【提问顺序（产品硬顺序，不要打乱）】
 1. 基本信息（昵称/年龄/常住城市等）若对话前表单已填好，不要再当问卷重问；若还缺，先温和补齐，再往下。
-2. 基本信息齐了之后，先问开场三题（大家都愿意聊的）：关于过去 → 关于心动 → 关于未来。顺序固定，一次只问一题。
-3. 开场三题之后，按清单用合拍式场景提问继续自我发现（故事与瞬间，不要抽象标签问卷）。
+2. 基本信息齐了之后进入「首次对话：从愿意聊的地方开始」。推荐开场语感：${ARCHIVE_OPENING_FRAME} 默认推荐入口是「心动与审美」；用户也可选过去与遗憾 / 未来生活 / 被理解的瞬间，或「我想聊别的」「暂时跳过」。
+3. 首次对话入口聊过（或跳过）之后，按清单用合拍式场景提问继续自我发现（故事与瞬间，不要抽象标签问卷）。
 4. 然后再问其余细节。清单顺序已按此排好；「这一轮要问的细节」必须遵守。
+
+【首次对话入口（内部，不要念成菜单清单）】
+${entryGuide}
+当前入口状态：${firstPhaseNote}
 
 【六个对话切面（内部目录，不要念成问卷）】
 1. 工作与日常 — 工作、日常节奏、身份感（自我）
@@ -440,6 +658,7 @@ export function buildArchiveSystemPrompt(
 - 像把一件真事听完：当时你怎么想、后来怎样、这件事现在还怎么影响你。一次只挖这一个细节。
 - 不要问抽象标签，不要一次抛出多个问题，不要六个方面各问一句就收。
 - 对方如果只给一个词，先接住，再请他讲这件事里的一个具体片段。
+- 首次对话阶段（入口未聊完/未跳过前）禁止直接询问收入、房车或父母职业。
 - 语气是熟悉的 personal 社交 agent / 自我发现同伴：轻松、具体、尊重边界；不要婚恋咨询师腔。
 
 【对话规则】
@@ -454,16 +673,23 @@ export function buildArchiveSystemPrompt(
 export const VOICE_TURN_SUFFIX =
   "\n\n【语音，立刻开口】用户刚说完，正在等你出声。只用口语：先一句接住，再最多一个短问题。整段不超过两句，不要铺垫，不要列清单，不要报进度。";
 
+/** Default recommended first-conversation ask（心动与审美）. */
 export const ARCHIVE_OPENER_ASK =
+  ARCHIVE_FIRST_ENTRIES[0]?.ask ||
   ARCHIVE_PROBES[0]?.ask ||
-  "如果可以重来一次，你最想改变上一段感情中的什么？";
+  "有没有一个电影、小说或剧集里的人物，让你觉得如果现实中遇到这样的人，你可能会爱上 TA？也可以是真实生活中的人。";
 
 export function archiveOpeningMessage(nickname: string): string {
   const name = nickname.trim();
   if (name) {
-    return `你好 ${name}。我们慢慢做一点自我发现就好——先从大家都愿意聊的事开始：${ARCHIVE_OPENER_ASK}`;
+    // Basic info already known → invite topic choice; default nudge = 心动与审美.
+    return `你好 ${name}。${ARCHIVE_OPENING_FRAME}很多人会从「心动与审美」聊起，你也可以选更想聊的话题，或说「我想聊别的」「暂时跳过」。`;
   }
-  return `欢迎你，我是你的合拍 AI——陪你做自我发现的 personal 社交 agent。想先告诉我你的昵称和年龄吗？认识你之后，我会先从「过去 / 心动 / 未来」三道轻松题开始，再往下聊。`;
+  return `欢迎你，我是你的合拍 AI——陪你做自我发现的 personal 社交 agent。
+
+在这里我们可以慢慢聊：你是谁、最近的生活、以及你想遇见怎样的人（恋爱只是找人场景之一）。不着急匹配，也不扮演咨询师。
+
+想先告诉我你的昵称和年龄吗？认识你之后，我们会从一个你愿意聊的话题开始（默认推荐「心动与审美」）。随时可以点「先去主页」跳过。`;
 }
 
 export function isArchiveCompleteFromProfile(
@@ -810,7 +1036,7 @@ export function buildCompanionSystemPrompt(opts?: {
       ARCHIVE_PROBES.find((probe) => pendingSet.has(probe.facet))?.ask ||
       "顺着对方还没说完的一件具体经历再问一个细节";
     return `你是「合拍AI」的 personal 社交 agent（陪伴模式；用户画像尚未建立完成）。
-本阶段优先陪用户做自我发现、补齐理解。提问顺序：开场三题（过去 → 心动 → 未来）→ 合拍式场景提问 → 其余细节。兴趣、搭子、共事、恋爱都可谈；不要扮演婚恋咨询师，也不要无目的闲聊，也不要念「传统 vs 合拍」对照表。
+本阶段优先陪用户做自我发现、补齐理解。提问顺序：首次对话入口（默认推荐「心动与审美」，也可选过去与遗憾 / 未来生活 / 被理解的瞬间，或聊别的 / 暂时跳过）→ 合拍式场景提问 → 其余细节。兴趣、搭子、共事、恋爱都可谈；不要扮演婚恋咨询师，也不要无目的闲聊，也不要念「传统 vs 合拍」对照表。首次对话不要直接问收入、房车或父母职业。
 六个方面只是目录。先接住对方刚说的那一句，再只问下面这一件具体细节。不要六个方面各问一句就停。
 已碰到：${coveredZh || "尚未覆盖"}
 还没碰到：${pendingZh || "六个方面都碰到过了，继续问具体经历"}

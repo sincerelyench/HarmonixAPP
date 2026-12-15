@@ -5,6 +5,9 @@
 import {
   AI_TAB_MODES,
   ARCHIVE_DIMENSIONS,
+  ARCHIVE_FIRST_ENTRIES,
+  ARCHIVE_FIRST_TOPIC_CHIPS,
+  ARCHIVE_PROBES,
   aiTabLabel,
   archiveOpeningMessage,
   defaultAITabMode,
@@ -15,6 +18,7 @@ import {
   inferCoveredFromMessages,
   archiveCanExtract,
   archiveProgressPercent,
+  shouldShowArchiveFirstTopicChips,
   isArchiveCompleteFromProfile,
   isIdealGirlfriendProfileReady,
   PLAN_PAGE_TITLE,
@@ -78,14 +82,34 @@ check("default mode by archive completeness", () => {
 
 check("archive opening is self-discovery warm opener", () => {
   const msg = archiveOpeningMessage("小鹿");
-  assert(msg.includes("自我发现"), "opening should frame self-discovery");
   assert(
-    msg.includes("如果可以重来一次") || msg.includes("上一段感情"),
-    "opening should lead with past opener",
+    msg.includes("愿意聊的话题") || msg.includes("比起你的条件"),
+    "opening should invite a willing topic",
   );
+  assert(msg.includes("心动与审美"), "opening should recommend crush entry");
   for (const ban of ["婚恋咨询师", "传统婚恋", "传统 vs"]) {
     assert(!msg.includes(ban), `opening must not include ${ban}`);
   }
+});
+
+check("first-conversation entries default to crush", () => {
+  assert(ARCHIVE_PROBES.length === 24, "keep 24 probes");
+  assert(new Set(ARCHIVE_PROBES.map((p) => p.id)).size === 24, "unique ids");
+  assert(ARCHIVE_PROBES[0].id === "rel_person", "default entry probe first");
+  assert(ARCHIVE_FIRST_ENTRIES[0].id === "crush", "crush recommended");
+  assert(ARCHIVE_FIRST_ENTRIES[0].ask.includes("电影"), "crush ask");
+  assert(ARCHIVE_FIRST_TOPIC_CHIPS.length === 6, "4 topics + other + skip");
+  assert(
+    shouldShowArchiveFirstTopicChips([{ role: "assistant", content: "hi" }]) === true,
+    "chips before user reply",
+  );
+  assert(
+    shouldShowArchiveFirstTopicChips([
+      { role: "assistant", content: "hi" },
+      { role: "user", content: "我想先聊：心动与审美" },
+    ]) === false,
+    "chips hide after pick",
+  );
 });
 
 check("opening must not mark coverage (assistant or mis-tagged user)", () => {

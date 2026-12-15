@@ -9,6 +9,7 @@ import { speakerForUserGender } from '../../utils/ttsSpeaker'
 import { toast } from '../../utils/toast'
 import { bindKeyboardHeightChange, composerBottomInset, readWindowMetrics } from '../../utils/windowMetrics'
 import {
+  ARCHIVE_FIRST_TOPIC_CHIPS,
   ARCHIVE_PROBES,
   archiveCanExtract,
   archiveDepthFromMessages,
@@ -18,6 +19,7 @@ import {
   countUserArchiveMessages,
   dimensionsFromCovered,
   inferCoveredFromMessages,
+  shouldShowArchiveFirstTopicChips,
   type DimensionView,
 } from '../../utils/aiTab'
 import { offerFromGrowthText } from '../../utils/planOffer'
@@ -266,6 +268,8 @@ Page({
     keyboardHeight: 0,
     composerInset: 0,
     chatShellStyle: '',
+    firstTopicChips: ARCHIVE_FIRST_TOPIC_CHIPS,
+    showFirstTopicChips: false,
   },
 
   _voice: null as ReturnType<typeof createVoiceRecorder> | null,
@@ -411,6 +415,7 @@ Page({
       totalDims: depth.total,
       canExtract,
       extractLabel: archiveExtractButtonLabel(canExtract, coveredKeys.length, depth),
+      showFirstTopicChips: shouldShowArchiveFirstTopicChips(messages),
     })
   },
 
@@ -448,6 +453,7 @@ Page({
       step: 'chat',
       messages,
       scrollInto: 'm0',
+      showFirstTopicChips: true,
     })
     this._refreshProgress(messages)
   },
@@ -457,6 +463,12 @@ Page({
     if (!text) return
     this.setData({ draft: '' })
     void this._send(text)
+  },
+
+  onFirstTopicChip(e: WechatMiniprogram.TouchEvent) {
+    const sendText = String(e.currentTarget.dataset['send'] || '').trim()
+    if (!sendText || this.data.loading) return
+    void this._send(sendText)
   },
 
   _clearPauseTimer() {
@@ -700,7 +712,7 @@ Page({
       this.data.nickname,
       coveredKeys,
       archiveDepthFromMessages(historyForPrompt).probeIds,
-      { voice: this._immersive },
+      { voice: this._immersive, messages: historyForPrompt },
     )
 
     let assistant = ''

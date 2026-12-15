@@ -11,6 +11,7 @@ import {
   AI_TAB_LABELS,
   AI_TAB_MODES,
   ARCHIVE_DIMENSIONS,
+  ARCHIVE_FIRST_TOPIC_CHIPS,
   ARCHIVE_PROBES,
   MODE_SYSTEM_PROMPTS,
   IDEAL_GF_PERSONALITY_TAGS,
@@ -26,6 +27,7 @@ import {
   archiveDepthFromMessages,
   archiveOpeningMessage,
   buildArchiveSystemPrompt,
+  shouldShowArchiveFirstTopicChips,
   VOICE_TURN_SUFFIX,
   defaultAITabMode,
   dimensionsFromCovered,
@@ -131,6 +133,8 @@ Page({
     keyboardHeight: 0,
     composerInset: 0,
     composerPadStyle: 'padding-bottom: 80px',
+    firstTopicChips: ARCHIVE_FIRST_TOPIC_CHIPS,
+    showFirstTopicChips: false,
   },
 
   _voice: null as VoiceRecorder | null,
@@ -401,6 +405,8 @@ Page({
       labels: labelsForGender(gender),
       idealGfTitle: copy.pageTitle,
       partnerLabel: `${copy.companionLabel}陪伴`,
+      showFirstTopicChips:
+        mode === 'archive' && shouldShowArchiveFirstTopicChips(messages || []),
     }
     if (mode === 'plan' && !this.data.planWhy) {
       const profile = (store.get('user')?.profile as Record<string, unknown> | undefined) || null
@@ -527,6 +533,12 @@ Page({
     if (!text) return
     this.setData({ draft: '' })
     void this._send(text)
+  },
+
+  onFirstTopicChip(e: WechatMiniprogram.TouchEvent) {
+    const sendText = String(e.currentTarget.dataset['send'] || '').trim()
+    if (!sendText || this.data.loading) return
+    void this._send(sendText)
   },
 
   togglePlanTask(e: WechatMiniprogram.TouchEvent) {
@@ -892,8 +904,11 @@ Page({
         user?.nickname || '',
         coveredKeys,
         this._probeIds || [],
-        { voice: this._immersive },
+        { voice: this._immersive, messages: history },
       )
+      this.setData({
+        showFirstTopicChips: shouldShowArchiveFirstTopicChips(history),
+      })
     } else if (mode === 'companion') {
       systemOverride = buildCompanionSystemPrompt({
         archiveComplete: isArchiveCompleteFromProfile(user?.profile),

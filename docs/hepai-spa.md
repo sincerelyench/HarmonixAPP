@@ -67,7 +67,7 @@
 - 组件：`projects/spa/src/components/welcome-orbit.tsx` + `orbit-meet-scene.tsx`（视觉对齐 [someone-orbit-demo](https://someone-orbit-demo.adept-spoon-2203.chatgpt.site/)；品牌 **合拍 AI**，非 Someone）
 - ha2 镜像：`projects/src/components/welcome-orbit.tsx` → onboarding `WelcomeStep`；登录页首次同双屏门闸（`ha2_login_welcome_seen`）
 - 布局：桌面 welcome 为左右分栏（文案+CTA | 轨道）；移动端竖排（大标题 → 中文 lead → 轨道 → CTA）；meet 为居中 reveal（桌面轨道在上，移动端标题在上）
-- Intro 大标题（Meet fewer. / Meet better.）须完整可见：移动端 `items-start`（避免 `items-center`+overflow 裁掉首行）、字号用 `clamp(2.5rem,5.5vw,4.5rem)` / 移动端约 `2.25rem`，行高 ≥1.15，勿用过紧 `leading`/`tracking` 导致首行裁切
+- Intro 大标题（Meet fewer. / Meet better.）须完整可见：用 `@container/welcome` 按**容器**宽度切分栏（勿只靠 viewport `md:`——login/spa 常包在 `max-w-lg` 里）；窄容器 `items-start` + `clamp(2.25rem,9cqi,3.5rem)` / 行高 ≥1.2，避免首行裁切与 orphan `fewer.`
 - 色板：`#080b16` / `#b5a4f8` / `#8cbfff` / `#f5f7ff` / `#a5adc2`；薰衣草 pill CTA；左上绿色方块∗品牌标
 - 无「一对一沟通 / Personal Agent 找幸福」营销长段；桌面底栏为 demo 同构三短句；避免婚恋咨询师 framing  
 

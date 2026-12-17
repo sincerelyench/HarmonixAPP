@@ -216,11 +216,10 @@ export default function HomePage() {
   }
 
   if (showWelcome) {
+    // Full-bleed welcome (container queries inside); avoid max-w-lg clipping hero.
     return (
-      <main style={visualViewportShellStyle(viewport)}>
-        <div className="mx-auto h-full w-full max-w-lg">
-          <WelcomeOrbitFlow onComplete={() => setShowWelcome(false)} />
-        </div>
+      <main className="h-full min-h-0" style={visualViewportShellStyle(viewport)}>
+        <WelcomeOrbitFlow onComplete={() => setShowWelcome(false)} />
       </main>
     );
   }

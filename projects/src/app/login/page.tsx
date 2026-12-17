@@ -119,11 +119,11 @@ export default function LoginPage() {
   }
 
   if (gate === "welcome") {
+    // Full-bleed: welcome uses @container split; max-w-lg forced narrow-column
+    // styles even on wide monitors and clipped the hero.
     return (
-      <main style={visualViewportShellStyle(viewport)}>
-        <div className="mx-auto h-full w-full max-w-lg">
-          <WelcomeOrbitFlow onComplete={openForm} onLogin={openForm} />
-        </div>
+      <main className="h-full min-h-0" style={visualViewportShellStyle(viewport)}>
+        <WelcomeOrbitFlow onComplete={openForm} onLogin={openForm} />
       </main>
     );
   }

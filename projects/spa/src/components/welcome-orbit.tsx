@@ -65,7 +65,7 @@ export function WelcomeOrbitFlow({ onComplete, onLogin }: Props) {
   if (phase === "intro") {
     return (
       <div
-        className="welcome-orbit flex h-full min-h-0 flex-col bg-[#080b16] text-[#f5f7ff]"
+        className="welcome-orbit @container/welcome flex h-full min-h-0 flex-col bg-[#080b16] text-[#f5f7ff]"
         style={{ fontFamily: shellFont }}
       >
         <header className="flex shrink-0 items-center justify-between border-b border-white/[0.07] px-[5vw] py-5 max-md:flex-col max-md:items-start max-md:gap-5 max-md:border-0 max-md:px-[6vw] max-md:pb-2.5 max-md:pt-[max(1.25rem,env(safe-area-inset-top))]">
@@ -73,31 +73,35 @@ export function WelcomeOrbitFlow({ onComplete, onLogin }: Props) {
         </header>
 
         <main className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col overflow-y-auto overscroll-contain px-[5vw] py-[5vw] max-md:px-[6vw] max-md:pb-[max(1.5rem,env(safe-area-inset-bottom))] max-md:pt-6">
-          {/* items-start on small viewports: items-center + overflow clips the first headline line */}
-          <div className="grid flex-1 items-start gap-[5vw] md:grid-cols-[1.05fr_1fr] md:items-center max-md:flex max-md:flex-col max-md:gap-0">
-            <section className="max-md:contents">
-              <div className="text-[13px] tracking-[3px] text-[#b5a4f8] max-md:hidden">
+          {/*
+            Container queries (not viewport md): login/spa wrap welcome in max-w-lg;
+            viewport md:grid + large vw clamp still fired and clipped/wrapped the hero.
+            items-start until the container is wide enough for the split layout.
+          */}
+          <div className="flex flex-1 flex-col gap-0 @[48rem]/welcome:grid @[48rem]/welcome:grid-cols-[1.05fr_1fr] @[48rem]/welcome:items-center @[48rem]/welcome:gap-[5vw]">
+            <section className="@max-[47.9375rem]/welcome:contents">
+              <div className="hidden text-[13px] tracking-[3px] text-[#b5a4f8] @[48rem]/welcome:block">
                 A LITTLE LESS SEARCHING. A REAL CONNECTION.
               </div>
-              <h1 className="my-7 overflow-visible text-[clamp(2.5rem,5.5vw,4.5rem)] font-bold leading-[1.15] tracking-[-0.03em] text-[#f5f7ff] max-md:order-0 max-md:my-2 max-md:pt-1 max-md:text-[2.25rem] max-md:leading-[1.22] max-md:tracking-[-0.02em]">
+              <h1 className="order-0 my-2 overflow-visible pt-1 text-[clamp(2.25rem,9cqi,3.5rem)] font-bold leading-[1.2] tracking-[-0.02em] text-[#f5f7ff] @[48rem]/welcome:my-7 @[48rem]/welcome:tracking-[-0.03em]">
                 Meet fewer.
                 <br />
                 Meet{" "}
-                <em className="font-medium not-italic text-[#b5a4f8] max-md:font-bold max-md:text-[#f5f7ff] md:italic">
+                <em className="font-bold not-italic text-[#f5f7ff] @[48rem]/welcome:font-medium @[48rem]/welcome:italic @[48rem]/welcome:text-[#b5a4f8]">
                   better.
                 </em>
               </h1>
-              <div className="mb-9 mt-6 text-2xl leading-snug text-[#f5f7ff] max-md:order-1 max-md:mb-0 max-md:mt-3 max-md:text-[19px] max-md:text-[#b5a4f8]">
+              <div className="order-1 mb-0 mt-3 text-[19px] leading-snug text-[#b5a4f8] @[48rem]/welcome:mb-9 @[48rem]/welcome:mt-6 @[48rem]/welcome:text-2xl @[48rem]/welcome:text-[#f5f7ff]">
                 见更少，更对的人。
               </div>
               <button
                 type="button"
                 onClick={() => setPhase("meet")}
-                className="inline-flex items-center justify-center rounded-full bg-[#b5a4f8] px-[26px] py-[15px] text-[15px] font-medium text-[#080b16] transition duration-200 active:scale-[0.97] max-md:order-3 max-md:mt-2 max-md:w-full"
+                className="order-3 mt-2 inline-flex w-full items-center justify-center rounded-full bg-[#b5a4f8] px-[26px] py-[15px] text-[15px] font-medium text-[#080b16] transition duration-200 active:scale-[0.97] @[48rem]/welcome:mt-0 @[48rem]/welcome:w-auto"
               >
                 开启我的匹配之旅 →
               </button>
-              <p className="mt-4 text-[13px] text-[#a5adc2] max-md:order-4 max-md:mt-4 max-md:text-center">
+              <p className="order-4 mt-4 text-center text-[13px] text-[#a5adc2] @[48rem]/welcome:text-left">
                 已有账号？{" "}
                 <button
                   type="button"
@@ -112,11 +116,11 @@ export function WelcomeOrbitFlow({ onComplete, onLogin }: Props) {
             <OrbitMeetScene
               mode="idle"
               caption
-              className="min-h-[480px] w-full max-md:order-2 max-md:my-3 max-md:min-h-[290px]"
+              className="order-2 my-3 min-h-[290px] w-full @[48rem]/welcome:my-0 @[48rem]/welcome:min-h-[480px]"
             />
           </div>
 
-          <div className="mt-[70px] flex flex-wrap gap-10 border-t border-white/[0.09] pt-6 text-sm text-[#a5adc2] max-md:hidden">
+          <div className="mt-[70px] hidden flex-wrap gap-10 border-t border-white/[0.09] pt-6 text-sm text-[#a5adc2] @[48rem]/welcome:flex">
             <span>深度理解，先于推荐</span>
             <span>精选相遇，认真连接</span>
             <span>独立的你们，共同的轨道</span>

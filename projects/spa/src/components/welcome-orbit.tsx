@@ -72,13 +72,14 @@ export function WelcomeOrbitFlow({ onComplete, onLogin }: Props) {
           <BrandMark />
         </header>
 
-        <main className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col overflow-y-auto overscroll-contain px-[5vw] py-[5vw] max-md:px-[6vw] max-md:pb-[max(1.5rem,env(safe-area-inset-bottom))] max-md:pt-8">
-          <div className="grid flex-1 items-center gap-[5vw] md:grid-cols-[1.05fr_1fr] max-md:flex max-md:flex-col max-md:gap-0">
+        <main className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col overflow-y-auto overscroll-contain px-[5vw] py-[5vw] max-md:px-[6vw] max-md:pb-[max(1.5rem,env(safe-area-inset-bottom))] max-md:pt-6">
+          {/* items-start on small viewports: items-center + overflow clips the first headline line */}
+          <div className="grid flex-1 items-start gap-[5vw] md:grid-cols-[1.05fr_1fr] md:items-center max-md:flex max-md:flex-col max-md:gap-0">
             <section className="max-md:contents">
               <div className="text-[13px] tracking-[3px] text-[#b5a4f8] max-md:hidden">
                 A LITTLE LESS SEARCHING. A REAL CONNECTION.
               </div>
-              <h1 className="my-7 text-[clamp(4rem,8vw,7.8125rem)] font-bold leading-[1.02] tracking-[-0.06em] text-[#f5f7ff] max-md:order-0 max-md:my-2.5 max-md:text-[48px] max-md:leading-[1.14] max-md:tracking-[-1.8px]">
+              <h1 className="my-7 overflow-visible text-[clamp(2.5rem,5.5vw,4.5rem)] font-bold leading-[1.15] tracking-[-0.03em] text-[#f5f7ff] max-md:order-0 max-md:my-2 max-md:pt-1 max-md:text-[2.25rem] max-md:leading-[1.22] max-md:tracking-[-0.02em]">
                 Meet fewer.
                 <br />
                 Meet{" "}

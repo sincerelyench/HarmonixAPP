@@ -3,22 +3,11 @@ import { store } from '../../store/store'
 import { hasCompletedOnboarding } from '../../utils/aiTab'
 import { toast } from '../../utils/toast'
 import { isPrivacyAccepted, setPrivacyAccepted } from '../../utils/legalContent'
-import {
-  PROVINCE_NAMES,
-  cascadeColumns,
-  citiesForProvince,
-  normalizeCityName,
-} from '../../utils/city'
 
 Page({
   data: {
     login: '',
     password: '',
-    provinceIndex: 0,
-    cityIndex: 0,
-    cascadeRange: cascadeColumns(0) as string[][],
-    city: '',
-    cityLabel: '请选择省 / 市',
     showPwd: false,
     loading: false,
     error: '',
@@ -41,38 +30,6 @@ Page({
     this.setData({ password: e.detail.value })
   },
 
-  onCityColumnChange(e: { detail: { column: number; value: number } }) {
-    const { column, value } = e.detail
-    if (column === 0) {
-      const range = cascadeColumns(value)
-      this.setData({
-        provinceIndex: value,
-        cityIndex: 0,
-        cascadeRange: range,
-      })
-    } else {
-      this.setData({ cityIndex: value })
-    }
-  },
-
-  onCityPick(e: { detail: { value: number[] } }) {
-    const [pIdx, cIdx] = e.detail.value
-    const province = PROVINCE_NAMES[pIdx] || ''
-    const cities = citiesForProvince(province)
-    const city = normalizeCityName(cities[cIdx] || '')
-    this.setData({
-      provinceIndex: pIdx,
-      cityIndex: cIdx,
-      cascadeRange: cascadeColumns(pIdx),
-      city,
-      cityLabel: city ? `${province} · ${city}` : '请选择省 / 市',
-    })
-  },
-
-  _cityName() {
-    return normalizeCityName(this.data.city)
-  },
-
   onToggleAgree() {
     this.setData({ agreed: !this.data.agreed })
   },
@@ -93,18 +50,13 @@ Page({
     }
     const loginName = this.data.login.trim()
     const password = this.data.password
-    const city = this._cityName()
     if (!loginName || !password) {
       this.setData({ error: '请填写登录名和密码' })
       return
     }
-    if (!city) {
-      this.setData({ error: '请选择常住城市' })
-      return
-    }
     this.setData({ loading: true, error: '' })
     try {
-      const res = await login(loginName, password, city)
+      const res = await login(loginName, password)
       if (!res.session?.user || !res.token) {
         this.setData({ error: '登录失败：服务未返回会话令牌，请确认后端已部署最新 auth' })
         return

@@ -6,26 +6,19 @@ import { Eye, EyeOff, User, Lock, Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath, withBasePath } from "@/lib/base-path";
 import { getPostLoginRoute } from "@/lib/onboarding-status";
-import { normalizeCityName } from "@/lib/city";
-import { CityField } from "@/components/city-field";
 import { BrandMark } from "@/components/brand-mark";
-import { WelcomeOrbitFlow } from "@/components/welcome-orbit";
 import {
   useVisualViewportLock,
   visualViewportShellStyle,
 } from "@/hooks/use-visual-viewport-lock";
 import Link from "next/link";
 
-const HA2_LOGIN_WELCOME_KEY = "ha2_login_welcome_seen";
-
 export default function LoginPage() {
   const { isAuthenticated, refreshSession, user } = useAuth();
   const viewport = useVisualViewportLock();
 
-  const [gate, setGate] = useState<"loading" | "welcome" | "form">("loading");
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
-  const [city, setCity] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -37,38 +30,12 @@ export default function LoginPage() {
     }
   }, [isAuthenticated, user]);
 
-  useEffect(() => {
-    try {
-      setGate(
-        window.localStorage.getItem(HA2_LOGIN_WELCOME_KEY) === "1"
-          ? "form"
-          : "welcome",
-      );
-    } catch {
-      setGate("welcome");
-    }
-  }, []);
-
-  function openForm() {
-    try {
-      window.localStorage.setItem(HA2_LOGIN_WELCOME_KEY, "1");
-    } catch {
-      /* ignore */
-    }
-    setGate("form");
-  }
-
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
 
-    const cityName = normalizeCityName(city);
     if (!login.trim() || !password) {
       setError("请填写登录名和密码");
-      return;
-    }
-    if (!cityName) {
-      setError("请选择常住城市");
       return;
     }
 
@@ -81,7 +48,6 @@ export default function LoginPage() {
         body: JSON.stringify({
           login: login.trim(),
           password,
-          city: cityName,
         }),
       });
       const data = (await res.json()) as {
@@ -106,27 +72,6 @@ export default function LoginPage() {
       setLoading(false);
     }
   };
-
-  if (gate === "loading") {
-    return (
-      <div
-        className="flex min-h-screen items-center justify-center bg-[#080b16] text-sm text-[#a5adc2]"
-        style={visualViewportShellStyle(viewport)}
-      >
-        加载中…
-      </div>
-    );
-  }
-
-  if (gate === "welcome") {
-    // Full-bleed: welcome uses @container split; max-w-lg forced narrow-column
-    // styles even on wide monitors and clipped the hero.
-    return (
-      <main className="h-full min-h-0" style={visualViewportShellStyle(viewport)}>
-        <WelcomeOrbitFlow onComplete={openForm} onLogin={openForm} />
-      </main>
-    );
-  }
 
   return (
     <div
@@ -182,8 +127,6 @@ export default function LoginPage() {
               </button>
             </div>
           </div>
-
-          <CityField value={city} onChange={setCity} />
 
           {error && (
             <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-400">{error}</p>

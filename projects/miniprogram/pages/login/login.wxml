@@ -11,10 +11,6 @@
     <input class="input" placeholder="输入登录名或邮箱" value="{{login}}" bindinput="onLoginInput" />
     <text class="label">密码</text>
     <input class="input" password="{{!showPwd}}" placeholder="输入密码" value="{{password}}" bindinput="onPwdInput" />
-    <text class="label">常住城市</text>
-    <picker mode="multiSelector" range="{{cascadeRange}}" value="{{[provinceIndex, cityIndex]}}" bindcolumnchange="onCityColumnChange" bindchange="onCityPick">
-      <view class="input">{{cityLabel}}</view>
-    </picker>
 
     <view class="consent-row" bindtap="onToggleAgree">
       <view class="check {{agreed ? 'check--on' : ''}}">{{agreed ? '✓' : ''}}</view>

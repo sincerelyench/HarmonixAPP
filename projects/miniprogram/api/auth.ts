@@ -6,10 +6,10 @@ export interface AuthSessionResponse {
   token?: string
 }
 
-export function login(loginName: string, password: string, city: string) {
+export function login(loginName: string, password: string) {
   return apiRequest<AuthSessionResponse>('/auth/login', {
     method: 'POST',
-    data: { login: loginName, password, city },
+    data: { login: loginName, password },
   })
 }
 

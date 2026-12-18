@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
     const token = await createHa2Session(user);
     // `token` is for WeChat mini program / non-cookie clients; web still uses httpOnly cookie.
     const response = NextResponse.json({ session: { user }, token });
-    attachHa2SessionCookie(response, token);
+    attachHa2SessionCookie(response, token, request);
     return response;
   } catch (error) {
     console.error("[ha2-auth/login] POST error:", error);

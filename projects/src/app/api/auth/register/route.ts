@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
     const user = await createHa2User(email, password, city);
     const token = await createHa2Session(user);
     const response = NextResponse.json({ session: { user }, token });
-    attachHa2SessionCookie(response, token);
+    attachHa2SessionCookie(response, token, request);
     return response;
   } catch (error) {
     console.error("[ha2-auth/register] POST error:", error);

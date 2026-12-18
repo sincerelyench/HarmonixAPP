@@ -11,12 +11,12 @@ export async function POST(request: NextRequest) {
   try {
     await destroyHa2Session(request);
     const response = NextResponse.json({ success: true });
-    clearHa2SessionCookie(response);
+    clearHa2SessionCookie(response, request);
     return response;
   } catch (error) {
     console.error("[ha2-auth/logout] POST error:", error);
     const response = NextResponse.json({ success: true });
-    clearHa2SessionCookie(response);
+    clearHa2SessionCookie(response, request);
     return response;
   }
 }

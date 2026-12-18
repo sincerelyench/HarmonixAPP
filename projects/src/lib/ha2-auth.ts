@@ -390,27 +390,41 @@ export async function destroyHa2Session(request: NextRequest): Promise<void> {
   store.delete(innerToken);
 }
 
-function cookieSecure(): boolean {
-  // Production is served over HTTPS (yqchen.blog). Secure cookies are required for
-  // reliable browser persistence on HTTPS origins.
+function cookieSecure(request?: NextRequest): boolean {
+  // Follow the actual client scheme behind the reverse proxy so the session cookie
+  // still works on plain-HTTP deployments (browsers drop Secure cookies over HTTP).
+  const forwardedProto = request?.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  if (forwardedProto) return forwardedProto === "https";
+  if (request) return request.nextUrl.protocol === "https:";
   return (process.env.COZE_PROJECT_ENV || "").toUpperCase() === "PROD";
 }
 
-export function attachHa2SessionCookie(response: NextResponse, token: string): void {
+export function attachHa2SessionCookie(
+  response: NextResponse,
+  token: string,
+  request?: NextRequest,
+): void {
   response.cookies.set(HA2_SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: cookieSecure(),
+    secure: cookieSecure(request),
     path: "/",
     maxAge: HA2_SESSION_TTL_SECONDS,
   });
 }
 
-export function clearHa2SessionCookie(response: NextResponse): void {
+export function clearHa2SessionCookie(
+  response: NextResponse,
+  request?: NextRequest,
+): void {
   response.cookies.set(HA2_SESSION_COOKIE, "", {
     httpOnly: true,
     sameSite: "lax",
-    secure: cookieSecure(),
+    secure: cookieSecure(request),
     path: "/",
     maxAge: 0,
   });

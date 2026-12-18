@@ -12,6 +12,7 @@ from app.api.improvement import router as improvement_router
 from app.api.match import router as match_router
 from app.api.memory import router as memory_router
 from app.api.personal_agent import router as personal_agent_router
+from app.api.profile_fields import router as profile_fields_router
 from app.api.system import router as system_router
 from app.api.trait_refresh import router as trait_refresh_router
 from app.api.user import router as user_router
@@ -37,5 +38,6 @@ __all__ = [
     "ideal_girlfriend_router",
     "memory_router",
     "personal_agent_router",
+    "profile_fields_router",
     "voice_router",
 ]

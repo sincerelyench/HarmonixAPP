@@ -22,6 +22,7 @@ from app.api import (
     match_router,
     memory_router,
     personal_agent_router,
+    profile_fields_router,
     system_router,
     trait_refresh_router,
     user_router,
@@ -78,6 +79,7 @@ app.include_router(improvement_router, prefix=settings.api_prefix)
 app.include_router(ideal_girlfriend_router, prefix=settings.api_prefix)
 app.include_router(memory_router, prefix=settings.api_prefix)
 app.include_router(personal_agent_router, prefix=settings.api_prefix)
+app.include_router(profile_fields_router, prefix=settings.api_prefix)
 app.include_router(voice_router, prefix=settings.api_prefix)
 
 

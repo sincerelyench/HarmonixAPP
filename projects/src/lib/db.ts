@@ -185,6 +185,60 @@ export async function ensureHa2Schema(): Promise<void> {
 
         CREATE INDEX IF NOT EXISTS ha2_authenticity_files_user_idx
           ON ha2_authenticity_files(user_id, slot);
+
+        ALTER TABLE ha2_onboarding_sessions ADD COLUMN IF NOT EXISTS entry_key TEXT;
+        ALTER TABLE ha2_onboarding_sessions ADD COLUMN IF NOT EXISTS current_field_key TEXT;
+        ALTER TABLE ha2_onboarding_sessions ADD COLUMN IF NOT EXISTS last_turn_id TEXT;
+        ALTER TABLE ha2_onboarding_sessions ADD COLUMN IF NOT EXISTS safety_flags JSONB NOT NULL DEFAULT '[]'::jsonb;
+        ALTER TABLE ha2_onboarding_sessions ADD COLUMN IF NOT EXISTS coverage_snapshot JSONB;
+        ALTER TABLE ha2_onboarding_sessions ADD COLUMN IF NOT EXISTS prompt_version TEXT;
+
+        CREATE TABLE IF NOT EXISTS ha2_user_profile_fields (
+          id BIGSERIAL PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          field_key TEXT NOT NULL,
+          profile_layer TEXT NOT NULL,
+          value JSONB,
+          status TEXT NOT NULL DEFAULT 'unknown',
+          source_type TEXT NOT NULL DEFAULT 'D',
+          evidence_turn_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+          consent_scope JSONB NOT NULL DEFAULT '[]'::jsonb,
+          visibility TEXT NOT NULL DEFAULT 'match_summary',
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          UNIQUE (user_id, field_key)
+        );
+
+        CREATE INDEX IF NOT EXISTS ha2_user_profile_fields_user_status_idx
+          ON ha2_user_profile_fields(user_id, status);
+
+        CREATE TABLE IF NOT EXISTS ha2_user_profile_field_events (
+          id BIGSERIAL PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          field_key TEXT NOT NULL,
+          event_type TEXT NOT NULL,
+          old_value JSONB,
+          new_value JSONB,
+          old_status TEXT,
+          new_status TEXT,
+          source_type TEXT,
+          evidence_turn_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+          actor TEXT NOT NULL DEFAULT 'user',
+          session_id TEXT,
+          note TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE INDEX IF NOT EXISTS ha2_user_profile_field_events_user_field_idx
+          ON ha2_user_profile_field_events(user_id, field_key, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS ha2_user_profile_consents (
+          user_id TEXT PRIMARY KEY REFERENCES ha2_users(id) ON DELETE CASCADE,
+          allowed_scopes JSONB NOT NULL DEFAULT '["onboarding", "matching", "ai_coaching"]'::jsonb,
+          revoked_scopes JSONB NOT NULL DEFAULT '[]'::jsonb,
+          ai_processing_allowed BOOLEAN NOT NULL DEFAULT TRUE,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
       `);
     })();
   }

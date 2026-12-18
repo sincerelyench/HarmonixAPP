@@ -3,6 +3,7 @@ from app.models.conversation import AISession, AITurn
 from app.models.chat import Conversation
 from app.models.event import Event
 from app.models.match import HeartbeatMessage, Match
+from app.models.profile_field import UserProfileConsent, UserProfileField, UserProfileFieldEvent
 from app.models.user import (
     MatchPreferences,
     User,
@@ -36,4 +37,7 @@ __all__ = [
     "MatchBillingMembership",
     "MatchPhotoUnlock",
     "MatchSlotPurchase",
+    "UserProfileField",
+    "UserProfileFieldEvent",
+    "UserProfileConsent",
 ]

@@ -66,4 +66,5 @@
 - 预览验证：`/ha2-next/onboarding` 200；入口话题返回 6 个；真实 turn `applied=true`；`POST /api/onboarding/complete` 成功写入并可由 session 读回。
 - 首次对话精确开场：「比起你的条件，我们更想知道你是谁。不如从一个你愿意聊的话题开始。」
 - 四个入口话题 A 心动与审美（默认）/ B 过去与遗憾 / C 未来生活 / D 被理解的瞬间，及「我想聊别的」「暂时跳过」；每轮先回应用户再追问、只问一个核心问题；首次对话避免直接询问收入/房车/父母职业。
+- 首次引导可选择信息获取风格：「灵活聊聊」（自然对话 + 四入口）或「直接问答」（按 V1.1 字段清单逐项直接提问，跳过寒暄）。选择写入 `ha2_users.profile.onboarding_v11_style`。
 - 新增路由与文案测试 `projects/tests/immersive-onboarding.test.ts`（4 passed）。

@@ -59,6 +59,7 @@ interface CoverageMatrix {
 interface TurnResponse {
   assistant_message: string;
   next_action: string;
+  safety_flag?: boolean;
   coverage_counts: CoverageCounts;
   next_question: NextQuestion | null;
   applied: boolean;
@@ -71,13 +72,33 @@ interface ChatMessage {
   content: string;
 }
 
+type OnboardingStyle = "flexible" | "direct";
+
 interface SavedState {
   phase: "intro" | "chat";
+  style: OnboardingStyle;
   entryKey: string | null;
   messages: ChatMessage[];
   nextQuestion: NextQuestion | null;
   counts: CoverageCounts | null;
 }
+
+const ONBOARDING_STYLES: Array<{
+  id: OnboardingStyle;
+  label: string;
+  description: string;
+}> = [
+  {
+    id: "flexible",
+    label: "灵活聊聊",
+    description: "从你愿意聊的话题开始，像朋友一样自然展开",
+  },
+  {
+    id: "direct",
+    label: "直接问答",
+    description: "按档案清单一项一项直接提问，快速获取信息",
+  },
+];
 
 const INTRO_LINES = [
   ARCHIVE_OPENING_FRAME,
@@ -160,8 +181,11 @@ function readSavedState(userId: string): SavedState | null {
         m.content.trim().length > 0,
     );
     if (messages.length === 0) return null;
+    const style: OnboardingStyle =
+      parsed.style === "direct" ? "direct" : "flexible";
     return {
       phase: parsed.phase === "chat" ? "chat" : "intro",
+      style,
       entryKey: typeof parsed.entryKey === "string" ? parsed.entryKey : null,
       messages,
       nextQuestion: parsed.nextQuestion ?? null,
@@ -176,6 +200,8 @@ export function ImmersiveFirstLogin() {
   const { user, isLoading, refreshSession } = useAuth();
   const viewport = useVisualViewportLock();
   const [phase, setPhase] = useState<"boot" | "intro" | "chat">("boot");
+  const [style, setStyle] = useState<OnboardingStyle>("flexible");
+  const [startingDirect, setStartingDirect] = useState(false);
   const [entryKey, setEntryKey] = useState<string | null>(null);
   const topics = ONBOARD_TOPICS;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -209,6 +235,7 @@ export function ImmersiveFirstLogin() {
         const key = storageKeys(next.userId).state;
         const payload: SavedState = {
           phase: next.phase ?? (phase === "chat" ? "chat" : "intro"),
+          style: next.style ?? style,
           entryKey: next.entryKey ?? entryKey,
           messages: next.messages ?? messagesRef.current,
           nextQuestion:
@@ -220,7 +247,7 @@ export function ImmersiveFirstLogin() {
         /* ignore quota */
       }
     },
-    [counts, entryKey, phase],
+    [counts, entryKey, phase, style],
   );
 
   useEffect(() => {
@@ -255,6 +282,7 @@ export function ImmersiveFirstLogin() {
     const saved = readSavedState(user.id);
     if (saved) {
       setPhase("chat");
+      setStyle(saved.style);
       setEntryKey(saved.entryKey);
       setMessages(saved.messages);
       setNextQuestion(saved.nextQuestion);
@@ -301,11 +329,12 @@ export function ImmersiveFirstLogin() {
 
   useEffect(() => {
     if (!user || phase === "boot") return;
-    persist({ userId: user.id, phase, messages, entryKey, nextQuestion, counts });
-  }, [user, phase, messages, entryKey, nextQuestion, counts, persist]);
+    persist({ userId: user.id, phase, style, messages, entryKey, nextQuestion, counts });
+  }, [user, phase, style, messages, entryKey, nextQuestion, counts, persist]);
 
   const startChat = (topic: OnboardTopic | null) => {
     setError("");
+    setStyle("flexible");
     setPhase("chat");
     if (topic) {
       setEntryKey(topic.entry_key);
@@ -328,6 +357,46 @@ export function ImmersiveFirstLogin() {
         },
       ]);
       setNextQuestion(null);
+    }
+  };
+
+  const startDirectChat = async () => {
+    if (startingDirect) return;
+    setError("");
+    setStyle("direct");
+    setEntryKey(null);
+    setStartingDirect(true);
+    let firstQuestion: NextQuestion | null = null;
+    try {
+      const res = await fetch(
+        apiPath(`/api/profile-fields?session_id=${encodeURIComponent(sessionIdRef.current)}`),
+        { credentials: "include", cache: "no-store" },
+      );
+      if (res.ok) {
+        const matrix = (await res.json()) as CoverageMatrix;
+        if (matrix.counts) setCounts(matrix.counts);
+        firstQuestion = matrix.next_question ?? null;
+      }
+    } catch {
+      // 网络失败时回退到启动时获取的问题，不阻塞进入直接问答。
+    } finally {
+      setStartingDirect(false);
+    }
+    if (!firstQuestion && nextQuestionRef.current?.entry_key == null) {
+      firstQuestion = nextQuestionRef.current;
+    }
+    setPhase("chat");
+    if (firstQuestion) {
+      setNextQuestion(firstQuestion);
+      setMessages([{ role: "assistant", content: firstQuestion.question }]);
+    } else {
+      setNextQuestion(null);
+      setMessages([
+        {
+          role: "assistant",
+          content: "我们直接开始吧。你想先补充哪一项信息？",
+        },
+      ]);
     }
   };
 
@@ -369,15 +438,30 @@ export function ImmersiveFirstLogin() {
         setError(data.error || "这一轮没有接上，请再试一次。");
         setMessages((prev) => [
           ...prev,
-          { role: "assistant", content: "刚才没有接好。你愿意再说一次吗？我在听。" },
+          {
+            role: "assistant",
+            content:
+              style === "direct"
+                ? "刚才没有接好，我们再来一次。"
+                : "刚才没有接好。你愿意再说一次吗？我在听。",
+          },
         ]);
         return;
       }
+      const directReply =
+        style === "direct"
+          ? data.safety_flag
+            ? data.assistant_message
+            : data.next_question?.question ||
+              data.assistant_message ||
+              "还有想补充或修改的吗？"
+          : null;
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          content: data.assistant_message || "我在听，继续说就好。",
+          content:
+            directReply ?? (data.assistant_message || "我在听，继续说就好。"),
         },
       ]);
       if (data.next_question) setNextQuestion(data.next_question);
@@ -407,7 +491,7 @@ export function ImmersiveFirstLogin() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ entry_key: entryKey, mode }),
+        body: JSON.stringify({ entry_key: entryKey, mode, style }),
       });
     } catch {
       // 引导完成状态有本地兜底，不阻塞进入主页
@@ -461,7 +545,11 @@ export function ImmersiveFirstLogin() {
             </span>
             <div className="min-w-0">
               <h1 className="truncate text-sm font-medium text-[#F2EDE5]">婚恋档案</h1>
-              <p className="truncate text-[11px] text-[#9C95A8]">你的自我发现同伴</p>
+              <p className="truncate text-[11px] text-[#9C95A8]">
+                {phase === "chat" && style === "direct"
+                  ? "直接问答"
+                  : "你的自我发现同伴"}
+              </p>
             </div>
           </div>
           <button
@@ -501,10 +589,44 @@ export function ImmersiveFirstLogin() {
 
             <div className="mt-7 shrink-0">
               <p className="mb-3 text-center text-xs text-[#9C95A8]">
-                从你愿意聊的地方开始
+                选择你喜欢的了解方式
               </p>
-              <div className="flex flex-wrap justify-center gap-2">
-                {topics.map((topic) => (
+              <div className="grid grid-cols-2 gap-2">
+                {ONBOARDING_STYLES.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setStyle(option.id)}
+                    aria-pressed={style === option.id}
+                    className={cn(
+                      "rounded-2xl border px-3 py-2.5 text-left transition",
+                      style === option.id
+                        ? "border-[#F5C9A8]/55 bg-[#F5C9A8]/10"
+                        : "border-white/10 bg-white/[0.03] hover:border-white/25",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "block text-xs font-medium",
+                        style === option.id ? "text-[#F5C9A8]" : "text-[#F2EDE5]",
+                      )}
+                    >
+                      {option.label}
+                    </span>
+                    <span className="mt-1 block text-[10px] leading-4 text-[#9C95A8]">
+                      {option.description}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {style === "flexible" ? (
+                <>
+                  <p className="mb-3 mt-5 text-center text-xs text-[#9C95A8]">
+                    从你愿意聊的地方开始
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {topics.map((topic) => (
                   <button
                     key={topic.id}
                     type="button"
@@ -524,22 +646,46 @@ export function ImmersiveFirstLogin() {
                     )}
                   </button>
                 ))}
-                <button
-                  type="button"
-                  onClick={() => startChat(null)}
-                  className="rounded-full border border-dashed border-white/15 px-3.5 py-2 text-xs text-[#C9C2D6] transition hover:border-white/30 hover:text-[#F2EDE5]"
-                >
-                  {ARCHIVE_FIRST_OTHER_SEND}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void finish("skipped")}
-                  disabled={finishing}
-                  className="rounded-full border border-white/10 px-3.5 py-2 text-xs text-[#9C95A8] transition hover:border-white/20 hover:text-[#F2EDE5] disabled:opacity-50"
-                >
-                  {ARCHIVE_FIRST_SKIP_SEND}
-                </button>
-              </div>
+                    <button
+                      type="button"
+                      onClick={() => startChat(null)}
+                      className="rounded-full border border-dashed border-white/15 px-3.5 py-2 text-xs text-[#C9C2D6] transition hover:border-white/30 hover:text-[#F2EDE5]"
+                    >
+                      {ARCHIVE_FIRST_OTHER_SEND}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void finish("skipped")}
+                      disabled={finishing}
+                      className="rounded-full border border-white/10 px-3.5 py-2 text-xs text-[#9C95A8] transition hover:border-white/20 hover:text-[#F2EDE5] disabled:opacity-50"
+                    >
+                      {ARCHIVE_FIRST_SKIP_SEND}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="mt-5 rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-4 text-center">
+                  <p className="text-[11px] leading-5 text-[#9C95A8]">
+                    直接问答会从基础信息开始逐项询问，也可以随时跳过不想回答的问题。
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void startDirectChat()}
+                    disabled={startingDirect || finishing}
+                    className="mt-3 w-full rounded-xl bg-gradient-to-r from-[#F5C9A8] to-[#9B7FE8] px-4 py-2.5 text-xs font-medium text-[#0E0B1A] transition disabled:opacity-50"
+                  >
+                    {startingDirect ? "正在准备…" : "开始直接问答"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void finish("skipped")}
+                    disabled={finishing}
+                    className="mt-2 text-[11px] text-[#9C95A8] transition hover:text-[#F2EDE5] disabled:opacity-50"
+                  >
+                    {ARCHIVE_FIRST_SKIP_SEND}
+                  </button>
+                </div>
+              )}
               <p className="mt-4 text-center text-[11px] leading-5 text-[#7E778F]">
                 任何问题都可以跳过。你的内容默认只用于建档与自我理解，是否用于匹配由你决定。
               </p>
@@ -646,7 +792,11 @@ export function ImmersiveFirstLogin() {
                     }
                   }}
                   rows={1}
-                  placeholder="说说你的经历、想法，或者一个具体场景…"
+                  placeholder={
+                    style === "direct"
+                      ? "直接输入你的回答…"
+                      : "说说你的经历、想法，或者一个具体场景…"
+                  }
                   className="max-h-28 min-h-[40px] min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-[13px] leading-5 text-[#F2EDE5] outline-none placeholder:text-[#6F6880]"
                 />
                 <button

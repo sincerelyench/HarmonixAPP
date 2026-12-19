@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
     }
     const user = await ensureHa2UserPersisted(currentUser);
     const body = (await request.json().catch(() => null)) as
-      | { entry_key?: unknown; mode?: unknown }
+      | { entry_key?: unknown; mode?: unknown; style?: unknown }
       | null;
     const entryKey =
       typeof body?.entry_key === "string" && body.entry_key.trim()
@@ -22,6 +22,12 @@ export async function POST(request: NextRequest) {
         : null;
     const mode =
       body?.mode === "skipped" ? "skipped" : body?.mode === "chat" ? "chat" : null;
+    const style =
+      body?.style === "direct"
+        ? "direct"
+        : body?.style === "flexible"
+          ? "flexible"
+          : null;
 
     const pool = getDbPool();
     const result = await pool.query(
@@ -38,11 +44,15 @@ export async function POST(request: NextRequest) {
            || CASE
                 WHEN $4::text IS NULL THEN '{}'::jsonb
                 ELSE jsonb_build_object('onboarding_v11_mode', $4::text)
+              END
+           || CASE
+                WHEN $5::text IS NULL THEN '{}'::jsonb
+                ELSE jsonb_build_object('onboarding_v11_style', $5::text)
               END,
            updated_at = NOW()
        WHERE id = $1
        RETURNING id, email, nickname, age, gender, profile`,
-      [user.id, new Date().toISOString(), entryKey, mode],
+      [user.id, new Date().toISOString(), entryKey, mode, style],
     );
     const row = result.rows[0];
     if (!row) {

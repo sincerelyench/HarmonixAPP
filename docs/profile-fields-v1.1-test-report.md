@@ -57,3 +57,11 @@
 - 页面能力：入口话题选择、A/B/C/D/F 预设脚本、单轮多字段示例、对话与结构化输出查看、字段覆盖矩阵（确认/纠正/跳过/删除）、授权开关与撤回 matching、删除全部、`matchable` 预览、最近字段事件
 - 已确认预览页面返回 200，API 矩阵返回 `version=v1.1, total_fields=102, required_fields=100, optional_fields=2, topics=6`
 - 预览测试账号数据已清理为空白档案，授权恢复默认（全部 scope 开启、AI 处理开启）
+
+
+## 5. 首次登录沉浸式引导（追加）
+
+- 新增 `/onboarding`：登录/注册后、主界面之前全屏沉浸式「婚恋档案」机器人对话，包含产品介绍、自我发现引导、信心建立文案、入口话题芯片与 V1.1 字段级对话。
+- 完成或跳过写入 `ha2_users.profile.onboarding_v11_completed_at`（additive JSONB，无需迁移），本地按用户兜底；完成后进入 `/ai`，未完成访问 `/ai` 会回到 `/onboarding`。
+- 预览验证：`/ha2-next/onboarding` 200；入口话题返回 6 个；真实 turn `applied=true`；`POST /api/onboarding/complete` 成功写入并可由 session 读回。
+- 新增路由测试 `projects/tests/immersive-onboarding.test.ts`（3 passed）。

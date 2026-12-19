@@ -11,7 +11,10 @@ import { useAuth } from "@/lib/auth-context";
 import { apiPath, withBasePath } from "@/lib/base-path";
 import { createReplySpeaker, stopAllPlayback } from "@/lib/browser-tts";
 import { speakerForUserGender } from "@/lib/tts-speaker";
-import { hasCompletedOnboarding } from "@/lib/onboarding-status";
+import {
+  hasCompletedImmersiveOnboarding,
+  hasCompletedOnboarding,
+} from "@/lib/onboarding-status";
 import {
   completeArchiveOnboard,
   emptyArchiveOnboardState,
@@ -143,6 +146,16 @@ export default function AITabPage() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
   const viewport = useVisualViewportLock();
+
+  // First login must pass through the immersive 婚恋档案 chat before main UI.
+  useEffect(() => {
+    if (authLoading || !user) return;
+    if (typeof window === "undefined") return;
+    if (!hasCompletedImmersiveOnboarding(user)) {
+      window.location.replace(withBasePath("/onboarding"));
+    }
+  }, [authLoading, user]);
+
   const archiveComplete = isArchiveCompleteFromProfile(user?.profile ?? null);
   const portraitSuggestion = deriveSuggestionsFromLocalProfile(
     (user?.profile as Record<string, unknown> | null | undefined) ?? null,

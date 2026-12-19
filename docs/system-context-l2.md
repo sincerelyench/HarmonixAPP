@@ -617,3 +617,10 @@ Migration note:
   3. wait `ConnectionStarted` (50) before StartSession
   4. StartSession uses backend `start_engine_payload` when present, then wait `SessionStarted` (150)
   5.「重新连接」tears down socket + clears `sessionID` before open/bootstrap again
+
+
+## First-login immersive onboarding (ha2 web, 2026-12-19)
+
+- After login/register, incomplete users land on `/onboarding` (not `/ai`): full-screen immersive 婚恋档案 chat with breathing Aura, product/self-discovery/confidence intro copy, entry-topic chips (`/api/profile-fields/entry-topics`) and V1.1 field-level turn API (`/api/profile-fields/turn`).
+- Skip is always available ("先逛逛" / "先到这里，进入合拍"). Completion/skip calls `POST /api/onboarding/complete`, writing additive JSONB keys to `ha2_users.profile` (`onboarding_v11_completed_at`, optional `onboarding_v11_entry_key`, `onboarding_v11_mode`); per-user localStorage key `ha2_onboarding_v11_done_v1:<userId>` is only a fallback.
+- `/ai` redirects incomplete users back to `/onboarding`; completed users go to main AI tab. `?redo=1` allows re-experiencing without deleting profile fields.

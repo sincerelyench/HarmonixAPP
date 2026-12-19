@@ -14,14 +14,22 @@ import {
   visualViewportShellStyle,
 } from "@/hooks/use-visual-viewport-lock";
 import { cn } from "@/lib/utils";
+import {
+  ARCHIVE_FIRST_ENTRIES,
+  ARCHIVE_FIRST_OTHER_SEND,
+  ARCHIVE_FIRST_SKIP_SEND,
+  ARCHIVE_OPENING_FRAME,
+  type ArchiveFirstEntryId,
+} from "@/lib/ai-tab";
 
-interface EntryTopic {
+interface OnboardTopic {
+  id: ArchiveFirstEntryId;
   entry_key: string;
   label: string;
   opening_question: string;
-  followup_strategy?: string;
+  followup_strategy: string;
   target_fields: string[];
-  never_open_with: string[];
+  is_default: boolean;
 }
 
 interface NextQuestion {
@@ -72,35 +80,52 @@ interface SavedState {
 }
 
 const INTRO_LINES = [
-  "你好，我是你的婚恋档案助手。欢迎来到合拍——这里不是让你填条件，而是先真正认识你。",
-  "我们会一起聊你的故事、你在关系里的样子、你在意什么。越聊，你越会看清自己，也越容易遇见合适的人。",
+  ARCHIVE_OPENING_FRAME,
   "没有标准答案，也不用一次说完。敏感问题随时可以跳过；你的内容默认只用于建档，是否用于匹配由你决定。",
 ];
 
-const FALLBACK_TOPICS: EntryTopic[] = [
-  {
-    entry_key: "movie_role",
-    label: "电影角色",
-    opening_question:
-      "如果用一个电影角色形容你在关系里的样子，你会想到谁？他/她在某个具体场景里做了什么，让你觉得像自己？",
-    target_fields: ["self_description"],
-    never_open_with: [],
+const TOPIC_ENTRY_CONFIG: Record<
+  ArchiveFirstEntryId,
+  { entryKey: string; targetFields: string[]; followupStrategy: string }
+> = {
+  crush: {
+    entryKey: "movie_role",
+    targetFields: ["self_description"],
+    followupStrategy:
+      "围绕吸引你的外形、做事方式或对待别人的方式追问：有没有具体场景？你希望这种特质如何体现在日常生活里？",
   },
-  {
-    entry_key: "relationship",
-    label: "关系经历",
-    opening_question: "说到亲密关系，你现在最想聊聊哪段感受或期待？",
-    target_fields: ["preferred_dynamics"],
-    never_open_with: [],
+  past: {
+    entryKey: "relationship",
+    targetFields: ["preferred_dynamics"],
+    followupStrategy:
+      "追问你希望当时自己或对方有何不同、类似情况再发生会如何处理；若用户没有恋爱经历，可改问曾经心动或错过的经历，也可跳过。",
   },
-  {
-    entry_key: "life",
-    label: "生活日常",
-    opening_question: "最近一个普通周末，你是怎么过的？",
-    target_fields: ["weekend_routine"],
-    never_open_with: [],
+  future: {
+    entryKey: "life",
+    targetFields: ["weekend_routine"],
+    followupStrategy:
+      "追问你更喜欢两个人一起安排活动还是各自做喜欢的事、理想周末不同时希望如何协调。",
   },
-];
+  understood: {
+    entryKey: "relationship",
+    targetFields: ["preferred_dynamics"],
+    followupStrategy:
+      "追问那件事为什么重要、你通常会主动告诉别人自己需要什么吗。",
+  },
+};
+
+const ONBOARD_TOPICS: OnboardTopic[] = ARCHIVE_FIRST_ENTRIES.map((entry) => {
+  const config = TOPIC_ENTRY_CONFIG[entry.id];
+  return {
+    id: entry.id,
+    entry_key: config.entryKey,
+    label: entry.label,
+    opening_question: entry.ask,
+    followup_strategy: config.followupStrategy,
+    target_fields: config.targetFields,
+    is_default: entry.id === "crush",
+  };
+});
 
 function makeId(prefix: string): string {
   try {
@@ -152,7 +177,7 @@ export function ImmersiveFirstLogin() {
   const viewport = useVisualViewportLock();
   const [phase, setPhase] = useState<"boot" | "intro" | "chat">("boot");
   const [entryKey, setEntryKey] = useState<string | null>(null);
-  const [topics, setTopics] = useState<EntryTopic[]>(FALLBACK_TOPICS);
+  const topics = ONBOARD_TOPICS;
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [nextQuestion, setNextQuestion] = useState<NextQuestion | null>(null);
   const [counts, setCounts] = useState<CoverageCounts | null>(null);
@@ -242,23 +267,14 @@ export function ImmersiveFirstLogin() {
     let cancelled = false;
     void (async () => {
       try {
-        const [topicsRes, matrixRes] = await Promise.all([
-          fetch(apiPath("/api/profile-fields/entry-topics"), {
+        const matrixRes = await fetch(
+          apiPath(`/api/profile-fields?session_id=${encodeURIComponent(sid)}`),
+          {
             credentials: "include",
             cache: "no-store",
-          }),
-          fetch(apiPath(`/api/profile-fields?session_id=${encodeURIComponent(sid)}`), {
-            credentials: "include",
-            cache: "no-store",
-          }),
-        ]);
+          },
+        );
         if (cancelled) return;
-        if (topicsRes.ok) {
-          const data = (await topicsRes.json()) as { entry_topics?: EntryTopic[] };
-          if (Array.isArray(data.entry_topics) && data.entry_topics.length > 0) {
-            setTopics(data.entry_topics);
-          }
-        }
         if (matrixRes.ok) {
           const matrix = (await matrixRes.json()) as CoverageMatrix;
           if (cancelled) return;
@@ -288,7 +304,7 @@ export function ImmersiveFirstLogin() {
     persist({ userId: user.id, phase, messages, entryKey, nextQuestion, counts });
   }, [user, phase, messages, entryKey, nextQuestion, counts, persist]);
 
-  const startChat = (topic: EntryTopic | null) => {
+  const startChat = (topic: OnboardTopic | null) => {
     setError("");
     setPhase("chat");
     if (topic) {
@@ -298,6 +314,7 @@ export function ImmersiveFirstLogin() {
         field_key: topic.target_fields[0] ?? null,
         question: topic.opening_question,
         entry_key: topic.entry_key,
+        entry_followup_strategy: topic.followup_strategy,
         is_confirmation: false,
         alternatives: [],
         complete: false,
@@ -489,12 +506,22 @@ export function ImmersiveFirstLogin() {
               <div className="flex flex-wrap justify-center gap-2">
                 {topics.map((topic) => (
                   <button
-                    key={topic.entry_key}
+                    key={topic.id}
                     type="button"
                     onClick={() => startChat(topic)}
-                    className="rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs text-[#F2EDE5] transition hover:border-[#F5C9A8]/45 hover:bg-[#F5C9A8]/10"
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs transition",
+                      topic.is_default
+                        ? "border-[#F5C9A8]/45 bg-[#F5C9A8]/10 text-[#F5C9A8] hover:border-[#F5C9A8]/70"
+                        : "border-white/10 bg-white/[0.04] text-[#F2EDE5] hover:border-[#F5C9A8]/45 hover:bg-[#F5C9A8]/10",
+                    )}
                   >
                     {topic.label}
+                    {topic.is_default && (
+                      <span className="rounded-full bg-[#F5C9A8]/20 px-1.5 py-0.5 text-[10px] text-[#F5C9A8]">
+                        推荐
+                      </span>
+                    )}
                   </button>
                 ))}
                 <button
@@ -502,7 +529,15 @@ export function ImmersiveFirstLogin() {
                   onClick={() => startChat(null)}
                   className="rounded-full border border-dashed border-white/15 px-3.5 py-2 text-xs text-[#C9C2D6] transition hover:border-white/30 hover:text-[#F2EDE5]"
                 >
-                  我想聊别的
+                  {ARCHIVE_FIRST_OTHER_SEND}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void finish("skipped")}
+                  disabled={finishing}
+                  className="rounded-full border border-white/10 px-3.5 py-2 text-xs text-[#9C95A8] transition hover:border-white/20 hover:text-[#F2EDE5] disabled:opacity-50"
+                >
+                  {ARCHIVE_FIRST_SKIP_SEND}
                 </button>
               </div>
               <p className="mt-4 text-center text-[11px] leading-5 text-[#7E778F]">
@@ -588,7 +623,7 @@ export function ImmersiveFirstLogin() {
                   onClick={skipCurrent}
                   className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] text-[#9C95A8] transition hover:border-white/20 hover:text-[#F2EDE5]"
                 >
-                  这个问题先跳过
+                  {ARCHIVE_FIRST_SKIP_SEND}
                 </button>
               </div>
             )}

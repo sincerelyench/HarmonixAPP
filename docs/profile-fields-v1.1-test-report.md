@@ -64,4 +64,6 @@
 - 新增 `/onboarding`：登录/注册后、主界面之前全屏沉浸式「婚恋档案」机器人对话，包含产品介绍、自我发现引导、信心建立文案、入口话题芯片与 V1.1 字段级对话。
 - 完成或跳过写入 `ha2_users.profile.onboarding_v11_completed_at`（additive JSONB，无需迁移），本地按用户兜底；完成后进入 `/ai`，未完成访问 `/ai` 会回到 `/onboarding`。
 - 预览验证：`/ha2-next/onboarding` 200；入口话题返回 6 个；真实 turn `applied=true`；`POST /api/onboarding/complete` 成功写入并可由 session 读回。
-- 新增路由测试 `projects/tests/immersive-onboarding.test.ts`（3 passed）。
+- 首次对话精确开场：「比起你的条件，我们更想知道你是谁。不如从一个你愿意聊的话题开始。」
+- 四个入口话题 A 心动与审美（默认）/ B 过去与遗憾 / C 未来生活 / D 被理解的瞬间，及「我想聊别的」「暂时跳过」；每轮先回应用户再追问、只问一个核心问题；首次对话避免直接询问收入/房车/父母职业。
+- 新增路由与文案测试 `projects/tests/immersive-onboarding.test.ts`（4 passed）。

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Lock, Send, Sparkles, X } from "lucide-react";
-import { AIAura } from "@/components/aura";
+import { BrandMark } from "@/components/brand-mark";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath, withBasePath } from "@/lib/base-path";
 import {
@@ -91,18 +91,13 @@ const ONBOARDING_STYLES: Array<{
   {
     id: "flexible",
     label: "柔和",
-    description: "从你愿意聊的话题开始，像朋友一样自然展开",
+    description: "自然聊聊",
   },
   {
     id: "direct",
     label: "高效",
-    description: "按档案清单一项一项直接提问，快速获取信息",
+    description: "逐项问答",
   },
-];
-
-const INTRO_LINES = [
-  ARCHIVE_OPENING_FRAME,
-  "没有标准答案，也不用一次说完。敏感问题随时可以跳过；你的内容默认只用于建档，是否用于匹配由你决定。",
 ];
 
 const TOPIC_ENTRY_CONFIG: Record<
@@ -511,16 +506,16 @@ export function ImmersiveFirstLogin() {
 
   if (phase === "boot" || isLoading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#0E0B1A]">
-        <div className="h-10 w-10 animate-pulse rounded-full bg-gradient-to-br from-[#F5C9A8]/60 to-[#9B7FE8]/40" />
-        <p className="text-sm text-[#9C95A8]">正在准备认识你…</p>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#080b16]">
+        <div className="h-10 w-10 animate-pulse rounded-full bg-[#B5A8F7]/50" />
+        <p className="text-sm text-[#a5adc2]">正在准备…</p>
       </div>
     );
   }
 
   return (
     <div
-      className="flex flex-col overflow-hidden bg-gradient-to-b from-[#0E0B1A] via-[#15102A] to-[#1A1430]"
+      className="flex flex-col overflow-hidden bg-[#080b16]"
       style={{
         ...visualViewportShellStyle(viewport),
         ["--ha2-safe-top" as string]: `${viewport.safeTop}px`,
@@ -530,9 +525,7 @@ export function ImmersiveFirstLogin() {
     >
       <div className="relative mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col overflow-hidden">
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute -top-24 left-1/2 h-72 w-72 -translate-x-1/2 rounded-full bg-[#9B7FE8]/20 blur-3xl" />
-          <div className="absolute bottom-[-10%] right-[-25%] h-72 w-72 rounded-full bg-[#F5C9A8]/10 blur-3xl" />
-          <div className="absolute left-[-20%] top-1/3 h-56 w-56 rounded-full bg-[#7DD3C0]/5 blur-3xl" />
+          <div className="absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-[#B5A8F7]/10 blur-3xl" />
         </div>
 
         <header
@@ -540,12 +533,12 @@ export function ImmersiveFirstLogin() {
           style={{ paddingTop: "calc(0.9rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))" }}
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] text-[#0E0B1A]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#B5A8F7]/15 text-[#B5A8F7]">
               <Sparkles className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <h1 className="truncate text-sm font-medium text-[#F2EDE5]">婚恋档案</h1>
-              <p className="truncate text-[11px] text-[#9C95A8]">
+              <h1 className="truncate text-sm font-medium text-[#F5F7FF]">婚恋档案</h1>
+              <p className="truncate text-[11px] text-[#a5adc2]">
                 {phase === "chat" && style === "direct"
                   ? "高效"
                   : "你的自我发现同伴"}
@@ -556,7 +549,7 @@ export function ImmersiveFirstLogin() {
             type="button"
             onClick={() => void finish("skipped")}
             disabled={finishing}
-            className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] text-[#C9C2D6] transition hover:border-white/20 hover:text-[#F2EDE5] disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] text-[#a5adc2] transition hover:border-white/20 hover:text-[#F5F7FF] disabled:opacity-50"
           >
             <X className="h-3 w-3" />
             先逛逛
@@ -565,30 +558,18 @@ export function ImmersiveFirstLogin() {
 
         {phase === "intro" ? (
           <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-8 pt-1 hp-no-scrollbar hp-scroll-touch">
-            <div className="flex flex-1 flex-col items-center text-center">
-              <AIAura size={132} state="idle" className="!mb-3 mt-1" />
-              <h2 className="hp-rise-in font-serif text-[26px] leading-tight text-[#F5F7FF]">
-                先认识你，再遇见对的人
+            <div className="flex flex-1 flex-col items-center justify-center text-center">
+              <BrandMark className="mb-8" />
+              <h2 className="hp-rise-in font-serif text-2xl font-medium tracking-wide text-[#F5F7FF]">
+                先认识你
               </h2>
-              <p className="mt-2 text-xs tracking-[0.22em] text-[#F5C9A8]/80">
-                合拍 AI · 婚恋档案
+              <p className="hp-rise-in mt-3 max-w-[18rem] text-sm leading-6 text-[#a5adc2]">
+                {ARCHIVE_OPENING_FRAME}
               </p>
-
-              <div className="mt-6 w-full space-y-3 text-left">
-                {INTRO_LINES.map((line, idx) => (
-                  <div
-                    key={idx}
-                    className="hp-rise-in rounded-2xl rounded-tl-md border border-white/5 bg-white/[0.045] px-4 py-3 text-[13px] leading-6 text-[#EAE4F0] shadow-[0_12px_30px_rgba(0,0,0,0.16)]"
-                    style={{ animationDelay: `${idx * 260}ms` }}
-                  >
-                    {line}
-                  </div>
-                ))}
-              </div>
             </div>
 
             <div className="mt-7 shrink-0">
-              <p className="mb-3 text-center text-xs text-[#9C95A8]">
+              <p className="mb-2 text-center text-xs text-[#a5adc2]">
                 选择 AI 的交流方式
               </p>
               <div className="grid grid-cols-2 gap-2">
@@ -599,21 +580,21 @@ export function ImmersiveFirstLogin() {
                     onClick={() => setStyle(option.id)}
                     aria-pressed={style === option.id}
                     className={cn(
-                      "rounded-2xl border px-3 py-2.5 text-left transition",
+                      "rounded-xl border px-3 py-2.5 text-center transition",
                       style === option.id
-                        ? "border-[#F5C9A8]/55 bg-[#F5C9A8]/10"
-                        : "border-white/10 bg-white/[0.03] hover:border-white/25",
+                        ? "border-[#B5A8F7]/60 bg-[#B5A8F7]/10"
+                        : "border-white/10 bg-white/5 hover:border-white/20",
                     )}
                   >
                     <span
                       className={cn(
                         "block text-xs font-medium",
-                        style === option.id ? "text-[#F5C9A8]" : "text-[#F2EDE5]",
+                        style === option.id ? "text-[#B5A8F7]" : "text-[#F5F7FF]",
                       )}
                     >
                       {option.label}
                     </span>
-                    <span className="mt-1 block text-[10px] leading-4 text-[#9C95A8]">
+                    <span className="mt-1 block text-[10px] leading-4 text-[#a5adc2]">
                       {option.description}
                     </span>
                   </button>
@@ -622,34 +603,34 @@ export function ImmersiveFirstLogin() {
 
               {style === "flexible" ? (
                 <>
-                  <p className="mb-3 mt-5 text-center text-xs text-[#9C95A8]">
-                    从你愿意聊的地方开始
+                  <p className="mb-2 mt-4 text-center text-xs text-[#a5adc2]">
+                    选个话题开始
                   </p>
                   <div className="flex flex-wrap justify-center gap-2">
                     {topics.map((topic) => (
-                  <button
-                    key={topic.id}
-                    type="button"
-                    onClick={() => startChat(topic)}
-                    className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs transition",
-                      topic.is_default
-                        ? "border-[#F5C9A8]/45 bg-[#F5C9A8]/10 text-[#F5C9A8] hover:border-[#F5C9A8]/70"
-                        : "border-white/10 bg-white/[0.04] text-[#F2EDE5] hover:border-[#F5C9A8]/45 hover:bg-[#F5C9A8]/10",
-                    )}
-                  >
-                    {topic.label}
-                    {topic.is_default && (
-                      <span className="rounded-full bg-[#F5C9A8]/20 px-1.5 py-0.5 text-[10px] text-[#F5C9A8]">
-                        推荐
-                      </span>
-                    )}
-                  </button>
-                ))}
+                      <button
+                        key={topic.id}
+                        type="button"
+                        onClick={() => startChat(topic)}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs transition",
+                          topic.is_default
+                            ? "border-[#B5A8F7]/60 bg-[#B5A8F7]/10 text-[#B5A8F7] hover:border-[#B5A8F7]/80"
+                            : "border-white/10 bg-white/5 text-[#F5F7FF] hover:border-[#B5A8F7]/40 hover:bg-[#B5A8F7]/10",
+                        )}
+                      >
+                        {topic.label}
+                        {topic.is_default && (
+                          <span className="rounded-full bg-[#B5A8F7]/20 px-1.5 py-0.5 text-[10px] text-[#B5A8F7]">
+                            推荐
+                          </span>
+                        )}
+                      </button>
+                    ))}
                     <button
                       type="button"
                       onClick={() => startChat(null)}
-                      className="rounded-full border border-dashed border-white/15 px-3.5 py-2 text-xs text-[#C9C2D6] transition hover:border-white/30 hover:text-[#F2EDE5]"
+                      className="rounded-full border border-dashed border-white/15 px-3.5 py-2 text-xs text-[#a5adc2] transition hover:border-white/30 hover:text-[#F5F7FF]"
                     >
                       {ARCHIVE_FIRST_OTHER_SEND}
                     </button>
@@ -657,22 +638,19 @@ export function ImmersiveFirstLogin() {
                       type="button"
                       onClick={() => void finish("skipped")}
                       disabled={finishing}
-                      className="rounded-full border border-white/10 px-3.5 py-2 text-xs text-[#9C95A8] transition hover:border-white/20 hover:text-[#F2EDE5] disabled:opacity-50"
+                      className="rounded-full border border-white/10 px-3.5 py-2 text-xs text-[#a5adc2] transition hover:border-white/20 hover:text-[#F5F7FF] disabled:opacity-50"
                     >
                       {ARCHIVE_FIRST_SKIP_SEND}
                     </button>
                   </div>
                 </>
               ) : (
-                <div className="mt-5 rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-4 text-center">
-                  <p className="text-[11px] leading-5 text-[#9C95A8]">
-                    会从基础信息开始逐项询问，也可以随时跳过不想回答的问题。
-                  </p>
+                <div className="mt-4 text-center">
                   <button
                     type="button"
                     onClick={() => void startDirectChat()}
                     disabled={startingDirect || finishing}
-                    className="mt-3 w-full rounded-xl bg-gradient-to-r from-[#F5C9A8] to-[#9B7FE8] px-4 py-2.5 text-xs font-medium text-[#0E0B1A] transition disabled:opacity-50"
+                    className="w-full rounded-full bg-[#B5A8F7] py-3 text-sm font-medium text-[#080b16] transition hover:shadow-[0_4px_20px_rgba(181,168,247,0.35)] disabled:opacity-50"
                   >
                     {startingDirect ? "正在准备…" : "开始高效"}
                   </button>
@@ -680,14 +658,14 @@ export function ImmersiveFirstLogin() {
                     type="button"
                     onClick={() => void finish("skipped")}
                     disabled={finishing}
-                    className="mt-2 text-[11px] text-[#9C95A8] transition hover:text-[#F2EDE5] disabled:opacity-50"
+                    className="mt-2 text-[11px] text-[#a5adc2] transition hover:text-[#F5F7FF] disabled:opacity-50"
                   >
                     {ARCHIVE_FIRST_SKIP_SEND}
                   </button>
                 </div>
               )}
-              <p className="mt-4 text-center text-[11px] leading-5 text-[#7E778F]">
-                任何问题都可以跳过。你的内容默认只用于建档与自我理解，是否用于匹配由你决定。
+              <p className="mt-4 text-center text-[11px] text-[#a5adc2]/70">
+                可随时跳过 · 仅你可见
               </p>
             </div>
           </div>
@@ -697,11 +675,11 @@ export function ImmersiveFirstLogin() {
               <div className="mx-5 mb-2 flex shrink-0 items-center gap-3">
                 <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#F5C9A8] to-[#9B7FE8] transition-all duration-700"
+                    className="h-full rounded-full bg-[#B5A8F7] transition-all duration-700"
                     style={{ width: `${progress}%` }}
                   />
                 </div>
-                <span className="shrink-0 text-[10px] text-[#9C95A8]">
+                <span className="shrink-0 text-[10px] text-[#a5adc2]">
                   已记录 {learnedCount} 个片段
                 </span>
               </div>
@@ -720,7 +698,7 @@ export function ImmersiveFirstLogin() {
                   )}
                 >
                   {message.role === "assistant" && (
-                    <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#F5C9A8]/90 to-[#9B7FE8]/80 text-[#0E0B1A]">
+                    <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#B5A8F7]/15 text-[#B5A8F7] ring-1 ring-[#B5A8F7]/25">
                       <Sparkles className="h-3.5 w-3.5" />
                     </span>
                   )}
@@ -728,8 +706,8 @@ export function ImmersiveFirstLogin() {
                     className={cn(
                       "hp-rise-in max-w-[82%] whitespace-pre-wrap text-[13px] leading-6",
                       message.role === "user"
-                        ? "rounded-2xl rounded-br-md bg-gradient-to-br from-[#F5C9A8] to-[#E7B18B] px-4 py-2.5 text-[#201524] shadow-[0_8px_24px_rgba(245,201,168,0.18)]"
-                        : "rounded-2xl rounded-tl-md border border-white/5 bg-white/[0.055] px-4 py-3 text-[#EAE4F0]",
+                        ? "rounded-2xl rounded-br-md bg-[#B5A8F7] px-4 py-2.5 text-[#080b16]"
+                        : "rounded-2xl rounded-tl-md border border-white/10 bg-white/5 px-4 py-3 text-[#F5F7FF]",
                     )}
                   >
                     {message.content}
@@ -739,14 +717,14 @@ export function ImmersiveFirstLogin() {
 
               {sending && (
                 <div className="flex justify-start gap-2.5">
-                  <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#F5C9A8]/90 to-[#9B7FE8]/80 text-[#0E0B1A]">
+                  <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#B5A8F7]/15 text-[#B5A8F7] ring-1 ring-[#B5A8F7]/25">
                     <Sparkles className="h-3.5 w-3.5" />
                   </span>
-                  <div className="flex items-center gap-1.5 rounded-2xl rounded-tl-md border border-white/5 bg-white/[0.055] px-4 py-3">
+                  <div className="flex items-center gap-1.5 rounded-2xl rounded-tl-md border border-white/10 bg-white/5 px-4 py-3">
                     {[0, 1, 2].map((i) => (
                       <span
                         key={i}
-                        className="h-1.5 w-1.5 rounded-full bg-[#F5C9A8]/80"
+                        className="h-1.5 w-1.5 rounded-full bg-[#B5A8F7]/80"
                         style={{
                           animation: "hp-breathe 1.2s ease-in-out infinite",
                           animationDelay: `${i * 0.18}s`,
@@ -759,7 +737,7 @@ export function ImmersiveFirstLogin() {
             </div>
 
             {error && (
-              <p className="mx-5 mb-1 shrink-0 text-[11px] text-amber-300">{error}</p>
+              <p className="mx-5 mb-1 shrink-0 text-[11px] text-[#f0a8a8]">{error}</p>
             )}
 
             {nextQuestion?.field_key && !sending && messages.length > 0 && (
@@ -767,7 +745,7 @@ export function ImmersiveFirstLogin() {
                 <button
                   type="button"
                   onClick={skipCurrent}
-                  className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] text-[#9C95A8] transition hover:border-white/20 hover:text-[#F2EDE5]"
+                  className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] text-[#a5adc2] transition hover:border-white/20 hover:text-[#F5F7FF]"
                 >
                   {ARCHIVE_FIRST_SKIP_SEND}
                 </button>
@@ -781,7 +759,7 @@ export function ImmersiveFirstLogin() {
                   "calc(0.75rem + max(0px, var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)) - var(--ha2-keyboard-inset, 0px)))",
               }}
             >
-              <div className="flex items-end gap-2 rounded-2xl border border-white/10 bg-white/[0.055] p-2 backdrop-blur-xl">
+              <div className="flex items-end gap-2 rounded-2xl border border-white/10 bg-white/5 p-2">
                 <textarea
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
@@ -797,14 +775,14 @@ export function ImmersiveFirstLogin() {
                       ? "直接输入你的回答…"
                       : "说说你的经历、想法，或者一个具体场景…"
                   }
-                  className="max-h-28 min-h-[40px] min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-[13px] leading-5 text-[#F2EDE5] outline-none placeholder:text-[#6F6880]"
+                  className="max-h-28 min-h-[40px] min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-[13px] leading-5 text-[#F5F7FF] outline-none placeholder:text-[#a5adc2]/50"
                 />
                 <button
                   type="button"
                   onClick={() => void sendMessage()}
                   disabled={sending || !input.trim()}
                   aria-label="发送"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] text-[#0E0B1A] transition disabled:opacity-35"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#B5A8F7] text-[#080b16] transition disabled:opacity-35"
                 >
                   <Send className="h-4 w-4" />
                 </button>
@@ -814,11 +792,11 @@ export function ImmersiveFirstLogin() {
                   type="button"
                   onClick={() => void finish("chat")}
                   disabled={finishing}
-                  className="text-[11px] text-[#F5C9A8]/80 transition hover:text-[#F5C9A8] disabled:opacity-50"
+                  className="text-[11px] text-[#B5A8F7] transition hover:opacity-80 disabled:opacity-50"
                 >
                   先到这里，进入合拍 →
                 </button>
-                <span className="inline-flex items-center gap-1 text-[10px] text-[#6F6880]">
+                <span className="inline-flex items-center gap-1 text-[10px] text-[#a5adc2]/70">
                   <Lock className="h-2.5 w-2.5" />
                   仅你可见
                 </span>

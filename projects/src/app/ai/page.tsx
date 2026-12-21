@@ -1295,7 +1295,7 @@ export default function AITabPage() {
         <div className="mx-5 mb-2 max-h-[28vh] shrink-0 overflow-y-auto rounded-2xl bg-white/5 px-4 py-3">
           <p className="text-sm font-medium text-[#F2EDE5]">{PLAN_PAGE_TITLE}</p>
           <p className="mt-1 text-[11px] text-[#9C95A8]">
-            先看这份计划为什么围绕这句话、怎么练、练完有什么变化。内容跟着你说的话，或对方告诉你的拒绝理由走。也可以让助手换成相近的帮助。不会改匹配状态。
+            围绕你的情况给出练习计划，不改匹配状态。
           </p>
           <div className="mt-3 rounded-xl bg-white/5 px-3 py-2">
             <div className="flex items-center justify-between gap-2">

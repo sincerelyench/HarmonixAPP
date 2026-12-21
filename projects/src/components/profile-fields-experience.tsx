@@ -163,6 +163,7 @@ export function ProfileFieldsExperience() {
   const [error, setError] = useState("");
   const [lastTurn, setLastTurn] = useState<TurnResponse | null>(null);
   const [showAllFields, setShowAllFields] = useState(false);
+  const [tab, setTab] = useState<"chat" | "fields" | "privacy">("chat");
   const [busyAction, setBusyAction] = useState("");
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -496,7 +497,7 @@ export function ProfileFieldsExperience() {
               画像覆盖 V1.1 体验
             </h1>
             <p className="text-xs text-[#9C95A8]">
-              入口话题 · 字段级覆盖矩阵 · 证据与授权 · 匹配可用字段
+              入口话题 · 字段覆盖 · 授权
             </p>
           </div>
         </div>
@@ -509,6 +510,32 @@ export function ProfileFieldsExperience() {
           </div>
         )}
 
+        <div className="mb-5 grid grid-cols-3 gap-2 rounded-2xl bg-white/[0.04] p-1">
+          {(
+            [
+              ["chat", "对话"],
+              ["fields", "字段覆盖"],
+              ["privacy", "授权与事件"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              className={cn(
+                "rounded-xl py-2 text-xs font-medium transition",
+                tab === key
+                  ? "bg-[#7DD3C0] text-[#0E0B1A]"
+                  : "text-[#9C95A8]",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "chat" && (
+        <div className="space-y-5">
         <section className="mb-5">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="text-sm font-medium text-[#9C95A8]">入口话题</h2>
@@ -553,11 +580,11 @@ export function ProfileFieldsExperience() {
           )}
         </section>
 
-        <section className="mb-5 rounded-2xl border border-white/5 bg-white/[0.02] p-3">
-          <h2 className="mb-2 text-xs font-medium text-[#9C95A8]">
+        <details className="rounded-2xl border border-white/5 bg-white/[0.02] px-3 py-2">
+          <summary className="cursor-pointer text-xs font-medium text-[#9C95A8]">
             验收体验脚本（一键发送）
-          </h2>
-          <div className="flex flex-wrap gap-2">
+          </summary>
+          <div className="mt-2 flex flex-wrap gap-2">
             <button
               className="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-[#C9C2D6] hover:border-white/25"
               onClick={() =>
@@ -639,9 +666,8 @@ export function ProfileFieldsExperience() {
               单轮多字段
             </button>
           </div>
-        </section>
+        </details>
 
-        <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">
           <section className="flex min-h-[420px] flex-col rounded-2xl border border-white/5 bg-white/[0.02]">
             <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">
               <h2 className="text-sm font-medium text-[#F2EDE5]">建档对话</h2>
@@ -746,7 +772,10 @@ export function ProfileFieldsExperience() {
               )}
             </div>
           </section>
+        </div>
+        )}
 
+        {tab === "fields" && (
           <section className="space-y-5">
             {matrix && (
               <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-4">
@@ -863,7 +892,11 @@ export function ProfileFieldsExperience() {
                 </div>
               </div>
             )}
+          </section>
+        )}
 
+        {tab === "privacy" && (
+          <section className="space-y-5">
             <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-4">
               <h2 className="mb-3 text-sm font-medium text-[#F2EDE5]">
                 隐私与授权
@@ -962,7 +995,7 @@ export function ProfileFieldsExperience() {
               )}
             </div>
           </section>
-        </div>
+        )}
       </main>
     </div>
   );

@@ -32,9 +32,7 @@ export function MatchEmptyGuide({
           from_data: false,
         },
       ];
-  const sourceNote =
-    insight?.source_note ||
-    "暂无足够偏好/对方条件数据，人数与原因均为诚实占位。";
+  const sourceNote = insight?.source_note || "暂无足够数据，人数与原因暂为占位。";
   const shallow = insight?.understanding_shallow;
 
   return (
@@ -49,20 +47,20 @@ export function MatchEmptyGuide({
 
       {shallow ? (
         <p className="mt-3 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100/90">
-          当前对你的了解可能还不够透。多写日记、完善档案后，双向判断会更稳。
+          了解还不够透，多聊聊会让判断更准。
         </p>
       ) : null}
 
-      <div className="mt-5">
-        <p className="text-xs font-medium uppercase tracking-wide text-[--text-muted]">
+      <details className="mt-4">
+        <summary className="cursor-pointer text-xs font-medium text-[--text-muted]">
           {copy.whyEmptyTitle}
-        </p>
-        <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-sm text-[--text-main]/90">
+        </summary>
+        <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-[--text-main]/90">
           {copy.whyEmpty.map((line) => (
             <li key={line}>{line}</li>
           ))}
         </ol>
-      </div>
+      </details>
 
       <div className="mt-5 rounded-xl border border-white/8 bg-white/[0.03] p-4">
         <div className="flex items-baseline justify-between gap-2">
@@ -83,8 +81,7 @@ export function MatchEmptyGuide({
 
       <div className="mt-4">
         <p className="text-sm font-medium text-[--text-main]">{copy.gapTitle}</p>
-        <p className="mt-1 text-xs text-[--text-muted]">{copy.gapPayHint}</p>
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-2 space-y-2">
           {gaps.map((g) => (
             <li
               key={`${g.dimension}-${g.summary}`}
@@ -117,27 +114,6 @@ export function MatchEmptyGuide({
         ) : null}
       </div>
 
-      <div className="mt-5">
-        <p className="text-xs font-medium uppercase tracking-wide text-[--text-muted]">
-          {copy.whatNextTitle}
-        </p>
-        <ul className="mt-2 space-y-2">
-          {copy.whatNext.map((step) => (
-            <li key={step.title} className="text-sm text-[--text-main]/90">
-              <span className="font-medium">{step.title}</span>
-              {step.paid ? (
-                <span className="ml-1.5 rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] text-[--accent-warm]">
-                  付费
-                </span>
-              ) : null}
-              <span className="mt-0.5 block text-xs text-[--text-muted]">
-                {step.body}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-
       {onOpenPrefs ? (
         <button
           type="button"
@@ -150,9 +126,9 @@ export function MatchEmptyGuide({
         <p className="mt-4 text-xs text-[--text-muted]">{copy.relaxHint}</p>
       )}
 
-      <p className="mt-4 text-[10px] leading-relaxed text-[--text-muted]/80">
+      <p className="mt-3 text-[10px] leading-relaxed text-[--text-muted]/80">
         {sourceNote}
-        {insight?.source === "placeholder" ? " · 数据来源：占位" : " · 数据来源：偏好+候选"}
+        {insight?.source === "placeholder" ? " · 占位" : " · 偏好+候选"}
       </p>
     </div>
   );

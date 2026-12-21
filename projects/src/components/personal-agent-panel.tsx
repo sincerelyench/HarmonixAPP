@@ -182,9 +182,6 @@ export function FocusStrip({
           </button>
         ) : null}
       </div>
-      <p className="mb-2 text-[11px] leading-relaxed text-[var(--muted-foreground)]">
-        写下你想推进的事；需要专属助手时用「+」从意图创建。
-      </p>
       {active.length > 0 ? (
         <ul className="mb-2 space-y-1.5">
           {active.slice(0, 3).map((g) => (

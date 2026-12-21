@@ -298,10 +298,10 @@ export default function CrushChatPage() {
         </div>
         <p className="mt-1 text-xs leading-relaxed text-[#9C95A8]">
           {lastPartner
-            ? `状态：心动中 · 最近：${lastPartner.content.slice(0, 48)}${lastPartner.content.length > 48 ? "…" : ""}`
-            : "状态：心动中 · 还没有消息，可以从开场白开始"}
+            ? `最近：${lastPartner.content.slice(0, 48)}${lastPartner.content.length > 48 ? "…" : ""}`
+            : "还没有消息"}
         </p>
-        <p className="mt-2 text-[10px] font-semibold text-[#6B6578]">下一步（建议草稿，非匹配状态）</p>
+        <p className="mt-2 text-[10px] font-semibold text-[#6B6578]">下一步</p>
         <div className="mt-1.5 flex flex-wrap gap-2">
           {nextSteps.map((id) => {
             const tool = AI_TOOLS.find((t) => t.id === id)!;
@@ -323,7 +323,7 @@ export default function CrushChatPage() {
       {showAITools && (
         <div className="shrink-0 border-b border-white/5 bg-[#0E0B1A]/90 px-4 py-3">
           <p className="mb-2 text-xs text-[#9C95A8]">
-            助手工具箱 · 只写入草稿，不会替你发送
+            只写入草稿，不会自动发送
           </p>
           <div className="flex flex-wrap gap-2">
             {AI_TOOLS.map((tool) => (
@@ -348,7 +348,7 @@ export default function CrushChatPage() {
         {loading && <p className="py-8 text-center text-sm text-[#9C95A8]">加载消息中…</p>}
         {!loading && messages.length === 0 && (
           <p className="py-8 text-center text-sm text-[#9C95A8]">
-            还没有消息。用上方工具箱写一句开场白草稿吧。
+            还没有消息。
           </p>
         )}
         {messages.map((msg) => (

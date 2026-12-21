@@ -20,7 +20,7 @@ export function CityField({
   value,
   onChange,
   label = "常住城市",
-  hint = "同城会排在合拍列表前面。这里只记录城市，不由对话打分。",
+  hint = "同城优先",
   showLabel = true,
   selectClassName,
 }: {

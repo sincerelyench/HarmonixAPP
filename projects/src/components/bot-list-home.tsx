@@ -172,16 +172,28 @@ export function BotListHome({
     if (isHomeAiBot(tip.botId)) onSelectAi(tip.botId);
   }
 
-  const visibilityOpts = {
-    archiveComplete,
-    planVisible,
-    idealReady,
-    heartbeatActive,
-    addedIds: prefs.addedIds,
-    removedIds: prefs.removedIds,
-    customBots: prefs.customBots,
-    revealTier,
-  };
+  const visibilityOpts = useMemo(
+    () => ({
+      archiveComplete,
+      planVisible,
+      idealReady,
+      heartbeatActive,
+      addedIds: prefs.addedIds,
+      removedIds: prefs.removedIds,
+      customBots: prefs.customBots,
+      revealTier,
+    }),
+    [
+      archiveComplete,
+      planVisible,
+      idealReady,
+      heartbeatActive,
+      prefs.addedIds,
+      prefs.removedIds,
+      prefs.customBots,
+      revealTier,
+    ],
+  );
 
   const bots = useMemo(() => {
     const list = visibleHomeBots(visibilityOpts);
@@ -194,16 +206,10 @@ export function BotListHome({
       return title.includes(q) || sub.includes(q) || req.includes(q);
     });
   }, [
-    archiveComplete,
-    planVisible,
-    idealReady,
-    heartbeatActive,
-    prefs.addedIds,
-    prefs.removedIds,
-    prefs.customBots,
-    revealTier,
+    visibilityOpts,
     query,
     user?.gender,
+    prefs.customBots,
   ]);
 
   const restorable = restorableHomeBots(visibilityOpts);
@@ -454,7 +460,6 @@ export function BotListHome({
           ) : (
             <div>
               <p className="truncate text-base font-medium text-[#F2EDE5]">合拍AI</p>
-              <p className="truncate text-[11px] text-[#9C95A8]">点选一位助手开始</p>
             </div>
           )}
         </div>
@@ -570,14 +575,14 @@ export function BotListHome({
               </button>
             </div>
             <p className="mb-3 text-[12px] leading-relaxed text-[#9C95A8]">
-              用一句话描述你需要的帮助，或从下方恢复目录助手。默认首页：婚恋档案、合拍、日常生活记录；心动有状态时才出现。
+              描述你需要的帮助，或从下方添加目录助手。
             </p>
             <textarea
               value={requirement}
               onChange={(e) => setRequirement(e.target.value)}
               rows={4}
               maxLength={500}
-              placeholder="例如：帮我练习怎么委婉拒绝不合适的约会邀请…"
+              placeholder="例如：帮我练习委婉拒绝约会邀请"
               className="w-full resize-none rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm text-[#F2EDE5] outline-none placeholder:text-[#6B6578] focus:border-[#F5C9A8]/40"
               disabled={creating}
               aria-label="助手需求描述"

@@ -83,12 +83,9 @@ export default function LoginPage() {
           <BrandMark />
         </div>
 
-        <h1 className="mb-2 text-center font-serif text-2xl font-medium tracking-wide text-[#F5F7FF]">
+        <h1 className="mb-8 text-center font-serif text-2xl font-medium tracking-wide text-[#F5F7FF]">
           欢迎回来
         </h1>
-        <p className="mb-10 text-center text-sm text-[#a5adc2]">
-          你的 personal 社交 agent，按需求帮你找到合适的人
-        </p>
 
         <form onSubmit={handleLogin} className="space-y-5">
           <div>

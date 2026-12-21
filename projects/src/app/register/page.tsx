@@ -102,12 +102,9 @@ export default function RegisterPage() {
           <BrandMark />
         </div>
 
-        <h1 className="mb-2 text-center font-serif text-2xl font-medium tracking-wide text-[#F5F7FF]">
+        <h1 className="mb-8 text-center font-serif text-2xl font-medium tracking-wide text-[#F5F7FF]">
           创建账号
         </h1>
-        <p className="mb-10 text-center text-sm text-[#a5adc2]">
-          开始你的自我探索之旅
-        </p>
 
         <form onSubmit={handleRegister} className="space-y-5">
           <div>

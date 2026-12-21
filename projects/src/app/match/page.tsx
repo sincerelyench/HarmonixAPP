@@ -531,12 +531,9 @@ export default function MatchPage() {
       <header className="px-6 pt-12 pb-3">
         <BackToHome className="mb-3" />
         <h1 className="font-serif text-2xl text-[--text-main]">合拍</h1>
-        <p className="mt-1 text-sm text-[--text-muted]">
-          结构化画像 + 确定性匹配，不是随机刷卡。
-        </p>
         {matchAttention === "yellow" ? (
           <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#E8C15D]/35 bg-[#E8C15D]/10 px-3 py-2 text-sm text-[--text-main]">
-            <span>已查看主动提醒；处理「收到的心动」或点知道了可清黄点。</span>
+            <span>查看「收到的心动」后黄点消失。</span>
             <button
               type="button"
               className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-xs"
@@ -662,7 +659,7 @@ export default function MatchPage() {
             {expressedCount === 0 ? (
               <Empty
                 title="还没有表达过兴趣"
-                message="点击候选里的确认感兴趣后，会在这里追踪对方是否查看和回应。"
+                message="确认感兴趣后，会在这里显示对方是否回应。"
               />
             ) : (
               <>
@@ -758,7 +755,7 @@ export default function MatchPage() {
           <div className="w-full max-w-md rounded-t-3xl border-t border-white/10 bg-[--bg-deep] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             <h2 className="font-serif text-xl text-[--text-main]">婉拒 {declineTarget.name}</h2>
             <p className="mt-2 text-xs text-[--text-muted]">
-              可以留一句原因。对方会看到这句话。只有理由里有可以练习的相处方式时，对方的提升计划才会出现。距离、年龄或单纯不合适不会出现。
+              留一句原因，对方会看到。
             </p>
             <textarea
               value={declineReason}
@@ -807,7 +804,7 @@ export default function MatchPage() {
               </button>
             </div>
             <p className="mb-4 text-xs text-[--text-muted]">
-              你的反馈将帮助系统更好理解你的偏好（不改变匹配评分）
+              帮助助手理解你的偏好，不影响评分。
             </p>
             <div className="mb-4 space-y-2">
               {feedbackTags.map((tag) => {
@@ -869,7 +866,7 @@ export default function MatchPage() {
               </button>
             </div>
             <p className="mb-4 text-xs leading-relaxed text-[--text-muted]">
-              用于召回和排序候选。评分仍由确定性规则计算，系统不参与排序决策。
+              用于筛选候选。
             </p>
             {prefsLoading ? (
               <p className="py-8 text-center text-sm text-[--text-muted]">正在加载偏好...</p>
@@ -964,8 +961,7 @@ export default function MatchPage() {
               </button>
             </div>
             <p className="mb-4 text-xs leading-relaxed text-[--text-muted]">
-              A 三年保障包含退款承诺；C 永久会员无退款；B 按次 ¥{price.toFixed(0)}。全部为
-              {billing?.paymentLabel || "演示支付"}，非真实微信支付。
+              全部为{billing?.paymentLabel || "演示支付"}，非真实扣款。
             </p>
             {billing?.hasActiveCoverage ? (
               <p className="mb-3 text-sm text-[--accent-warm]">

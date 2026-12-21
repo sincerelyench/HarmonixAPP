@@ -90,7 +90,7 @@ const ONBOARDING_STYLES: Array<{
 }> = [
   {
     id: "flexible",
-    label: "柔和模式",
+    label: "柔和",
     description: "从你愿意聊的话题开始，像朋友一样自然展开",
   },
   {
@@ -589,7 +589,7 @@ export function ImmersiveFirstLogin() {
 
             <div className="mt-7 shrink-0">
               <p className="mb-3 text-center text-xs text-[#9C95A8]">
-                选择你喜欢的了解方式
+                选择 AI 的交流方式
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {ONBOARDING_STYLES.map((option) => (
@@ -666,7 +666,7 @@ export function ImmersiveFirstLogin() {
               ) : (
                 <div className="mt-5 rounded-2xl border border-white/8 bg-white/[0.03] px-4 py-4 text-center">
                   <p className="text-[11px] leading-5 text-[#9C95A8]">
-                    高效模式会从基础信息开始逐项询问，也可以随时跳过不想回答的问题。
+                    会从基础信息开始逐项询问，也可以随时跳过不想回答的问题。
                   </p>
                   <button
                     type="button"
@@ -674,7 +674,7 @@ export function ImmersiveFirstLogin() {
                     disabled={startingDirect || finishing}
                     className="mt-3 w-full rounded-xl bg-gradient-to-r from-[#F5C9A8] to-[#9B7FE8] px-4 py-2.5 text-xs font-medium text-[#0E0B1A] transition disabled:opacity-50"
                   >
-                    {startingDirect ? "正在准备…" : "开始高效模式"}
+                    {startingDirect ? "正在准备…" : "开始高效"}
                   </button>
                   <button
                     type="button"

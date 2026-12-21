@@ -23,7 +23,7 @@ Purpose: ultra-compact context for agents before coding.
     - 建档对话（ha2 / spa 婚恋档案）：定位 **self discovery / 自我发现**（不是婚恋咨询）。基本信息先（表单或对话里温和补齐）。之后硬顺序：首次对话「从愿意聊的地方开始」（推荐语感「比起你的条件，我们更想知道你是谁…」；展示 3–4 个可选话题 +「我想聊别的」「暂时跳过」；默认推荐入口 A 心动与审美「电影/小说/剧集人物或真人会爱上？」，也可选 B 过去与遗憾 / C 未来生活 / D 被理解的瞬间；每轮只问一个核心问题，先回应再追问；首次对话避免直接问收入/房车/父母职业）→ 合拍式场景提问（故事与瞬间，不向用户展示「传统 vs 合拍」对照）→ 其余细节。先接住对方刚说的那一句，再只问下一个还没听到的具体细节。六个切面各问一句不算问完。每次只问一个。语气是 personal 社交 agent / 自我发现同伴，禁止婚恋咨询师 framing。LLM 只提炼特质和解释，不打匹配分、不改状态。进度约 25%/50%/75% 时在进度条下（及首页）提示：婚恋优先级 → 婚恋故事；75% 提示添加理想对象（画像）
   - 日常生活记录 (`companion` id；列表名「日常生活记录」): diary-first companion chat（合拍 AI；not 婚恋咨询师）；首页默认可见且固定不可删
     - Archive incomplete (`needs_archive_collection`): companion + listening collect archive facets（找人/关系期待、相处、矛盾、生活方式、家庭/协作、自我认识；兴趣/搭子/共事/恋爱均可）；no purposeless chitchat
-    - Archive complete（ha2 web + spa）: **记录一天** — riji 结构化问题先（昨日优先级/时间分配/成就感/感恩/心情/放低优先级/明天三事/困难）→ 再自由聊；spa 走 `/companion/chat` + `agent_brief`
+    - Archive complete（ha2 web + spa）: **随手记 / 聊聊今天** — 松弛日常记录：一个输入框 + 开心的事 / 不开心的事 / 随便记记；不按固定栏目问，先接住情绪再轻回应，每次最多 1 个追问；spa 走 `/companion/chat` + `agent_brief`
   - 提升计划 (chip; page title 吸引力和关系提升计划): **hidden until a gate**, then discover → **plan preview** → confirm → **tasks + progress** → coaching
     - **出现**：默认没有这个 chip。出现条件是确定性抽取，不是匹配打分。（1）用户在建档、陪伴或理想对象聊天里说到自己的缺点或想提升的点（只看用户原话；「我性格慢热 / 工作忙」、希望对象怎样、否定句如「没有缺点」不算）。（2）别人拒绝时告诉用户的理由里，有可以练习的相处方式（不太会沟通、总是打断等）。距离、年龄、时机、外貌、没感觉、性格不符、单纯「不合适」不出现。混合理由只留下能练习的那一句。出现后保持；新的合格原话可以更新焦点。
     - **内容**：计划导读、任务和教练都围着那句原话（ha2 `plan_offer.focus`；Harmonix `POST /improvement/draft` 的 `user_focus`）。按用户这次带来的需求提供练习、解释或同类帮助，不要写死一套无关文案。档案短板任务只在没有这句原话时作兜底。LLM 只抽取、解释、建议，不打分、不排序、不改 `pending → mutual → heartbeat → closed`。

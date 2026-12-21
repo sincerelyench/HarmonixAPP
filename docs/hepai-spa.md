@@ -44,7 +44,7 @@
 
 - `/spa/` — 首次进入显示双屏轨道欢迎（Meet fewer / Two lives；`localStorage spa_welcome_orbit_seen`）；欢迎后若尚未完成档案 onboard，进入 `/spa/bot/archive?onboard=1`；之后 bot 列表 + Focus strip + 红/黄点（首页不展示 PA 营销文案）  
 - `/spa/bot/archive` — **婚恋档案**（permanent primary）：注册/欢迎后首落点；可随时「先去主页」；理解几轮后自动解锁后续 bot  
-- `/spa/bot/diary` — 日常生活记录（riji 结构化问题 → 自由聊；经 `/companion/chat`；首页默认可见且固定不可删）  
+- `/spa/bot/diary` — 日常生活记录（松弛随手记：开心的事 / 不开心的事 / 随便记记，一个输入框，之后也可继续聊；经 `/companion/chat`；首页默认可见且固定不可删）  
 - `/spa/profile` — 档案 + Personal Agent 控件面板（无硬约束/工程总结介绍块）  
 - `/spa/match` — 推荐人（档案 onboard 完成后默认与档案同页可见，可带红点）  
 - **合拍空状态**：双向门槛短介绍 +「符合你要求的人：有 N 个」（名单付费）+「你不符合对方」维度汇总（详情付费）；接 `GET /match/empty-insight`；无数据时诚实占位并标明。人设 social personal agent，非婚恋咨询师。  

@@ -122,8 +122,8 @@ export default function BotChatPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
-  /** diary: structured riji questions first, then free chat */
-  const [diaryPhase, setDiaryPhase] = useState<"structured" | "free">("structured");
+  /** diary: 随手记今天，之后也可以继续聊 */
+  const [diaryPhase, setDiaryPhase] = useState<"record" | "free">("record");
   const [archiveOnboardGate, setArchiveOnboardGate] = useState(false);
   const [archiveProgress, setArchiveProgress] = useState(0);
   const [archiveDetailLabel, setArchiveDetailLabel] = useState("0/24");
@@ -203,7 +203,7 @@ export default function BotChatPage() {
       router.replace(`/bot/${id}`);
     }
 
-    setDiaryPhase("structured");
+    setDiaryPhase("record");
     const opening = botOpening(id, p);
     if (id === "archive") {
       const due = consumeDueArchiveSyncMessages({ forceAll: true });
@@ -458,9 +458,9 @@ export default function BotChatPage() {
             <h1 className="truncate font-medium">{botTitle(id, prefs)}</h1>
             <p className="truncate text-xs text-[var(--muted-foreground)]">
               {isDiary
-                ? diaryPhase === "structured"
-                  ? "记录一天 · 结构化问题"
-                  : "记录一天 · 自由聊"
+                ? diaryPhase === "record"
+                  ? "随手记今天 · 开心或不开心的都可以"
+                  : "记好了 · 也可以继续聊聊"
                 : isArchive
                   ? "合拍 AI · 婚恋档案（找人场景之一）"
                   : isIdealPortrait
@@ -595,7 +595,7 @@ export default function BotChatPage() {
           ) : null}
         </div>
 
-        {isDiary && diaryPhase === "structured" ? (
+        {isDiary && diaryPhase === "record" ? (
           <DiaryComposer
             disabled={busy}
             onSubmit={(entry) => {
@@ -621,22 +621,22 @@ export default function BotChatPage() {
             {isDiary ? (
               <div className="mb-2 flex items-center justify-between">
                 <p className="text-xs text-[var(--muted-foreground)]">
-                  结构化已完成 · 可以自由聊
+                  记好了 · 也可以继续聊聊
                 </p>
                 <button
                   type="button"
                   className="text-xs text-[var(--accent)]"
                   disabled={busy}
-                  onClick={() => setDiaryPhase("structured")}
+                  onClick={() => setDiaryPhase("record")}
                 >
-                  再写一篇
+                  再记一笔
                 </button>
               </div>
             ) : null}
             <div className="flex w-full min-w-0 max-w-full items-end gap-2">
               <textarea
                 className="h-12 max-h-28 min-w-0 flex-1 resize-none rounded-xl border border-[var(--border)] bg-black/30 px-3 py-2.5 text-sm outline-none focus:border-[var(--ring)]"
-                placeholder={isDiary ? "继续聊聊今天…" : isIdealPortrait ? "描述偏好，或问我怎么对比…" : "说点什么…"}
+                placeholder={isDiary ? "想说什么都可以…" : isIdealPortrait ? "描述偏好，或问我怎么对比…" : "说点什么…"}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onFocus={() => {

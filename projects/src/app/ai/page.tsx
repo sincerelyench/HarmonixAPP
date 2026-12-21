@@ -6,7 +6,6 @@ import { BotListHome, type BotListPreview } from "@/components/bot-list-home";
 import { DiaryComposer } from "@/components/diary-composer";
 import { ImmersiveVoice } from "@/components/immersive-voice";
 import { fetchHasMutualContact } from "@/components/bottom-nav";
-import { formatDiaryFieldsAsMessage } from "@/lib/diary-format";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath, withBasePath } from "@/lib/base-path";
 import { createReplySpeaker, stopAllPlayback } from "@/lib/browser-tts";
@@ -161,7 +160,7 @@ export default function AITabPage() {
     (user?.profile as Record<string, unknown> | null | undefined) ?? null,
   );
   const [aiMode, setAiMode] = useState<string>("companion");
-  /** companion: riji structured questions first, then free chat */
+  /** companion: 随手记今天，开心或不开心的都可以聊 */
   const [diaryPhase, setDiaryPhase] = useState<"structured" | "free">("structured");
   const [didDefault, setDidDefault] = useState(false);
   const [historyReady, setHistoryReady] = useState(false);
@@ -1481,23 +1480,23 @@ export default function AITabPage() {
             {aiMode === "companion" && diaryPhase === "structured" ? (
               <DiaryComposer
                 disabled={loading}
-                onSubmit={({ fields }) => {
+                onSubmit={({ text }) => {
                   setDiaryPhase("free");
-                  void sendMessage(formatDiaryFieldsAsMessage(fields), "companion");
+                  void sendMessage(text, "companion");
                 }}
               />
             ) : (
               <>
                 {aiMode === "companion" ? (
                   <div className="mb-2 flex items-center justify-between">
-                    <p className="text-[11px] text-[#9C95A8]">结构化已完成 · 可以自由聊</p>
+                    <p className="text-[11px] text-[#9C95A8]">记好了 · 也可以继续聊聊</p>
                     <button
                       type="button"
                       className="text-[11px] text-[#F5C9A8]"
                       disabled={loading}
                       onClick={() => setDiaryPhase("structured")}
                     >
-                      再写一篇
+                      再记一笔
                     </button>
                   </div>
                 ) : null}
@@ -1533,7 +1532,7 @@ export default function AITabPage() {
                       aiMode === "archive"
                         ? "说说真实想法…"
                         : aiMode === "companion"
-                          ? "继续聊聊今天…"
+                          ? "想说什么都可以…"
                           : aiMode === "ideal_girlfriend"
                             ? "描述偏好，或问我怎么对比…"
                             : aiMode === "marriage_priority"

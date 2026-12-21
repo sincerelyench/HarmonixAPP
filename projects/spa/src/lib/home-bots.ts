@@ -89,7 +89,7 @@ export const SPA_BOT_CATALOG: SpaBotDef[] = [
     id: "diary",
     kind: "ai",
     title: "日常生活记录",
-    subtitle: "记录一天：先结构化问题，再自由聊——目的就是让我理解你",
+    subtitle: "随手记今天，开心或不开心的都可以",
     fixed: true,
     pinned: true,
     defaultOn: true,

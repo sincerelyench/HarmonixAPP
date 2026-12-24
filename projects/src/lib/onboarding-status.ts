@@ -1,5 +1,3 @@
-"use client";
-
 import type { AppUser } from "@/lib/auth-context";
 
 export const IMMERSIVE_ONBOARDING_DONE_KEY = "ha2_onboarding_v11_done_v1";

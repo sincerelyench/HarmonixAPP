@@ -305,7 +305,7 @@ export default function ProfilePage() {
           <div className="mx-4 w-full max-w-sm rounded-2xl border border-white/10 bg-[#1A1430] p-6">
             <h3 className="text-lg font-medium text-[#F2EDE5]">重新体验引导</h3>
             <p className="mt-2 text-sm text-[#9C95A8]">
-              将重新进行引导并覆盖现有画像和偏好，确定继续？
+              将重新进入引导流程，已有的画像和偏好会保留。
             </p>
             <div className="mt-6 flex gap-3">
               <button
@@ -316,12 +316,8 @@ export default function ProfilePage() {
               </button>
               <button
                 onClick={() => {
-                  // 清除当前用户的 onboarding 状态
-                  if (user?.id) {
-                    localStorage.removeItem(`hp:onboarding-state-v1:${user.id}`);
-                  }
                   setShowRestartConfirm(false);
-                  router.push("/?redo=1");
+                  router.push("/onboarding?redo=1");
                 }}
                 className="flex-1 rounded-xl bg-[#F5C9A8] py-3 text-sm font-medium text-[#0E0B1A] hover:bg-[#F5C9A8]/90"
               >

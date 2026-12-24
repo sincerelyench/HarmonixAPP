@@ -3,10 +3,15 @@ import { redirect } from "next/navigation";
 import { NextRequest } from "next/server";
 import HomeClient from "./home-client";
 import { resolveHa2UserFromRequest } from "@/lib/ha2-auth";
+import { hasCompletedImmersiveOnboarding } from "@/lib/onboarding-status";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams?: Promise<{ redo?: string }>;
+}) {
   const cookieStore = await cookies();
   const sessionCookie = cookieStore.get("ha2_session")?.value;
   if (!sessionCookie) {
@@ -22,6 +27,10 @@ export default async function Home() {
     },
   });
   const user = await resolveHa2UserFromRequest(request);
+  const params = searchParams ? await searchParams : {};
+  if (user && params.redo !== "1" && !hasCompletedImmersiveOnboarding(user)) {
+    redirect("/onboarding");
+  }
 
   return (
     <HomeClient

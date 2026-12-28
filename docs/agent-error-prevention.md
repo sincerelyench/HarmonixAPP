@@ -185,6 +185,14 @@ If a task conflicts with these docs, update docs first or document exception in 
   - mini program should surface `err.message` (status / SSE error), not only a generic bubble
   - 「我说完了 · 生成画像」uses `/llm/summary` (has FALLBACK) and does **not** require chat replies to succeed
 
+### 5g) Mistake: ha2 chat shows the user text and a blank assistant bubble
+
+- Symptom: onboarding chat (and the AI tab) keeps the user's sentences, the assistant bubble stays empty. Probing `POST /ha2/api/llm/chat` from outside still streams `data: {"content":...}`.
+- Root cause: SSE was split with `chunk.split("\\n")` per read. A `data:` line cut across two chunks is dropped, so the assistant bubble stays empty.
+- Prevention:
+  - Reassemble SSE in `readSseJson` (`projects/src/lib/read-sse.ts`) before parsing. Do not parse each chunk on its own.
+  - An empty assistant turn must be removed or replaced with a visible sentence.
+
 ### 6) Mistake: editing onboarding flow without updating the full P0 demo quad
 
 - Symptom: Welcome/Onboarding/OnboardingReview pages diverge from seed script, demo guide, and App.tsx quick users.

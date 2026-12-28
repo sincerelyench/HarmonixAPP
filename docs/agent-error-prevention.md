@@ -576,6 +576,7 @@ If a task conflicts with these docs, update docs first or document exception in 
 ## Fast verification list
 
 - run `make verify` (backend `@pytest.mark.smoke`) before claiming verification — see `docs/verification.md`
+- ha2 Next (`projects/`) changes: run `bash projects/scripts/verify.sh`; before deploy run production `next build` + `tsup`; after deploy run read-only `bash projects/scripts/verify-deploy.sh`; follow `.opencode/skills/harmonix-ha2-verify/SKILL.md` / `harmonix-ha2-deploy/SKILL.md`
 - backend starts and responds
 - onboarding endpoint returns expected status (success or explicit AI unavailable)
 - matches endpoint returns ranked candidates

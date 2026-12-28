@@ -98,6 +98,24 @@ If a task conflicts with these docs, update docs first or document exception in 
   - default `allowBrowserFallback: false` in `playHa2Tts`
   - accept residual delta: realtime dialog jupiter vs HTTP uranus; web gender-opposite vs iOS picker default 维维
 
+### 5a5) Mistake: chat waits for the whole reply, then a whole mp3
+
+- Symptom: companion / onboard bubbles stay empty for most of a minute, then the full sentence appears at once; ha2 voice stays silent until the reply is finished and `/api/tts` returns a complete mp3.
+- Root cause (measured on `http://8.216.53.29`):
+  1. Seed models think before `delta.content`. The 30s stream timeout cancels that stream, then companion/onboard/ideal/improvement call `llm_service.generate` (Responses API first) and only then fake-chunk the finished text at 8 characters.
+  2. ha2 web called `playHa2Tts` only after the SSE loop.
+- Prevention:
+  - chat completions pass `extra_body.thinking = {type: disabled}` via `llm_service._completion_options` so visible tokens stream. Ideal-girlfriend and improvement coach streams must use `stream_messages` / `complete_messages`, not a raw SDK call that skips that entry.
+  - if any token was already yielded, do not regenerate the reply; a zero-token failure uses `complete_messages` (no Responses detour)
+  - ha2 web speaks the first clause while the rest is still streaming (`createReplySpeaker`); do not wait for the whole reply and one TTS file
+  - SSE clients keep a trailing partial line; a chunk split mid-line must not be dropped (`readSseJson`)
+
+### 5a6) Mistake: `raise_http_error` called with positional arguments
+
+- Symptom: demo purchase without confirm returns HTTP 500 instead of the 400 the UI expects.
+- Root cause: `raise_http_error` is keyword-only. `raise_http_error(400, "CONFIRM_REQUIRED", "...")` raises `TypeError` before the HTTP error is built.
+- Prevention: always pass `status_code=`, `code=`, and `message=`.
+
 ### 5a4) Mistake: iOS realtime TTS plays as noise/static
 
 - Symptom: Doubao realtime assistant speech is white noise / static instead of clear Chinese speech; ASR / listening_record may still work.

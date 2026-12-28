@@ -64,6 +64,7 @@ export async function POST(req: NextRequest) {
         controller.close();
       } catch (e) {
         const msg = e instanceof Error ? e.message : "Stream error";
+        console.error("[llm/chat] stream error:", msg);
         try {
           const errorData = `data: ${JSON.stringify({ error: msg })}\n\n`;
           controller.enqueue(encoder.encode(errorData));

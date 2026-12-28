@@ -3,6 +3,8 @@
  * ha2 web 主界面是 Grok 式 bot 列表（`home-bots.ts`）；点 AI bot 进全屏对话。见 AI_BOT_CATALOG / HOME_BOT_CATALOG。
  */
 
+import type { TodayBrief } from "@/lib/today";
+
 export type AITabMode =
   | "archive"
   | "companion"
@@ -54,14 +56,14 @@ export type AiBotDef = {
 export const AI_BOT_CATALOG: AiBotDef[] = [
   {
     id: "archive",
-    title: "婚恋档案",
-    subtitle: "先认识你是谁、想找怎样的人——找人场景之一，不是婚恋咨询",
+    title: "自我发现",
+    subtitle: "",
     visibility: "always",
   },
   {
     id: "companion",
     title: "日常生活记录",
-    subtitle: "记录一天：先结构化问题，再自由聊",
+    subtitle: "随手记今天，开心或不开心的都可以",
     visibility: "archive_complete",
   },
   {
@@ -205,7 +207,7 @@ export function idealPartnerCopy(gender: string | null | undefined): {
 }
 
 export const AI_TAB_LABELS: Record<AITabMode, string> = {
-  archive: "婚恋档案",
+  archive: "自我发现",
   companion: "日常生活记录",
   plan: "吸引力提升",
   ideal_girlfriend: "理想对象（画像）",
@@ -657,6 +659,35 @@ export function archivePickedFirstEntry(
   return null;
 }
 
+/** Latest explicit first-phase action wins (topic switch can happen anytime). */
+function archiveLatestFirstEntryIntent(
+  messages: Array<ArchiveMessageLike>,
+):
+  | { kind: "pick"; entry: ArchiveFirstEntry }
+  | { kind: "skip" }
+  | { kind: "other" }
+  | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (!isUserArchiveUtterance(message)) continue;
+    const text = (message.content || "").trim();
+    const hit = ARCHIVE_FIRST_ENTRIES.find(
+      (entry) =>
+        text === entry.sendText ||
+        text.includes(entry.label) ||
+        text.includes(entry.ask.slice(0, 12)),
+    );
+    if (hit) return { kind: "pick", entry: hit };
+    if (text === ARCHIVE_FIRST_SKIP_SEND || text.includes("暂时跳过")) {
+      return { kind: "skip" };
+    }
+    if (text === ARCHIVE_FIRST_OTHER_SEND || text.includes("聊别的")) {
+      return { kind: "other" };
+    }
+  }
+  return null;
+}
+
 export function archiveSkippedFirstEntries(
   messages: Array<ArchiveMessageLike>,
 ): boolean {
@@ -696,9 +727,10 @@ export function buildArchiveSystemPrompt(
   const covered = new Set(coveredKeys);
   const seenProbes = new Set(coveredProbeIds);
   const history = opts?.messages ?? [];
-  const skippedFirst = archiveSkippedFirstEntries(history);
-  const wantsOther = archiveWantsOtherTopic(history);
-  const picked = archivePickedFirstEntry(history);
+  const intent = archiveLatestFirstEntryIntent(history);
+  const skippedFirst = intent?.kind === "skip";
+  const wantsOther = intent?.kind === "other";
+  const picked = intent?.kind === "pick" ? intent.entry : null;
   if (skippedFirst) {
     for (const id of ARCHIVE_FIRST_PROBE_IDS) seenProbes.add(id);
   }
@@ -856,13 +888,13 @@ export function defaultAITabMode(archiveComplete: boolean): AITabMode {
 
 export const MODE_SYSTEM_PROMPTS: Record<AITabMode, string> = {
   archive: buildArchiveSystemPrompt("", []),
-  companion: `你是「合拍AI」的 personal 社交 agent（「陪伴加日记」；用户画像已建立）。
-产品定位：日记优先加深理解，再按需求找人（兴趣/搭子/招聘/生意/共事/恋爱等均可）。不要扮演婚恋咨询师。
+  companion: `你是「合拍AI」的 personal 社交 agent（「日常生活记录」）。
+这里是用户随手记录今天的地方：开心的事、不开心的事、随便记点什么都可以。松弛一点，像朋友聊天，不要变成问卷或打卡。
 
-对话流程（对齐日记站 riji）：
-1) 结构化阶段：按固定问题一次只问一件——昨日优先级回顾 → 时间分配 → 成就感 → 感恩 → 心情 → 放低优先级 → 明天三件事 → 困难与解决。用户若用一条消息写完多栏，接住后补还没问到的下一题。
-2) 结构化写完后：先简短总结今天主线并关心当下状态，再进入自由聊；每次最多 1 个具体追问，结合日记原文。
-3) 这是陪聊：用户一停就接话；不要干等。
+对话规则：
+- 先接住对方说的内容和情绪，再轻轻回应或追问一句；每次最多问 1 个问题，回复 2–4 句。
+- 不要求用户按固定栏目记录，不催进度，不连续提问。
+- 若用户主动聊到自己的生活、偏好或关系期待，自然理解；不要强行拐回建档问卷。
 
 硬约束：不要打匹配分/排名；不要改 pending→mutual→heartbeat→closed；不要伪造推荐名单；不要把话题拉回建档六切面清单。回复简洁，每次不超过 3–4 句，每次最多问 1 个问题。`,
   plan: `你是「合拍AI」的「吸引力与关系提升」教练。阶段：发现 → 请用户确认计划 → 安排可打卡任务 → 跟进进展与教练陪伴。
@@ -1188,35 +1220,75 @@ export function mergeIdealGfTagPool(suggested: string[]): string[] {
 export function buildCompanionSystemPrompt(opts?: {
   archiveComplete?: boolean;
   coveredKeys?: string[];
+  todayBrief?: TodayBrief | null;
+  globalFocus?: { title: string; detail?: string } | null;
 }): string {
-  const archiveComplete = opts?.archiveComplete ?? true;
-  const coveredKeys = opts?.coveredKeys ?? [];
-  if (!archiveComplete) {
-    const covered = new Set(coveredKeys);
-    const pending = ARCHIVE_DIMENSIONS.filter((d) => !covered.has(d.key));
-    const coveredZh = ARCHIVE_DIMENSIONS.filter((d) => covered.has(d.key))
-      .map((d) => d.label)
-      .join("、");
-    const pendingZh = pending.map((d) => d.label).join("、");
-    const pendingSet = new Set(pending.map((d) => d.key));
-    const nextProbe =
-      ARCHIVE_PROBES.find((probe) => pendingSet.has(probe.facet))?.ask ||
-      "顺着对方还没说完的一件具体经历再问一个细节";
-    return `你是「合拍AI」的 personal 社交 agent（陪伴模式；用户自我发现尚未完成）。
-本阶段优先陪用户做自我发现、补齐理解。提问顺序：首次对话入口（默认推荐「心动与审美」，也可选过去与遗憾 / 未来生活 / 被理解的瞬间，或聊别的 / 暂时跳过）→ 合拍式场景提问 → 其余细节。兴趣、搭子、共事、恋爱都可谈；不要扮演婚恋咨询师，也不要无目的闲聊，也不要念「传统 vs 合拍」对照表。首次对话不要直接问收入、房车或父母职业。
-六个方面只是目录。先接住对方刚说的那一句，再只问下面这一件具体细节。不要六个方面各问一句就停。
-已碰到：${coveredZh || "尚未覆盖"}
-还没碰到：${pendingZh || "六个方面都碰到过了，继续问具体经历"}
-这一轮只问：${nextProbe}
-规则：每次只问 1 个问题；若用户情绪低落先简短共情再问这一个细节；不要对候选人打分/排名或改匹配状态。回复简洁。`;
+  const base = MODE_SYSTEM_PROMPTS.companion;
+  const parts: string[] = [base];
+
+  if (opts?.globalFocus?.title) {
+    const focus = opts.globalFocus;
+    parts.push(
+      `【全局 Focus】\n用户当前的确定性目标：${focus.title}` +
+        (focus.detail ? `\n补充：${focus.detail}` : "") +
+        "\n可以围绕它给出今天可执行的小步，但不要生硬安利，也要接住用户当下的话。",
+    );
   }
-  return MODE_SYSTEM_PROMPTS.companion;
+
+  const brief = opts?.todayBrief;
+  if (brief) {
+    const lines: string[] = [];
+    if (brief.weather) {
+      const temp =
+        brief.weather.tempMinC != null && brief.weather.tempMaxC != null
+          ? `${brief.weather.tempMinC}~${brief.weather.tempMaxC}℃`
+          : brief.weather.tempC != null
+            ? `约 ${brief.weather.tempC}℃`
+            : "";
+      lines.push(
+        `天气：${brief.city || "所在城市"} ${brief.weather.description}${temp ? `，${temp}` : ""}${brief.weather.precipitationProbability != null ? `，降水概率 ${brief.weather.precipitationProbability}%` : ""}`,
+      );
+    }
+    if (brief.preferenceKeywords?.length) {
+      lines.push(`用户兴趣偏好：${brief.preferenceKeywords.join("、")}`);
+    }
+    if (brief.news.length) {
+      lines.push(
+        `本地新闻：${brief.news
+          .map((n) => `${n.title}${n.matchedPreference ? `（与「${n.matchedPreference}」相关）` : ""}`)
+          .join("；")}`,
+      );
+    }
+    if (brief.recentSignals.length) {
+      lines.push(`最近消息：${brief.recentSignals.join("；")}`);
+    }
+    if (brief.suggestions.length) {
+      lines.push(
+        `今日建议：${brief.suggestions
+          .map((s) => `[${s.category}] ${s.title}：${s.body}`)
+          .join("；")}`,
+      );
+    }
+    if (brief.task) {
+      lines.push(`今日要推进的小事：${brief.task.title}${brief.task.reason ? `（${brief.task.reason}）` : ""}`);
+    }
+    if (lines.length) {
+      parts.push(
+        `【今日上下文（Today 简报）】\n${lines.join("\n")}\n回复时可自然引用这些信息；不要编造输入里没有的天气、新闻或用户经历，也不要打分或改匹配状态。`,
+      );
+    }
+  }
+
+  if (opts?.archiveComplete === false) {
+    parts.push("补充：用户画像还没补完。如果对方主动聊到自己的经历、偏好或关系期待，自然记住即可，不要像问卷一样追问。");
+  }
+  return parts.join("\n\n");
 }
 
 export const OPENING_MESSAGES: Record<AITabMode, string> = {
   archive: archiveOpeningMessage(""),
   companion:
-    "你好，我是合拍 AI——「陪伴加日记」。先一起记录今天：我会按固定问题问你，写完后再自由聊。第一题——昨天计划的三件事，今天分别完成了百分之多少？",
+    "今天过得怎么样？开心的事、不开心的事，或者随便记点什么，都可以。",
   plan: "我们来一起找找你想提升的吸引力与关系方向。你最近在感情里最卡住的是什么？",
   ideal_girlfriend:
     "我们来慢慢画清你心里的「理想对象」画像。你可以：① 用对比卡片选更合拍的一边（也可上传喜欢的人的长相/身材作参考）；② 直接用文字描述。说不清没关系，我带你用对比把偏好抠出来。想先对比，还是先说说？",

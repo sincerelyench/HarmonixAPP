@@ -648,6 +648,22 @@ final class UserService {
         return try await api.send(req)
     }
 
+    /// Phone data portrait: consent-gated device summary + generated portrait.
+    func deviceProfile() async throws -> DeviceProfileGetResponse {
+        let req = try api.makeRequest(path: "user/device-profile", method: "GET")
+        return try await api.send(req)
+    }
+
+    func putDeviceProfile(_ payload: DeviceProfilePutRequest) async throws -> DeviceProfileResponse {
+        let req = try api.makeRequest(path: "user/device-profile", method: "PUT", body: payload)
+        return try await api.send(req)
+    }
+
+    func deleteDeviceProfile() async throws {
+        let req = try api.makeRequest(path: "user/device-profile", method: "DELETE")
+        try await api.sendNoContent(req)
+    }
+
     /// List the user's own extracted memories (relationship / user / private layers).
     func memories(userID: Int, layer: String? = nil, memoryType: String? = nil) async throws -> MemoryListResponse {
         var queryItems: [URLQueryItem] = []

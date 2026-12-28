@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { harmonyTabVisible } from "@/lib/harmony-rules";
-import { BackToHome } from "@/components/back-to-home";
+import { HomeTabs } from "@/components/home-tabs";
 import { fetchHasMutualContact } from "@/components/bottom-nav";
-import { PrivacyBadge } from "@/components/privacy-badge";
 import { useAuth } from "@/lib/auth-context";
+import { useEnsureGuestSession } from "@/lib/guest-client";
 import { apiPath } from "@/lib/base-path";
 import { offerFromRejectionReason } from "@/lib/plan-offer";
 import { cn } from "@/lib/utils";
@@ -125,6 +125,7 @@ function statusLabel(status: string) {
 export default function MatchPage() {
   const router = useRouter();
   const { user } = useAuth();
+  useEnsureGuestSession();
   const [subTab, setSubTab] = useState<SubTab>("candidates");
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -528,15 +529,34 @@ export default function MatchPage() {
 
   return (
     <div className="flex h-full flex-col bg-[--bg-deep]">
-      <header className="px-6 pt-12 pb-3">
-        <BackToHome className="mb-3" />
-        <h1 className="font-serif text-2xl text-[--text-main]">合拍</h1>
-        <p className="mt-1 text-sm text-[--text-muted]">
-          结构化画像 + 确定性匹配，不是随机刷卡。
-        </p>
+      <header className="px-6 pt-10 pb-3">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="font-serif text-2xl text-[--text-main]">合拍</h1>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void openPrefs()}
+              className="flex items-center gap-1 rounded-full border border-white/10 px-3 py-1.5 text-[11px] text-[--text-main]"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              匹配偏好
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPayError(null);
+                setShowPlans(true);
+              }}
+              className="flex items-center gap-1 rounded-full border border-white/10 px-3 py-1.5 text-[11px] text-[--text-main]"
+            >
+              <CreditCard className="h-3.5 w-3.5" />
+              套餐
+            </button>
+          </div>
+        </div>
         {matchAttention === "yellow" ? (
           <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#E8C15D]/35 bg-[#E8C15D]/10 px-3 py-2 text-sm text-[--text-main]">
-            <span>已查看主动提醒；处理「收到的心动」或点知道了可清黄点。</span>
+            <span>查看「收到的心动」后黄点消失。</span>
             <button
               type="button"
               className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-xs"
@@ -547,6 +567,15 @@ export default function MatchPage() {
           </div>
         ) : null}
       </header>
+
+      <section className="px-6 pb-3">
+        <div className="rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3">
+          <p className="text-sm font-medium text-[--text-main]">合拍看的是双向</p>
+          <p className="mt-1 text-xs leading-relaxed text-[--text-muted]">
+            只有你符合 TA、TA 也符合你，双方都愿意继续，才会出现在这里；单方高分不算合拍。
+          </p>
+        </div>
+      </section>
 
       <div className="px-6">
         <div className="mb-3 grid grid-cols-3 gap-2 rounded-2xl bg-white/[0.04] p-1">
@@ -572,45 +601,6 @@ export default function MatchPage() {
             </button>
           ))}
         </div>
-
-        <div className="mb-4 rounded-2xl border border-white/5 bg-white/[0.03] p-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Metric title="候选" value={fresh.length} />
-            <Metric title="已表达" value={expressedCount} />
-            <Metric title="收到的心动" value={received.length} />
-            <div className="ml-auto flex gap-2">
-              <button
-                type="button"
-                onClick={() => void openPrefs()}
-                className="flex items-center gap-1 rounded-full border border-white/10 px-3 py-1.5 text-[11px] text-[--text-main]"
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5" />
-                匹配偏好
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPayError(null);
-                  setShowPlans(true);
-                }}
-                className="flex items-center gap-1 rounded-full border border-white/10 px-3 py-1.5 text-[11px] text-[--text-main]"
-              >
-                <CreditCard className="h-3.5 w-3.5" />
-                套餐
-              </button>
-            </div>
-          </div>
-          {billing?.hasActiveCoverage ? (
-            <p className="mt-3 text-xs text-[--accent-green]/90">
-              {billing.activePlanTitle || "会员"}已生效
-              {billing.refundPromise ? " · 含退款承诺（演示/待人工）" : " · 无退款承诺"}
-            </p>
-          ) : (
-            <p className="mt-3 text-xs text-[--text-muted]">
-              按次 ¥{price.toFixed(0)}：看照片 / 增加对象（演示支付）
-            </p>
-          )}
-        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 pb-28">
@@ -627,17 +617,13 @@ export default function MatchPage() {
               <MatchEmptyGuide
                 insight={emptyInsight}
                 onOpenPrefs={() => void openPrefs()}
-                onOpenPlans={() => {
-                  setPayError(null);
-                  setShowPlans(true);
-                }}
+                onOpenImprove={() => router.push("/ai?mode=self_improve")}
               />
             ) : (
-              fresh.map((row, index) => (
+              fresh.map((row) => (
                 <CandidateCard
                   key={row.id}
                   row={row}
-                  index={index}
                   price={price}
                   covered={Boolean(billing?.hasActiveCoverage)}
                   unlockedIds={billing?.unlockedCandidateIds || []}
@@ -662,7 +648,7 @@ export default function MatchPage() {
             {expressedCount === 0 ? (
               <Empty
                 title="还没有表达过兴趣"
-                message="点击候选里的确认感兴趣后，会在这里追踪对方是否查看和回应。"
+                message="确认感兴趣后，会在这里显示对方是否回应。"
               />
             ) : (
               <>
@@ -743,9 +729,7 @@ export default function MatchPage() {
         )}
       </div>
 
-      <div className="pointer-events-none fixed bottom-20 left-0 right-0 flex justify-center">
-        <PrivacyBadge />
-      </div>
+      <HomeTabs active="match" />
 
       {toast ? (
         <div className="fixed bottom-28 left-1/2 z-[70] -translate-x-1/2 rounded-full bg-white/90 px-4 py-2 text-sm text-[--bg-deep] shadow-lg">
@@ -758,7 +742,7 @@ export default function MatchPage() {
           <div className="w-full max-w-md rounded-t-3xl border-t border-white/10 bg-[--bg-deep] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             <h2 className="font-serif text-xl text-[--text-main]">婉拒 {declineTarget.name}</h2>
             <p className="mt-2 text-xs text-[--text-muted]">
-              可以留一句原因。对方会看到这句话。只有理由里有可以练习的相处方式时，对方的提升计划才会出现。距离、年龄或单纯不合适不会出现。
+              留一句原因，对方会看到。
             </p>
             <textarea
               value={declineReason}
@@ -807,7 +791,7 @@ export default function MatchPage() {
               </button>
             </div>
             <p className="mb-4 text-xs text-[--text-muted]">
-              你的反馈将帮助系统更好理解你的偏好（不改变匹配评分）
+              帮助助手理解你的偏好，不影响评分。
             </p>
             <div className="mb-4 space-y-2">
               {feedbackTags.map((tag) => {
@@ -869,7 +853,7 @@ export default function MatchPage() {
               </button>
             </div>
             <p className="mb-4 text-xs leading-relaxed text-[--text-muted]">
-              用于召回和排序候选。评分仍由确定性规则计算，系统不参与排序决策。
+              用于筛选候选。
             </p>
             {prefsLoading ? (
               <p className="py-8 text-center text-sm text-[--text-muted]">正在加载偏好...</p>
@@ -964,8 +948,7 @@ export default function MatchPage() {
               </button>
             </div>
             <p className="mb-4 text-xs leading-relaxed text-[--text-muted]">
-              A 三年保障包含退款承诺；C 永久会员无退款；B 按次 ¥{price.toFixed(0)}。全部为
-              {billing?.paymentLabel || "演示支付"}，非真实微信支付。
+              全部为{billing?.paymentLabel || "演示支付"}，非真实扣款。
             </p>
             {billing?.hasActiveCoverage ? (
               <p className="mb-3 text-sm text-[--accent-warm]">
@@ -1008,15 +991,6 @@ export default function MatchPage() {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function Metric({ title, value }: { title: string; value: number }) {
-  return (
-    <div className="rounded-full bg-white/[0.05] px-3 py-1.5">
-      <span className="text-sm font-semibold text-[--text-main]">{value}</span>{" "}
-      <span className="text-[10px] text-[--text-muted]">{title}</span>
     </div>
   );
 }
@@ -1084,23 +1058,37 @@ function PreferenceChips({
 }) {
   if ((!matched || !matched.length) && (!risks || !risks.length)) return null;
   return (
-    <div className="mt-3 flex flex-wrap gap-1.5">
-      {(matched || []).map((t) => (
-        <span
-          key={`m-${t}`}
-          className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] text-emerald-300"
-        >
-          {t}
-        </span>
-      ))}
-      {(risks || []).map((t) => (
-        <span
-          key={`r-${t}`}
-          className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] text-red-300"
-        >
-          {t}
-        </span>
-      ))}
+    <div className="mt-3 space-y-2">
+      {matched && matched.length ? (
+        <div>
+          <p className="mb-1 text-[11px] text-[--text-muted]">合拍特质</p>
+          <div className="flex flex-wrap gap-1.5">
+            {matched.map((t) => (
+              <span
+                key={`m-${t}`}
+                className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[11px] text-emerald-300"
+              >
+                {t}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {risks && risks.length ? (
+        <div>
+          <p className="mb-1 text-[11px] text-[--text-muted]">需要留意</p>
+          <div className="flex flex-wrap gap-1.5">
+            {risks.map((t) => (
+              <span
+                key={`r-${t}`}
+                className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-[11px] text-red-300"
+              >
+                {t}
+              </span>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1112,23 +1100,27 @@ function ScoreStrip({ breakdown }: { breakdown?: Record<string, number> }) {
     .slice(0, 3);
   if (!top.length) return null;
   return (
-    <div className="mt-3 flex gap-2 overflow-x-auto">
-      {top.map(([k, v]) => (
-        <div
-          key={k}
-          className="shrink-0 rounded-full bg-white/[0.05] px-3 py-2 text-[10px]"
-        >
-          <div className="text-[--text-muted]">{scoreKeyLabel(k)}</div>
-          <div className="font-semibold text-[--text-main]">{Math.round(v * 100)}%</div>
-        </div>
-      ))}
+    <div className="mt-3">
+      <p className="mb-1 text-[11px] text-[--text-muted]">匹配维度</p>
+      <div className="flex gap-2 overflow-x-auto">
+        {top.map(([k, v]) => (
+          <div
+            key={k}
+            className="shrink-0 rounded-full bg-white/[0.05] px-3 py-2 text-[10px]"
+          >
+            <div className="text-[--text-muted]">{scoreKeyLabel(k)}</div>
+            <div className="font-semibold text-[--text-main]">
+              {Math.round(v * 100)}%
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
 function CandidateCard({
   row,
-  index,
   price,
   covered,
   unlockedIds,
@@ -1140,7 +1132,6 @@ function CandidateCard({
   onFeedback,
 }: {
   row: MatchRow;
-  index: number;
   price: number;
   covered: boolean;
   unlockedIds: string[];
@@ -1195,15 +1186,17 @@ function CandidateCard({
           ) : null}
           <p className="mt-1 text-sm font-semibold text-[--accent-warm]">
             匹配 {scoreText(row.score)}
-            <span className="ml-1 text-xs font-normal text-[--text-muted]">
-              · 意向顺位 #{index + 1}
-            </span>
           </p>
         </div>
       </div>
 
       {row.ai_reason_text ? (
-        <p className="mt-3 line-clamp-3 text-sm text-[--text-muted]">{row.ai_reason_text}</p>
+        <div className="mt-3 rounded-xl bg-white/[0.03] px-3 py-2.5">
+          <p className="text-[11px] font-medium text-[--accent-warm]">为什么合拍</p>
+          <p className="mt-1 text-sm leading-relaxed text-[--text-main]/90">
+            {row.ai_reason_text}
+          </p>
+        </div>
       ) : null}
 
       <PreferenceChips

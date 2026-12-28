@@ -10,6 +10,7 @@ export interface AppUser {
   age: number | null;
   gender: string | null;
   profile: Record<string, unknown> | null;
+  isGuest?: boolean;
 }
 
 export interface AppSession {

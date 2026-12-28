@@ -6,6 +6,7 @@ import { BackToHome } from "@/components/back-to-home";
 import { fetchHasMutualContact } from "@/components/bottom-nav";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { useAuth } from "@/lib/auth-context";
+import { useEnsureGuestSession } from "@/lib/guest-client";
 import { apiPath } from "@/lib/base-path";
 
 interface CrushItem {
@@ -26,25 +27,25 @@ const AI_TOOLS = [
   {
     id: "opening",
     name: "开场白 / 帮我回复",
-    desc: "文字聊天中的 助手辅助草稿",
+    desc: "聊天草稿",
     icon: "✦",
   },
   {
     id: "love-butler",
     name: "恋爱全案管家",
-    desc: "个性化约见方案与约会点子",
+    desc: "约见方案与点子",
     icon: "◇",
   },
   {
     id: "emotional-safe",
     name: "情感资产保险箱",
-    desc: "从对话提取 TA 的偏好记忆",
+    desc: "记住 TA 的偏好",
     icon: "♡",
   },
   {
     id: "tactical-first-aid",
     name: "挽回和急救",
-    desc: "尴尬 / 冷场时的应急草稿",
+    desc: "冷场救急草稿",
     icon: "✚",
   },
 ];
@@ -54,12 +55,12 @@ const VIBE_KEY = "ha2_crush_vibe";
 export default function CrushPage() {
   const router = useRouter();
   const { user } = useAuth();
+  useEnsureGuestSession();
   const [crushes, setCrushes] = useState<CrushItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusMood, setStatusMood] = useState("今天想认真聊聊");
   const [editingVibe, setEditingVibe] = useState(false);
   const [vibeDraft, setVibeDraft] = useState("");
-  const [sourceNote, setSourceNote] = useState("ha2_local_crush");
   const [ending, setEnding] = useState<"success" | "exit" | null>(null);
 
   useEffect(() => {
@@ -83,7 +84,6 @@ export default function CrushPage() {
         const data = await res.json();
         if (cancelled) return;
         setCrushes(data.crushes || []);
-        if (typeof data.source === "string") setSourceNote(data.source);
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -139,10 +139,7 @@ export default function CrushPage() {
           </span>
         </div>
         <p className="mt-2 text-sm text-[--text-muted] leading-relaxed">
-          双方确认后的私人工作区：真实对话 + 话术草稿。助手不会替你发，也不会假装成对方。
-        </p>
-        <p className="mt-1 text-[10px] text-[#6B6578]">
-          数据源：{sourceNote === "ha2_local_crush" ? "本地演示数据" : sourceNote}
+          双方确认后的私人对话区。助手只写草稿，不替你发送。
         </p>
       </header>
 
@@ -230,9 +227,9 @@ export default function CrushPage() {
               </button>
             </div>
             <p className="mb-4 text-[11px] leading-relaxed text-[#6B6578]">
-              成功结束或一方退出后，心动关闭，合拍会重新出现。这不会改匹配分。
+              结束后心动关闭，合拍重新出现。
             </p>
-            <h2 className="mb-3 text-sm font-medium text-[--text-muted]">心动对象（仅一位）</h2>
+            <h2 className="mb-3 text-sm font-medium text-[--text-muted]">心动对象</h2>
             <div className="mb-6">
               <button
                 type="button"
@@ -247,7 +244,7 @@ export default function CrushPage() {
                     <p className="truncate text-base font-semibold text-[--text-main]">
                       {primary.candidate?.nickname || "未知"}
                     </p>
-                    <p className="text-[11px] text-[#F5C9A8]">当前唯一心动对象</p>
+                    <p className="text-[11px] text-[#F5C9A8]">心动中</p>
                   </div>
                 </div>
                 <p className="line-clamp-2 text-[12px] leading-snug text-[--text-muted]">
@@ -256,9 +253,9 @@ export default function CrushPage() {
               </button>
             </div>
 
-            <h2 className="mb-3 text-sm font-medium text-[--text-muted]">心动 tab 的工具箱</h2>
+            <h2 className="mb-3 text-sm font-medium text-[--text-muted]">工具箱</h2>
             <p className="mb-3 text-[11px] text-[#6B6578]">
-              按 PDF：聊天 助手辅助 · 恋爱全案管家 · 情感资产保险箱 · 挽回和急救。只写草稿，不改匹配状态。
+              只写草稿，不改匹配状态。
             </p>
             <div className="space-y-3">
               {AI_TOOLS.map((tool) => (

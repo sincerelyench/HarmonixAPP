@@ -1,0 +1,2187 @@
+{
+  "version": "v1.1",
+  "required_field_count": 100,
+  "optional_field_count": 2,
+  "layers": {
+    "O": "客观事实与现状",
+    "A": "主观体验、能力与关系模式",
+    "F": "未来规划与择偶偏好"
+  },
+  "statuses": [
+    "unknown",
+    "candidate",
+    "confirmed",
+    "disputed",
+    "skipped",
+    "not_applicable"
+  ],
+  "source_types": [
+    "D",
+    "C",
+    "D+C",
+    "F",
+    "C_derived"
+  ],
+  "source_type_labels": {
+    "D": "对话直接陈述",
+    "C": "用户明确确认",
+    "D+C": "对话提出且用户确认",
+    "F": "表单或客观资料",
+    "C_derived": "系统规则计算（仅限非敏感字段）"
+  },
+  "visibilities": [
+    "private",
+    "match_summary",
+    "profile_card"
+  ],
+  "consent_scopes": [
+    "onboarding",
+    "matching",
+    "ai_coaching"
+  ],
+  "next_actions": [
+    "ask",
+    "follow_up_example",
+    "confirm",
+    "skip",
+    "alt_topic",
+    "safety",
+    "complete"
+  ],
+  "global_inference_rules": [
+    "不得由职业、行业、岗位推测个人实际收入",
+    "不得由学校、学历推测家庭经济或财务状况",
+    "不得由年龄、性别推测生育意愿或婚姻意愿",
+    "不得把理想家庭收入写入个人实际收入",
+    "推断值只能作为 candidate，必须经用户确认后才能成为 confirmed",
+    "skipped 字段不得自动补全或再次主动追问",
+    "not_applicable 字段不得再次主动追问"
+  ],
+  "fields": [
+    {
+      "field_key": "age",
+      "question_no": "01",
+      "label": "年龄",
+      "profile_layer": "O",
+      "value_type": "number",
+      "extra": {
+        "min": 18,
+        "max": 100
+      },
+      "prompt": "你今年多大？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "optional": false
+    },
+    {
+      "field_key": "origin",
+      "question_no": "01",
+      "label": "籍贯",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你老家是哪里的？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "education",
+      "question_no": "01",
+      "label": "最高学历",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你的最高学历是什么？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [
+        "occupation",
+        "role",
+        "personal_income"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "school",
+      "question_no": "01",
+      "label": "毕业院校",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你毕业于哪所学校？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "height",
+      "question_no": "01",
+      "label": "身高",
+      "profile_layer": "O",
+      "value_type": "number",
+      "extra": {
+        "min": 120,
+        "max": 230
+      },
+      "prompt": "你的身高是多少？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "optional": false
+    },
+    {
+      "field_key": "city",
+      "question_no": "01",
+      "label": "现居城市",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你现在常住哪个城市？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "occupation",
+      "question_no": "02",
+      "label": "职业",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你现在做什么工作？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "industry",
+      "question_no": "02",
+      "label": "所在行业",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你在哪个行业？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "work_type",
+      "question_no": "02",
+      "label": "工作性质",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你的工作性质是怎样的（如全职、自由职业、创业）？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "role",
+      "question_no": "02",
+      "label": "岗位角色",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你在团队里主要承担什么角色？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "personal_income",
+      "question_no": "02",
+      "label": "个人实际收入",
+      "profile_layer": "O",
+      "value_type": "number",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "方便说说你的个人月收入大概在什么范围吗？不想说也可以跳过。",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [
+        "occupation",
+        "industry",
+        "work_type",
+        "role",
+        "school",
+        "education",
+        "housing",
+        "vehicle",
+        "target_household_income"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "workload",
+      "question_no": "02",
+      "label": "工作强度",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你平时的加班和工作强度大概怎么样？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "housing",
+      "question_no": "03",
+      "label": "居住情况",
+      "profile_layer": "O",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "match_summary",
+      "prompt": "你现在是租房、和父母住还是已有自己的房子？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "vehicle",
+      "question_no": "03",
+      "label": "购车情况",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你目前有车吗？平时怎么通勤？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "financial_independence",
+      "question_no": "03",
+      "label": "经济独立情况",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "match_summary",
+      "prompt": "你现在的经济独立程度怎么样？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "financial_status",
+      "question_no": "03",
+      "label": "财务状况",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "你对自己目前的财务状况怎么看？不想细说可以跳过。",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [
+        "occupation",
+        "industry",
+        "role",
+        "school",
+        "education",
+        "origin",
+        "family_location",
+        "parents_occupation"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "assets_debt",
+      "question_no": "03",
+      "label": "资产负债",
+      "profile_layer": "O",
+      "value_type": "string",
+      "optional": true,
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "你有持续性的资产或负债需要规划吗？可选回答。",
+      "required": false,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [
+        "occupation",
+        "industry",
+        "role",
+        "school",
+        "education",
+        "origin",
+        "family_location",
+        "parents_occupation"
+      ],
+      "extra": {}
+    },
+    {
+      "field_key": "mortgage",
+      "question_no": "03",
+      "label": "房贷情况",
+      "profile_layer": "O",
+      "value_type": "string",
+      "optional": true,
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "你有房贷吗？可选回答。",
+      "required": false,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [
+        "occupation",
+        "industry",
+        "role",
+        "school",
+        "education",
+        "origin",
+        "family_location",
+        "parents_occupation"
+      ],
+      "extra": {}
+    },
+    {
+      "field_key": "career_plan",
+      "question_no": "04",
+      "label": "职业规划",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "接下来三到五年，你对职业发展有什么打算？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "settlement_city",
+      "question_no": "04",
+      "label": "定居城市",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你更想长期定居在哪座城市？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "relocation_flexibility",
+      "question_no": "04",
+      "label": "异地/搬迁意愿",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "如果关系需要，你会考虑换城市生活吗？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "parents_occupation",
+      "question_no": "05",
+      "label": "父母职业",
+      "profile_layer": "O",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "你父母年轻时主要从事什么工作？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "family_location",
+      "question_no": "05",
+      "label": "父母居住地",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你父母现在住在哪里？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "siblings",
+      "question_no": "05",
+      "label": "兄弟姐妹情况",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你有兄弟姐妹吗？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "family_climate",
+      "question_no": "06",
+      "label": "家庭氛围",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "你小时候家里的氛围是怎样的？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [
+        "parents_occupation",
+        "family_location",
+        "siblings"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "parents_relationship",
+      "question_no": "06",
+      "label": "父母关系",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "你怎么形容父母之间的关系？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [
+        "parents_occupation",
+        "family_location",
+        "siblings"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "parent_child_relationship",
+      "question_no": "06",
+      "label": "亲子关系",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "你和父母的关系更接近哪一种？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "parental_expectations",
+      "question_no": "07",
+      "label": "父母期待",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "父母对你成家立业有什么期待？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [
+        "parents_occupation",
+        "family_location",
+        "siblings"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "parental_influence",
+      "question_no": "07",
+      "label": "父母影响程度",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "做重要决定时，父母的意见对你影响大吗？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [
+        "parents_occupation",
+        "family_location",
+        "siblings"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "parent_living",
+      "question_no": "08",
+      "label": "父母养老安排",
+      "profile_layer": "F",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "关于父母未来的养老，你们家有讨论过怎么安排吗？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "parent_support",
+      "question_no": "08",
+      "label": "赡养支持方式",
+      "profile_layer": "F",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "你希望或需要怎样支持父母的生活？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "family_obligations",
+      "question_no": "08",
+      "label": "家庭责任边界",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "你觉得对原生家庭的责任边界应该怎么划？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "family_boundaries",
+      "question_no": "08",
+      "label": "小家庭边界",
+      "profile_layer": "F",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "婚后你希望小家和大家庭保持怎样的边界？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "formative_events",
+      "question_no": "09",
+      "label": "成长关键事件",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "有没有哪段经历明显改变了你？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "formative_impact",
+      "question_no": "09",
+      "label": "事件对你的影响",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "那段经历具体让你在哪些地方发生了变化？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "self_description",
+      "question_no": "10",
+      "label": "自我描述",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "如果用一个具体的场景介绍自己，你会讲哪件事？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "strengths",
+      "question_no": "10",
+      "label": "优势",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "你觉得自己在关系或生活里最拿得出手的优势是什么？可以举个实例吗？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "weaknesses",
+      "question_no": "10",
+      "label": "短板",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "你觉得自己有哪些需要留意或改进的地方？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "priorities",
+      "question_no": "11",
+      "label": "人生优先级",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "现阶段你最看重的生活优先级是什么？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "priority_reasons",
+      "question_no": "11",
+      "label": "优先级原因",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "为什么这些优先级对你这么重要？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "ideal_life",
+      "question_no": "12",
+      "label": "理想生活图景",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你理想中的长期生活是什么样子？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "partner_involvement",
+      "question_no": "12",
+      "label": "伴侣在理想生活中的参与",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你希望伴侣在你的理想生活里扮演什么角色？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "relationship_count",
+      "question_no": "13",
+      "label": "恋爱次数",
+      "profile_layer": "A",
+      "value_type": "number",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "你过去有几段比较认真的恋爱经历？不想说可以跳过。",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {
+        "min": 0,
+        "max": 50
+      },
+      "optional": false
+    },
+    {
+      "field_key": "relationship_durations",
+      "question_no": "13",
+      "label": "各段关系时长",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "那些关系大概持续了多久？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "breakup_reason",
+      "question_no": "14",
+      "label": "分手原因",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "上一段关系结束的主要原因是什么？不想说可以跳过。",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "lessons_learned",
+      "question_no": "14",
+      "label": "关系中的收获",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "过去的经历让你学到最重要的一件事是什么？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "single_duration",
+      "question_no": "15",
+      "label": "单身时长",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": false,
+      "visibility": "match_summary",
+      "prompt": "你单身多久了？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "single_reason",
+      "question_no": "15",
+      "label": "单身原因",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "你觉得一直单身的主要原因是什么？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "preferred_dynamics",
+      "question_no": "16",
+      "label": "喜欢的相处模式",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "你理想中的两个人相处节奏是什么样的？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "unacceptable_dynamics",
+      "question_no": "16",
+      "label": "不能接受的相处模式",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "关系里你最不能接受哪些互动方式？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "initiative",
+      "question_no": "17",
+      "label": "主动程度",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "在关系里你通常主动吗？一般会怎么表达？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "affection_style",
+      "question_no": "17",
+      "label": "表达爱意的方式",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "你通常怎么让对方感受到你的在意？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "stress_response",
+      "question_no": "18",
+      "label": "压力应对方式",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "压力大的时候你通常会怎么做？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "support_preference",
+      "question_no": "18",
+      "label": "需要的支持方式",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "压力大时你希望伴侣怎么支持你？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "conflict_style",
+      "question_no": "19",
+      "label": "冲突处理风格",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "发生分歧时你通常会怎么处理？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "conflict_example",
+      "question_no": "19",
+      "label": "冲突实例",
+      "profile_layer": "A",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "能讲一次具体的分歧经历吗？当时你是怎么做的？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "discomfort_expression",
+      "question_no": "20",
+      "label": "不舒服的表达方式",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "关系里感到不舒服时，你会怎么表达？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "avoidance_pattern",
+      "question_no": "20",
+      "label": "回避模式",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "你会不会用沉默或转移话题来回避问题？通常在什么情况下？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "weekday_routine",
+      "question_no": "21",
+      "label": "工作日日常",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你工作日的一天通常怎么过？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "weekend_routine",
+      "question_no": "21",
+      "label": "周末日常",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "周末你一般喜欢做什么？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "hobbies",
+      "question_no": "21",
+      "label": "兴趣爱好",
+      "profile_layer": "O",
+      "value_type": "string_list",
+      "prompt": "你最近投入时间最多的兴趣爱好是什么？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "social_preference",
+      "question_no": "22",
+      "label": "社交偏好",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "你更喜欢热闹社交还是安静相处？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "solitude",
+      "question_no": "22",
+      "label": "独处需求",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "你需要多少独处时间才觉得舒服？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "togetherness_frequency",
+      "question_no": "22",
+      "label": "相处频率期待",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你希望两个人多久见一次、多久一起做一件事？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "spending_values",
+      "question_no": "23",
+      "label": "消费观",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "你怎么看待日常消费和享受生活？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "saving_values",
+      "question_no": "23",
+      "label": "储蓄观",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "你对存钱和风险储备是什么态度？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "spending_priorities",
+      "question_no": "23",
+      "label": "消费重点",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "你更愿意把钱花在哪些方面？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "target_household_income",
+      "question_no": "23",
+      "label": "理想家庭收入",
+      "profile_layer": "F",
+      "value_type": "number",
+      "min": 0,
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "你期待未来家庭的整体收入大概是什么水平？（这是家庭目标，不是你的个人收入）",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {
+        "min": 0
+      },
+      "optional": false
+    },
+    {
+      "field_key": "sleep_schedule",
+      "question_no": "24",
+      "label": "作息",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你平时几点睡、几点起？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "hygiene",
+      "question_no": "24",
+      "label": "卫生习惯",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你对居家卫生和整洁的在意程度怎么样？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "smoking",
+      "question_no": "24",
+      "label": "吸烟情况",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你抽烟吗？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "drinking",
+      "question_no": "24",
+      "label": "饮酒情况",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你平时喝酒吗？频率怎么样？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "pets",
+      "question_no": "24",
+      "label": "宠物情况",
+      "profile_layer": "O",
+      "value_type": "string",
+      "prompt": "你对养宠物怎么看？现在有宠物吗？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "lifestyle_boundaries",
+      "question_no": "24",
+      "label": "生活习惯边界",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "共同生活时，有哪些生活习惯是你的底线？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "relationship_motivation",
+      "question_no": "25",
+      "label": "进入关系的动机",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "你希望因为什么进入一段认真关系？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "marriage_intent",
+      "question_no": "25",
+      "label": "结婚意愿",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你目前对结婚的意愿是怎样的？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [
+        "age",
+        "relationship_count"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "marital_history",
+      "question_no": "25",
+      "label": "婚史",
+      "profile_layer": "O",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "你之前有过婚姻经历吗？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "existing_children",
+      "question_no": "25",
+      "label": "现有子女",
+      "profile_layer": "O",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "你目前有孩子吗？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [
+        "age",
+        "marital_history"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "relationship_timeline",
+      "question_no": "26",
+      "label": "关系推进节奏",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你期待一段关系大概按什么节奏推进？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "marriage_timeline",
+      "question_no": "26",
+      "label": "结婚时间预期",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你希望大概什么时候结婚？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [
+        "age",
+        "relationship_count"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "children_intent",
+      "question_no": "27",
+      "label": "生育意愿",
+      "profile_layer": "F",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "你对未来要不要孩子是什么想法？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [
+        "age",
+        "gender",
+        "marriage_intent",
+        "marital_history",
+        "relationship_count"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "fertility_timeline",
+      "question_no": "27",
+      "label": "生育时间规划",
+      "profile_layer": "F",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "如果考虑生育，你希望大概在什么阶段？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [
+        "age",
+        "gender",
+        "marriage_intent",
+        "relationship_count"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "parenting_plan",
+      "question_no": "27",
+      "label": "育儿分工想法",
+      "profile_layer": "F",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "private",
+      "prompt": "如果有了孩子，你期待两个人怎么分工？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [
+        "age",
+        "gender",
+        "marriage_intent",
+        "relationship_count"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "married_life",
+      "question_no": "28",
+      "label": "婚后生活期待",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你期待的婚后日常是什么样？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "household_finance",
+      "question_no": "28",
+      "label": "婚后财务与购房分工",
+      "profile_layer": "F",
+      "value_type": "string",
+      "sensitive": true,
+      "visibility": "match_summary",
+      "prompt": "婚后财务怎么管理、买房怎么分工，你更倾向哪种方式？",
+      "required": true,
+      "skippable": true,
+      "default_consent_scope": [
+        "onboarding"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "chores",
+      "question_no": "28",
+      "label": "家务分工",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "家务你期待怎么分担？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "dual_career",
+      "question_no": "28",
+      "label": "双职工安排",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "如果两个人都要工作，你希望怎么平衡家庭和工作？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "partner_age_preference",
+      "question_no": "29",
+      "label": "伴侣年龄偏好",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你对伴侣的年龄有什么偏好？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "partner_height_preference",
+      "question_no": "29",
+      "label": "伴侣身高偏好",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你对伴侣的身高有什么偏好？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "partner_education_preference",
+      "question_no": "29",
+      "label": "伴侣学历偏好",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你对伴侣的学历有什么偏好？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "partner_occupation_preference",
+      "question_no": "29",
+      "label": "伴侣职业偏好",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你对伴侣的职业有什么偏好或期待？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "partner_income_preference",
+      "question_no": "29",
+      "label": "伴侣收入偏好",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你对伴侣的收入有什么偏好？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [
+        "personal_income",
+        "target_household_income"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "partner_appearance_preference",
+      "question_no": "29",
+      "label": "伴侣外形偏好",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你对伴侣的外形或气质有什么偏好？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "partner_family_background_preference",
+      "question_no": "29",
+      "label": "伴侣家庭背景偏好",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你对伴侣的家庭背景有什么偏好？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [
+        "family_location",
+        "parents_occupation"
+      ],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "partner_traits",
+      "question_no": "30",
+      "label": "看重的伴侣特质",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你最看重伴侣身上的哪些具体特质？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "partner_values",
+      "question_no": "30",
+      "label": "看重的伴侣价值观",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "在价值观上，你希望对方和你有哪些一致？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "partner_dynamics",
+      "question_no": "30",
+      "label": "期待的伴侣互动",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "你希望和伴侣形成怎样的互动模式？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "hard_requirements",
+      "question_no": "31",
+      "label": "硬性条件",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "有哪些条件是你在择偶中很难妥协的？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "flexible_preferences",
+      "question_no": "31",
+      "label": "可协商偏好",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "哪些偏好其实可以商量？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "dealbreakers",
+      "question_no": "31",
+      "label": "绝对雷区",
+      "profile_layer": "F",
+      "value_type": "string",
+      "prompt": "哪些情况对你来说是绝对不行的？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "emotional_needs",
+      "question_no": "32",
+      "label": "情绪需求",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "你在关系里最需要被满足的情绪需求是什么？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    },
+    {
+      "field_key": "relationship_contribution",
+      "question_no": "32",
+      "label": "你能为关系带来的贡献",
+      "profile_layer": "A",
+      "value_type": "string",
+      "prompt": "你觉得自己能为一段关系带来什么？",
+      "required": true,
+      "sensitive": false,
+      "skippable": true,
+      "visibility": "match_summary",
+      "default_consent_scope": [
+        "onboarding",
+        "matching"
+      ],
+      "forbidden_inferences": [],
+      "extra": {},
+      "optional": false
+    }
+  ],
+  "entry_topics": [
+    {
+      "entry_key": "movie_role",
+      "label": "电影角色",
+      "opening_question": "如果用一个电影角色形容你在关系里的样子，你会想到谁？他/她在某个具体场景里做了什么，让你觉得像自己？",
+      "target_fields": [
+        "self_description",
+        "strengths",
+        "weaknesses",
+        "preferred_dynamics",
+        "unacceptable_dynamics"
+      ],
+      "never_open_with": [
+        "age",
+        "origin",
+        "education",
+        "school",
+        "height",
+        "city"
+      ],
+      "followup_strategy": "围绕具体角色的行为、场景和关系选择追问，不要跳回年龄学历等基础资料。"
+    },
+    {
+      "entry_key": "work",
+      "label": "工作日常",
+      "opening_question": "最近工作上有什么让你投入或消耗的事？",
+      "target_fields": [
+        "occupation",
+        "industry",
+        "work_type",
+        "role",
+        "workload",
+        "career_plan"
+      ],
+      "never_open_with": [
+        "age",
+        "origin",
+        "education",
+        "school"
+      ],
+      "followup_strategy": "从具体工作场景进入，敏感的收入问题需单独询问并允许跳过。"
+    },
+    {
+      "entry_key": "relationship",
+      "label": "关系经历",
+      "opening_question": "说到亲密关系，你现在最想聊聊哪段感受或期待？",
+      "target_fields": [
+        "preferred_dynamics",
+        "initiative",
+        "affection_style",
+        "relationship_motivation"
+      ],
+      "never_open_with": [
+        "age",
+        "origin",
+        "education",
+        "school"
+      ],
+      "followup_strategy": "若用户没有恋爱经历，转向单身原因、相处偏好与理想关系，不追问前任。"
+    },
+    {
+      "entry_key": "family",
+      "label": "家庭",
+      "opening_question": "你和家人之间，有没有哪个很日常的瞬间让你印象很深？",
+      "target_fields": [
+        "family_climate",
+        "parent_child_relationship",
+        "parental_expectations",
+        "family_boundaries"
+      ],
+      "never_open_with": [
+        "age",
+        "origin",
+        "education",
+        "school"
+      ],
+      "followup_strategy": "从家庭氛围和具体互动切入，不直接审问家庭经济。"
+    },
+    {
+      "entry_key": "life",
+      "label": "生活方式",
+      "opening_question": "你最近一个普通周末是怎么过的？",
+      "target_fields": [
+        "weekend_routine",
+        "weekday_routine",
+        "hobbies",
+        "social_preference",
+        "lifestyle_boundaries"
+      ],
+      "never_open_with": [
+        "age",
+        "origin",
+        "education",
+        "school"
+      ],
+      "followup_strategy": "从真实的周末安排追问到作息、边界和相处频率。"
+    },
+    {
+      "entry_key": "future",
+      "label": "未来规划",
+      "opening_question": "想到未来几年，你最期待生活里出现哪些变化？",
+      "target_fields": [
+        "ideal_life",
+        "settlement_city",
+        "marriage_intent",
+        "children_intent",
+        "career_plan"
+      ],
+      "never_open_with": [
+        "age",
+        "origin",
+        "education",
+        "school"
+      ],
+      "followup_strategy": "先聊理想生活图景，再逐步确认婚姻、定居和生育意愿，不替用户假设。"
+    }
+  ]
+}

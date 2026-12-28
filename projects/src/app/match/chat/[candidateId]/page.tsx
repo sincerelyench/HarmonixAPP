@@ -91,14 +91,14 @@ export default function HarmonyChatPage() {
         </button>
         <div>
           <h1 className="font-serif text-xl text-[--text-main]">合拍聊天</h1>
-          <p className="text-[11px] text-[--text-muted]">状态仍是待确认，不会因此进入心动</p>
+          <p className="text-[11px] text-[--text-muted]">不会改变匹配状态</p>
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-8">
         <p className="mb-4 text-xs leading-relaxed text-[#C4B5A0]">{notice}</p>
         {error ? <p className="mb-3 text-sm text-red-300">{error}</p> : null}
         {messages.length === 0 ? (
-          <p className="text-sm text-[--text-muted]">还没有消息。写一句开场，发给对方。</p>
+          <p className="text-sm text-[--text-muted]">还没有消息。</p>
         ) : (
           <div className="space-y-3">
             {messages.map((msg) => (

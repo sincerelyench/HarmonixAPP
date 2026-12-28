@@ -6,9 +6,9 @@
 
 ## 产品愿景
 
-- Always-on Personal Agent：委托离开后常驻、随时 Steering；事件推进；知识材料只影响方案、不产生授权。
+- Always-on Personal Agent：委托离开后常驻、随时换方向；事件推进；知识材料只影响方案、不产生授权。
 - General Social：兴趣 / 搭子 / 招聘 / 生意 / 共事 / 恋爱等——**不是**婚恋咨询师。
-- Grok 式 bot 列表：**婚恋档案**为 primary/hero 行；默认另见 **合拍·推荐人** + **日常生活记录**（固定不可删）；理想对象 / 自定义等经 Focus / 「+」添加后进「更多助手」nested sub-bots（缩进 + 左边线）。日记优先加深理解，再按需求找人。
+- Grok 式 bot 列表：主 bot（内部 `archive`，默认名字「自我发现」、可自定义名称）为居中主小 icon；其余 bot（日常生活记录 / 理想对象 / 自定义等）平铺在下方「你新建的bot」分区（不再使用「更多助手」nested sub-bots）。底部两个 tab：「bot」→ 首页，第 2 个「合拍」→ `/match` 列表集；合拍不再作为 bot 行。日记优先加深理解，再按需求找人。
 - 匹配语义：`pending → mutual → heartbeat → closed`；LLM 不打分。
 
 ## Personal Agents 硬边界（摘要）
@@ -42,23 +42,23 @@
 
 ## 路由
 
-- `/spa/` — 首次进入显示双屏轨道欢迎（Meet fewer / Two lives；`localStorage spa_welcome_orbit_seen`）；欢迎后若尚未完成档案 onboard，进入 `/spa/bot/archive?onboard=1`；之后 bot 列表 + Focus strip + 红/黄点（首页不展示 PA 营销文案）  
-- `/spa/bot/archive` — **婚恋档案**（permanent primary）：注册/欢迎后首落点；可随时「先去主页」；理解几轮后自动解锁后续 bot  
-- `/spa/bot/diary` — 日常生活记录（riji 结构化问题 → 自由聊；经 `/companion/chat`；首页默认可见且固定不可删）  
+- `/spa/` — 首次进入显示双屏轨道欢迎（Meet fewer / Two lives；`localStorage spa_welcome_orbit_seen`）；欢迎后若尚未完成档案 onboard，进入 `/spa/bot/archive?onboard=1`；之后 bot 列表 + 红/黄点（首页不展示 PA 营销文案）  
+- `/spa/bot/archive` — 主 bot（permanent primary，默认名字「自我发现」）：注册/欢迎后首落点；可随时「先去主页」；理解几轮后自动解锁后续 bot；对话区常驻话题芯片（四个入口话题 +「我想聊别的」+「暂时跳过」），随时可切换；进度条保留 `n/24`  
+- `/spa/bot/diary` — 日常生活记录（松弛随手记：开心的事 / 不开心的事 / 随便记记，一个输入框，之后也可继续聊；经 `/companion/chat`；首页默认可见且固定不可删）  
 - `/spa/profile` — 档案 + Personal Agent 控件面板（无硬约束/工程总结介绍块）  
 - `/spa/match` — 推荐人（档案 onboard 完成后默认与档案同页可见，可带红点）  
-- **合拍空状态**：双向门槛短介绍 +「符合你要求的人：有 N 个」（名单付费）+「你不符合对方」维度汇总（详情付费）；接 `GET /match/empty-insight`；无数据时诚实占位并标明。人设 social personal agent，非婚恋咨询师。  
+- **合拍空状态**：说明单方匹配分高但双向未命中；「单方符合你要求的人：有 N 个」；点击展开查看原因（接 `GET /match/empty-insight`；无数据时诚实占位并标明）；入口「调整我的要求条件」（`/bot/ideal_girlfriend`）与「提升自己」（`/bot/self_improve`）。人设 social personal agent，非婚恋咨询师。  
 - `/spa/api/hx/*` — 代理 FastAPI  
 
-### 婚恋档案 onboard → 简洁首页
+### 主 bot onboard → 简洁首页
 
 - 状态：`localStorage spa_archive_onboard_v1`（`projects/spa/src/lib/home-bot-unlock.ts`）
-- 流程：欢迎 → 婚恋档案 chat（基本信息 → 难忘/刻骨铭心感情故事 → 生活习惯与其他）→ 跳过/理解几轮 → 主页，档案 bot 作 Grok 式主入口（hero），合拍为子助手  
+- 流程：欢迎 → 主 bot chat（基本信息 → 难忘/刻骨铭心感情故事 → 生活习惯与其他）→ 跳过/理解几轮 → 主页，主 bot 作居中主入口，其余 bot 在「你新建的bot」，合拍在底部第 2 个 tab  
 
-- 解锁：`archive` → `core` 首页壳（默认婚恋档案 + 合拍·推荐人 + 日常生活记录）；理想对象/预设/自定义经 Focus / 「+」添加；合拍可带红/黄点（既有 bot-status）  
-- **默认可见 bot**：婚恋档案 + 合拍·推荐人 + **日常生活记录**（`diary`，列表名「日常生活记录」，fixed）；理想对象（画像）经「+」添加（`ideal_girlfriend`；长相/身材用真实异性 Unsplash 样本 + 性格等文字举例；性别来自 `/user/me` 或演示账号表；偏好写 `spa_ideal_partner_portrait_v1` + `someone_ideal_profile_v1`；上传参考图先本机预览 stub）
-- **子 bot → 婚恋档案写回**：画像对比/描述、婚恋优先级/故事等录完一轮后写入 `archive_memory` + FastAPI `relationship-profile`；约 10s 后婚恋档案会话主动：「我对你的了解又加深了，已经存到档案里。」（`lib/archive-sync.ts`；非 toast；不打分/不改状态）
-- **渐进建 bot 提示**：婚恋档案了解进度约 25% / 50% / 75%（实质用户回合 / 24）时，提示创建「婚恋优先级 → 婚恋故事」；75% 提示添加理想对象（画像）（`progressive-bot-tips`；不改匹配分/状态）  
+- 解锁：`archive` → `core` 首页壳（默认主 bot + 日常生活记录（合拍在底部 tab））；理想对象/预设/自定义经「+」添加；合拍可带红/黄点（既有 bot-status）  
+- **默认可见 bot**：主 bot + **日常生活记录**（合拍在底部 tab）（`diary`，列表名「日常生活记录」，fixed）；理想对象（画像）经「+」添加（`ideal_girlfriend`；长相/身材用真实异性 Unsplash 样本 + 性格等文字举例；性别来自 `/user/me` 或演示账号表；偏好写 `spa_ideal_partner_portrait_v1` + `someone_ideal_profile_v1`；上传参考图先本机预览 stub）
+- **子 bot → 婚恋档案写回**：画像对比/描述、婚恋优先级/故事等录完一轮后写入 `archive_memory` + FastAPI `relationship-profile`；约 10s 后「你的」(`archive`) 会话主动：「我对你的了解又加深了，已经存到档案里。」（`lib/archive-sync.ts`；非 toast；不打分/不改状态）
+- **渐进建 bot 提示**：你的(`archive`) 了解进度约 25% / 50% / 75%（实质用户回合 / 24）时，提示创建「婚恋优先级 → 婚恋故事」；75% 提示添加理想对象（画像）（`progressive-bot-tips`；不改匹配分/状态）  
 - 人设：personal 社交 agent；恋爱是找人场景之一，**不是**婚恋咨询师  
 
 

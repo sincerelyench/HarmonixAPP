@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { BackToHome } from "@/components/back-to-home";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { useAuth, type AppUser } from "@/lib/auth-context";
+import { useEnsureGuestSession } from "@/lib/guest-client";
 import { apiPath } from "@/lib/base-path";
 import { cn } from "@/lib/utils";
 import { normalizeCityName } from "@/lib/city";
-import { AuthenticityPanel } from "@/components/authenticity-panel";
 import { CityField } from "@/components/city-field";
 
 interface UserProfile {
@@ -43,6 +43,7 @@ function cardFromAccount(account: AppUser | null | undefined): UserProfile | nul
 export default function ProfilePage() {
   const router = useRouter();
   const { user, signOut } = useAuth();
+  useEnsureGuestSession();
   // Auth user is already loaded on the AI tab. Paint it immediately; refresh from the DB after.
   const [profile, setProfile] = useState<UserProfile | null>(() => cardFromAccount(user));
   const [portrait, setPortrait] = useState("");
@@ -120,18 +121,28 @@ export default function ProfilePage() {
         </svg>
       ),
       label: "重新体验引导",
-      desc: "重新进行引导流程",
+      desc: "重新走一遍引导",
       onClick: () => setShowRestartConfirm(true),
     },
     {
       icon: (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
-          <path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+          <path d="M4 6h16M4 12h16M4 18h10" />
+        </svg>
+      ),
+      label: "画像覆盖 V1.1 体验",
+      desc: "开发体验页",
+      onClick: () => router.push("/profile-fields"),
+    },
+    {
+      icon: (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
+          <path d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
           <circle cx="12" cy="12" r="3" />
         </svg>
       ),
       label: "设置",
-      desc: "隐私、数据、账户管理",
+      desc: "隐私、数据、账户",
       onClick: () => router.push("/settings"),
     },
     {
@@ -142,9 +153,10 @@ export default function ProfilePage() {
           <line x1="21" y1="12" x2="9" y2="12" />
         </svg>
       ),
-      label: "退出登录",
-      desc: user?.email || "",
-      onClick: () => setShowSignOutConfirm(true),
+      label: user?.isGuest ? "注册 / 登录保存" : "退出登录",
+      desc: user?.isGuest ? "注册后保留当前体验记录" : user?.email || "",
+      onClick: () =>
+        user?.isGuest ? router.push("/register") : setShowSignOutConfirm(true),
     },
   ];
 
@@ -159,6 +171,20 @@ export default function ProfilePage() {
       </header>
 
       <main className="flex-1 px-4 py-6">
+        {user?.isGuest ? (
+          <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-[#F5C9A8]/25 bg-[#F5C9A8]/10 px-4 py-3">
+            <span className="text-xs leading-5 text-[#E4DFD6]">
+              当前为体验模式，注册后保存你的记录
+            </span>
+            <button
+              type="button"
+              onClick={() => router.push("/register")}
+              className="shrink-0 rounded-full bg-[#F5C9A8] px-3 py-1.5 text-xs font-medium text-[#0E0B1A]"
+            >
+              注册保存
+            </button>
+          </div>
+        ) : null}
         {/* Profile Card */}
         <div className="mb-6 overflow-hidden rounded-2xl border border-white/5 bg-white/[0.03]">
           <div className="flex items-center gap-4 p-5">
@@ -215,12 +241,24 @@ export default function ProfilePage() {
           </div>
           <div className="border-t border-white/5 px-4 py-3">
             <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#F2EDE5]">
-              {portrait || "建档、日常陪伴和档案里还没有足够的原话。你开口之后，这里会按已经聊过的内容和档案里理解到的话写成人格画像，而不是只放标签。"}
+              {portrait || "还没有足够的原话。多聊聊，这里会写出你的人格画像。"}
             </p>
           </div>
         </div>
 
-        <AuthenticityPanel />
+        <button
+          type="button"
+          onClick={() => router.push("/profile/verification")}
+          className="mb-6 flex w-full items-center justify-between rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-left transition-all hover:border-[#F5C9A8]/20 hover:bg-white/[0.05]"
+        >
+          <div>
+            <h3 className="text-sm font-medium text-[#F2EDE5]">真实性资料</h3>
+            <p className="mt-0.5 text-xs text-[#9C95A8]">提交材料，等待人工审核</p>
+          </div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 text-[#9C95A8]">
+            <path d="M9 18l6-6-6-6" />
+          </svg>
+        </button>
 
         {/* Menu */}
         <div className="space-y-2">
@@ -255,7 +293,7 @@ export default function ProfilePage() {
           <div className="mx-4 w-full max-w-sm rounded-2xl border border-white/10 bg-[#1A1430] p-6">
             <h3 className="text-lg font-medium text-[#F2EDE5]">确认退出</h3>
             <p className="mt-2 text-sm text-[#9C95A8]">
-              退出登录后需要重新登录才能使用所有功能。
+              退出后需重新登录。
             </p>
             <div className="mt-6 flex gap-3">
               <button
@@ -284,7 +322,7 @@ export default function ProfilePage() {
           <div className="mx-4 w-full max-w-sm rounded-2xl border border-white/10 bg-[#1A1430] p-6">
             <h3 className="text-lg font-medium text-[#F2EDE5]">重新体验引导</h3>
             <p className="mt-2 text-sm text-[#9C95A8]">
-              重新进行引导流程将覆盖你之前的个人画像和偏好设置。确定要继续吗？
+              将重新进入引导流程，已有的画像和偏好会保留。
             </p>
             <div className="mt-6 flex gap-3">
               <button
@@ -295,12 +333,8 @@ export default function ProfilePage() {
               </button>
               <button
                 onClick={() => {
-                  // 清除当前用户的 onboarding 状态
-                  if (user?.id) {
-                    localStorage.removeItem(`hp:onboarding-state-v1:${user.id}`);
-                  }
                   setShowRestartConfirm(false);
-                  router.push("/?redo=1");
+                  router.push("/onboarding?redo=1");
                 }}
                 className="flex-1 rounded-xl bg-[#F5C9A8] py-3 text-sm font-medium text-[#0E0B1A] hover:bg-[#F5C9A8]/90"
               >

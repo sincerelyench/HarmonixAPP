@@ -44,6 +44,13 @@ struct ProfileView: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(HXSecondaryButtonStyle())
+                        NavigationLink {
+                            DeviceProfileView(store: store)
+                        } label: {
+                            Label("手机数据画像", systemImage: "iphone.gen3")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(HXSecondaryButtonStyle())
                     }
                 }
                 .padding(HXSpacing.lg)

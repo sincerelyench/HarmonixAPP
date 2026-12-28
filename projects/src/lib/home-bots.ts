@@ -1,7 +1,7 @@
 /**
  * ha2 web 主界面 bot 列表（Grok 式）。
  * 默认可见：婚恋档案（permanent primary）+ 合拍 + 日常生活记录（companion+diary）；
- * 心动仅在有 heartbeat 时显示。理想对象与其余预设默认隐藏，经 Focus / 「+」添加。
+ * 心动仅在有 heartbeat 时显示。理想对象与其余预设默认隐藏，经「+」添加。
  * First-land unlock via home-bot-unlock（archive → home shell only）.
  */
 
@@ -103,7 +103,7 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     id: "companion",
     kind: "ai",
     title: "日常生活记录",
-    subtitle: "记录一天：先结构化问题，再自由聊",
+    subtitle: "随手记今天，开心或不开心的都可以",
     visibility: "always",
     pinned: true,
     fixed: true,
@@ -116,7 +116,7 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     subtitle: "对比选择或文字描述，沉淀找人偏好",
     visibility: "always",
     addable: true,
-    defaultOn: false,
+    defaultOn: true,
   },
   {
     id: "marriage_priority",
@@ -125,7 +125,7 @@ export const HOME_BOT_CATALOG: HomeBotDef[] = [
     subtitle: "把看重的条件排清楚，少走冤枉路",
     visibility: "always",
     addable: true,
-    defaultOn: false,
+    defaultOn: true,
   },
   {
     id: "marriage_story",
@@ -351,10 +351,12 @@ export type HomeBotPrefs = {
   addedIds: HomeBotId[];
   removedIds: HomeBotId[];
   customBots: CustomHomeBot[];
+  /** User-defined name for the primary bot (empty = no name shown). */
+  primaryBotName: string;
 };
 
 export function emptyHomeBotPrefs(): HomeBotPrefs {
-  return { addedIds: [], removedIds: [], customBots: [] };
+  return { addedIds: [], removedIds: [], customBots: [], primaryBotName: "" };
 }
 
 function asCustomBot(raw: unknown): CustomHomeBot | null {
@@ -407,7 +409,11 @@ export function normalizeHomeBotPrefs(raw: unknown): HomeBotPrefs {
   const customBots = Array.isArray(source.customBots)
     ? source.customBots.map(asCustomBot).filter((b): b is CustomHomeBot => Boolean(b))
     : [];
-  return { addedIds, removedIds, customBots };
+  const primaryBotName =
+    typeof source.primaryBotName === "string"
+      ? source.primaryBotName.trim().slice(0, 24)
+      : "";
+  return { addedIds, removedIds, customBots, primaryBotName };
 }
 
 export function readHomeBotPrefs(): HomeBotPrefs {
@@ -430,6 +436,7 @@ export function writeHomeBotPrefs(prefs: HomeBotPrefs): void {
         addedIds: prefs.addedIds,
         removedIds: prefs.removedIds.filter((id) => !isFixedHomeBot(id)),
         customBots: prefs.customBots,
+        primaryBotName: prefs.primaryBotName,
       }),
     );
   } catch {
@@ -461,6 +468,7 @@ export function mergeHomeBotPrefs(
       ),
     ],
     customBots: [...fromProfile.customBots, ...localOnly],
+    primaryBotName: fromProfile.primaryBotName || local.primaryBotName,
   };
 }
 

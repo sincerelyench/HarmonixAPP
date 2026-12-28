@@ -4,8 +4,9 @@ import { useState, useEffect } from "react";
 import type { FormEvent } from "react";
 import { Eye, EyeOff, User, Lock, Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { migrateGuestLocalState } from "@/lib/guest-client";
 import { apiPath, withBasePath } from "@/lib/base-path";
-import { getPostLoginRoute } from "@/lib/onboarding-status";
+import { getOnboardingContinueRoute, getPostLoginRoute } from "@/lib/onboarding-status";
 import { BrandMark } from "@/components/brand-mark";
 import {
   useVisualViewportLock,
@@ -24,7 +25,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && !user?.isGuest) {
       // Hard navigation avoids client router + middleware fighting under /ha2.
       window.location.replace(withBasePath(getPostLoginRoute(user)));
     }
@@ -40,6 +41,7 @@ export default function LoginPage() {
     }
 
     setLoading(true);
+    const guestId = user?.isGuest ? user.id : null;
     try {
       const res = await fetch(apiPath("/api/auth/login"), {
         method: "POST",
@@ -60,8 +62,11 @@ export default function LoginPage() {
       }
 
       if (data.session) {
+        migrateGuestLocalState(guestId, data.session.user?.id);
         await refreshSession();
-        const next = getPostLoginRoute(data.session.user ?? user);
+        const next = guestId
+          ? getOnboardingContinueRoute(data.session.user ?? user)
+          : getPostLoginRoute(data.session.user ?? user);
         window.location.replace(withBasePath(next));
         return;
       }
@@ -83,12 +88,15 @@ export default function LoginPage() {
           <BrandMark />
         </div>
 
-        <h1 className="mb-2 text-center font-serif text-2xl font-medium tracking-wide text-[#F5F7FF]">
+        <h1 className="mb-8 text-center font-serif text-2xl font-medium tracking-wide text-[#F5F7FF]">
           欢迎回来
         </h1>
-        <p className="mb-10 text-center text-sm text-[#a5adc2]">
-          你的 personal 社交 agent，按需求帮你找到合适的人
-        </p>
+
+        {user?.isGuest ? (
+          <p className="mb-5 rounded-xl border border-[#B5A8F7]/25 bg-[#B5A8F7]/10 px-3 py-2 text-center text-xs leading-5 text-[#d7d2ee]">
+            登录后会把当前体验记录合并保存到你的账号。
+          </p>
+        ) : null}
 
         <form onSubmit={handleLogin} className="space-y-5">
           <div>

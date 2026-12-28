@@ -85,7 +85,7 @@ App launch
 /onboarding (agent-paced, open-ended):
   - Guidance banner at top (welcome can explain the six facets)
   - No permanent six-dimension checklist during chat; when a facet newly covers, show a transient tip「对你的「某方面」了解增加了」
-  - AI 先问一件简单的事。之后可以邀请讲故事（人生经历、需要什么、怎么说话），也可以直接问一个切面把档案补齐。每次只问一个。**ha2 / spa 婚恋档案**（自我发现，非婚恋咨询）：基本信息之后先进入首次对话「从愿意聊的地方开始」（默认推荐心动与审美；展示话题芯片 +「我想聊别的」「暂时跳过」），再合拍式场景提问与其余细节（`ARCHIVE_PROBES` 顺序；不向用户展示传统vs合拍对照）
+  - AI 先问一件简单的事。之后可以邀请讲故事（人生经历、需要什么、怎么说话），也可以直接问一个切面把档案补齐。每次只问一个。**ha2 / spa 婚恋档案**（自我发现，非婚恋咨询）：基本信息之后先进入首次对话「从愿意聊的地方开始」（默认推荐心动与审美；展示话题芯片 +「我想聊别的」），再合拍式场景提问与其余细节（`ARCHIVE_PROBES` 顺序；不向用户展示传统vs合拍对照）
   - Each AI reply streams in real-time (SSE)
   - 每轮结束后展示真实话题覆盖进度和最多 2 条增量认知卡片；卡片仅复述用户明确表达的信息，不参与提炼门槛或匹配计算
   - 文字对话与语音实时字幕均展示隐私提示，明确内容仅用户与 AI 可见
@@ -100,7 +100,8 @@ App launch
   - [跳过] always available → back to Discover
   - iOS: 在“会话历史”点击“清空全部历史”后，会同步清掉聊天历史、人格画像、embedding 和记忆，并重新进入 `/onboarding`，但不会重新走 `/intro`
   - Extract button appears: covered_topics >= 4 OR message_count >= 8
-  - ha2 (`projects/` web + mini) and root `miniprogram/` onboarding + AI archive: progress starts at **0% / 0/24** detail probes (user text only). The bar and count stay; facet names and the three-pillar intro are not shown under the bar. 「我说完了 · 生成画像」stays disabled until local `can_extract` (all 6 facets, or ≥4 topics with ≥4 user turns, or ≥8 user messages) with copy「再聊几轮后可生成画像（细节 n/24）」. 100% needs all 24 probes; generating earlier stays allowed.
+  - ha2 onboarding chat: the 4 entry topics + 「我想聊别的」 stay available as a topic strip at all times; 「柔和 / 高效」 can be switched anytime in the chat header (switching to 高效 clears the flexible topic scope and walks the 8-dimension × 32-question direct list covering the full V1.1 婚恋档案 incl. 相处/沟通方式 fields; resumes from the first unanswered question; topic chips jump to the matching direct question); 「先到这里，进入合拍」 exits to main bot (no 「暂时跳过」/「先逛逛」 buttons on onboarding). 「重新开始」 clears the current conversation and returns to the intro to pick topic/style again (confirm dialog; new session). On exit, the onboarding transcript is synced into the main bot `archive` thread (when it has no user turns), so 主 bot still shows topic chips and the `n/24` progress. SPA 主 bot shows the same persistent topic chips. Flexible mode entries only seed the opener; subsequent turns send `entry_key=null` and the prompt walks the full 婚恋档案 V1.1 fields naturally, so flexible chat content stays close to the 婚恋档案 (8 dimensions incl. 相处/沟通方式). Any deterministic goal stated by the user during onboarding is captured as the global Focus (`captureGlobalFocus`, mode `onboarding`) → injected into later bot prompts and used by the daily Today brief.
+- ha2 (`projects/` web + mini) and root `miniprogram/` onboarding + AI archive: progress starts at **0% / 0/24** detail probes (user text only). The bar and count stay; facet names and the three-pillar intro are not shown under the bar. 「我说完了 · 生成画像」stays disabled until local `can_extract` (all 6 facets, or ≥4 topics with ≥4 user turns, or ≥8 user messages) with copy「再聊几轮后可生成画像（细节 n/24）」. 100% needs all 24 probes; generating earlier stays allowed.
   - On successful extraction → /onboarding-review
 
 /onboarding-review (提炼-确认-可编辑):
@@ -380,3 +381,9 @@ The native iOS app is the active client. Behavior changes relevant to demoing it
   Tools fill the composer draft only and never auto-send; the AI stays a sidecar.
 - Decision access is membership-gated (A1): non-members get 403; blank heartbeat messages
   are rejected with an explicit 4xx code.
+
+## 9) ha2 Next 预注册访客体验（2026-12-26）
+
+- `/ha2-next/`、`/ha2-next/onboarding`、`/ha2-next/ai` 未登录访问时会自动创建访客会话，按同一沉浸式 onboarding 流程（柔和/高效）体验，不再先跳登录页。
+- 访客页面提示「体验模式 · 注册保存」；onboarding 完成后直接进 `/ai?mode=archive` 打开主 bot「自我发现」对话并继续 onboarding 中同步过来的讨论（不先展开 bot 列表），`/ai` 对话页也有注册入口；点击注册后填写邮箱/密码/常住城市，访客的 onboarding 进度、字段、AI 线程、Focus、记忆等会合并到新账号，已引导完成则回到 `/ai?mode=archive` 继续同一话题，未完成回到 `/onboarding`。
+- 已有账号登录时若带访客会话也会合并（冲突保留账号原数据）。访客不进入合拍 empty-insight 候选池和每日 proactive 调度。

@@ -16,12 +16,14 @@ from app.api import (
     companion_router,
     conversation_router,
     decision_router,
+    device_profile_router,
     heartbeat_router,
     ideal_girlfriend_router,
     improvement_router,
     match_router,
     memory_router,
     personal_agent_router,
+    profile_fields_router,
     system_router,
     trait_refresh_router,
     user_router,
@@ -63,6 +65,7 @@ app.add_middleware(
 app.include_router(auth_router, prefix=settings.api_prefix)
 app.include_router(system_router, prefix=settings.api_prefix)
 app.include_router(trait_refresh_router, prefix=settings.api_prefix)
+app.include_router(device_profile_router, prefix=settings.api_prefix)
 app.include_router(user_router, prefix=settings.api_prefix)
 app.include_router(match_router, prefix=settings.api_prefix)
 app.include_router(billing_router, prefix=settings.api_prefix)
@@ -78,6 +81,7 @@ app.include_router(improvement_router, prefix=settings.api_prefix)
 app.include_router(ideal_girlfriend_router, prefix=settings.api_prefix)
 app.include_router(memory_router, prefix=settings.api_prefix)
 app.include_router(personal_agent_router, prefix=settings.api_prefix)
+app.include_router(profile_fields_router, prefix=settings.api_prefix)
 app.include_router(voice_router, prefix=settings.api_prefix)
 
 

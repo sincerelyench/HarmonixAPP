@@ -140,13 +140,13 @@ def build_tail(
         if gid not in snap_focus:
             annotations.append(
                 f"Focus 附记：新增/未入快照「{g.get('title')}」"
-                f"{(' Steering:' + g['revision']) if g.get('revision') else ''}"
+                f"{(' 换方向:' + g['revision']) if g.get('revision') else ''}"
                 f"{(' 进度:' + g['checkpoint']) if g.get('checkpoint') else ''}"
             )
         elif g.get("revision") or g.get("checkpoint"):
             annotations.append(
                 f"Focus 附记：「{g.get('title')}」"
-                f"{(' Steering:' + g['revision']) if g.get('revision') else ''}"
+                f"{(' 换方向:' + g['revision']) if g.get('revision') else ''}"
                 f"{(' 进度:' + g['checkpoint']) if g.get('checkpoint') else ''}"
             )
     if annotations:
@@ -258,7 +258,7 @@ def next_step_only_brief(state: dict[str, Any]) -> str:
     if action:
         bits.append(f"待决行动：[{action.get('status')}] {action.get('intent')}")
     if not focus and not action:
-        bits.append("无活跃 Focus/行动；可等待事件或接受 Steering。")
+        bits.append("无活跃 Focus/行动；可等待事件或接受换方向。")
     return "\n".join(bits)
 
 

@@ -324,9 +324,6 @@ export default function CandidateDecisionPage() {
                   {row.profile.photo_presentation_label}
                 </p>
               ) : null}
-              <p className="mt-2 text-xs leading-relaxed text-[--text-muted]">
-                查看当前关系是否已经进入心动推进阶段。进入心动后可在心动工作台与对方真实双向聊天。
-              </p>
             </div>
           </div>
           <button
@@ -352,7 +349,7 @@ export default function CandidateDecisionPage() {
 
         {row.status === "mutual" || row.status === "heartbeat" ? (
           <div className="mb-4 rounded-2xl border border-[--accent-green]/30 bg-[--accent-green]/10 px-4 py-3 text-sm text-[--accent-green]">
-            对方已回应心动，可以进入心动工作台继续推进
+            对方已回应，可进入心动工作台
           </div>
         ) : null}
 
@@ -386,9 +383,6 @@ export default function CandidateDecisionPage() {
               ))}
             </div>
           ) : null}
-          <p className="mt-3 text-[10px] text-[--text-muted]">
-            分项由确定性规则计算，系统不参与排序决策。
-          </p>
         </section>
 
         {/* AI explanation */}
@@ -397,7 +391,7 @@ export default function CandidateDecisionPage() {
             匹配解读
           </h3>
           <p className="text-sm leading-relaxed text-[--text-main]">
-            {row.ai_reason_text || "暂无解释文案。"}
+            {row.ai_reason_text || "暂无解读"}
           </p>
           {(row.profile?.risk_flags || []).length > 0 ? (
             <p className="mt-3 text-xs text-red-300">

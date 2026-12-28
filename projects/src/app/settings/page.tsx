@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { PersonalAgentPanel } from "@/components/personal-agent-panel";
+import { ConnectorPanel } from "@/components/connector-panel";
 import {
   emptyPersonalAgentState,
   readPersonalAgentState,
@@ -53,8 +54,35 @@ export default function SettingsPage() {
 
       <main className="flex-1 px-4 py-6">
         <section className="mb-8">
-          <h2 className="mb-3 px-1 text-sm font-medium text-[#9C95A8]">委托</h2>
-          <PersonalAgentPanel state={pa} onChange={setPa} />
+          <details className="group rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3" open>
+            <summary className="cursor-pointer list-none text-sm font-medium text-[#F2EDE5]">
+              <span className="flex items-center justify-between gap-2">
+                连接器与记忆
+                <span className="text-xs text-[#9C95A8] group-open:hidden">
+                  展开
+                </span>
+              </span>
+            </summary>
+            <div className="mt-4">
+              <ConnectorPanel />
+            </div>
+          </details>
+        </section>
+
+        <section className="mb-8">
+          <details className="group rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3">
+            <summary className="cursor-pointer list-none text-sm font-medium text-[#F2EDE5]">
+              <span className="flex items-center justify-between gap-2">
+                助手委托与自动化
+                <span className="text-xs text-[#9C95A8] group-open:hidden">
+                  展开
+                </span>
+              </span>
+            </summary>
+            <div className="mt-4">
+              <PersonalAgentPanel state={pa} onChange={setPa} />
+            </div>
+          </details>
         </section>
 
         {/* Privacy Section */}
@@ -70,7 +98,7 @@ export default function SettingsPage() {
                     匿名化模式
                   </h3>
                   <p className="mt-1 text-xs text-[#9C95A8]">
-                    自动将姓名、地点替换为代称
+                    自动隐藏姓名、地点
                   </p>
                 </div>
                 <button className="h-6 w-11 rounded-full bg-white/10 p-0.5">
@@ -85,7 +113,7 @@ export default function SettingsPage() {
                     对话仅你与助手 可见
                   </h3>
                   <p className="mt-1 text-xs text-[#9C95A8]">
-                    所有对话数据加密存储
+                    仅你与助手可见
                   </p>
                 </div>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5 text-[#7DD3C0]">
@@ -108,7 +136,7 @@ export default function SettingsPage() {
                   导出全部数据
                 </h3>
                 <p className="mt-1 text-xs text-[#9C95A8]">
-                  下载你的所有对话和档案数据
+                  下载对话与档案
                 </p>
               </div>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5 text-[#9C95A8]">
@@ -124,7 +152,7 @@ export default function SettingsPage() {
                   一键清空数据
                 </h3>
                 <p className="mt-1 text-xs text-[#9C95A8]">
-                  清除所有本地存储的数据
+                  清除本地数据
                 </p>
               </div>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5 text-[#E8B57F]">
@@ -148,7 +176,7 @@ export default function SettingsPage() {
                 删除账户
               </h3>
               <p className="mt-1 text-xs text-red-400/60">
-                永久删除你的账户和所有数据
+                永久删除账户和数据
               </p>
             </div>
           </button>
@@ -169,8 +197,8 @@ export default function SettingsPage() {
             </h3>
             <p className="mt-2 text-sm text-[#9C95A8]">
               {showConfirm === "clear"
-                ? "这将清除所有本地存储的数据，包括对话历史和个人档案。此操作不可撤销。"
-                : "这将永久删除你的账户和所有数据，包括匹配记录和心动对话。此操作不可撤销。"}
+                ? "将清除本地对话和档案，不可撤销。"
+                : "将永久删除账户和全部数据，不可撤销。"}
             </p>
             <div className="mt-6 flex gap-3">
               <button

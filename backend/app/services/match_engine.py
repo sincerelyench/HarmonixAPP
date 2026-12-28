@@ -298,6 +298,8 @@ async def _generate_ai_reason(
             f"用户A特质：{_trait_summary(a_traits)}。"
             f"用户B特质：{_trait_summary(b_traits)}。"
             "语气真诚自然，不要用列举词，不要提及具体数字。"
+            "安全边界：不得引用或复述任何原始私人故事、对话原文、收入/家庭/婚育等私密字段；"
+            "未知的信息不等于冲突，不要对未知做负面推断或当作不合拍理由。"
         )
 
         text = await llm_service.generate(prompt, max_tokens=120)

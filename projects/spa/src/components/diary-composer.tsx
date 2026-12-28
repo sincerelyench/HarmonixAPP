@@ -1,14 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import {
-  DIARY_STRUCTURED_FIELDS,
-  type DiaryFieldId,
-  type DiaryFields,
-} from "@/lib/diary-format";
+import { DIARY_MOODS, type DiaryMood } from "@/lib/diary-format";
 
 export type DiaryComposerSubmit = {
-  fields: DiaryFields;
+  text: string;
+  mood: DiaryMood;
 };
 
 type Props = {
@@ -16,74 +13,48 @@ type Props = {
   disabled?: boolean;
 };
 
+/** 随手记今天：一个输入框，开心或不开心都可以写一点。 */
 export function DiaryComposer({ onSubmit, disabled }: Props) {
-  const [step, setStep] = useState(0);
-  const [fields, setFields] = useState<DiaryFields>({});
+  const [mood, setMood] = useState<DiaryMood>("casual");
   const [draft, setDraft] = useState("");
+  const current = DIARY_MOODS.find((item) => item.id === mood) ?? DIARY_MOODS[2];
 
-  const total = DIARY_STRUCTURED_FIELDS.length;
-  const current = DIARY_STRUCTURED_FIELDS[step];
-  const isLast = step >= total - 1;
-
-  function commitAnswer(value: string, advance: boolean) {
-    if (!current) return;
-    const trimmed = value.trim();
-    const nextFields: DiaryFields = { ...fields };
-    if (trimmed) nextFields[current.id as DiaryFieldId] = trimmed;
-    else delete nextFields[current.id as DiaryFieldId];
-    setFields(nextFields);
-    setDraft("");
-
-    if (!advance) return;
-
-    if (isLast) {
-      const hasAny = Object.values(nextFields).some((v) => (v || "").trim());
-      if (!hasAny) return;
-      onSubmit({ fields: nextFields });
-      setStep(0);
-      setFields({});
-      return;
-    }
-    setStep((s) => s + 1);
-  }
-
-  function handleNext(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    commitAnswer(draft, true);
-  }
-
-  function handleSkip() {
-    commitAnswer("", true);
+    const text = draft.trim();
+    if (!text) return;
+    onSubmit({ text, mood });
+    setDraft("");
   }
 
   return (
     <form
-      onSubmit={handleNext}
-      className="shrink-0 border-t border-[var(--border)] bg-black/25 px-3 pt-2"
+      onSubmit={handleSubmit}
+      className="shrink-0 space-y-2 border-t border-[var(--border)] bg-black/25 px-3 pt-2"
     >
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="text-xs text-[var(--muted-foreground)]">
-          记录一天 · 结构化 {step + 1}/{total}
-        </p>
-        <button
-          type="button"
-          className="text-xs text-[var(--muted-foreground)] disabled:opacity-40"
-          disabled={disabled || isLast}
-          onClick={handleSkip}
-        >
-          跳过此题
-        </button>
+      <p className="text-xs text-[var(--muted-foreground)]">随手记一下今天</p>
+      <div className="flex flex-wrap gap-2">
+        {DIARY_MOODS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            disabled={disabled}
+            onClick={() => setMood(item.id)}
+            className={`rounded-full px-3 py-1 text-xs transition-colors disabled:opacity-40 ${
+              mood === item.id
+                ? "bg-[var(--accent)]/15 text-[var(--accent)]"
+                : "bg-white/[0.06] text-[var(--muted-foreground)] hover:bg-white/[0.1]"
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
-      <p className="mb-1.5 text-sm font-medium text-[var(--foreground)]">
-        {current?.name}
-      </p>
-      <p className="mb-2 text-xs leading-relaxed text-[var(--muted-foreground)]">
-        {current?.question}
-      </p>
       <textarea
-        className="mb-2 h-20 w-full resize-none rounded-xl border border-[var(--border)] bg-black/30 px-3 py-2 text-sm outline-none focus:border-[var(--ring)]"
-        placeholder="写一点就好…"
+        className="h-20 w-full resize-none rounded-xl border border-[var(--border)] bg-black/30 px-3 py-2 text-sm outline-none focus:border-[var(--ring)]"
+        placeholder={current.placeholder}
         value={draft}
+        maxLength={2000}
         onChange={(e) => setDraft(e.target.value)}
         disabled={disabled}
       />
@@ -93,15 +64,10 @@ export function DiaryComposer({ onSubmit, disabled }: Props) {
       >
         <button
           type="submit"
-          disabled={
-            disabled ||
-            (isLast &&
-              !draft.trim() &&
-              !Object.values(fields).some((v) => (v || "").trim()))
-          }
+          disabled={disabled || !draft.trim()}
           className="w-full rounded-xl bg-[var(--accent)] py-2.5 text-sm font-medium text-[var(--accent-foreground)] disabled:opacity-45"
         >
-          {isLast ? "完成结构化，进入自由聊" : "下一题"}
+          记下来
         </button>
       </div>
     </form>

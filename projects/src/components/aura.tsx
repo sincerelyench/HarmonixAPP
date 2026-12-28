@@ -14,11 +14,26 @@ interface AIAuraProps {
 
 export function AIAura({ size = 200, state = "idle", className }: AIAuraProps) {
   const isActive = state !== "idle";
+  const label =
+    state === "speaking" ? "助手正在说" : state === "listening" ? "正在听你说" : undefined;
   return (
     <div
-      className={cn("relative inline-flex items-center justify-center mb-6", className)}
+      className={cn(
+        "relative inline-flex items-center justify-center mb-6",
+        state === "speaking" && "hp-icon-speak",
+        className,
+      )}
       style={{ width: size, height: size }}
+      role={label ? "status" : undefined}
+      aria-label={label}
     >
+      {state === "listening" && (
+        <div
+          className="hp-icon-listen-ring pointer-events-none absolute rounded-full"
+          style={{ inset: size * 0.18 }}
+          aria-hidden
+        />
+      )}
       {/* 最外层柔光晕 */}
       <div
         className="absolute inset-0 rounded-full opacity-60"
@@ -44,11 +59,7 @@ export function AIAura({ size = 200, state = "idle", className }: AIAuraProps) {
       />
       {/* 核心：暖烛光圆心 */}
       <div
-        className={cn(
-          "relative rounded-full",
-          state === "listening" && "hp-pulse-soft",
-          state === "speaking" && "hp-breathe"
-        )}
+        className="relative rounded-full"
         style={{
           width: size * 0.42,
           height: size * 0.42,
@@ -74,8 +85,8 @@ export function AIAura({ size = 200, state = "idle", className }: AIAuraProps) {
               top: `calc(50% + ${y}px)`,
               background: "rgba(245,201,168,0.7)",
               boxShadow: "0 0 8px rgba(245,201,168,0.8)",
-              animation: `hp-breathe ${2 + i * 0.3}s ease-in-out infinite`,
-              animationDelay: `${i * 0.2}s`,
+              animation: state === "idle" ? `hp-breathe ${2 + i * 0.3}s ease-in-out infinite` : undefined,
+              animationDelay: state === "idle" ? `${i * 0.2}s` : undefined,
             }}
           />
         );

@@ -538,7 +538,7 @@ export function ChatStep({
           </div>
         )}
 
-        <div className="mx-5 mt-3 pb-3">
+        <div className="ha2-keyboard-collapse mx-5 mt-3 pb-3">
           <ConversationProgress
             progress={progress}
             dimensions={dimensionCoverage}
@@ -549,7 +549,7 @@ export function ChatStep({
 
       {/* Cognitive Cards — capped so they never steal the composer */}
       {cards.length > 0 && (highlightedDims.size > 0 || pinnedDims.size > 0) && (
-        <div className="mt-3 max-h-[18vh] shrink-0 overflow-y-auto px-5 hp-no-scrollbar">
+        <div className="ha2-keyboard-collapse mt-3 max-h-[18vh] shrink-0 overflow-y-auto px-5 hp-no-scrollbar">
           <CognitiveTags
             cards={cards.filter(
               (c) => highlightedDims.has(c.dimension) || pinnedDims.has(c.dimension)
@@ -604,7 +604,7 @@ export function ChatStep({
       )}
 
       {/* Messages — only this region scrolls */}
-      <div className="min-h-0 flex-1 overflow-hidden">
+      <div className="ha2-chat-transcript min-h-0 flex-1 overflow-hidden">
         <MessageList messages={messages} aiState={aiState} />
       </div>
 
@@ -617,7 +617,7 @@ export function ChatStep({
         }}
       >
         {shouldShowArchiveFirstTopicChips(messages) ? (
-          <div className="mb-3 flex flex-wrap gap-2">
+          <div className="ha2-archive-topic-chips mb-3 flex flex-wrap gap-2">
             {ARCHIVE_FIRST_TOPIC_CHIPS.map((chip) => (
               <button
                 key={chip.id}

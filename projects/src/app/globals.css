@@ -248,6 +248,30 @@ body {
   overscroll-behavior: contain;
 }
 
+/* Mobile web: hide archive topic chips so chat history stays readable. */
+@media (max-width: 767px) {
+  .ha2-archive-topic-chips {
+    display: none !important;
+  }
+}
+
+.ha2-chat-transcript {
+  min-height: 0;
+}
+
+/* Keyboard / focused composer: keep a readable transcript, collapse extra chrome. */
+[data-ha2-keyboard="open"] .ha2-chat-transcript {
+  min-height: 8rem;
+}
+
+[data-ha2-keyboard="open"] .ha2-keyboard-collapse {
+  display: none !important;
+}
+
+[data-ha2-keyboard="open"] .ha2-archive-topic-chips {
+  display: none !important;
+}
+
 /* 渐变文字 */
 .hp-text-gradient {
   background: linear-gradient(135deg, #F5C9A8 0%, #9B7FE8 100%);

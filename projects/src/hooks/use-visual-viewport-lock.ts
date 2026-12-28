@@ -11,9 +11,32 @@ export type VisualViewportLock = {
   offsetLeft: number;
   /** Pixels the software keyboard (or browser chrome) has inset the visual viewport. */
   keyboardInset: number;
+  /** True when the software keyboard is open, or a mobile composer is focused. */
+  keyboardOpen: boolean;
   safeTop: number;
   safeBottom: number;
 };
+
+const KEYBOARD_INSET_OPEN_PX = 80;
+const MOBILE_MAX_WIDTH_PX = 767;
+
+function isComposerTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA";
+}
+
+function isMobileWidth(): boolean {
+  return typeof window !== "undefined" && window.innerWidth <= MOBILE_MAX_WIDTH_PX;
+}
+
+export function isChatKeyboardOpen(
+  keyboardInset: number,
+  composerFocused: boolean,
+): boolean {
+  return keyboardInset >= KEYBOARD_INSET_OPEN_PX || (composerFocused && isMobileWidth());
+}
 
 function readCssEnvPx(name: string): number {
   if (typeof document === "undefined") return 0;
@@ -48,23 +71,35 @@ export function useVisualViewportLock(): VisualViewportLock {
     offsetTop: 0,
     offsetLeft: 0,
     keyboardInset: 0,
+    keyboardOpen: false,
     safeTop: 0,
     safeBottom: 0,
   });
 
   useEffect(() => {
-    const insets = readSafeInsets();
     const vv = window.visualViewport;
-    if (!vv) {
+    let composerFocused = isComposerTarget(document.activeElement);
+
+    const applyFrame = (
+      height: number,
+      width: number,
+      offsetTop: number,
+      offsetLeft: number,
+      keyboardInset: number,
+    ) => {
       setFrame({
-        height: window.innerHeight,
-        width: window.innerWidth,
-        offsetTop: 0,
-        offsetLeft: 0,
-        keyboardInset: 0,
-        ...insets,
+        height,
+        width,
+        offsetTop,
+        offsetLeft,
+        keyboardInset,
+        keyboardOpen: isChatKeyboardOpen(keyboardInset, composerFocused),
+        ...readSafeInsets(),
       });
-      return;
+    };
+
+    if (!vv) {
+      applyFrame(window.innerHeight, window.innerWidth, 0, 0, 0);
     }
 
     const update = () => {
@@ -72,25 +107,40 @@ export function useVisualViewportLock(): VisualViewportLock {
       if (window.scrollX !== 0 || window.scrollY !== 0) {
         window.scrollTo(0, 0);
       }
+      if (!vv) {
+        applyFrame(window.innerHeight, window.innerWidth, 0, 0, 0);
+        return;
+      }
       const keyboardInset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-      setFrame({
-        height: vv.height,
-        width: vv.width,
-        offsetTop: vv.offsetTop,
-        offsetLeft: vv.offsetLeft,
-        keyboardInset,
-        ...readSafeInsets(),
+      applyFrame(vv.height, vv.width, vv.offsetTop, vv.offsetLeft, keyboardInset);
+    };
+
+    const onFocusIn = (event: FocusEvent) => {
+      if (!isComposerTarget(event.target)) return;
+      composerFocused = true;
+      update();
+    };
+    const onFocusOut = () => {
+      requestAnimationFrame(() => {
+        composerFocused = isComposerTarget(document.activeElement);
+        update();
       });
     };
 
     update();
-    vv.addEventListener("resize", update);
-    vv.addEventListener("scroll", update);
+    vv?.addEventListener("resize", update);
+    vv?.addEventListener("scroll", update);
     window.addEventListener("orientationchange", update);
+    window.addEventListener("resize", update);
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
     return () => {
-      vv.removeEventListener("resize", update);
-      vv.removeEventListener("scroll", update);
+      vv?.removeEventListener("resize", update);
+      vv?.removeEventListener("scroll", update);
       window.removeEventListener("orientationchange", update);
+      window.removeEventListener("resize", update);
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
     };
   }, []);
 

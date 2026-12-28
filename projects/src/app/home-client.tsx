@@ -78,6 +78,7 @@ function HomeInner() {
         ["--ha2-safe-bottom" as string]: `${viewport.safeBottom}px`,
         ["--ha2-keyboard-inset" as string]: `${viewport.keyboardInset}px`,
       }}
+      data-ha2-keyboard={viewport.keyboardOpen ? "open" : "closed"}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <OnboardingFlow />

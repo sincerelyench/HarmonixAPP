@@ -55,6 +55,16 @@ import {
   type AITabMode,
 } from "@/lib/ai-tab";
 import {
+  directAssistantPrompt,
+  nextDirectQuestionIndex,
+  resolveArchiveChatStyle,
+  writeStoredArchiveChatStyle,
+  writeStoredArchiveDirectIndex,
+  readStoredArchiveDirectIndex,
+  type ArchiveChatStyle,
+} from "@/lib/archive-chat-style";
+import { DIRECT_ONBOARD_QUESTIONS } from "@/lib/direct-onboard-questions";
+import {
   emptyHomeBotPrefs,
   homeBotSubtitle,
   homeBotTitle,
@@ -263,6 +273,10 @@ export default function AITabPage() {
   );
   const [revealTier, setRevealTier] = useState<RevealTier>("core");
   const [archiveOnboardGate, setArchiveOnboardGate] = useState(false);
+  const [archiveChatStyle, setArchiveChatStyle] = useState<ArchiveChatStyle>("flexible");
+  const [archiveDirectIndex, setArchiveDirectIndex] = useState(0);
+  const archiveChatStyleRef = useRef<ArchiveChatStyle>("flexible");
+  const archiveDirectIndexRef = useRef(0);
   const archiveOnboardBootedRef = useRef(false);
   const botPrefsRef = useRef(botPrefs);
   const prefsSyncedRef = useRef(false);
@@ -278,6 +292,8 @@ export default function AITabPage() {
   const turnRef = useRef(0);
   const aiModeRef = useRef(aiMode);
   const messagesByModeRef = useRef(messagesByMode);
+  archiveChatStyleRef.current = archiveChatStyle;
+  archiveDirectIndexRef.current = archiveDirectIndex;
 
   useEffect(() => {
     aiModeRef.current = aiMode;
@@ -1139,6 +1155,42 @@ export default function AITabPage() {
   }, [aiMode, messagesByMode.archive, refreshArchiveProgress]);
 
   useEffect(() => {
+    if (!user?.id) return;
+    const style = resolveArchiveChatStyle({
+      userId: user.id,
+      profileStyle: user.profile?.onboarding_v11_style,
+    });
+    setArchiveChatStyle(style);
+    const storedIndex = readStoredArchiveDirectIndex(user.id);
+    const nextIndex = nextDirectQuestionIndex(
+      messagesByModeRef.current.archive ?? [],
+      storedIndex,
+    );
+    setArchiveDirectIndex(nextIndex);
+  }, [user?.id, user?.profile]);
+
+  useEffect(() => {
+    if (!historyReady || archiveChatStyle !== "direct") return;
+    const history = messagesByModeRef.current.archive ?? [];
+    const nextIndex = nextDirectQuestionIndex(
+      history,
+      user?.id ? readStoredArchiveDirectIndex(user.id) : archiveDirectIndex,
+    );
+    const prompt = directAssistantPrompt(nextIndex);
+    const last = history[history.length - 1];
+    if (last?.role === "assistant" && last.content === prompt) {
+      setArchiveDirectIndex(nextIndex);
+      return;
+    }
+    if (last?.role === "user") return;
+    const withPrompt = [...history, { role: "assistant" as const, content: prompt }];
+    messagesByModeRef.current = { ...messagesByModeRef.current, archive: withPrompt };
+    setMessagesByMode((prev) => ({ ...prev, archive: withPrompt }));
+    setArchiveDirectIndex(nextIndex);
+    if (user?.id) writeStoredArchiveDirectIndex(user.id, nextIndex);
+  }, [historyReady, archiveChatStyle, user?.id]);
+
+  useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
@@ -1249,6 +1301,39 @@ export default function AITabPage() {
       setLoading(true);
       setLiveCaption("");
       let speaker: ReturnType<typeof createReplySpeaker> | null = null;
+
+      if (mode === "archive" && archiveChatStyleRef.current === "direct") {
+        try {
+          void fetch(apiPath("/api/profile-fields/turn"), {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              message: text,
+              current_field_key:
+                DIRECT_ONBOARD_QUESTIONS[archiveDirectIndexRef.current]?.fieldKeys[0] ??
+                null,
+              recent_messages: history.slice(-12).map((m) => ({
+                role: m.role,
+                content: m.content,
+              })),
+            }),
+          }).catch(() => undefined);
+          const nextIndex = archiveDirectIndexRef.current + 1;
+          const reply = directAssistantPrompt(nextIndex);
+          const withReply = [...history, { role: "assistant" as const, content: reply }];
+          messagesByModeRef.current = {
+            ...messagesByModeRef.current,
+            archive: withReply,
+          };
+          setMessagesByMode((prev) => ({ ...prev, archive: withReply }));
+          setArchiveDirectIndex(nextIndex);
+          if (user?.id) writeStoredArchiveDirectIndex(user.id, nextIndex);
+        } finally {
+          if (turnRef.current === myTurn) setLoading(false);
+        }
+        return;
+      }
 
       try {
         const custom = isCustomBotId(mode)
@@ -1616,6 +1701,7 @@ export default function AITabPage() {
         ["--ha2-safe-bottom" as string]: `${viewport.safeBottom}px`,
         ["--ha2-keyboard-inset" as string]: `${viewport.keyboardInset}px`,
       }}
+      data-ha2-keyboard={viewport.keyboardOpen ? "open" : "closed"}
     >
       <div className="flex min-h-0 flex-1">
         {!chatActive ? (
@@ -1664,25 +1750,94 @@ export default function AITabPage() {
             {headerTitle ? (
               <h1 className="truncate text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
             ) : null}
-            <p className="truncate text-[11px] text-[#9C95A8]">{headerSub}</p>
+            <p className="truncate text-[11px] text-[#9C95A8]">
+              {aiMode === "archive" && archiveChatStyle === "direct"
+                ? DIRECT_ONBOARD_QUESTIONS[archiveDirectIndex]?.group
+                  ? `高效 · ${DIRECT_ONBOARD_QUESTIONS[archiveDirectIndex].group}`
+                  : "高效"
+                : headerSub}
+            </p>
           </div>
         </div>
-        {(archiveOnboardGate || (aiMode === "archive" && shouldForceArchiveOnboard(onboardState))) && (
-          <button
-            type="button"
-            onClick={() => {
-              interruptAssistant();
-              finishArchiveOnboardToHome();
-            }}
-            className="shrink-0 rounded-full border border-white/15 px-3 py-1.5 text-[11px] text-[#F5C9A8] hover:bg-white/5"
-          >
-            先去主页
-          </button>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {aiMode === "archive" ? (
+            <div className="flex shrink-0 rounded-full border border-white/10 bg-white/5 p-0.5">
+              {(
+                [
+                  { id: "flexible" as const, label: "柔和" },
+                  { id: "direct" as const, label: "高效" },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  disabled={loading}
+                  aria-pressed={archiveChatStyle === option.id}
+                  onClick={() => {
+                    if (option.id === archiveChatStyle) return;
+                    interruptAssistant();
+                    setArchiveChatStyle(option.id);
+                    if (user?.id) writeStoredArchiveChatStyle(user.id, option.id);
+                    void fetch(apiPath("/api/profile"), {
+                      method: "POST",
+                      credentials: "include",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        profile: { onboarding_v11_style: option.id },
+                      }),
+                    }).catch(() => undefined);
+                    if (option.id !== "direct") return;
+                    const history = messagesByModeRef.current.archive ?? [];
+                    const nextIndex = nextDirectQuestionIndex(
+                      history,
+                      user?.id ? readStoredArchiveDirectIndex(user.id) : archiveDirectIndex,
+                    );
+                    const prompt = directAssistantPrompt(nextIndex);
+                    const last = history[history.length - 1];
+                    if (last?.role === "assistant" && last.content === prompt) {
+                      setArchiveDirectIndex(nextIndex);
+                      return;
+                    }
+                    const withPrompt = [
+                      ...history,
+                      { role: "assistant" as const, content: prompt },
+                    ];
+                    messagesByModeRef.current = {
+                      ...messagesByModeRef.current,
+                      archive: withPrompt,
+                    };
+                    setMessagesByMode((prev) => ({ ...prev, archive: withPrompt }));
+                    setArchiveDirectIndex(nextIndex);
+                    if (user?.id) writeStoredArchiveDirectIndex(user.id, nextIndex);
+                  }}
+                  className={`rounded-full px-2.5 py-1 text-[11px] transition disabled:opacity-40 ${
+                    archiveChatStyle === option.id
+                      ? "bg-[#F5C9A8] text-[#0E0B1A]"
+                      : "text-[#9C95A8] hover:text-[#F2EDE5]"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {(archiveOnboardGate || (aiMode === "archive" && shouldForceArchiveOnboard(onboardState))) && (
+            <button
+              type="button"
+              onClick={() => {
+                interruptAssistant();
+                finishArchiveOnboardToHome();
+              }}
+              className="shrink-0 rounded-full border border-white/15 px-3 py-1.5 text-[11px] text-[#F5C9A8] hover:bg-white/5"
+            >
+              先去主页
+            </button>
+          )}
+        </div>
       </header>
 
       {user.isGuest ? (
-        <div className="mx-4 mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[#F5C9A8]/25 bg-[#F5C9A8]/10 px-3 py-2">
+        <div className="ha2-keyboard-collapse mx-4 mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[#F5C9A8]/25 bg-[#F5C9A8]/10 px-3 py-2">
           <span className="text-[11px] leading-4 text-[#E4DFD6]">
             体验模式 · 注册后保存你的记录
           </span>
@@ -1696,6 +1851,7 @@ export default function AITabPage() {
       ) : null}
 
       {aiMode === "companion" && (
+        <div className="ha2-keyboard-collapse">
         <TodayBriefCard
           brief={todayBrief}
           loading={todayLoading}
@@ -1710,10 +1866,11 @@ export default function AITabPage() {
           onGrantLocation={grantLocation}
           onTogglePermission={toggleTodayPermission}
         />
+        </div>
       )}
 
       {aiMode === "archive" && (
-        <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3">
+        <div className="ha2-keyboard-collapse mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3">
           <div className="flex items-center justify-between text-[10px] text-[#9C95A8]">
             <span>对话进度</span>
             <span>
@@ -1741,7 +1898,7 @@ export default function AITabPage() {
       )}
 
       {aiMode === "plan" && (
-        <div className="mx-5 mb-2 max-h-[28vh] shrink-0 overflow-y-auto rounded-2xl bg-white/5 px-4 py-3">
+        <div className="ha2-keyboard-collapse mx-5 mb-2 max-h-[28vh] shrink-0 overflow-y-auto rounded-2xl bg-white/5 px-4 py-3">
           <p className="text-sm font-medium text-[#F2EDE5]">{PLAN_PAGE_TITLE}</p>
           <p className="mt-1 text-[11px] text-[#9C95A8]">
             围绕你的情况给出练习计划，不改匹配状态。
@@ -1877,7 +2034,7 @@ export default function AITabPage() {
       {showComposer && (
         <>
           {/* min-h-0: let messages scroll instead of pushing composer off-screen */}
-          <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain hp-scroll-touch px-5 pb-4">
+          <div ref={scrollRef} className="ha2-chat-transcript min-h-0 flex-1 overflow-y-auto overscroll-contain hp-scroll-touch px-5 pb-4">
             <div className="flex flex-col gap-4">
               {messages.map((msg, idx) => (
                 <div
@@ -2030,8 +2187,8 @@ export default function AITabPage() {
                     </button>
                   </div>
                 ) : null}
-                {aiMode === "archive" ? (
-                  <div className="mb-3 flex gap-2 overflow-x-auto pb-0.5 hp-no-scrollbar">
+                {aiMode === "archive" && archiveChatStyle !== "direct" ? (
+                  <div className="ha2-archive-topic-chips mb-3 flex gap-2 overflow-x-auto pb-0.5 hp-no-scrollbar">
                     {ARCHIVE_FIRST_TOPIC_CHIPS.map((chip) => (
                       <button
                         key={chip.id}
@@ -2059,7 +2216,9 @@ export default function AITabPage() {
                     maxLength={500}
                     placeholder={
                       aiMode === "archive"
-                        ? "说说真实想法…"
+                        ? archiveChatStyle === "direct"
+                          ? "直接输入你的回答…"
+                          : "说说真实想法…"
                         : aiMode === "companion"
                           ? "想说什么都可以…"
                           : aiMode === "ideal_girlfriend"

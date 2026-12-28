@@ -15,7 +15,7 @@ export interface Message {
 
 interface MessageListProps {
   messages: Message[];
-  aiState: "idle" | "thinking" | "speaking";
+  aiState: "idle" | "thinking" | "speaking" | "listening";
   className?: string;
 }
 
@@ -33,7 +33,7 @@ export function MessageList({ messages, aiState, className }: MessageListProps) 
   if (messages.length === 0) {
     return (
       <div className={cn("flex h-full flex-col items-center justify-center gap-4 px-6 text-center", className)}>
-        <AIAura size={120} state={aiState === "speaking" ? "speaking" : "idle"} />
+        <AIAura size={120} state={aiState} />
         <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
           我们随时可以开始。
           <br />
@@ -82,7 +82,7 @@ function MessageBubble({ message }: { message: Message }) {
         </div>
       ) : (
         <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/20">
-          <AIAura size={28} state="speaking" />
+          <AIAura size={28} state="idle" className="mb-0" />
         </div>
       )}
       <div

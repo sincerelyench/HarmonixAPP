@@ -5,6 +5,50 @@ import {
   resolveHa2UserFromRequest,
   type Ha2User,
 } from "@/lib/ha2-auth";
+import { composePersonalityPortrait, type PortraitMessage, type PortraitSummary } from "@/lib/personality-portrait";
+import { normalizeCityName } from "@/lib/city";
+
+function asPortraitSummary(raw: unknown): PortraitSummary | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  const self = record.self && typeof record.self === "object" && !Array.isArray(record.self)
+    ? (record.self as PortraitSummary["self"])
+    : undefined;
+  const ideal = record.ideal && typeof record.ideal === "object" && !Array.isArray(record.ideal)
+    ? (record.ideal as PortraitSummary["ideal"])
+    : undefined;
+  if (!self && !ideal) return null;
+  return { self, ideal };
+}
+
+function preferSentence(left: unknown, right: unknown): string | undefined {
+  const a = typeof left === "string" ? left.trim() : "";
+  const b = typeof right === "string" ? right.trim() : "";
+  if (b.length > a.length) return b;
+  return a || undefined;
+}
+
+function mergePortraitSummary(sessionProfile: unknown, userProfile: unknown): PortraitSummary | null {
+  const session = asPortraitSummary(sessionProfile);
+  const stored = asPortraitSummary(userProfile);
+  if (!session && !stored) return null;
+  const growth = [
+    ...(session?.self?.growthPoints ?? []),
+    ...(stored?.self?.growthPoints ?? []),
+  ].filter((item): item is string => typeof item === "string" && item.trim().length >= 6);
+  return {
+    self: {
+      relationship: preferSentence(session?.self?.relationship, stored?.self?.relationship),
+      coreIssue: preferSentence(session?.self?.coreIssue, stored?.self?.coreIssue),
+      growthPoints: [...new Set(growth.map((item) => item.trim()))],
+    },
+    ideal: {
+      description: preferSentence(session?.ideal?.description, stored?.ideal?.description),
+      personality: preferSentence(session?.ideal?.personality, stored?.ideal?.personality),
+      values: preferSentence(session?.ideal?.values, stored?.ideal?.values),
+    },
+  };
+}
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,30 +93,22 @@ async function updateUserProfile(request: NextRequest) {
     const { userId: _u, nickname: _n, age: _a, gender: _g, ...rest } = body;
     return Object.keys(rest).length > 0 ? rest : null;
   })() : null);
+  if (profile && "authenticity" in profile) {
+    delete profile.authenticity;
+  }
+  if (profile && "city" in profile) {
+    const city = normalizeCityName(profile.city);
+    if (!city) {
+      return NextResponse.json({ error: "请选择常住城市" }, { status: 400 });
+    }
+    profile.city = city;
+  }
   const profileJson =
     profile && Object.keys(profile).length > 0 ? JSON.stringify(profile) : null;
 
-  // Demo / ephemeral session users may not have a DB row yet.
   if (currentUser && currentUser.id === targetUserId) {
     const persisted = await ensureHa2UserPersisted(currentUser);
     targetUserId = persisted.id;
-  } else if (requestedId === targetUserId) {
-    const stub: Ha2User = {
-      id: targetUserId,
-      email: `${targetUserId}@ha2.local`,
-      nickname,
-      age,
-      gender,
-      profile,
-    };
-    // Only ensure when we know it's the known demo id; otherwise require auth.
-    if (targetUserId === "ha2-demo-111") {
-      await ensureHa2UserPersisted({
-        ...stub,
-        email: "111@111",
-        nickname: nickname ?? "演示用户",
-      });
-    }
   }
 
   const result = await pool.query(
@@ -80,7 +116,7 @@ async function updateUserProfile(request: NextRequest) {
      SET nickname = COALESCE($2, nickname),
          age = COALESCE($3, age),
          gender = COALESCE($4, gender),
-         profile = COALESCE($5::jsonb, profile),
+         profile = COALESCE(profile, '{}'::jsonb) || COALESCE($5::jsonb, '{}'::jsonb),
          updated_at = NOW()
      WHERE id = $1
      RETURNING id, email, nickname, age, gender, profile, created_at, updated_at`,
@@ -124,6 +160,49 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ user: currentUser });
       }
       return NextResponse.json({ error: "用户不存在" }, { status: 404 });
+    }
+
+    const session = await pool.query(
+      `SELECT messages, profile
+       FROM ha2_onboarding_sessions
+       WHERE user_id = $1
+       ORDER BY updated_at DESC
+       LIMIT 1`,
+      [user.id],
+    );
+    const threads = await pool.query(
+      `SELECT mode, messages
+       FROM ha2_ai_threads
+       WHERE user_id = $1 AND mode = ANY($2::text[])`,
+      [user.id, ["archive", "companion"]],
+    );
+    const row = session.rows[0] as { messages?: unknown; profile?: unknown } | undefined;
+    const archiveMessages: PortraitMessage[] = [];
+    if (Array.isArray(row?.messages)) archiveMessages.push(...(row.messages as PortraitMessage[]));
+    const companionMessages: PortraitMessage[] = [];
+    for (const thread of threads.rows as { mode?: string; messages?: unknown }[]) {
+      if (!Array.isArray(thread.messages)) continue;
+      const bucket = thread.mode === "companion" ? companionMessages : archiveMessages;
+      bucket.push(...(thread.messages as PortraitMessage[]));
+    }
+    const portrait = composePersonalityPortrait(
+      archiveMessages,
+      mergePortraitSummary(row?.profile, user.profile),
+      companionMessages,
+    );
+    if (portrait) {
+      const profile =
+        user.profile && typeof user.profile === "object" && !Array.isArray(user.profile)
+          ? { ...(user.profile as Record<string, unknown>), personalityPortrait: portrait }
+          : { personalityPortrait: portrait };
+      user.profile = profile;
+      await pool.query(
+        `UPDATE ha2_users
+         SET profile = COALESCE(profile, '{}'::jsonb) || jsonb_build_object('personalityPortrait', $2::text),
+             updated_at = NOW()
+         WHERE id = $1`,
+        [user.id, portrait],
+      );
     }
 
     return NextResponse.json({ user });

@@ -67,9 +67,7 @@ Page({
       const unlocked = Boolean(
         row.photo_unlocked || covered || unlockedIds.includes(candId),
       )
-      const preview = unlocked
-        ? row.profile?.photo_url || row.photo_preview || ''
-        : row.photo_preview || ''
+      const preview = unlocked ? row.profile?.photo_url || '' : ''
       const score = row.score || 0
       const eligible = score > HEARTBEAT_THRESHOLD
       const status =
@@ -163,6 +161,15 @@ Page({
     } catch (e) {
       toast(e instanceof Error ? e.message : '操作失败')
     }
+  },
+
+  openChat() {
+    const id = this.data.id
+    const name = this.data.row?.name || ''
+    if (!id) return
+    wx.navigateTo({
+      url: `/pages/harmony-chat/harmony-chat?candidateId=${encodeURIComponent(id)}&name=${encodeURIComponent(name)}`,
+    })
   },
 
   goCrush() {

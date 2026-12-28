@@ -4,6 +4,8 @@ import { useState } from "react";
 import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PrivacyBadge } from "@/components/privacy-badge";
+import { CityField } from "@/components/city-field";
+import { normalizeCityName } from "@/lib/city";
 import type { UserProfile } from "@/hooks/use-onboarding-state";
 
 interface BasicInfoStepProps {
@@ -24,23 +26,27 @@ export function BasicInfoStep({ initial, onBack, onNext }: BasicInfoStepProps) {
   const [gender, setGender] = useState<UserProfile["gender"] | "">(
     initial?.gender ?? ""
   );
+  const [city, setCity] = useState(initial?.city ?? "");
   const [saving, setSaving] = useState(false);
 
+  const cityName = normalizeCityName(city);
   const valid =
     nickname.trim().length > 0 &&
     typeof age === "number" &&
     age >= 18 &&
     age <= 99 &&
-    gender !== "";
+    gender !== "" &&
+    !!cityName;
 
   const handleSubmit = async () => {
-    if (!valid || saving) return;
+    if (!valid || saving || !cityName) return;
     setSaving(true);
     try {
       await onNext({
         nickname: nickname.trim(),
         age: age as number,
         gender: gender as UserProfile["gender"],
+        city: cityName,
       });
     } finally {
       setSaving(false);
@@ -67,7 +73,7 @@ export function BasicInfoStep({ initial, onBack, onNext }: BasicInfoStepProps) {
           让我先认识一下你
         </h2>
         <p className="mt-3 text-sm text-muted-foreground">
-          这些信息只用于称呼你和调整对话节奏，不会被用于任何匹配。
+          昵称用来称呼你。常住城市会写进账号，合拍时同城排在最前。
         </p>
 
         <div className="mt-8 flex flex-col gap-7">
@@ -108,6 +114,16 @@ export function BasicInfoStep({ initial, onBack, onNext }: BasicInfoStepProps) {
                 岁
               </span>
             </div>
+          </Field>
+
+          <Field label="常住城市" hint="必填，按你现在长期住的地方">
+            <CityField
+              value={city}
+              onChange={setCity}
+              showLabel={false}
+              hint={null}
+              selectClassName="hp-glass rounded-2xl border-border bg-transparent text-base text-foreground focus:border-primary/60"
+            />
           </Field>
 
           <Field label="性别">

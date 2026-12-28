@@ -8,6 +8,7 @@ struct UnifiedChatView: View {
     private let streamingAudioCapture = StreamingAudioCapture()
 
     @State private var aiMode: AITabMode = .companion
+    @State private var planVisible = PlanOfferStore.isVisible
     @State private var didApplyDefaultMode = false
 
     @State private var isLoadingSessions = false
@@ -34,11 +35,9 @@ struct UnifiedChatView: View {
     @State private var archiveCoverageTipToken = 0
     @State private var skipNextArchiveCoverageTip = false
 
-    /// Global interaction style under the composer — matches ha2 mini (陪聊 | 倾听).
-    @State private var voiceKind: ComposerVoiceKind = .companion
     @State private var isRecording = false
     @State private var isTranscribing = false
-    @State private var pendingListenText = ""
+    /// SAUC streaming ASR session. Transport only; replies always go through companion chat.
     @State private var listeningSessionID: String?
     @State private var liveUserBubbleID: String?
     @State private var streamingASRConnected = false
@@ -50,29 +49,6 @@ struct UnifiedChatView: View {
     @State private var usesFileASRFallback = false
     @State private var showHistory = false
     @FocusState private var inputFocused: Bool
-
-    private enum ComposerVoiceKind: String, CaseIterable, Identifiable {
-        case companion
-        case listening
-
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .companion: return "陪聊"
-            case .listening: return "倾听"
-            }
-        }
-
-        var hint: String {
-            switch self {
-            case .companion:
-                return "陪聊：文字或语音都行；说完一轮会立刻回复"
-            case .listening:
-                return "倾听：文字或语音都行；说完点「我说完了」再总结反馈"
-            }
-        }
-    }
 
     private static let archiveAllTopics = [
         "work_identity",
@@ -218,6 +194,10 @@ struct UnifiedChatView: View {
             }
         }
         .onAppear {
+            planVisible = PlanOfferStore.isVisible
+            if aiMode == .plan && !planVisible {
+                aiMode = AITabRouting.defaultMode(archiveComplete: store.hasCompletedOnboarding)
+            }
             Task { await reloadCurrentSurfaceIfPossible() }
         }
         .onDisappear {
@@ -232,89 +212,26 @@ struct UnifiedChatView: View {
     }
 
     // MARK: - Header
-    // ha2 conversation presence: listening while the mic is open, speaking while
-    // the assistant reply streams. No extra TTS path — playback stays in VoiceChatView.
-
-    private enum ConversationPresence {
-        case idle
-        case listening
-        case speaking
-    }
-
-    private var conversationPresence: ConversationPresence {
-        if isRecording { return .listening }
-        if isStreaming { return .speaking }
-        return .idle
-    }
-
-    private var presenceLabel: String {
-        switch conversationPresence {
-        case .listening: return "正在听"
-        case .speaking: return "AI 正在说"
-        case .idle: return "文字 + 语音随时聊"
-        }
-    }
-
-    private var presenceIcon: some View {
-        ZStack {
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: conversationPresence == .speaking
-                            ? [Color(red: 0.61, green: 0.50, blue: 0.91), HXColor.accent]
-                            : [Color(red: 0.96, green: 0.79, blue: 0.66), HXColor.accent],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: 36, height: 36)
-                .overlay {
-                    Circle()
-                        .stroke(
-                            conversationPresence == .idle ? Color.clear : HXColor.accent.opacity(0.45),
-                            lineWidth: conversationPresence == .idle ? 0 : 3
-                        )
-                        .padding(-3)
-                }
-            Image(systemName: "sparkles")
-                .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Color(red: 0.07, green: 0.05, blue: 0.12))
-        }
-        .accessibilityLabel(presenceLabel)
-    }
 
     private var headerBar: some View {
-        HStack(alignment: .center, spacing: HXSpacing.sm) {
-            presenceIcon
-            VStack(alignment: .leading, spacing: 2) {
-                Text(headerTitle)
-                    .font(.system(size: 20, weight: .medium, design: .serif))
-                    .foregroundStyle(HXColor.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(presenceLabel)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(conversationPresence == .idle ? HXColor.textTertiary : HXColor.accent)
-            }
-            Spacer(minLength: HXSpacing.sm)
-            if aiMode != .plan {
-                Button {
-                    showHistory = true
-                } label: {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(HXColor.textPrimary)
-                        .frame(width: 36, height: 36)
-                        .background(HXColor.cardBackground, in: Circle())
-                        .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 6, x: 0, y: 3)
+        HXChatNavBar(headerTitle) {
+            HStack(spacing: HXSpacing.sm) {
+                if aiMode != .plan {
+                    Button {
+                        showHistory = true
+                    } label: {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(HXColor.textPrimary)
+                            .frame(width: 36, height: 36)
+                            .background(HXColor.cardBackground, in: Circle())
+                            .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 6, x: 0, y: 3)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("会话历史")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("会话历史")
             }
         }
-        .padding(.horizontal, HXSpacing.lg)
-        .padding(.top, HXSpacing.sm)
-        .padding(.bottom, HXSpacing.xs)
     }
 
     private var headerTitle: String {
@@ -331,7 +248,7 @@ struct UnifiedChatView: View {
 
     private var modeSwitcher: some View {
         HStack(spacing: 4) {
-            ForEach(AITabMode.allCases) { mode in
+            ForEach(AITabMode.allCases.filter { planVisible || $0 != .plan }) { mode in
                 Button {
                     guard aiMode != mode else { return }
                     aiMode = mode
@@ -387,26 +304,6 @@ struct UnifiedChatView: View {
                 }
             }
             .frame(height: 6)
-
-            // Concrete six facets — labels match backend TOPIC_LABELS_ZH
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 108), alignment: .leading)],
-                alignment: .leading,
-                spacing: 6
-            ) {
-                ForEach(Self.archiveAllTopics, id: \.self) { key in
-                    let label = Self.archiveTopicLabels[key] ?? DisplayLabels.traitKey(key)
-                    let covered = archiveCoveredTopics.contains(key)
-                    Text(covered ? "✓ \(label)" : label)
-                        .font(.system(size: 11, weight: covered ? .semibold : .medium))
-                        .foregroundStyle(covered ? Color(red: 0.02, green: 0.59, blue: 0.41) : HXColor.textTertiary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-
-            Text("三支柱：自我画像 · 理想对象画像 · 婚恋优先级（六切面映射）")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(HXColor.textTertiary)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
@@ -754,53 +651,6 @@ struct UnifiedChatView: View {
                 .disabled(!canSendComposerText || isStreaming || isLoadingConversation || isRecording || isTranscribing)
             }
 
-            HStack(spacing: 4) {
-                ForEach(ComposerVoiceKind.allCases) { kind in
-                    Button {
-                        switchVoiceKind(kind)
-                    } label: {
-                        Text(kind.title)
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(voiceKind == kind ? HXColor.textPrimary : HXColor.textTertiary)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .frame(maxWidth: .infinity)
-                            .background(
-                                Group {
-                                    if voiceKind == kind {
-                                        Capsule(style: .continuous).fill(HXColor.cardBackground)
-                                    } else {
-                                        Color.clear
-                                    }
-                                }
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(kind.title)
-                }
-            }
-            .padding(4)
-            .background(HXColor.cardBackgroundMuted, in: Capsule(style: .continuous))
-
-            Text(voiceKind.hint)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(HXColor.textTertiary)
-
-            if voiceKind == .listening, showFinishedSpeakingButton {
-                Button {
-                    Task { await finishListeningUtterance() }
-                } label: {
-                    Text("我说完了")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(HXColor.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .disabled(isStreaming || isTranscribing)
-            }
-
             HStack {
                 if aiMode == .companion {
                     Button {
@@ -826,13 +676,6 @@ struct UnifiedChatView: View {
 
     private var canSendComposerText: Bool {
         !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var showFinishedSpeakingButton: Bool {
-        isRecording
-            || isTranscribing
-            || !pendingListenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            || liveUserBubbleID != nil
     }
 
     private var emptyTitle: String {
@@ -861,7 +704,7 @@ struct UnifiedChatView: View {
             return "我会围绕工作、理想关系、矛盾处理等六个方面引导你，把真实的你说清楚。"
         case .companion:
             if selectedSessionID == nil {
-                return "这里承载你和助手 的长期对话。输入框旁可语音，下方可切换陪聊或倾听。"
+                return "这里承载你和助手的长期对话。输入框旁可以语音，说完一轮会立刻回复。"
             }
             if activeSessionMode == "onboarding" || activeSessionMode == "listening_record" {
                 return "这里保留历史查看；发送新消息会开始新的陪伴对话。"
@@ -880,7 +723,7 @@ struct UnifiedChatView: View {
             if activeSessionMode == "onboarding" || activeSessionMode == "listening_record" {
                 return "发新消息会开始新的陪伴对话…"
             }
-            return voiceKind == .listening ? "慢慢说，说完点「我说完了」…" : "把你现在最真实的想法发给我…"
+            return "把你现在最真实的想法发给我…"
         case .plan, .idealGirlfriend:
             return ""
         }
@@ -892,7 +735,7 @@ struct UnifiedChatView: View {
         case "onboarding":
             return "你现在查看的是建档历史。新消息会开启新的陪伴对话。"
         case "listening_record":
-            return "你现在查看的是倾听记录历史。新消息会开启新的陪伴对话；当前页的「倾听」会走倾听反馈。"
+            return "你现在查看的是倾听记录历史。新消息会开启新的陪伴对话。"
         default:
             return nil
         }
@@ -968,15 +811,6 @@ struct UnifiedChatView: View {
         }
     }
 
-    private func switchVoiceKind(_ kind: ComposerVoiceKind) {
-        // 切 陪聊|倾听 只换模式，不自动开麦；需用户再点麦克风。
-        if voiceKind == kind { return }
-        Task {
-            await resetInlineVoiceState(clearPending: true)
-            voiceKind = kind
-        }
-    }
-
     private func resetInlineVoiceState(clearPending: Bool) async {
         if usesFileASRFallback, isRecording {
             store.speechService.cancelRecording()
@@ -988,7 +822,6 @@ struct UnifiedChatView: View {
         liveTakeFinalText = ""
         liveTakePartialText = ""
         if clearPending {
-            pendingListenText = ""
             removeLiveUserBubbleIfNeeded()
         }
     }
@@ -1053,12 +886,7 @@ struct UnifiedChatView: View {
         liveTakePartialText = ""
         usesFileASRFallback = false
 
-        if voiceKind == .listening {
-            let prev = pendingListenText.trimmingCharacters(in: .whitespacesAndNewlines)
-            ensureLiveUserBubble(placeholder: prev.isEmpty ? "正在聆听…" : prev)
-        } else {
-            ensureLiveUserBubble(placeholder: "正在聆听…")
-        }
+        ensureLiveUserBubble(placeholder: "正在聆听…")
 
         do {
             try await startStreamingASRCapture()
@@ -1198,18 +1026,7 @@ struct UnifiedChatView: View {
 
     private func refreshLiveUserBubbleFromTake(streaming: Bool) {
         let take = composedTakeText()
-        let prev = voiceKind == .listening
-            ? pendingListenText.trimmingCharacters(in: .whitespacesAndNewlines)
-            : ""
-        let display: String
-        if take.isEmpty {
-            display = prev.isEmpty ? "正在聆听…" : prev
-        } else if prev.isEmpty {
-            display = take
-        } else {
-            display = "\(prev) \(take)"
-        }
-        updateLiveUserBubble(text: display, streaming: streaming)
+        updateLiveUserBubble(text: take.isEmpty ? "正在聆听…" : take, streaming: streaming)
     }
 
     private func composedTakeText() -> String {
@@ -1279,36 +1096,8 @@ struct UnifiedChatView: View {
             return
         }
 
-        if voiceKind == .listening {
-            let prev = pendingListenText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let merged = prev.isEmpty ? trimmed : "\(prev) \(trimmed)"
-            pendingListenText = merged
-            updateLiveUserBubble(text: merged, streaming: true)
-        } else {
-            finalizeLiveUserBubble(text: trimmed)
-            await sendMessage(text: trimmed, alreadyAppendedUser: true)
-        }
-    }
-
-    private func finishListeningUtterance() async {
-        guard voiceKind == .listening else { return }
-        if isRecording {
-            await stopMicAndHandleTranscript()
-        }
-        let pending = pendingListenText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !pending.isEmpty {
-            await sendListeningReflection(pending)
-            return
-        }
-        if let liveUserBubbleID,
-           let msg = messages.first(where: { $0.id == liveUserBubbleID }) {
-            let caption = msg.content.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !caption.isEmpty, caption != "正在聆听…" {
-                await sendListeningReflection(caption)
-                return
-            }
-        }
-        store.errorMessage = "请先说话或输入文字"
+        finalizeLiveUserBubble(text: trimmed)
+        await sendMessage(text: trimmed, alreadyAppendedUser: true)
     }
 
     private func sendComposerText() async {
@@ -1317,13 +1106,6 @@ struct UnifiedChatView: View {
         draft = ""
         if aiMode == .companion {
             persistCompanionDraft("")
-        }
-        if voiceKind == .listening {
-            let prev = pendingListenText.trimmingCharacters(in: .whitespacesAndNewlines)
-            let merged = prev.isEmpty ? text : "\(prev)\n\(text)"
-            pendingListenText = merged
-            await sendListeningReflection(merged)
-            return
         }
         await sendMessage(text: text, alreadyAppendedUser: false)
     }
@@ -1457,6 +1239,9 @@ struct UnifiedChatView: View {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isStreaming else { return }
 
+        if aiMode == .archive || aiMode == .companion {
+            if PlanOfferStore.noteUserText(trimmed) { planVisible = true }
+        }
         inputFocused = false
         isStreaming = true
         if alreadyAppendedUser {
@@ -1511,95 +1296,6 @@ struct UnifiedChatView: View {
         }
     }
 
-    /// 倾听：`listening_record` open + `/voice/text-turn` 总结反馈，结果写回当前对话区。
-    private func sendListeningReflection(_ text: String) async {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !isStreaming else { return }
-
-        inputFocused = false
-        isStreaming = true
-        pendingListenText = ""
-        finalizeLiveUserBubble(text: trimmed)
-        messages.append(ChatMessage(role: "assistant", content: "", streaming: true))
-
-        do {
-            try await store.ensureAuthenticated()
-            if listeningSessionID == nil || listeningSessionID?.isEmpty == true {
-                let opened = try await store.withAuthRetry {
-                    try await store.voiceControlPlaneClient.openSession(mode: .listeningRecord, matchID: nil)
-                }
-                listeningSessionID = opened.sessionID
-                if let covered = opened.conversationContext?.coveredTopics {
-                    applyCoverageMeta(covered, canExtract: opened.conversationContext?.canExtract, sessionId: nil, suppressTip: true)
-                }
-            }
-
-            let turnID = UUID().uuidString
-            let sessionID = listeningSessionID ?? ""
-            let stream = store.voiceControlPlaneClient.textTurn(
-                sessionID: sessionID,
-                text: trimmed,
-                turnID: turnID
-            )
-
-            for try await envelope in stream {
-                switch envelope.type {
-                case "delta":
-                    if let chunk = envelope.text, !chunk.isEmpty {
-                        appendAssistantChunk(chunk)
-                    }
-                case "meta":
-                    if let sid = envelope.sessionId, !sid.isEmpty {
-                        listeningSessionID = sid
-                    }
-                    if let meta = envelope.onboardingMeta {
-                        applyCoverageMeta(meta.coveredTopics, canExtract: meta.canExtract, sessionId: nil)
-                    } else {
-                        applyCoverageMeta(envelope.coveredTopics, canExtract: envelope.canExtract, sessionId: envelope.sessionId)
-                    }
-                    if let assistant = envelope.assistantMessage?.trimmingCharacters(in: .whitespacesAndNewlines),
-                       !assistant.isEmpty,
-                       (messages.last?.content ?? "").isEmpty {
-                        replaceStreamingAssistant(with: assistant)
-                    }
-                case "done":
-                    finishStreamingMessage()
-                case "error":
-                    replaceStreamingAssistant(with: envelope.message ?? "这一轮没听清，可以再说一次。")
-                    finishStreamingMessage()
-                default:
-                    break
-                }
-            }
-            finishStreamingMessage()
-            if let last = messages.last, last.role == "assistant",
-               last.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                replaceStreamingAssistant(with: "我在。可以继续说。")
-            }
-            // Keep the just-streamed transcript on screen (ha2 mini behavior).
-            // Only refresh session chips; do not selectSession/reload which would wipe bubbles.
-            if aiMode == .companion {
-                if let sid = listeningSessionID, !sid.isEmpty {
-                    selectedSessionID = sid
-                    activeSessionMode = "listening_record"
-                }
-                await refreshSessionChips()
-            }
-        } catch {
-            replaceStreamingAssistant(with: "这一轮没听清，可以再说一次。")
-            finishStreamingMessage()
-            store.errorMessage = error.localizedDescription
-        }
-    }
-
-    private func refreshSessionChips() async {
-        do {
-            sessions = try await store.conversationService.listSessions(limit: 20)
-        } catch {
-            // Soft-fail: transcript already rendered; chips can catch up next load.
-        }
-    }
-
     private func applyCoverageMeta(
         _ covered: [String]?,
         canExtract: Bool?,
@@ -1617,12 +1313,7 @@ struct UnifiedChatView: View {
             activeSessionMode = "onboarding"
         } else if let newSessionID = sessionId, !newSessionID.isEmpty {
             selectedSessionID = newSessionID
-            if voiceKind == .listening {
-                listeningSessionID = newSessionID
-                activeSessionMode = "listening_record"
-            } else {
-                activeSessionMode = "companion"
-            }
+            activeSessionMode = "companion"
         }
 
         guard let covered else { return }

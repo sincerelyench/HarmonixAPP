@@ -88,5 +88,6 @@ export function resolveHa2AssetUrl(pathOrUrl: string | undefined | null): string
 }
 
 /** Demo account (same as ha2 web). */
-export const HA2_DEMO_LOGIN = '111@111'
-export const HA2_DEMO_PASSWORD = '111111'
+/** Removed (HX-19). Kept only so old references fail loudly if imported. */
+export const HA2_DEMO_LOGIN = ''
+export const HA2_DEMO_PASSWORD = ''

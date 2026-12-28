@@ -5,6 +5,7 @@
     "pages/onboarding/onboarding",
     "pages/onboarding-review/onboarding-review",
     "pages/matches/matches",
+    "pages/harmony-chat/harmony-chat",
     "pages/decision/decision",
     "pages/chat/chat",
     "pages/profile/profile",
@@ -14,7 +15,7 @@
   "window": {
     "backgroundTextStyle": "light",
     "navigationBarBackgroundColor": "#ffffff",
-    "navigationBarTitleText": "合拍实验室",
+    "navigationBarTitleText": "合拍AI",
     "navigationBarTextStyle": "black",
     "backgroundColor": "#F4F6FA"
   },
@@ -45,7 +46,7 @@
   },
   "permission": {
     "scope.record": {
-      "desc": "用于倾听模式与陪聊语音输入"
+      "desc": "用于陪聊语音输入"
     }
   },
   "plugins": {

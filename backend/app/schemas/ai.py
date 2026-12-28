@@ -8,6 +8,21 @@ class SpeechToTextResponse(BaseModel):
     text: str
 
 
+# ── Text-to-speech ─────────────────────────────────────────────────────────────
+
+
+class TextToSpeechRequest(BaseModel):
+    text: str
+    voice: str | None = None  # iOS VoiceToneOption jupiter id; server maps to HTTP uranus
+    format: str = "mp3"
+
+
+class TextToSpeechResponse(BaseModel):
+    format: str
+    audio_base64: str
+    voice: str  # speaker actually requested after gender/default resolution (jupiter id)
+
+
 # ── Daily question ─────────────────────────────────────────────────────────────
 
 

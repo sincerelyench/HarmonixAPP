@@ -30,6 +30,8 @@ class ImprovementDraftRequest(BaseModel):
     session_id: str = Field(min_length=1, max_length=64)
     selected_keys: list[str] | None = None
     force: bool = False
+    # Excerpt that opened 提升计划 (self-talk or a rejection reason). Wording only.
+    user_focus: str | None = Field(default=None, max_length=200)
 
 
 class ImprovementTaskUpdateRequest(BaseModel):
@@ -163,6 +165,7 @@ async def draft_improvement_plan(
             selected_keys=payload.selected_keys,
             db=db,
             force=payload.force,
+            user_focus=payload.user_focus,
         )
     except ValueError as exc:
         raise _map_plan_value_error(exc) from exc

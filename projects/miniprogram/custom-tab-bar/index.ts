@@ -1,11 +1,12 @@
-// custom-tab-bar — temporary dual middle tabs (aligned with all clients):
-// 专属AI | 合拍 | 心动 | 我的
+// custom-tab-bar — 专属AI | 合拍 | 心动 | 我的
+// 合拍 is hidden while a heartbeat (mutual crush) is active.
 // Both match + crush pages stay in app.json tabBar.list for switchTab.
 
 interface TabDef {
   text: string
   page: string
   icon: string
+  hidden?: boolean
 }
 
 const TAB_AI: TabDef = { text: '专属AI', page: 'pages/ai/ai', icon: '✧' }
@@ -22,13 +23,16 @@ Component({
     tabs: ALL_TABS,
   },
   methods: {
-    /** Index: 0=AI, 1=合拍, 2=心动, 3=我的 */
+    /** Index: 0=AI, 1=合拍, 2=心动, 3=我的. Does not restore a hidden 合拍 tab. */
     init(index: number) {
-      this.setData({ selected: index, tabs: ALL_TABS })
+      this.setData({ selected: index })
     },
 
     setContactReady(hasMutualContact: boolean) {
-      this.setData({ hasMutualContact })
+      const tabs = ALL_TABS.map((tab) =>
+        tab.page === TAB_MATCH.page ? { ...tab, hidden: hasMutualContact } : { ...tab },
+      )
+      this.setData({ hasMutualContact, tabs })
     },
 
     onTabTap(e: WechatMiniprogram.TouchEvent) {

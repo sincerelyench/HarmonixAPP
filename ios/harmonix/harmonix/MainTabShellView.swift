@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Temporary dual middle tabs: 合拍 + 心动 both visible (not rename-flip).
+/// 合拍 is hidden while a heartbeat is active, and returns after it ends.
 enum MainTab: Hashable {
     case ai
     case matches
@@ -19,11 +19,13 @@ struct MainTabShellView: View {
                     Label("专属AI", systemImage: "sparkles")
                 }
 
-            MatchesView(store: store)
-                .tag(MainTab.matches)
-                .tabItem {
-                    Label("合拍", systemImage: "person.2.fill")
-                }
+            if !store.hasHeartbeat {
+                MatchesView(store: store)
+                    .tag(MainTab.matches)
+                    .tabItem {
+                        Label("合拍", systemImage: "person.2.fill")
+                    }
+            }
 
             RelationshipChatView(store: store)
                 .tag(MainTab.heartbeat)
@@ -40,6 +42,11 @@ struct MainTabShellView: View {
         .tint(HXColor.accent)
         .task {
             await store.refreshHeartbeatState()
+        }
+        .onChange(of: store.hasHeartbeat) { _, active in
+            if active, store.selectedMainTab == .matches {
+                store.selectedMainTab = .heartbeat
+            }
         }
     }
 }

@@ -35,6 +35,12 @@ export function getDoubaoSdkConfig() {
   };
 }
 
+/** Chat/summary/insight model. lite/mini endpoints can be closed while pro stays open. */
+export function getDoubaoChatModel() {
+  loadProjectEnv();
+  return process.env.DOUBAO_LLM_MODEL?.trim() || "doubao-seed-2-0-pro-260215";
+}
+
 export function getDoubaoSpeechAsrConfig() {
   loadProjectEnv();
   const apiKey = process.env.DOUBAO_SPEECH_API_KEY;
@@ -110,8 +116,7 @@ export function getDoubaoRealtimeTtsConfig() {
 
 export function getBackendApiBase() {
   loadProjectEnv();
-  // One backend: Harmonix FastAPI on the Tokyo host. Override with HA2_BACKEND_ORIGIN for a tunnel.
-  const origin = (process.env.HA2_BACKEND_ORIGIN || "http://8.216.53.29").replace(/\/+$/, "");
+  const origin = (process.env.HA2_BACKEND_ORIGIN || "http://127.0.0.1:8000").replace(/\/+$/, "");
   const prefix = (process.env.API_PREFIX || "/ha/api/v1").replace(/\/+$/, "");
   return `${origin}${prefix}`;
 }

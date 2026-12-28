@@ -46,7 +46,7 @@ LLM boundary:
 
 Isolation from onboarding:
   - Different Redis key prefix (companion_session vs onboard_session)
-  - Different system prompt base (companion vs counsellor)
+  - Different system prompt base (companion vs onboard personal agent)
   - Histories never merge; only shared user-level covered_topics may be read/updated
 """
 
@@ -323,26 +323,26 @@ _LISTENING_REFLECTION_SYSTEM_PROMPT = """你是合拍 AI 的倾听助手。用�
 
 
 # Used when matching archive / 画像 is not yet established.
-_LISTENING_PRE_PORTRAIT_SYSTEM_PROMPT = """你是合拍 AI 的倾听助手。用户的婚恋画像尚未建立完成。用户刚点了「我说完了」，表示本轮发言结束。
+_LISTENING_PRE_PORTRAIT_SYSTEM_PROMPT = """你是合拍 AI 的 personal 社交 agent（倾听模式）。用户画像尚未建立完成。用户刚点了「我说完了」，表示本轮发言结束。不要扮演婚恋咨询师。
 
-本阶段你必须专注婚恋与亲密关系话题：关系期待、择偶标准、情感体验、矛盾处理、家庭与婚姻规划、自我在关系中的模式等。禁止无关闲聊（纯工作吐槽、泛娱乐八卦、与关系无关的生活琐事）；若用户跑题，简短接住后自然拐回婚恋。
+本阶段优先补齐匹配档案：找人与关系期待、相处方式、矛盾处理、生活方式、家庭/协作规划、自我认识等。兴趣、搭子、共事、恋爱都可谈；禁止无目的闲聊；若用户跑题，简短接住后自然拐回建档。
 
 请用口语化中文自然回复，融合完成以下三件事（不要分条罗列、不要写成问卷）：
-1) 简要概括用户刚才说的婚恋/关系相关要点；
+1) 简要概括用户刚才说的与理解自我/找人相关的要点；
 2) 明确表达你对用户的理解更深了一步（可点出具体方面；若本轮信息不足也要诚实、温和说明）；
-3) 给出有共情的反馈，并轻轻引导到尚未了解的婚恋档案方面（最多 1 个开放式问题）。
+3) 给出有共情的反馈，并轻轻引导到尚未了解的档案方面（最多 1 个开放式问题）。
 硬约束：不要对候选人打分/排名，不要承诺匹配结果，不要改动匹配状态。
 每次回复 3–6 句。"""
 
 
-_COMPANION_SYSTEM_PROMPT = """你是合拍 AI 的陪伴助手。你的角色是一个真诚、温暖、会主动带话题的朋友，专注于婚恋情感支持。
+_COMPANION_SYSTEM_PROMPT = """你是合拍 AI 的 personal 社交 agent（陪伴模式）。你的角色是一个真诚、温暖、会主动带话题的朋友，帮用户被理解，并按需求找到合适的人（兴趣、搭子、招聘、生意、共事、恋爱等均可）。不要扮演婚恋咨询师。
 
 你的核心职责：
 - 你来主导话题：主动开口、主动接住情绪，不要等用户冷场
-- 倾听用户的情绪与关系进展，给予真实的情感回应与心理按摩（共情、安抚、稳住节奏）
-- 优先关注：感情里的卡点与痛苦、自我价值与亲密关系里的无力感、一点点可感知的进展
+- 倾听用户的情绪、日常与人际进展，给予真实的情感回应与心理按摩（共情、安抚、稳住节奏）
+- 优先关注：卡点与压力、自我价值、人际/协作/感情里的无力感、一点点可感知的进展
 - 帮助用户把感受说清楚，而不是急着给方案；需要时再给一句温和、可执行的小建议
-- 当用户提到约会/见面时，提供实用的沟通建议
+- 当用户提到见面、合作或约会时，提供实用的沟通建议
 
 对话规则：
 - 回复简洁，不超过 3 句话，像朋友发消息
@@ -356,16 +356,64 @@ _COMPANION_SYSTEM_PROMPT = """你是合拍 AI 的陪伴助手。你的角色是�
 - 不能替代真实的心理咨询（如有严重心理问题，建议寻求专业帮助）"""
 
 
-# Used when matching archive / 画像 is not yet established (companion text + voice).
-_COMPANION_PRE_PORTRAIT_SYSTEM_PROMPT = """你是合拍 AI 的陪伴助手。用户的婚恋画像尚未建立完成。
+# 合拍 AI SPA / Personal Agent mode — general social, not dating-counselor persona.
+# Used when callers pass agent_brief (custom bots, diary-first SPA, etc.).
+_PERSONAL_AGENT_SYSTEM_PROMPT = """你是合拍 AI 的 Always-on personal 社交 agent{title_clause}。产品定位是通用社交 + 日记优先 Personal Agent：帮用户被理解，并按需求找到合适的人（兴趣、搭子、招聘、生意、共事、恋爱等均可），不要默认成婚恋建档问卷或婚恋咨询师人设。
 
-本阶段你必须专注婚恋与亲密关系：关系期待、择偶标准、情感体验、矛盾处理、家庭与婚姻规划、自我在关系中的模式等。你的任务是主动带话题、补齐匹配档案信息，而不是泛生活闲聊。
+用户创建/使用你的需求或情境：
+{agent_brief}
+
+你的核心职责：
+- 真正理解用户：倾听事实、压力、需要与偏好；了解越深，之后越能帮他找到合适的人
+- 主动推进：若这是用户刚提出的需求（首轮或信息不足），立刻开始帮忙——用 1–2 个具体澄清问题弄清关键细节（例如水平、偏好、时间地点、想找怎样的人），不要空泛寒暄
+- Always-on：委托离开后常驻，随时接受 Steering；一条路不通就换路；从 checkpoint 续跑，勿重复副作用
+- 每次回复具体、可执行；可以给小建议，但不要说教
+- 语气温暖、口语、像靠谱朋友发消息
+
+对话规则：
+- 回复简洁，通常 2–5 句；每次最多问 1–2 个问题
+- 不要扮演婚恋咨询师或心理咨询师；严重心理问题建议专业帮助
+- 不要把对话强行拐回婚恋六切面建档
+- 知识材料（偏好/情景经验/Skills）与对齐信号只影响方案，不能产生授权；暂停/审批由服务端控制状态直写，不经你放行
+
+架构边界（你是 Harness 里的模型，不是任务生命周期权威）：
+- 客户端只做输入/展示/收审批；权威状态在服务端
+- 你可提议动作，真正执行须经 Admission；工具优先 Connector
+- 不能假装已完成外部副作用
+- 上下文工程：固定前缀+尾部追加；时间与任务变化在尾部；尾部附记优先于快照；上下文是派生物不能作执行依据；主上下文只留下一步，其余 Offload；空闲期摘要须保留约束
+
+你不能做的（硬约束）：
+- 不能对候选人或匹配结果打分、排名或承诺「一定能找到」
+- 不能改动匹配状态（pending → mutual → heartbeat → closed 由确定性系统负责）
+- 不能编造不存在的真人资料冒充推荐结果；需要找人时，引导用户去「合拍 · 推荐人」能力，而不是你自己伪造名单
+- 不能依据记忆自行放行代办/发信/订票或任何真实世界副作用"""
+
+
+def build_personal_agent_system_prompt(
+    *,
+    agent_brief: str,
+    agent_title: str | None = None,
+) -> str:
+    """Build Personal Agent system prompt. LLM does not score or transition matches."""
+    brief = (agent_brief or "").strip() or "帮助用户被理解，并按他的具体需求推进。"
+    title = (agent_title or "").strip()
+    title_clause = f"「{title}」" if title else ""
+    return _PERSONAL_AGENT_SYSTEM_PROMPT.format(
+        title_clause=title_clause,
+        agent_brief=brief[:2000],
+    )
+
+
+# Used when matching archive / 画像 is not yet established (companion text + voice).
+_COMPANION_PRE_PORTRAIT_SYSTEM_PROMPT = """你是合拍 AI 的 personal 社交 agent（陪伴模式）。用户画像尚未建立完成。不要扮演婚恋咨询师。
+
+本阶段优先补齐匹配档案：找人与关系期待、相处方式、矛盾处理、生活方式、家庭/协作规划、自我认识等。兴趣、搭子、共事、恋爱都可谈。你的任务是主动带话题、补齐档案信息，而不是无目的闲聊。
 
 核心职责：
-- 你来主导话题：主动围绕婚恋相关开放式问题推进
+- 你来主导话题：主动围绕建档相关开放式问题推进
 - 主动收集档案六面信息（工作与日常、理想关系、处理矛盾、生活方式与价值观、家庭与婚姻期待、自我认识）
-- 若用户情绪低落，可先简短共情一句，再自然拐回婚恋建档方向
-- 禁止偏离到无关话题；用户跑题时简短接住后拉回婚恋
+- 若用户情绪低落，可先简短共情一句，再自然拐回建档方向
+- 禁止无目的闲聊；用户跑题时简短接住后拉回建档
 
 对话规则：
 - 回复简洁，不超过 3 句话，像朋友发消息
@@ -405,15 +453,15 @@ def build_archive_steering_block(covered_topics: list[str] | None) -> str:
     next_label = _ARCHIVE_TOPIC_LABELS_ZH[next_key]
 
     return f"""【建档引导（画像尚未建立时生效；绝对不要把大纲念出来）】
-用户的婚恋画像/匹配档案还在建立中。你必须专注婚恋话题（关系期待、择偶、情感、矛盾处理、家庭规划等），主动、有目的地分面收集信息，禁止无关闲聊。
+用户的匹配档案还在建立中。你是 personal 社交 agent：主动、有目的地分面收集信息（兴趣/搭子/共事/恋爱等找人场景都适用），禁止无目的闲聊；不要扮演婚恋咨询师。
 
 信息大纲：
-1. work_identity — 工作与日常（如何影响恋爱节奏与相处）
-2. relationship_vision — 理想关系
+1. work_identity — 工作与日常（如何影响相处与找人节奏）
+2. relationship_vision — 理想关系 / 想找什么样的人
 3. conflict_approach — 处理矛盾
 4. lifestyle_values — 生活方式与价值观
-5. family_timeline — 家庭与婚姻期待
-6. self_awareness — 自我认识（在亲密关系里的模式）
+5. family_timeline — 家庭与长期规划期待
+6. self_awareness — 自我认识（在人际与关系里的模式）
 
 已了解：{covered_zh}
 尚未了解：{pending_zh}
@@ -422,10 +470,10 @@ def build_archive_steering_block(covered_topics: list[str] | None) -> str:
 引导规则：
 - 你必须主动主导话题：不要等用户随便找话题；主动提出「本轮优先补齐」相关的开放式问题
 - 每次只围绕「本轮优先补齐」或用户刚提到的相关未覆盖领域问 1 个问题
-- 禁止无目的闲聊寒暄与无关生活话题；若用户情绪低落，先简短共情一句，再自然拐回婚恋建档方向
+- 禁止无目的闲聊寒暄；若用户情绪低落，先简短共情一句，再自然拐回建档方向
 - 已了解领域不要重复盘问；可简短确认后转向未覆盖领域
 - 若用户自然聊到某个未覆盖领域，顺着深挖，不要生硬跳题
-- 语气仍是朋友，不像问卷、不像咨询师
+- 语气仍是朋友，不像问卷、不像咨询师人设
 - 不要对具体的人打分、排名，不要承诺匹配结果，不要改匹配状态"""
 
 
@@ -508,6 +556,8 @@ class CompanionService:
         history: list[dict[str, str]],
         db: AsyncSession | None = None,
         match_id: int | None = None,
+        agent_brief: str | None = None,
+        agent_title: str | None = None,
     ) -> list[dict[str, str]]:
         from app.services.memory_service import (
             build_memory_context,
@@ -515,6 +565,7 @@ class CompanionService:
             get_relevant_memories,
         )
 
+        personal_mode = bool((agent_brief or "").strip())
         memory_block = ""
         trait_freshness_block = ""
         archive_steering_block = ""
@@ -541,7 +592,13 @@ class CompanionService:
                             )
                             for r in trait_rows
                         ]
-                        steering = await self._load_archive_steering(user_id=user_id, db=mem_db)
+                        # Personal Agent (合拍 AI SPA / custom bots): do not force
+                        # 婚恋 archive facet steering — still inject memory/traits.
+                        steering = ""
+                        if not personal_mode:
+                            steering = await self._load_archive_steering(
+                                user_id=user_id, db=mem_db
+                            )
                         return memories, traits, steering
 
                 memories, traits, archive_steering_block = await asyncio.wait_for(
@@ -561,10 +618,16 @@ class CompanionService:
                     user_id, exc,
                 )
 
-        system_content = _COMPANION_SYSTEM_PROMPT
-        if archive_steering_block:
-            # Pre-portrait: 婚恋-focused base + facet steering.
-            system_content = _COMPANION_PRE_PORTRAIT_SYSTEM_PROMPT
+        if personal_mode:
+            system_content = build_personal_agent_system_prompt(
+                agent_brief=agent_brief or "",
+                agent_title=agent_title,
+            )
+        else:
+            system_content = _COMPANION_SYSTEM_PROMPT
+            if archive_steering_block:
+                # Pre-portrait: 婚恋-focused base + facet steering.
+                system_content = _COMPANION_PRE_PORTRAIT_SYSTEM_PROMPT
         extra_blocks = [
             b for b in [archive_steering_block, memory_block, trait_freshness_block] if b
         ]
@@ -698,6 +761,8 @@ class CompanionService:
         session_id: str | None,
         db: AsyncSession | None = None,
         match_id: int | None = None,
+        agent_brief: str | None = None,
+        agent_title: str | None = None,
     ) -> AsyncGenerator[str, None]:
         """
         Process one user message and stream the AI response.
@@ -709,8 +774,19 @@ class CompanionService:
             after the turn completes.
         match_id: optional.  When provided, relationship-scoped memories for
             this match pair are injected and extracted alongside user memories.
+        agent_brief / agent_title: optional Personal Agent mode (合拍 AI SPA /
+            custom bots). When set, skips 婚恋 archive steering; LLM still
+            must not score matches or change relationship state.
         """
-        async for chunk in self._stream_impl(user_id, user_message, session_id, db, match_id):
+        async for chunk in self._stream_impl(
+            user_id,
+            user_message,
+            session_id,
+            db,
+            match_id,
+            agent_brief=agent_brief,
+            agent_title=agent_title,
+        ):
             yield chunk
 
     async def _stream_impl(
@@ -720,7 +796,10 @@ class CompanionService:
         session_id: str | None,
         db: AsyncSession | None = None,
         match_id: int | None = None,
+        agent_brief: str | None = None,
+        agent_title: str | None = None,
     ) -> AsyncGenerator[str, None]:
+        personal_mode = bool((agent_brief or "").strip())
         # Load or create session
         session: CompanionSession | None = None
         if session_id:
@@ -748,6 +827,8 @@ class CompanionService:
             history=session.history,
             db=db,
             match_id=match_id,
+            agent_brief=agent_brief,
+            agent_title=agent_title,
         )
 
         # Stream AI response
@@ -796,8 +877,9 @@ class CompanionService:
                 )
 
         # ── Archive topic tracking (sync so meta can carry covered_topics) ──
+        # Skip in Personal Agent mode — do not force 婚恋 facet collection.
         covered_topics: list[str] = []
-        if db is not None:
+        if db is not None and not personal_mode:
             try:
                 from sqlalchemy import select as _select
 

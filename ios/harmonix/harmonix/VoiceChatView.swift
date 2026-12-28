@@ -261,10 +261,6 @@ struct VoiceChatView: View {
     @State private var activeAssistantSentenceQueuedTicks = 0
     @State private var activeAssistantSentencePlayedTicks = 0
 
-    private var availableModes: [Mode] {
-        entryContext.isOnboarding ? [.onboarding] : [.companion, .listeningRecord]
-    }
-
     /// Tracks shared user-level `covered_topics` for tip UX in onboarding,
     /// listening-record, and companion (archive-steering) voice modes.
     private var showsProfileProgress: Bool {
@@ -326,7 +322,8 @@ struct VoiceChatView: View {
                     VoiceParticleFieldView(
                         visualMode: orbMode,
                         playbackEnergy: playbackEnergy,
-                        inputEnergy: listeningEnergy
+                        inputEnergy: listeningEnergy,
+                        reduceMotion: reduceMotion
                     )
                 }
                     .offset(y: 10)
@@ -458,7 +455,7 @@ struct VoiceChatView: View {
         generator.impactOccurred()
     }
 
-    // MARK: - Top bar (centered two-tone title + mode switcher)
+    // MARK: - Top bar
 
     private var backgroundLayer: some View {
         ZStack {
@@ -486,23 +483,9 @@ struct VoiceChatView: View {
     private var topBar: some View {
         HStack(alignment: .center, spacing: HXSpacing.md) {
             VStack(alignment: .leading, spacing: HXSpacing.sm) {
-                Text(entryContext.isOnboarding ? "倾听模式" : "合拍语音助手")
+                Text(entryContext.isOnboarding ? "建立档案" : "陪聊")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(HXColor.textSecondary)
-
-                if !entryContext.isOnboarding {
-                    HStack(spacing: HXSpacing.xs + 2) {
-                        ForEach(availableModes, id: \.id) { candidate in
-                            modeTab(candidate)
-                        }
-                    }
-                    .padding(5)
-                    .background(HXColor.surfaceGlassTertiary, in: Capsule())
-                    .overlay(
-                        Capsule()
-                            .stroke(HXColor.glassStroke, lineWidth: 1)
-                    )
-                }
             }
 
             Spacer()
@@ -555,32 +538,6 @@ struct VoiceChatView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .stroke(HXColor.glassStroke, lineWidth: 1)
         )
-    }
-
-    private func modeTab(_ candidate: Mode) -> some View {
-        let selected = mode == candidate
-
-        return Button {
-            guard mode != candidate else { return }
-            mode = candidate
-        } label: {
-            Text(candidate.tabTitle)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(selected ? HXColor.textPrimary : HXColor.textTertiary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(
-                    Group {
-                        if selected {
-                            Capsule(style: .continuous)
-                                .fill(HXColor.cardBackground)
-                        } else {
-                            Color.clear
-                        }
-                    }
-                )
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: - Live subtitle panel
@@ -3137,7 +3094,7 @@ struct VoiceChatView: View {
         case "family_timeline":
             nextFocusPurpose = "了解 TA 对婚姻、家庭与时间线的期待"
         case "self_awareness":
-            nextFocusPurpose = "了解 TA 对自己性格、优势与不足的认识"
+            nextFocusPurpose = "了解 TA 怎么看自己：可以直接问，也可以从一件具体的事里听"
         default:
             nextFocusPurpose = "确认已有信息，温和收尾"
         }
@@ -3150,15 +3107,33 @@ struct VoiceChatView: View {
         let phaseDesc: String
         switch onboardingPhase {
         case "rapport":
-            phaseDesc = "破冰 — 先建立安全感，但仍要朝建档方向提问"
+            phaseDesc = "破冰 — 先问一个简单问题；也可以直接问一个切面"
         case "exploration":
-            phaseDesc = "探索 — 优先补齐未覆盖领域"
+            phaseDesc = "探索 — 故事邀请和直接提问都可以，一次只用一种"
         case "deepening":
-            phaseDesc = "深化 — 对已触及领域追问关键细节"
+            phaseDesc = "深化 — 顺着故事追问片段，或直接问清还缺的切面"
         case "closing":
-            phaseDesc = "收尾 — 信息较充分，可暗示可以结束建档"
+            phaseDesc = "收尾 — 档案较充分，可暗示可以结束建档"
         default:
-            phaseDesc = "探索 — 优先补齐未覆盖领域"
+            phaseDesc = "探索 — 故事邀请和直接提问都可以，一次只用一种"
+        }
+
+        let askShape: String
+        if onboardingPhase == "rapport" {
+            askShape = """
+            这一轮优先先问一件简单、好答的事，例如最近过得怎么样、普通的一天。若这一问更能补上未覆盖切面，也可以直接问。
+            两种问法都保留，每次只用一种：邀请讲故事（人生经历、需要什么、怎么说话，一次一件），或直接提问补一个切面（性格、优缺点、理想对象、怎么处理分歧、家庭期待、怎么看自己）。
+            不要只剩讲故事，也不要一次抛出一整张问卷。用户如果只给标签，先接住，再请对方讲一个具体片段，或就这个点再直接问一句。
+            六个方面只是目录。百分百要很多具体细节：先接住对方刚说的那一件真事，再问当时怎么想、后来怎样、现在还怎么影响你。一次只挖一个细节。用户可以没问完就结束，不要催。
+            """
+        } else {
+            askShape = """
+            简单问题已经问过。两种问法都保留，每次只用一种。
+            可以邀请讲故事，一次一件：人生经历、需要什么、或怎么说话（一次真实谈话里怎么开口、怎么听）。
+            也可以直接提问，补尚未了解的一个切面：性格、优缺点、理想对象、怎么处理分歧、家庭期待、怎么看自己。
+            不要只剩讲故事。用户如果只给标签，先接住，再请对方讲一个具体片段，或就这个点再直接问一句。
+            六个方面各问一句不算问完。顺着刚才那件事再挖一个细节：当时怎么想、后来怎样、现在还怎么影响你。一次只问这一个。用户可以提前结束建档，不要催，也不要因为四个切面够了就停问。
+            """
         }
 
         return """
@@ -3170,13 +3145,16 @@ struct VoiceChatView: View {
         3. conflict_approach — 处理矛盾
         4. lifestyle_values — 生活方式与价值观
         5. family_timeline — 家庭与婚姻期待
-        6. self_awareness — 自我认识
+        6. self_awareness — 自我认识（可以直接问，也可以从片段里听）
 
         【当前状态】
         已了解：\(coverage.coveredStr)
         尚未了解：\(coverage.pendingStr)
         本轮优先补齐：\(coverage.nextFocusLabel)（目的：\(coverage.nextFocusPurpose)）
         当前阶段：\(phaseDesc)
+
+        【这一轮怎么问】
+        \(askShape)
 
         【用户记忆】
         \(memorySummary)
@@ -3187,9 +3165,10 @@ struct VoiceChatView: View {
         - 每次只问 1 个问题，总回复不超过 3 句
         - 主动提问必须服务「本轮优先补齐」或用户刚提到的相关领域；禁止跑题寒暄
         - 已了解领域不要重复盘问；可简短确认后转向未覆盖领域
-        - 若用户自然聊到某个未覆盖领域，顺着深挖，不要生硬跳题
+        - 若用户自然聊到某个未覆盖领域，顺着故事或直接回答深挖，不要生硬跳题
         - 像被理解的引导，不像问卷，也不像闲聊陪聊
-        - 已覆盖 ≥ 4 个领域时，可温和提示信息已较充分
+        - 只把片段听清楚。不要打匹配分，不要排名，不要改匹配状态
+        - 已覆盖 ≥ 4 个领域时，用户可以结束建档，但你继续问还没听到的具体经历，不要宣布已经问完
         """
     }
 
@@ -3515,7 +3494,7 @@ private struct VoiceAmbientAuraView: View {
                     )
                 )
                 .frame(width: 224, height: 224)
-                .scaleEffect(baseScale + CGFloat(breath) * 0.045)
+                .scaleEffect(baseScale + CGFloat(breath) * scaleBreath)
                 .blur(radius: 5)
         }
         .accessibilityHidden(true)
@@ -3548,8 +3527,17 @@ private struct VoiceAmbientAuraView: View {
         switch visualMode {
         case .idle: return 0.94
         case .userActive: return 1.00
-        case .assistantActive: return 1.04
+        case .assistantActive: return 1.00
         case .error: return 0.90
+        }
+    }
+
+    /// Listening stays still (rotation lives on the particle ring). Speaking bounce is vertical, not scale.
+    private var scaleBreath: CGFloat {
+        switch visualMode {
+        case .userActive, .assistantActive: return 0
+        case .idle: return 0.045
+        case .error: return 0.02
         }
     }
 
@@ -3565,16 +3553,14 @@ private struct VoiceAmbientAuraView: View {
 
 // MARK: - VoiceParticleFieldView
 
-/// 2D particle ring-field voice visualizer. Dots sit in concentric rings — a sparse,
-/// near-hollow center and a dense rim — colored by a slowly rotating conic gradient
-/// (restrained blue → soft cyan). assistantActive reacts to playbackEnergy and
-/// userActive (listening) reacts to mic inputEnergy: both ripple a wave outward and
-/// bloom the rim — motion-driven "fancy" rather than flashing color. userActive also
-/// keeps a gentle ambient breath so it never looks dead in silence.
+/// 2D particle ring. Listening (`userActive`) rotates the ring and does not bounce.
+/// Speaking (`assistantActive`) keeps the ring nearly still and bounces it vertically
+/// with playback energy. These are different motions, not two speeds of the same wave.
 private struct VoiceParticleFieldView: View {
     let visualMode: VoiceOrbMode
     let playbackEnergy: CGFloat
     let inputEnergy: CGFloat
+    var reduceMotion: Bool = false
 
     private let fieldSize: CGFloat = 170
 
@@ -3617,21 +3603,21 @@ private struct VoiceParticleFieldView: View {
         case .assistantActive:
             return FieldStyle(
                 stops: [(0.28, 0.34, 0.50), (0.40, 0.47, 0.62), (0.26, 0.32, 0.48), (0.28, 0.34, 0.50)],
-                spinSpeed: 0.16,
-                spinEnergyBoost: 0.20,
+                spinSpeed: 0.04,
+                spinEnergyBoost: 0.0,
                 ambientBreath: 0.0,
-                waveGain: 0.05,
-                bloomGain: 1.4,
+                waveGain: 0.0,
+                bloomGain: 0.7,
                 baseOpacity: 1.0
             )
         case .userActive:
             return FieldStyle(
                 stops: [(0.32, 0.36, 0.46), (0.44, 0.49, 0.58), (0.28, 0.33, 0.45), (0.32, 0.36, 0.46)],
-                spinSpeed: 0.13,
-                spinEnergyBoost: 0.12,
-                ambientBreath: 0.012,
-                waveGain: 0.04,
-                bloomGain: 0.9,
+                spinSpeed: 0.55,
+                spinEnergyBoost: 0.35,
+                ambientBreath: 0.0,
+                waveGain: 0.0,
+                bloomGain: 0.2,
                 baseOpacity: 0.96
             )
         case .error:
@@ -3677,18 +3663,24 @@ private struct VoiceParticleFieldView: View {
 
     var body: some View {
         let style = self.style
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+        TimelineView(.animation(minimumInterval: reduceMotion ? 1 : 1.0 / 60.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             let energy = Double(min(max(activeEnergy, 0), 1))
+            let spinScale = reduceMotion ? 0.0 : 1.0
+            let bounce: CGFloat = {
+                guard visualMode == .assistantActive, !reduceMotion else { return 0 }
+                // Follow playback energy directly: louder lifts the ring, quiet settles.
+                return CGFloat(-energy * 18.0)
+            }()
             Canvas { context, size in
                 let center = CGPoint(x: size.width / 2, y: size.height / 2)
                 let maxRadius = Double(min(size.width, size.height)) * 0.5 * 0.88
                 // The whole ring physically rotates (faster with energy). Colour is locked to
                 // each dot and carried around, so the pattern spins rigidly instead of the
                 // gradient flickering over stationary dots — much calmer on the eyes.
-                let rotation = t * (style.spinSpeed + energy * style.spinEnergyBoost)
-                let breath = style.ambientBreath > 0 ? sin(t * 1.4) * style.ambientBreath : 0
-                let globalPulse = 1.0 + breath + energy * 0.05
+                let rotation = t * (style.spinSpeed + energy * style.spinEnergyBoost) * spinScale
+                let breath = (!reduceMotion && style.ambientBreath > 0) ? sin(t * 1.4) * style.ambientBreath : 0
+                let globalPulse = 1.0 + breath
 
                 for dot in VoiceParticleFieldView.dots {
                     // outward-traveling wave driven by voice energy (AI speaking or you talking)
@@ -3714,6 +3706,7 @@ private struct VoiceParticleFieldView: View {
                 }
             }
             .frame(width: fieldSize, height: fieldSize)
+            .offset(y: bounce)
         }
         .frame(width: fieldSize, height: fieldSize)
         .animation(.easeInOut(duration: 0.4), value: visualMode)

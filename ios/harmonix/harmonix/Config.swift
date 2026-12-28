@@ -11,10 +11,9 @@ func hxDebugLog(_ message: @autoclosure () -> String) {
 }
 
 enum BuildConfig {
-    /// Canonical Harmonix FastAPI (Tokyo nginx :80 → :18000). ATS allows this HTTP host.
-    private static let canonicalAPIBaseURL = "http://8.216.53.29/ha/api/v1"
-    private static let deviceDefaultBaseURL = canonicalAPIBaseURL
-    private static let simulatorDefaultBaseURL = canonicalAPIBaseURL
+    // Public HTTPS origin (required for browser mic; iOS ATS-friendly).
+    private static let deviceDefaultBaseURL = "https://yqchen.blog/ha/api/v1"
+    private static let simulatorDefaultBaseURL = "https://yqchen.blog/ha/api/v1"
 
     private static var isRunningOnSimulator: Bool {
 #if targetEnvironment(simulator)
@@ -29,26 +28,17 @@ enum BuildConfig {
     }
 
     private static func normalizeBaseURL(_ raw: String) -> String {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let components = URLComponents(string: trimmed),
+        guard !isRunningOnSimulator,
+              let components = URLComponents(string: raw),
               let host = components.host?.lowercased()
         else {
-            return trimmed
-        }
-
-        // Old public host (ICP intercepts HTTPS). Keep one FastAPI origin.
-        if host == "yqchen.blog" || host == "www.yqchen.blog" {
-            return canonicalAPIBaseURL
-        }
-
-        guard !isRunningOnSimulator else {
-            return trimmed
+            return raw
         }
 
         if host == "127.0.0.1" || host == "localhost" {
             return deviceDefaultBaseURL
         }
-        return trimmed
+        return raw
     }
 
     static var apiBaseURL: URL {

@@ -6,6 +6,10 @@
   <input class="input" placeholder="email@example.com" value="{{email}}" bindinput="onEmail" />
   <text class="label">密码（至少 6 位）</text>
   <input class="input" password value="{{password}}" bindinput="onPwd" />
+  <text class="label">常住城市</text>
+  <picker mode="multiSelector" range="{{cascadeRange}}" value="{{[provinceIndex, cityIndex]}}" bindcolumnchange="onCityColumnChange" bindchange="onCityPick">
+    <view class="input">{{cityLabel}}</view>
+  </picker>
 
   <view class="consent-row" bindtap="onToggleAgree">
     <view class="check {{agreed ? 'check--on' : ''}}">{{agreed ? '✓' : ''}}</view>

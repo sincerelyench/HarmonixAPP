@@ -19,6 +19,7 @@ Component({
     prefs: [] as string[],
     photoUnlocked: false,
     photoUrl: '',
+    photoLabel: '',
     applyLabel: '申请看照片 · ¥10',
   },
   observers: {
@@ -40,6 +41,8 @@ Component({
         prefs: (profile?.matched_preferences || []).slice(0, 4),
         photoUnlocked: unlocked,
         photoUrl: unlocked ? (profile?.photo_url || '') : '',
+        photoLabel: profile?.photo_presentation_label
+          || (profile?.photo_presentation ? '已确认无美颜，与真人一致' : ''),
         applyLabel: `申请看照片 · ¥${Number(price || 10)}（演示支付）`,
       })
     },
@@ -53,6 +56,9 @@ Component({
     },
     onSelectTap() {
       this.triggerEvent('select')
+    },
+    onChatTap() {
+      this.triggerEvent('chat', { matchId: this.data.item?.id })
     },
     onUnlockTap() {
       this.triggerEvent('unlock', {

@@ -588,14 +588,16 @@ struct ImprovementPlanView: View {
             profile = try await profileTask
             var loaded = try await sessionTask
             applySession(loaded)
-            if needsDraft(loaded) {
+            let statedFocus = PlanOfferStore.current()?.focus
+            if needsDraft(loaded) || (statedFocus != nil && loaded.phase != "coaching") {
                 drafting = true
                 defer { drafting = false }
                 let keys = loaded.proposedFocus.map(\.key)
                 loaded = try await store.improvementService.draft(
                     sessionID: loaded.sessionId,
                     selectedKeys: keys.isEmpty ? nil : keys,
-                    force: false
+                    force: false,
+                    userFocus: statedFocus
                 )
                 applySession(loaded)
             }
@@ -616,7 +618,8 @@ struct ImprovementPlanView: View {
             let drafted = try await store.improvementService.draft(
                 sessionID: session.sessionId,
                 selectedKeys: keys.isEmpty ? nil : keys,
-                force: true
+                force: true,
+                userFocus: PlanOfferStore.current()?.focus
             )
             applySession(drafted)
             store.showToast("已重新生成计划预览")

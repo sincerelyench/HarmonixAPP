@@ -36,7 +36,7 @@ _STATE_TTL = 60 * 60 * 24 * 30  # 30 days
 _EVENT_DEDUP_TTL = 60 * 60 * 24 * 7
 
 PA_HARD_CONSTRAINTS = [
-    "委托离开后常驻，随时接受 Steering",
+    "委托离开后常驻，随时接受换方向",
     "执行由事件推进，故障不丢、不重",
     "模型决策 → 真实世界可控行动",
     "主动介入建立在读懂局面上，有明确放行与叫停",
@@ -286,7 +286,7 @@ class PersonalAgentRuntime:
                 self._append_alignment(
                     state,
                     kind="steer",
-                    summary=f"Steering Focus「{title or focus_id}」：{revision}"[:240],
+                    summary=f"换方向 Focus「{title or focus_id}」：{revision}"[:240],
                 )
         else:
             goals = [

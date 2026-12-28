@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { PersonalAgentPanel } from "@/components/personal-agent-panel";
+import { ConnectorPanel } from "@/components/connector-panel";
 import {
   emptyPersonalAgentState,
   readPersonalAgentState,
@@ -52,6 +53,22 @@ export default function SettingsPage() {
       </header>
 
       <main className="flex-1 px-4 py-6">
+        <section className="mb-8">
+          <details className="group rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3" open>
+            <summary className="cursor-pointer list-none text-sm font-medium text-[#F2EDE5]">
+              <span className="flex items-center justify-between gap-2">
+                连接器与记忆
+                <span className="text-xs text-[#9C95A8] group-open:hidden">
+                  展开
+                </span>
+              </span>
+            </summary>
+            <div className="mt-4">
+              <ConnectorPanel />
+            </div>
+          </details>
+        </section>
+
         <section className="mb-8">
           <details className="group rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3">
             <summary className="cursor-pointer list-none text-sm font-medium text-[#F2EDE5]">

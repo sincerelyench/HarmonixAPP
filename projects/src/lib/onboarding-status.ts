@@ -47,3 +47,16 @@ export function getPostLoginRoute(
   if (hasCompletedOnboarding(user)) return "/ai";
   return "/ai?onboard=archive";
 }
+
+/**
+ * Landing after finishing onboarding (or registering from a guest session):
+ * open the 自我发现 bot chat directly and continue the onboarding transcript,
+ * instead of showing the bot list home.
+ */
+export function getOnboardingContinueRoute(
+  user: AppUser | null | undefined,
+): "/onboarding" | "/ai?mode=archive" | "/ai?onboard=archive" {
+  if (!hasCompletedImmersiveOnboarding(user)) return "/onboarding";
+  if (!hasCompletedOnboarding(user)) return "/ai?onboard=archive";
+  return "/ai?mode=archive";
+}

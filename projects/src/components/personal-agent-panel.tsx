@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { paControl, paUpsertFocus } from "@/lib/personal-agent-api";
+import { paControl } from "@/lib/personal-agent-api";
 import {
   CONNECTORS,
   activeFocusGoals,
@@ -12,11 +12,8 @@ import {
   proposeAction,
   removeKnowledge,
   resumeProactivity,
-  setFocusStatus,
-  steerFocus,
   stopAction,
   stopProactivity,
-  upsertFocusGoal,
   upsertKnowledge,
   writePersonalAgentState,
   type KnowledgeKind,
@@ -139,144 +136,6 @@ function KnowledgeEditor({
   );
 }
 
-export function FocusStrip({
-  state,
-  onChange,
-  onOpenProfile,
-  onMakeBot,
-}: {
-  state: PersonalAgentState;
-  onChange: (next: PersonalAgentState) => void;
-  onOpenProfile?: () => void;
-  /** Open 「+」 invent sheet with this intent (Focus → bot). */
-  onMakeBot?: (intent: string) => void;
-}) {
-  const active = activeFocusGoals(state);
-  const [draft, setDraft] = useState("");
-
-  function addFocus() {
-    const title = draft.trim();
-    if (!title) return;
-    persist(upsertFocusGoal(state, { title }), onChange);
-    void paUpsertFocus({ title });
-    setDraft("");
-  }
-
-  function makeBotFrom(text: string) {
-    const intent = text.trim();
-    if (!intent || !onMakeBot) return;
-    onMakeBot(intent);
-  }
-
-  return (
-    <section className="mb-3 rounded-2xl border border-[var(--border)] bg-black/20 px-3 py-2.5">
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <p className="text-xs font-medium text-[var(--accent)]">Focus</p>
-        {onOpenProfile ? (
-          <button
-            type="button"
-            className="shrink-0 text-[11px] text-[var(--muted-foreground)] underline-offset-2 hover:underline"
-            onClick={onOpenProfile}
-          >
-            设置
-          </button>
-        ) : null}
-      </div>
-      {active.length > 0 ? (
-        <ul className="mb-2 space-y-1.5">
-          {active.slice(0, 3).map((g) => (
-            <li key={g.id} className="flex items-start gap-2 text-sm">
-              <span className="min-w-0 flex-1">
-                <span className="font-medium">{g.title}</span>
-                {g.revision ? (
-                  <span className="mt-0.5 block text-[11px] text-[var(--muted-foreground)]">
-                    Steering：{g.revision}
-                  </span>
-                ) : null}
-                {g.checkpoint ? (
-                  <span className="mt-0.5 block text-[11px] text-[var(--muted-foreground)]">
-                    进度：{g.checkpoint}
-                  </span>
-                ) : null}
-              </span>
-              {onMakeBot ? (
-                <button
-                  type="button"
-                  className="shrink-0 text-[11px] text-[var(--accent)] hover:underline"
-                  onClick={() => makeBotFrom(g.title)}
-                >
-                  用「+」
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="shrink-0 text-[11px] text-[var(--muted-foreground)] hover:text-[var(--accent)]"
-                onClick={() => {
-                  const rev = window.prompt("Steering：改一下要求或换路", g.revision || "");
-                  if (rev == null) return;
-                  persist(steerFocus(state, g.id, rev), onChange);
-                  void paUpsertFocus({
-                    title: g.title,
-                    focus_id: g.id,
-                    revision: rev,
-                  });
-                }}
-              >
-                Steering
-              </button>
-              <button
-                type="button"
-                className="shrink-0 text-[11px] text-red-300/80 hover:text-red-200"
-                onClick={() => {
-                  persist(setFocusStatus(state, g.id, "paused"), onChange);
-                  void paUpsertFocus({ title: g.title, focus_id: g.id, status: "paused" });
-                }}
-              >
-                暂停
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="flex gap-2">
-        <input
-          className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-black/25 px-2.5 py-1.5 text-sm outline-none focus:border-[var(--ring)]"
-          placeholder="例：找周末徒步搭子"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") addFocus();
-          }}
-        />
-        <button
-          type="button"
-          className="shrink-0 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-sm text-[var(--accent-foreground)] disabled:opacity-40"
-          disabled={!draft.trim()}
-          onClick={addFocus}
-        >
-          委托
-        </button>
-        {onMakeBot ? (
-          <button
-            type="button"
-            className="shrink-0 rounded-lg border border-[var(--accent)]/40 px-3 py-1.5 text-sm text-[var(--accent)] disabled:opacity-40"
-            disabled={!draft.trim()}
-            onClick={() => {
-              const text = draft.trim();
-              if (!text) return;
-              addFocus();
-              makeBotFrom(text);
-            }}
-            title="委托并打开「+」创建助手"
-          >
-            +
-          </button>
-        ) : null}
-      </div>
-    </section>
-  );
-}
-
 export function ProactiveNudgeBanner({
   text,
   onDismiss,
@@ -306,35 +165,7 @@ export function PersonalAgentPanel({ state, onChange }: Props) {
 
   return (
     <div className="space-y-6">
-      <section>
-        <h2 className="mb-2 text-sm font-medium">持续委托 Focus</h2>
-        <FocusStrip state={state} onChange={onChange} />
-        {state.focusGoals.filter((g) => g.status !== "active").length ? (
-          <ul className="mt-2 space-y-1 text-xs text-[var(--muted-foreground)]">
-            {state.focusGoals
-              .filter((g) => g.status !== "active")
-              .slice(0, 5)
-              .map((g) => (
-                <li key={g.id} className="flex justify-between gap-2">
-                  <span>
-                    [{g.status}] {g.title}
-                  </span>
-                  {g.status === "paused" ? (
-                    <button
-                      type="button"
-                      className="text-[var(--accent)]"
-                      onClick={() => persist(setFocusStatus(state, g.id, "active"), onChange)}
-                    >
-                      恢复
-                    </button>
-                  ) : null}
-                </li>
-              ))}
-          </ul>
-        ) : null}
-      </section>
-
-      <section>
+            <section>
         <h2 className="mb-2 text-sm font-medium">Always-on</h2>
         {state.stopped ? (
           <div className="mb-2 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-200">

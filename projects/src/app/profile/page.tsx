@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { BackToHome } from "@/components/back-to-home";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { useAuth, type AppUser } from "@/lib/auth-context";
+import { useEnsureGuestSession } from "@/lib/guest-client";
 import { apiPath } from "@/lib/base-path";
 import { cn } from "@/lib/utils";
 import { normalizeCityName } from "@/lib/city";
@@ -42,6 +43,7 @@ function cardFromAccount(account: AppUser | null | undefined): UserProfile | nul
 export default function ProfilePage() {
   const router = useRouter();
   const { user, signOut } = useAuth();
+  useEnsureGuestSession();
   // Auth user is already loaded on the AI tab. Paint it immediately; refresh from the DB after.
   const [profile, setProfile] = useState<UserProfile | null>(() => cardFromAccount(user));
   const [portrait, setPortrait] = useState("");
@@ -151,9 +153,10 @@ export default function ProfilePage() {
           <line x1="21" y1="12" x2="9" y2="12" />
         </svg>
       ),
-      label: "退出登录",
-      desc: user?.email || "",
-      onClick: () => setShowSignOutConfirm(true),
+      label: user?.isGuest ? "注册 / 登录保存" : "退出登录",
+      desc: user?.isGuest ? "注册后保留当前体验记录" : user?.email || "",
+      onClick: () =>
+        user?.isGuest ? router.push("/register") : setShowSignOutConfirm(true),
     },
   ];
 
@@ -168,6 +171,20 @@ export default function ProfilePage() {
       </header>
 
       <main className="flex-1 px-4 py-6">
+        {user?.isGuest ? (
+          <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-[#F5C9A8]/25 bg-[#F5C9A8]/10 px-4 py-3">
+            <span className="text-xs leading-5 text-[#E4DFD6]">
+              当前为体验模式，注册后保存你的记录
+            </span>
+            <button
+              type="button"
+              onClick={() => router.push("/register")}
+              className="shrink-0 rounded-full bg-[#F5C9A8] px-3 py-1.5 text-xs font-medium text-[#0E0B1A]"
+            >
+              注册保存
+            </button>
+          </div>
+        ) : null}
         {/* Profile Card */}
         <div className="mb-6 overflow-hidden rounded-2xl border border-white/5 bg-white/[0.03]">
           <div className="flex items-center gap-4 p-5">

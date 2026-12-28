@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   attachHa2SessionCookie,
+  clearHa2GuestSessionCookie,
   createHa2Session,
   createHa2User,
+  destroyHa2GuestSession,
   findHa2UserByEmail,
+  findHa2UserById,
+  resolveHa2GuestFromRequest,
 } from "@/lib/ha2-auth";
+import { migrateGuestDataToUser } from "@/lib/guest-server";
 import { normalizeCityName } from "@/lib/city";
 
 export const runtime = "nodejs";
@@ -32,10 +37,23 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "该邮箱已注册" }, { status: 409 });
     }
 
-    const user = await createHa2User(email, password, city);
+    let user = await createHa2User(email, password, city);
+    const guest = await resolveHa2GuestFromRequest(request).catch(() => null);
+    if (guest) {
+      try {
+        const migrated = await migrateGuestDataToUser(guest.id, user.id);
+        if (migrated) {
+          user = (await findHa2UserById(user.id)) ?? user;
+        }
+      } catch (migrateError) {
+        console.warn("[ha2-auth/register] guest migration skipped:", migrateError);
+      }
+      await destroyHa2GuestSession(request).catch(() => undefined);
+    }
     const token = await createHa2Session(user);
     const response = NextResponse.json({ session: { user }, token });
     attachHa2SessionCookie(response, token, request);
+    if (guest) clearHa2GuestSessionCookie(response, request);
     return response;
   } catch (error) {
     console.error("[ha2-auth/register] POST error:", error);

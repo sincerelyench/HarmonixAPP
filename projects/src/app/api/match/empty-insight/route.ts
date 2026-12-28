@@ -143,6 +143,7 @@ export async function GET(request: NextRequest) {
     }>(
       `SELECT id, age, gender, profile FROM ha2_users
        WHERE id <> $1 AND profile IS NOT NULL AND profile::text <> '{}'
+         AND lower(email) NOT LIKE '%@guest.ha2.local'
        ORDER BY updated_at DESC
        LIMIT 80`,
       [user.id],

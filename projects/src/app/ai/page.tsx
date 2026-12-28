@@ -1,12 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BotListHome, type BotListPreview } from "@/components/bot-list-home";
+import { HomeTabs } from "@/components/home-tabs";
 import { DiaryComposer } from "@/components/diary-composer";
+import { TodayBriefCard } from "@/components/today-brief-card";
 import { ImmersiveVoice } from "@/components/immersive-voice";
 import { fetchHasMutualContact } from "@/components/bottom-nav";
 import { useAuth } from "@/lib/auth-context";
+import { ensureGuestSession } from "@/lib/guest-client";
 import { apiPath, withBasePath } from "@/lib/base-path";
 import { createReplySpeaker, stopAllPlayback } from "@/lib/browser-tts";
 import { speakerForUserGender } from "@/lib/tts-speaker";
@@ -39,7 +43,6 @@ import {
   archiveTopicLabel,
   buildArchiveSystemPrompt,
   buildCompanionSystemPrompt,
-  shouldShowArchiveFirstTopicChips,
   VOICE_TURN_SUFFIX,
   defaultAITabMode,
   derivePlanTasksFromLocalProfile,
@@ -119,6 +122,13 @@ import {
   writePersonalAgentState,
 } from "@/lib/personal-agent";
 import {
+  decideConnectorScope,
+  fetchMemoryBrief,
+  rememberConversationItems,
+  requestConnectorFromText,
+} from "@/lib/connector-client";
+import type { ConnectorRequest } from "@/lib/connectors";
+import {
   coachingFromFocus,
   growthFocusFromMessages,
   offerFromGrowthText,
@@ -127,6 +137,21 @@ import {
   readRejectionNotices,
   type PlanOffer,
 } from "@/lib/plan-offer";
+import {
+  DEFAULT_TODAY_PERMISSIONS,
+  fetchTodayBrief,
+  postTodayLocation,
+  readTodayPermissions,
+  todayDateKey,
+  type TodayBrief,
+  type TodayPermissions,
+} from "@/lib/today";
+import {
+  captureGlobalFocus,
+  fetchServerGlobalFocus,
+  readLocalGlobalFocus,
+  type GlobalFocus,
+} from "@/lib/global-focus";
 import { ChevronLeft, Sparkles, Loader2, Mic, Send } from "lucide-react";
 import {
   useVisualViewportLock,
@@ -143,7 +168,7 @@ interface Message {
 
 export default function AITabPage() {
   const router = useRouter();
-  const { user, isLoading: authLoading } = useAuth();
+  const { user, isLoading: authLoading, refreshSession } = useAuth();
   const viewport = useVisualViewportLock();
 
   // First login must pass through the immersive 婚恋档案 chat before main UI.
@@ -179,6 +204,30 @@ export default function AITabPage() {
   });
   const [planOffer, setPlanOffer] = useState<PlanOffer | null>(null);
   const planOfferRef = useRef<PlanOffer | null>(null);
+  const [todayBrief, setTodayBrief] = useState<TodayBrief | null>(null);
+  const [todayProactive, setTodayProactive] = useState<{
+    date: string;
+    content: string;
+    seen: boolean;
+  } | null>(null);
+  const [archiveProactive, setArchiveProactive] = useState<{
+    date: string;
+    content: string;
+    seen: boolean;
+  } | null>(null);
+  const [todayLoading, setTodayLoading] = useState(false);
+  const [todayError, setTodayError] = useState(false);
+  const [todayCity, setTodayCity] = useState("");
+  const [todayPermissions, setTodayPermissions] = useState<Required<TodayPermissions>>({
+    ...DEFAULT_TODAY_PERMISSIONS,
+  });
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [globalFocus, setGlobalFocus] = useState<GlobalFocus | null>(null);
+  const [connectorRequest, setConnectorRequest] = useState<ConnectorRequest | null>(
+    null,
+  );
+  const [connectorNote, setConnectorNote] = useState<string | null>(null);
+  const [connectorBusy, setConnectorBusy] = useState(false);
   const [planConfirmed, setPlanConfirmed] = useState(false);
   const [planTasks, setPlanTasks] = useState<LocalPlanTask[]>([]);
   const [planIntroCollapsed, setPlanIntroCollapsed] = useState(false);
@@ -299,12 +348,18 @@ export default function AITabPage() {
   }, []);
 
   useEffect(() => {
-    if (authLoading) return;
-    if (!user) {
-      router.replace("/login");
-      return;
-    }
-  }, [authLoading, router, user]);
+    if (authLoading || user) return;
+    // Unregistered visitors use the product as a guest; onboarding runs first.
+    let cancelled = false;
+    void ensureGuestSession().then((guest) => {
+      if (cancelled) return;
+      if (guest) void refreshSession();
+      else router.replace("/login");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, refreshSession, router, user]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -435,8 +490,13 @@ export default function AITabPage() {
             typeof m.content === "string" &&
             m.content.trim().length > 0,
         );
-        const companionHasUser = companionSaved.some((m) => m.role === "user");
-        if (!companionHasUser) {
+        const companionHasContent = companionSaved.some(
+          (m) =>
+            m.role === "user" ||
+            (m.role === "assistant" &&
+              m.content.trim() !== OPENING_MESSAGES.companion),
+        );
+        if (!companionHasContent) {
           setMessagesByMode((prev) => {
             const next = {
               ...prev,
@@ -612,7 +672,319 @@ export default function AITabPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ profile: { plan_offer: offer } }),
     }).catch(() => undefined);
-  }, []);
+    if (user?.id) {
+      void captureGlobalFocus({ userId: user.id, text: offer.focus, mode: "plan" }).then(
+        (focus) => {
+          if (focus) setGlobalFocus(focus);
+        },
+      );
+    }
+  }, [user?.id]);
+
+  const loadTodayBrief = useCallback(
+    async (refresh = false) => {
+      if (!user?.id) return;
+      setTodayLoading(true);
+      setTodayError(false);
+      const brief = await fetchTodayBrief({ refresh });
+      if (brief) {
+        setTodayBrief(brief);
+        if (brief.city) setTodayCity(brief.city);
+        if (brief.focus?.title) {
+          setGlobalFocus((prev) =>
+            prev?.title === brief.focus?.title
+              ? prev
+              : {
+                  title: brief.focus!.title,
+                  detail: brief.focus!.detail,
+                  sourceMode: brief.focus!.sourceMode,
+                  updatedAt: Date.now(),
+                },
+          );
+        }
+      } else {
+        setTodayError(true);
+      }
+      setTodayLoading(false);
+    },
+    [user?.id],
+  );
+
+  const loadProactiveForBot = useCallback(
+    async (botId: "companion" | "archive") => {
+      if (!user?.id) return;
+      try {
+        const res = await fetch(
+          apiPath(`/api/today/proactive?bot_id=${botId}`),
+          { credentials: "include", cache: "no-store" },
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          message?: { date: string; content: string; seen: boolean } | null;
+        };
+        const msg = data.message ?? null;
+        if (!msg || !msg.content.trim()) return;
+        if (botId === "companion") setTodayProactive(msg);
+        else setArchiveProactive(msg);
+        setMessagesByMode((prev) => {
+          const list = prev[botId] ?? [];
+          if (
+            list.some(
+              (m) => m.role === "assistant" && m.content === msg.content,
+            )
+          ) {
+            return prev;
+          }
+          const next = {
+            ...prev,
+            [botId]: [
+              ...list,
+              { role: "assistant" as const, content: msg.content },
+            ],
+          };
+          messagesByModeRef.current = next;
+          return next;
+        });
+        if (!msg.seen) {
+          const pushKey = `ha2_proactive_pushed:${user.id}:${botId}`;
+          let pushedDate = "";
+          try {
+            pushedDate = window.localStorage.getItem(pushKey) ?? "";
+          } catch {
+            /* ignore */
+          }
+          if (pushedDate !== msg.date) {
+            try {
+              window.localStorage.setItem(pushKey, msg.date);
+            } catch {
+              /* ignore */
+            }
+            void pushBotProactive({
+              bot_id: botId,
+              preview: msg.content.slice(0, 80),
+              event_kind: botId === "archive" ? "archive_question" : "today",
+              event_id: msg.date,
+            }).then((rows) => setBotStatusRows(rows));
+          }
+        }
+      } catch {
+        /* proactive fetch is best-effort */
+      }
+    },
+    [user?.id],
+  );
+
+  useEffect(() => {
+    if (!user?.id || !historyReady) return;
+    let cancelled = false;
+    const run = () => {
+      if (cancelled || document.visibilityState === "hidden") return;
+      void loadProactiveForBot("companion");
+      void loadProactiveForBot("archive");
+    };
+    run();
+    const timer = window.setInterval(run, 5 * 60 * 1000);
+    const onVis = () => {
+      if (document.visibilityState === "visible") run();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [user?.id, historyReady, loadProactiveForBot]);
+
+  useEffect(() => {
+    if (!user?.id || !chatActive) return;
+    const botId =
+      aiMode === "companion" || aiMode === "archive" ? aiMode : null;
+    if (!botId) return;
+    const msg = botId === "companion" ? todayProactive : archiveProactive;
+    if (!msg || msg.seen) return;
+    const date = msg.date;
+    void fetch(apiPath("/api/today/proactive"), {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bot_id: botId }),
+    })
+      .then(() => {
+        const markSeen = (
+          prev: { date: string; content: string; seen: boolean } | null,
+        ) => (prev && prev.date === date ? { ...prev, seen: true } : prev);
+        if (botId === "companion") setTodayProactive(markSeen);
+        else setArchiveProactive(markSeen);
+      })
+      .catch(() => undefined);
+    void markBotSeen(botId).then((rows) => setBotStatusRows(rows));
+  }, [user?.id, chatActive, aiMode, todayProactive, archiveProactive]);
+
+  const saveTodayPermissions = useCallback(
+    async (next: Required<TodayPermissions>) => {
+      setTodayPermissions(next);
+      if (user?.id) {
+        void fetch(apiPath("/api/profile"), {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile: { today_permissions: next } }),
+        }).catch(() => undefined);
+      }
+      void loadTodayBrief(true);
+    },
+    [user?.id, loadTodayBrief],
+  );
+
+  const toggleTodayPermission = useCallback(
+    (
+      key:
+        | "notifications"
+        | "messages"
+        | "interests"
+        | "calendar"
+        | "contacts"
+        | "callLogs"
+        | "alarms"
+        | "sms"
+        | "health"
+        | "photos"
+        | "files"
+        | "appUsage",
+      value: boolean,
+    ) => {
+      if (key === "notifications" && value) {
+        if (typeof window === "undefined" || typeof window.Notification === "undefined") {
+          return;
+        }
+        void window.Notification.requestPermission().then((perm) => {
+          void saveTodayPermissions({
+            ...todayPermissions,
+            notifications: perm === "granted",
+          });
+        });
+        return;
+      }
+      void saveTodayPermissions({ ...todayPermissions, [key]: value });
+    },
+    [todayPermissions, saveTodayPermissions],
+  );
+
+  const saveTodayCity = useCallback(
+    async (city: string) => {
+      if (!user?.id || !city) return;
+      setTodayCity(city);
+      try {
+        await fetch(apiPath("/api/profile"), {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile: { city } }),
+        });
+      } catch {
+        /* profile save is best-effort; city state still updates */
+      }
+      void loadTodayBrief(true);
+    },
+    [user?.id, loadTodayBrief],
+  );
+
+  const grantLocation = useCallback(() => {
+    if (!user?.id || locationLoading) return;
+    if (typeof navigator === "undefined" || !navigator.geolocation) return;
+    setLocationLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const result = await postTodayLocation(pos.coords.latitude, pos.coords.longitude);
+        setLocationLoading(false);
+        if (!result) return;
+        setTodayCity(result.city);
+        const next = { ...todayPermissions, location: true };
+        setTodayPermissions(next);
+        void fetch(apiPath("/api/profile"), {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ profile: { today_permissions: next } }),
+        }).catch(() => undefined);
+        void loadTodayBrief(true);
+      },
+      () => {
+        setLocationLoading(false);
+      },
+      { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 },
+    );
+  }, [user?.id, locationLoading, todayPermissions, loadTodayBrief]);
+
+  useEffect(() => {
+    if (!user) return;
+    const profile = (user.profile as Record<string, unknown> | null) ?? {};
+    setTodayCity(typeof profile.city === "string" ? profile.city : "");
+    setTodayPermissions(readTodayPermissions(profile));
+  }, [user]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    if (!todayPermissions.notifications) return;
+    if (typeof window === "undefined" || typeof window.Notification === "undefined") return;
+    if (window.Notification.permission !== "granted") return;
+    const date = todayProactive?.date ?? todayBrief?.date;
+    if (!date) return;
+    const key = `ha2_today_notified:${user.id}:companion`;
+    const title = todayProactive ? "合拍 Today 来消息了" : "合拍 Today 已更新";
+    const body = (
+      todayProactive?.content ||
+      todayBrief?.summary ||
+      "今天的建议已经准备好"
+    ).slice(0, 120);
+    try {
+      if (window.localStorage.getItem(key) === date) return;
+      new window.Notification(title, { body });
+      window.localStorage.setItem(key, date);
+    } catch {
+      /* notification is best-effort */
+    }
+  }, [
+    todayProactive,
+    todayBrief,
+    todayPermissions.notifications,
+    user?.id,
+  ]);
+
+  useEffect(() => {
+    if (!user?.id || !archiveProactive) return;
+    if (!todayPermissions.notifications) return;
+    if (typeof window === "undefined" || typeof window.Notification === "undefined") return;
+    if (window.Notification.permission !== "granted") return;
+    const date = archiveProactive.date;
+    const key = `ha2_today_notified:${user.id}:archive`;
+    try {
+      if (window.localStorage.getItem(key) === date) return;
+      new window.Notification("自我发现来消息了", {
+        body: archiveProactive.content.slice(0, 120),
+      });
+      window.localStorage.setItem(key, date);
+    } catch {
+      /* notification is best-effort */
+    }
+  }, [archiveProactive, todayPermissions.notifications, user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const local = readLocalGlobalFocus(user.id);
+    if (local) setGlobalFocus(local);
+    void fetchServerGlobalFocus(user.id).then((focus) => {
+      if (focus) setGlobalFocus(focus);
+    });
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || !chatActive || aiMode !== "companion") return;
+    if (todayBrief && todayBrief.date === todayDateKey()) return;
+    if (todayLoading) return;
+    void loadTodayBrief(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, chatActive, aiMode, todayBrief]);
 
   useEffect(() => {
     if (!user || !historyReady) return;
@@ -785,11 +1157,11 @@ export default function AITabPage() {
     : undefined;
 
   const noteCoverage = useCallback(
-    (historyMsgs: Message[], mode: string) => {
-      if (mode !== "archive" && mode !== "companion") return;
+    (historyMsgs: Message[], mode: string): string | null => {
+      if (mode !== "archive" && mode !== "companion") return null;
       const nextCovered = inferCoveredFromMessages(historyMsgs);
       const oldSet = new Set(coveredKeysRef.current);
-      const newly = nextCovered.find((k) => !oldSet.has(k));
+      const newly = nextCovered.find((k) => !oldSet.has(k)) ?? null;
       coveredKeysRef.current = nextCovered;
       if (mode === "archive") {
         const depth = archiveDepthFromMessages(historyMsgs);
@@ -797,17 +1169,21 @@ export default function AITabPage() {
         setArchiveProgress(depth.percent);
         setArchiveDetailLabel(`${depth.done}/${depth.total}`);
       }
-      if (newly) {
-        setCoverageTip(`对你的「${archiveTopicLabel(newly)}」了解增加了`);
-        if (coverageTipTimerRef.current != null) window.clearTimeout(coverageTipTimerRef.current);
-        coverageTipTimerRef.current = window.setTimeout(() => {
-          setCoverageTip(null);
-          coverageTipTimerRef.current = null;
-        }, 2600);
-      }
+      return newly;
     },
     [],
   );
+
+  const announceCoverage = useCallback((facet: string) => {
+    setCoverageTip(`对你的「${archiveTopicLabel(facet)}」了解增加了`);
+    if (coverageTipTimerRef.current != null) {
+      window.clearTimeout(coverageTipTimerRef.current);
+    }
+    coverageTipTimerRef.current = window.setTimeout(() => {
+      setCoverageTip(null);
+      coverageTipTimerRef.current = null;
+    }, 2600);
+  }, []);
 
   const sendMessage = useCallback(
     async (
@@ -833,6 +1209,13 @@ export default function AITabPage() {
         const offer = offerFromGrowthText(text);
         if (offer) rememberOffer(offer);
       }
+      if (user?.id) {
+        void captureGlobalFocus({ userId: user.id, text, mode }).then((focus) => {
+          if (focus) setGlobalFocus(focus);
+        });
+        // Path 2: daily conversation preferences / focus points (deterministic).
+        void rememberConversationItems(text);
+      }
       const myTurn = ++turnRef.current;
       const prevList = messagesByModeRef.current[mode] ?? [];
       const idx = voiceBubbleIndexRef.current;
@@ -853,7 +1236,7 @@ export default function AITabPage() {
       }
       messagesByModeRef.current = { ...messagesByModeRef.current, [mode]: history };
       setMessagesByMode((prev) => ({ ...prev, [mode]: history }));
-      noteCoverage(history, mode);
+      const newlyCovered = noteCoverage(history, mode);
       if (mode === "archive") {
         const nextOnboard = recordArchiveUserTurn();
         setOnboardState(nextOnboard);
@@ -884,6 +1267,8 @@ export default function AITabPage() {
           system = buildCompanionSystemPrompt({
             archiveComplete,
             coveredKeys: coveredKeysRef.current,
+            todayBrief,
+            globalFocus: readLocalGlobalFocus(user?.id ?? "") ?? globalFocus,
           });
         } else if (mode === "ideal_girlfriend") {
           system = buildIdealPortraitGuideSystemPrompt({
@@ -911,6 +1296,13 @@ export default function AITabPage() {
           nowIso: new Date().toISOString(),
           newInput: text,
         });
+        // Memory materials (connectors + conversation): info only, never authorization.
+        try {
+          const memoryBrief = await fetchMemoryBrief();
+          if (memoryBrief) system = `${system}\n\n${memoryBrief}`;
+        } catch {
+          // Non-blocking: chat still works without memory context.
+        }
         if (opts?.spoken && mode !== "archive") system = `${system}${VOICE_TURN_SUFFIX}`;
 
         if (opts?.spoken) {
@@ -939,38 +1331,63 @@ export default function AITabPage() {
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let assistantText = "";
+        let streamError: string | null = null;
+        let sseBuffer = "";
         setMessagesByMode((prev) => ({
           ...prev,
           [mode]: [...(prev[mode] ?? []), { role: "assistant", content: "" }],
         }));
 
+        const processSseLine = (line: string) => {
+          if (!line.startsWith("data: ")) return;
+          const data = line.slice(6).trim();
+          if (!data || data === "[DONE]") return;
+          try {
+            const parsed = JSON.parse(data) as { content?: string; error?: string };
+            if (typeof parsed.error === "string" && parsed.error) {
+              streamError = parsed.error;
+              return;
+            }
+            if (parsed.content) {
+              assistantText += parsed.content;
+              speaker?.push(parsed.content);
+              setMessagesByMode((prev) => {
+                const copy = [...(prev[mode] ?? [])];
+                copy[copy.length - 1] = { role: "assistant", content: assistantText };
+                return { ...prev, [mode]: copy };
+              });
+            }
+          } catch {
+            /* skip partial line */
+          }
+        };
+
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
-          const chunk = decoder.decode(value, { stream: true });
-          const lines = chunk.split("\n");
-          for (const line of lines) {
-            if (!line.startsWith("data: ")) continue;
-            const data = line.slice(6).trim();
-            if (data === "[DONE]") continue;
-            try {
-              const parsed = JSON.parse(data);
-              if (parsed.content) {
-                assistantText += parsed.content;
-                speaker?.push(parsed.content);
-                setMessagesByMode((prev) => {
-                  const copy = [...(prev[mode] ?? [])];
-                  copy[copy.length - 1] = { role: "assistant", content: assistantText };
-                  return { ...prev, [mode]: copy };
-                });
-              }
-            } catch {
-              /* skip */
-            }
-          }
+          sseBuffer += decoder.decode(value, { stream: true });
+          const lines = sseBuffer.split("\n");
+          sseBuffer = lines.pop() ?? "";
+          for (const line of lines) processSseLine(line);
         }
+        if (sseBuffer.trim()) processSseLine(sseBuffer.trim());
+        if (streamError) console.warn("[ai/chat] stream error:", streamError);
+        if (!assistantText.trim()) throw new Error(streamError || "empty_reply");
+
         // Text chat: bubbles only. TTS only when spoken=true (immersive voice mode).
         if (speaker) await speaker.finish();
+
+        // Only announce progress / ask for connector permission after a real reply.
+        if (turnRef.current === myTurn) {
+          if (newlyCovered) announceCoverage(newlyCovered);
+          if (user?.id) {
+            // Progressive authorization: ask only after the reply succeeded and
+            // only when this message truly needs a scope.
+            void requestConnectorFromText(text).then((req) => {
+              if (req && turnRef.current === myTurn) setConnectorRequest(req);
+            });
+          }
+        }
 
         // OCP-like specialty bots: after enough user turns, write back to archive + delay nudge.
         if (mode === "marriage_priority" || mode === "marriage_story") {
@@ -1037,13 +1454,17 @@ export default function AITabPage() {
       } catch (err) {
         const aborted = err instanceof DOMException && err.name === "AbortError";
         if (!aborted && turnRef.current === myTurn) {
-          setMessagesByMode((prev) => ({
-            ...prev,
-            [mode]: [
-              ...(prev[mode] ?? []),
-              { role: "assistant", content: "抱歉，我暂时无法回复，请稍后再试。" },
-            ],
-          }));
+          const failText = "抱歉，我暂时无法回复，请稍后再试。";
+          setMessagesByMode((prev) => {
+            const list = [...(prev[mode] ?? [])];
+            const last = list[list.length - 1];
+            if (last?.role === "assistant" && !last.content.trim()) {
+              list[list.length - 1] = { role: "assistant", content: failText };
+            } else {
+              list.push({ role: "assistant", content: failText });
+            }
+            return { ...prev, [mode]: list };
+          });
         }
       } finally {
         if (speaker && speechRef.current === speaker) speechRef.current = null;
@@ -1056,10 +1477,14 @@ export default function AITabPage() {
       archiveComplete,
       portraitPrefs,
       planTasks,
+      user?.id,
       user?.gender,
       user?.nickname,
       user?.profile,
+      todayBrief,
+      globalFocus,
       noteCoverage,
+      announceCoverage,
       rememberOffer,
       deliverArchiveSyncToChat,
     ],
@@ -1096,6 +1521,20 @@ export default function AITabPage() {
     },
     [aiMode, chatActive, dropEmptyVoiceBubble, maybeInjectArchiveSync],
   );
+
+  const modeParamHandledRef = useRef(false);
+  useEffect(() => {
+    if (!user || !historyReady || !didDefault || modeParamHandledRef.current) return;
+    modeParamHandledRef.current = true;
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    const wanted = url.searchParams.get("mode");
+    if (!wanted) return;
+    if (!isHomeAiBot(wanted as AITabMode) && !isCustomBotId(wanted)) return;
+    url.searchParams.delete("mode");
+    window.history.replaceState({}, "", url.pathname + url.search);
+    switchMode(wanted);
+  }, [user, historyReady, didDefault, switchMode]);
 
   const openCustomBot = useCallback(
     (bot: CustomHomeBot) => {
@@ -1141,11 +1580,14 @@ export default function AITabPage() {
   const portraitUploadUrl = Object.values(portraitPrefs.picks)
     .map((p) => p?.uploadDataUrl)
     .find((u) => typeof u === "string" && u.startsWith("data:"));
+  const primaryBotName = botPrefs.primaryBotName.trim();
   const headerTitle = activeCustom
     ? activeCustom.title
-    : isHomeAiBot(aiMode as AITabMode)
-      ? aiBotTitle(aiMode as AITabMode, user.gender)
-      : homeBotTitle(aiMode as HomeBotId, user.gender, botPrefs.customBots);
+    : aiMode === "archive"
+      ? primaryBotName || "自我发现"
+      : isHomeAiBot(aiMode as AITabMode)
+        ? aiBotTitle(aiMode as AITabMode, user.gender)
+        : homeBotTitle(aiMode as HomeBotId, user.gender, botPrefs.customBots);
   const headerSub = activeCustom
     ? activeCustom.subtitle
     : aiMode === "plan"
@@ -1244,7 +1686,9 @@ export default function AITabPage() {
             <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
           </div>
           <div className="min-w-0">
-            <h1 className="truncate text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
+            {headerTitle ? (
+              <h1 className="truncate text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
+            ) : null}
             <p className="truncate text-[11px] text-[#9C95A8]">{headerSub}</p>
           </div>
         </div>
@@ -1261,6 +1705,37 @@ export default function AITabPage() {
           </button>
         )}
       </header>
+
+      {user.isGuest ? (
+        <div className="mx-4 mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[#F5C9A8]/25 bg-[#F5C9A8]/10 px-3 py-2">
+          <span className="text-[11px] leading-4 text-[#E4DFD6]">
+            体验模式 · 注册后保存你的记录
+          </span>
+          <Link
+            href="/register"
+            className="shrink-0 rounded-full bg-[#F5C9A8] px-2.5 py-1 text-[11px] font-medium text-[#0E0B1A]"
+          >
+            注册保存
+          </Link>
+        </div>
+      ) : null}
+
+      {aiMode === "companion" && (
+        <TodayBriefCard
+          brief={todayBrief}
+          loading={todayLoading}
+          error={todayError}
+          focus={globalFocus}
+          city={todayCity}
+          permissions={todayPermissions}
+          locationLoading={locationLoading}
+          onRefresh={() => void loadTodayBrief(true)}
+          onChat={(text) => void sendMessage(text, "companion")}
+          onSaveCity={(city) => void saveTodayCity(city)}
+          onGrantLocation={grantLocation}
+          onTogglePermission={toggleTodayPermission}
+        />
+      )}
 
       {aiMode === "archive" && (
         <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3">
@@ -1477,6 +1952,86 @@ export default function AITabPage() {
                 "calc(0.75rem + max(0px, var(--ha2-safe-bottom, 0px) - var(--ha2-keyboard-inset, 0px)))",
             }}
           >
+            {connectorNote ? (
+              <div className="mb-2 flex items-start justify-between gap-2 rounded-xl bg-white/[0.06] px-3 py-2 text-[11px] text-[#F2EDE5]">
+                <span className="min-w-0 flex-1 leading-relaxed">{connectorNote}</span>
+                <button
+                  type="button"
+                  className="shrink-0 text-[#9C95A8]"
+                  onClick={() => setConnectorNote(null)}
+                >
+                  知道了
+                </button>
+              </div>
+            ) : null}
+            {connectorRequest ? (
+              <div className="mb-2 rounded-2xl border border-[#F5C9A8]/30 bg-[#F5C9A8]/10 px-3 py-2 text-xs">
+                <p className="leading-relaxed text-[#F2EDE5]">
+                  「{connectorRequest.connectorLabel}」需要读取「{connectorRequest.scopeLabel}」——
+                  {connectorRequest.scopeDescription}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#9C95A8]">{connectorRequest.reason}</p>
+                <div className="mt-1.5 flex flex-wrap gap-3 text-[11px]">
+                  <button
+                    type="button"
+                    disabled={connectorBusy}
+                    className="text-[#F5C9A8] disabled:opacity-40"
+                    onClick={() => {
+                      if (connectorBusy) return;
+                      const req = connectorRequest;
+                      setConnectorBusy(true);
+                      void decideConnectorScope(req.connectorId, req.scopeId, "grant").then(
+                        (res) => {
+                          setConnectorBusy(false);
+                          setConnectorRequest(null);
+                          setConnectorNote(
+                            res.ok
+                              ? res.note || "已授权该范围"
+                              : res.error || "操作失败，请稍后再试",
+                          );
+                        },
+                      );
+                    }}
+                  >
+                    允许该范围
+                  </button>
+                  <button
+                    type="button"
+                    disabled={connectorBusy}
+                    className="text-[#9C95A8] disabled:opacity-40"
+                    onClick={() => {
+                      if (connectorBusy) return;
+                      const req = connectorRequest;
+                      setConnectorBusy(true);
+                      void decideConnectorScope(req.connectorId, req.scopeId, "deny").then(
+                        (res) => {
+                          setConnectorBusy(false);
+                          setConnectorRequest(null);
+                          if (!res.ok) {
+                            setConnectorNote(res.error || "操作失败，请稍后再试");
+                          }
+                        },
+                      );
+                    }}
+                  >
+                    暂不允许
+                  </button>
+                  <button
+                    type="button"
+                    className="text-[#9C95A8]"
+                    onClick={() => setConnectorRequest(null)}
+                  >
+                    关闭
+                  </button>
+                </div>
+                <p className="mt-1 text-[10px] leading-relaxed text-[#9C95A8]">
+                  {connectorRequest.configured
+                    ? "只读取该范围摘要，可随时在设置中撤回。"
+                    : "服务端未配置该渠道 OAuth：仅记录授权，不会读取或同步真实数据。"}
+                  记忆只影响方案与表达，不产生授权。
+                </p>
+              </div>
+            ) : null}
             {aiMode === "companion" && diaryPhase === "structured" ? (
               <DiaryComposer
                 disabled={loading}
@@ -1500,9 +2055,8 @@ export default function AITabPage() {
                     </button>
                   </div>
                 ) : null}
-                {aiMode === "archive" &&
-                shouldShowArchiveFirstTopicChips(messages) ? (
-                  <div className="mb-3 flex flex-wrap gap-2">
+                {aiMode === "archive" ? (
+                  <div className="mb-3 flex gap-2 overflow-x-auto pb-0.5 hp-no-scrollbar">
                     {ARCHIVE_FIRST_TOPIC_CHIPS.map((chip) => (
                       <button
                         key={chip.id}
@@ -1511,7 +2065,7 @@ export default function AITabPage() {
                         onClick={() => {
                           void sendMessage(chip.sendText, "archive");
                         }}
-                        className={`rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
+                        className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
                           chip.kind === "topic"
                             ? "bg-[#F5C9A8]/15 text-[#F5C9A8] hover:bg-[#F5C9A8]/25"
                             : "bg-white/[0.06] text-[#9C95A8] hover:bg-white/[0.1]"
@@ -1588,8 +2142,13 @@ export default function AITabPage() {
       )}
 
       {coverageTip && showComposer && (
-        <div className="pointer-events-none absolute left-5 right-5 bottom-36 z-40">
-          <div className="rounded-2xl bg-[#F5C9A8] px-4 py-3 text-sm font-semibold text-[#0E0B1A] shadow-lg">
+        <div
+          className="pointer-events-none absolute left-5 right-5 z-40"
+          style={{
+            top: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)) + 3.25rem)",
+          }}
+        >
+          <div className="rounded-2xl bg-[#F5C9A8] px-4 py-3 text-center text-sm font-semibold text-[#0E0B1A] shadow-lg">
             ✧ {coverageTip}
           </div>
         </div>
@@ -1597,6 +2156,8 @@ export default function AITabPage() {
         </div>
         )}
       </div>
+
+      {!chatActive ? <HomeTabs active="bots" /> : null}
 
       <ImmersiveVoice
         open={immersive}

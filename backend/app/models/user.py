@@ -171,6 +171,30 @@ class UserSettings(Base):
     updated_at: Mapped[datetime] = mapped_column(TIMESTAMP(timezone=True), nullable=True)
 
 
+class UserDeviceProfile(Base):
+    """Consent-gated summary of phone data used to write a long personal portrait.
+
+    Stores only aggregated facts (counts, keywords, app usage minutes, user
+    confirmed name/address). Never stores SMS bodies, contact details, photo or
+    file content.
+    """
+
+    __tablename__ = "user_device_profiles"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    consents: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    facts: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    profile_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    generated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+
+
 class UserMemory(Base):
     """
     Persistent episodic memory for a user (or a user-pair relationship).

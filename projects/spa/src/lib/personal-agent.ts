@@ -21,7 +21,7 @@ export type ProactivityLevel = "off" | "remind" | "suggest" | "act";
 export const PA_HARD_CONSTRAINTS = [
   {
     id: "resident_steering",
-    title: "委托常驻 · 随时 Steering",
+    title: "委托常驻 · 随时换方向",
     body: "用户离开后委托仍以持久形态存在；随时可改目标、改要求、叫停或换路。",
   },
   {
@@ -83,7 +83,7 @@ export const PA_ALWAYS_ON_SUMMARY = {
   executionBoundary:
     "inbox/outbox、fencing token、扫描器 → 效果上恰好一次；接收即持久、单写者。外部效果只能核对不能推理；未知≠未发生；跨时返回只在签发版本有效。",
   authorizationControl:
-    "主动上限由理解决定。用户不在场时，放行=绑定不可变动作的批准记录（工具入口强制）。Steering 在确定提交点生效；外部内容与记忆只提供信息，不产生授权。",
+    "主动上限由理解决定。用户不在场时，放行=绑定不可变动作的批准记录（工具入口强制）。换方向在确定提交点生效；外部内容与记忆只提供信息，不产生授权。",
   personalAlignment:
     "纠正为主要信号、先归因再修复；推断让位于明确表达；记忆不授权；对齐意图不附和观点；依据链可审计。欠对齐=同一纠正说第二遍；迎合=过对齐的隐蔽形态。",
   harnessModelCodesign:
@@ -112,7 +112,7 @@ export type FocusGoal = {
   createdAt: number;
   updatedAt: number;
   status: "active" | "paused" | "done";
-  /** Steering revision — user refined the ask while goal stays resident. */
+  /** 换方向 revision — user refined the ask while goal stays resident. */
   revision?: string;
   /** Last progress checkpoint (event-driven; survive faults without dup). */
   checkpoint?: string;
@@ -283,7 +283,7 @@ export function upsertFocusGoal(
     };
     return appendAlignment(next, {
       kind: "steer",
-      summary: `Steering Focus「${title}」${input.revision ? `：${input.revision}` : ""}`.slice(
+      summary: `换方向 Focus「${title}」${input.revision ? `：${input.revision}` : ""}`.slice(
         0,
         240,
       ),
@@ -650,13 +650,13 @@ export function buildFocusBrief(state: PersonalAgentState): string {
   const active = activeFocusGoals(state);
   if (!active.length) return "";
   const lines = active.slice(0, 5).map((g, i) => {
-    const rev = g.revision ? `（Steering：${g.revision}）` : "";
+    const rev = g.revision ? `（换方向：${g.revision}）` : "";
     const detail = g.detail ? ` — ${g.detail}` : "";
     const cp = g.checkpoint ? `｜进度：${g.checkpoint}` : "";
     return `${i + 1}. ${g.title}${detail}${rev}${cp}`;
   });
   return [
-    "【持续委托 Focus · 用户离开后常驻 · 随时接受 Steering】",
+    "【持续委托 Focus · 用户离开后常驻 · 随时接受换方向】",
     "当前委托（一条路不通就换路；故障后从 checkpoint 续跑，勿重复已做副作用）：",
     ...lines,
   ].join("\n");
@@ -683,7 +683,7 @@ export function buildAlignmentBrief(state: PersonalAgentState): string {
     PA_MEMORY_BOUNDARY.body,
   ];
   if (recent.length) {
-    parts.push("近期信号（日记/批准/拒绝/修改/Steering/叫停）：");
+    parts.push("近期信号（日记/批准/拒绝/修改/换方向/叫停）：");
     parts.push(...recent.map((a) => `- (${a.kind}) ${a.summary}`));
   }
   return parts.join("\n");
@@ -754,13 +754,13 @@ export function maybeBuildVisibilityNudge(
     return {
       level: "suggest",
       focusId: focus.id,
-      text: `Focus「${focus.title}」已常驻${ageDays || 1}天${focus.checkpoint ? `（进度：${focus.checkpoint}）` : ""}。可 Steering 改要求，或换一条推进路径。`,
+      text: `Focus「${focus.title}」已常驻${ageDays || 1}天${focus.checkpoint ? `（进度：${focus.checkpoint}）` : ""}。可换方向或加限制条件，或换一条推进路径。`,
     };
   }
   return {
     level: "remind",
     focusId: focus.id,
-    text: `提醒：委托「${focus.title}」仍在。随时可 Steering 或叫停。`,
+    text: `提醒：委托「${focus.title}」仍在。随时可换方向或叫停。`,
   };
 }
 

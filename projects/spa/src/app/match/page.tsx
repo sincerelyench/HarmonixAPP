@@ -1,4 +1,5 @@
 "use client";
+import { HomeTabs } from "@/components/home-tabs";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -76,12 +77,18 @@ export default function MatchPage() {
             <ChevronLeft className="h-5 w-5" />
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="font-medium">合拍 · 推荐人</h1>
-            <p className="text-xs text-[var(--muted-foreground)]">
-              双向都够匹配才推；LLM 不打分
-            </p>
+            <h1 className="font-medium">合拍</h1>
           </div>
         </header>
+
+        <div className="shrink-0 px-4 pt-2">
+          <div className="rounded-2xl border border-[var(--border)] bg-white/[0.03] px-3 py-2.5">
+            <p className="text-sm font-medium">合拍看的是双向</p>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--muted-foreground)]">
+              只有你符合 TA、TA 也符合你，双方都愿意继续，才会出现在这里；单方高分不算合拍。
+            </p>
+          </div>
+        </div>
 
         <div className="shrink-0 px-4 py-2">
           <DemoUserBar onUserChange={() => void load()} />
@@ -114,7 +121,11 @@ export default function MatchPage() {
           ) : null}
 
           {!loading && !error && items.length === 0 ? (
-            <MatchEmptyGuide insight={emptyInsight} />
+            <MatchEmptyGuide
+              insight={emptyInsight}
+              onOpenPrefs={() => router.push("/bot/ideal_girlfriend")}
+              onOpenImprove={() => router.push("/bot/self_improve")}
+            />
           ) : null}
 
           <ul className="space-y-2">
@@ -139,15 +150,21 @@ export default function MatchPage() {
                     {item.profile?.city ? ` · ${item.profile.city}` : ""}
                   </p>
                   {item.ai_reason_text ? (
-                    <p className="mt-2 text-sm leading-relaxed text-[var(--foreground)]/90">
-                      {item.ai_reason_text}
-                    </p>
+                    <div className="mt-2 rounded-xl bg-white/[0.03] px-3 py-2">
+                      <p className="text-[11px] font-medium text-[var(--teal)]">
+                        为什么合拍
+                      </p>
+                      <p className="mt-1 text-sm leading-relaxed text-[var(--foreground)]/90">
+                        {item.ai_reason_text}
+                      </p>
+                    </div>
                   ) : null}
                 </li>
               );
             })}
           </ul>
         </div>
+        <HomeTabs active="match" />
       </div>
     </main>
   );

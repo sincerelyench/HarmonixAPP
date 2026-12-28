@@ -727,3 +727,14 @@ CREATE TABLE IF NOT EXISTS user_profile_consents (
   ai_processing_allowed BOOLEAN NOT NULL DEFAULT TRUE,
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+
+-- Phone data portrait: consent-gated aggregated device summary + generated portrait.
+-- Only stores counts / keywords / app usage minutes / user-confirmed name & address.
+CREATE TABLE IF NOT EXISTS user_device_profiles (
+  user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  consents JSONB NOT NULL DEFAULT '{}'::jsonb,
+  facts JSONB NOT NULL DEFAULT '{}'::jsonb,
+  profile_text TEXT NOT NULL DEFAULT '',
+  generated_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);

@@ -7,6 +7,7 @@ from app.models.profile_field import UserProfileConsent, UserProfileField, UserP
 from app.models.user import (
     MatchPreferences,
     User,
+    UserDeviceProfile,
     UserEmbedding,
     UserIdealGirlfriendProfile,
     UserRelationshipProfile,
@@ -18,6 +19,7 @@ from app.models.voice import UserMemorySummary, VoiceSession, VoiceTurn
 
 __all__ = [
     "User",
+    "UserDeviceProfile",
     "UserTrait",
     "UserEmbedding",
     "UserTraitRefreshCandidate",

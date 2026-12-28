@@ -6,6 +6,7 @@ import { BackToHome } from "@/components/back-to-home";
 import { fetchHasMutualContact } from "@/components/bottom-nav";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { useAuth } from "@/lib/auth-context";
+import { useEnsureGuestSession } from "@/lib/guest-client";
 import { apiPath } from "@/lib/base-path";
 
 interface CrushItem {
@@ -54,6 +55,7 @@ const VIBE_KEY = "ha2_crush_vibe";
 export default function CrushPage() {
   const router = useRouter();
   const { user } = useAuth();
+  useEnsureGuestSession();
   const [crushes, setCrushes] = useState<CrushItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusMood, setStatusMood] = useState("今天想认真聊聊");

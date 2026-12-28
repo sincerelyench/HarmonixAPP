@@ -6,6 +6,7 @@ from app.api.chat import router as chat_router
 from app.api.companion import router as companion_router
 from app.api.conversation import router as conversation_router
 from app.api.decision import router as decision_router
+from app.api.device_profile import router as device_profile_router
 from app.api.heartbeat import router as heartbeat_router
 from app.api.ideal_girlfriend import router as ideal_girlfriend_router
 from app.api.improvement import router as improvement_router
@@ -29,6 +30,7 @@ __all__ = [
     "user_router",
     "match_router",
     "decision_router",
+    "device_profile_router",
     "heartbeat_router",
     "chat_router",
     "conversation_router",

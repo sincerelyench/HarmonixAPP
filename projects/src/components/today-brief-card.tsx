@@ -1,0 +1,431 @@
+"use client";
+
+import { useState } from "react";
+import {
+  Activity,
+  AlarmClock,
+  BarChart3,
+  Bell,
+  CalendarDays,
+  ChevronDown,
+  ChevronUp,
+  CloudSun,
+  FolderOpen,
+  Images,
+  LocateFixed,
+  Loader2,
+  MapPin,
+  MessageSquare,
+  PhoneCall,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  Users,
+} from "lucide-react";
+import { CityField } from "@/components/city-field";
+import type { TodayBrief, TodayPermissions } from "@/lib/today";
+
+type ToggleKey =
+  | "notifications"
+  | "messages"
+  | "interests"
+  | "calendar"
+  | "contacts"
+  | "callLogs"
+  | "alarms"
+  | "sms"
+  | "health"
+  | "photos"
+  | "files"
+  | "appUsage";
+
+type Props = {
+  brief: TodayBrief | null;
+  loading: boolean;
+  error?: boolean;
+  focus?: { title: string; detail?: string } | null;
+  city: string;
+  permissions: Required<TodayPermissions>;
+  locationLoading?: boolean;
+  onRefresh: () => void;
+  onChat: (text: string) => void;
+  onSaveCity: (city: string) => void;
+  onGrantLocation: () => void;
+  onTogglePermission: (key: ToggleKey, value: boolean) => void;
+};
+
+const CATEGORY_STYLE: Record<string, string> = {
+  社交: "bg-[#F5C9A8]/15 text-[#F5C9A8]",
+  穿搭: "bg-[#9B7FE8]/20 text-[#C7B8FF]",
+  其他: "bg-white/10 text-[#C9C3D4]",
+};
+
+export function TodayBriefCard({
+  brief,
+  loading,
+  error,
+  focus,
+  city,
+  permissions,
+  locationLoading,
+  onRefresh,
+  onChat,
+  onSaveCity,
+  onGrantLocation,
+  onTogglePermission,
+}: Props) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [editingCity, setEditingCity] = useState(false);
+  const [pendingCity, setPendingCity] = useState(city);
+  const [showPermissions, setShowPermissions] = useState(false);
+  const activeFocus = brief?.focus ?? focus ?? null;
+  const activeCity = city || brief?.city || "";
+
+  return (
+    <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/[0.05] px-4 py-3 backdrop-blur-md">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          className="flex min-w-0 items-center gap-1.5 text-left"
+          onClick={() => setCollapsed((v) => !v)}
+          aria-expanded={!collapsed}
+        >
+          <CloudSun className="h-3.5 w-3.5 shrink-0 text-[#F5C9A8]" />
+          <span className="text-[11px] font-semibold text-[#F2EDE5]">Today</span>
+          {brief ? (
+            <span className="truncate text-[10px] text-[#9C95A8]">
+              {brief.date}
+              {activeCity ? ` · ${activeCity}` : ""}
+            </span>
+          ) : (
+            <span className="text-[10px] text-[#9C95A8]">今日简报</span>
+          )}
+        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setShowPermissions((v) => !v)}
+            className={`inline-flex h-6 items-center gap-1 rounded-full px-2 text-[10px] ${
+              showPermissions
+                ? "bg-[#F5C9A8]/15 text-[#F5C9A8]"
+                : "text-[#9C95A8] hover:bg-white/5 hover:text-[#F5C9A8]"
+            }`}
+            aria-label="授权与隐私"
+          >
+            <ShieldCheck className="h-3 w-3" />
+            授权
+          </button>
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={loading}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/5 hover:text-[#F5C9A8] disabled:opacity-40"
+            aria-label="刷新今日简报"
+          >
+            {loading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setCollapsed((v) => !v)}
+            className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/5"
+            aria-label={collapsed ? "展开今日简报" : "收起今日简报"}
+          >
+            {collapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+          </button>
+        </div>
+      </div>
+
+      {!collapsed && showPermissions ? (
+        <div className="mt-2 max-h-[46vh] space-y-1.5 overflow-y-auto rounded-xl bg-white/[0.04] px-3 py-2.5">
+          <p className="text-[10px] text-[#9C95A8]">
+            像小程序一样，由你决定 Today 能获取哪些信息；随时可以关掉。
+          </p>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <LocateFixed className="h-3 w-3 shrink-0 text-[#F5C9A8]" />
+              <span className="text-[11px] text-[#F2EDE5]">位置</span>
+              <span className="truncate text-[10px] text-[#7E7889]">天气 + 本地新闻</span>
+            </div>
+            <button
+              type="button"
+              disabled={locationLoading}
+              onClick={onGrantLocation}
+              className="shrink-0 rounded-full bg-[#F5C9A8]/15 px-2 py-0.5 text-[10px] font-semibold text-[#F5C9A8] disabled:opacity-40"
+            >
+              {locationLoading ? "定位中…" : permissions.location ? "重新定位" : "授权定位"}
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <Bell className="h-3 w-3 shrink-0 text-[#9B7FE8]" />
+              <span className="text-[11px] text-[#F2EDE5]">通知</span>
+              <span className="truncate text-[10px] text-[#7E7889]">每天提醒今日建议</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onTogglePermission("notifications", !permissions.notifications)}
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                permissions.notifications
+                  ? "bg-[#9B7FE8]/25 text-[#C7B8FF]"
+                  : "bg-white/10 text-[#9C95A8]"
+              }`}
+            >
+              {permissions.notifications ? "已开启" : "开启"}
+            </button>
+          </div>
+          {(
+            [
+              ["messages", "最近消息", "生成当天建议", MessageSquare],
+              ["interests", "兴趣喜好", "筛选关心的本地新闻", Sparkles],
+              ["calendar", "日历", "日程与空闲时间", CalendarDays],
+              ["contacts", "联系人", "重要的人与社交建议", Users],
+              ["callLogs", "通话记录", "联系频率与最近互动", PhoneCall],
+              ["alarms", "闹钟", "提醒时间与作息", AlarmClock],
+              ["sms", "短信", "读取短信内容辅助理解近况", MessageSquare],
+              ["health", "运动健康", "步数、运动与作息状态", Activity],
+              ["photos", "相册", "照片数量、时间范围与地点摘要", Images],
+              ["files", "本地文件", "用户主动选择的文件摘要", FolderOpen],
+              ["appUsage", "应用使用时长", "各 App 使用分钟数", BarChart3],
+            ] as const
+          ).map(([key, label, desc, Icon]) => {
+            const on = permissions[key];
+            return (
+              <div key={key} className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <Icon className="h-3 w-3 shrink-0 text-[#9B7FE8]" />
+                  <span className="text-[11px] text-[#F2EDE5]">{label}</span>
+                  <span className="truncate text-[10px] text-[#7E7889]">{desc}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onTogglePermission(key, !on)}
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    on ? "bg-[#F5C9A8]/15 text-[#F5C9A8]" : "bg-white/10 text-[#9C95A8]"
+                  }`}
+                >
+                  {on ? "已授权" : "未授权"}
+                </button>
+              </div>
+            );
+          })}
+          <p className="text-[9px] leading-relaxed text-[#7E7889]">
+            日历 / 联系人 / 通话记录 / 闹钟 / 短信 / 运动健康 / 相册 / 本地文件 / 应用使用时长：网页端只会记录你的授权，实际读取需在小程序或原生端授权后生效。
+          </p>
+        </div>
+      ) : null}
+
+      {collapsed ? null : loading && !brief ? (
+        <p className="mt-2 flex items-center gap-2 text-[11px] text-[#9C95A8]">
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-[#F5C9A8]" />
+          正在看天气、本地新闻和你的最近消息…
+        </p>
+      ) : !brief ? (
+        <p className="mt-2 text-[11px] text-[#9C95A8]">
+          {error ? "今天的简报暂时没生成出来，稍后点右上角刷新试试。" : "正在准备今天的简报…"}
+        </p>
+      ) : (
+        <div className="mt-2 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-[#C9C3D4]">
+              <MapPin className="h-3 w-3 shrink-0 text-[#9C95A8]" />
+              <span className="truncate">
+                {activeCity || "未设置城市"}
+                {brief.weather
+                  ? ` · ${brief.weather.description}${
+                      brief.weather.tempMinC != null && brief.weather.tempMaxC != null
+                        ? ` · ${brief.weather.tempMinC}~${brief.weather.tempMaxC}℃`
+                        : brief.weather.tempC != null
+                          ? ` · ${brief.weather.tempC}℃`
+                          : ""
+                    }${
+                      brief.weather.precipitationProbability != null
+                        ? ` · 降水 ${brief.weather.precipitationProbability}%`
+                        : ""
+                    }`
+                  : ""}
+              </span>
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setPendingCity(activeCity);
+                setEditingCity((v) => !v);
+              }}
+              className="shrink-0 text-[10px] font-semibold text-[#F5C9A8]"
+            >
+              {editingCity ? "取消" : "更改城市"}
+            </button>
+          </div>
+
+          {editingCity ? (
+            <div className="space-y-2 rounded-xl bg-white/[0.04] px-3 py-2">
+              <CityField
+                value={pendingCity}
+                onChange={setPendingCity}
+                label="你常住/所在的城市"
+                hint={null}
+                selectClassName="!rounded-lg !px-2.5 !py-2 !text-xs"
+              />
+              <button
+                type="button"
+                disabled={!pendingCity || loading}
+                onClick={() => {
+                  onSaveCity(pendingCity);
+                  setEditingCity(false);
+                }}
+                className="w-full rounded-lg bg-[#F5C9A8] py-1.5 text-[11px] font-semibold text-[#0E0B1A] disabled:opacity-40"
+              >
+                保存并刷新 Today
+              </button>
+            </div>
+          ) : null}
+
+          {!activeCity ? (
+            <div className="rounded-xl border border-[#F5C9A8]/25 px-3 py-2">
+              <p className="text-[11px] text-[#F2EDE5]">
+                还没选择城市。选好城市才能看当地天气和新闻。
+              </p>
+              <div className="mt-1.5 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingCity(activeCity);
+                    setEditingCity(true);
+                  }}
+                  className="rounded-full bg-[#F5C9A8] px-2.5 py-1 text-[10px] font-semibold text-[#0E0B1A]"
+                >
+                  选择城市
+                </button>
+                <button
+                  type="button"
+                  disabled={locationLoading}
+                  onClick={onGrantLocation}
+                  className="rounded-full bg-[#F5C9A8]/15 px-2.5 py-1 text-[10px] font-semibold text-[#F5C9A8] disabled:opacity-40"
+                >
+                  {locationLoading ? "定位中…" : "授权定位"}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {brief.summary ? (
+            <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#F2EDE5]">
+              {brief.summary}
+            </p>
+          ) : null}
+
+          {activeFocus?.title ? (
+            <div className="flex items-start gap-2 rounded-xl bg-[#F5C9A8]/10 px-3 py-2">
+              <Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F5C9A8]" />
+              <div className="min-w-0">
+                <p className="text-[10px] text-[#F5C9A8]">全局 Focus</p>
+                <p className="text-[11px] leading-relaxed text-[#F2EDE5]">{activeFocus.title}</p>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="space-y-1.5">
+            {brief.suggestions.map((s) => (
+              <div key={s.category} className="rounded-xl bg-white/[0.04] px-3 py-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span
+                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] ${CATEGORY_STYLE[s.category] ?? CATEGORY_STYLE.其他}`}
+                    >
+                      {s.category}
+                    </span>
+                    <span className="truncate text-[11px] font-medium text-[#F2EDE5]">{s.title}</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() =>
+                      onChat(`想聊聊今天的${s.category}建议：${s.title}——${s.body}`)
+                    }
+                    className="shrink-0 text-[10px] font-semibold text-[#F5C9A8] disabled:opacity-40"
+                  >
+                    聊聊
+                  </button>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[#9C95A8]">{s.body}</p>
+              </div>
+            ))}
+          </div>
+
+          {brief.task ? (
+            <div className="rounded-xl border border-[#F5C9A8]/20 px-3 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-semibold text-[#F5C9A8]">今天推荐做的一件事</p>
+                <button
+                  type="button"
+                  disabled={loading}
+                  onClick={() => onChat(`今天就先做这件小事：${brief.task?.title}。帮我想想第一步怎么开始？`)}
+                  className="shrink-0 text-[10px] font-semibold text-[#F5C9A8] disabled:opacity-40"
+                >
+                  开始
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] font-medium text-[#F2EDE5]">{brief.task.title}</p>
+              {brief.task.reason ? (
+                <p className="mt-0.5 text-[10px] leading-relaxed text-[#9C95A8]">{brief.task.reason}</p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {brief.recentSignals.length > 0 ? (
+            <div>
+              <p className="text-[10px] text-[#9C95A8]">结合你最近的消息</p>
+              <div className="mt-1 space-y-0.5">
+                {brief.recentSignals.slice(0, 3).map((sig, i) => (
+                  <p key={i} className="truncate text-[10px] text-[#7E7889]">
+                    · {sig}
+                  </p>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {brief.news.length > 0 ? (
+            <div>
+              <p className="text-[10px] text-[#9C95A8]">
+                本地新闻
+                {brief.preferenceKeywords?.length
+                  ? ` · 按你的喜好（${brief.preferenceKeywords.slice(0, 3).join("、")}）优先`
+                  : ""}
+              </p>
+              <div className="mt-1 space-y-1">
+                {brief.news.slice(0, 3).map((n, i) => (
+                  <p key={i} className="text-[10px] leading-relaxed text-[#C9C3D4]">
+                    {n.matchedPreference ? (
+                      <span className="mr-1 rounded bg-[#9B7FE8]/20 px-1 py-0.5 text-[9px] text-[#C7B8FF]">
+                        喜好
+                      </span>
+                    ) : null}
+                    {n.link ? (
+                      <a
+                        href={n.link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline decoration-white/20 underline-offset-2 hover:text-[#F5C9A8]"
+                      >
+                        {n.title}
+                      </a>
+                    ) : (
+                      n.title
+                    )}
+                    {n.source ? <span className="text-[#7E7889]"> · {n.source}</span> : null}
+                  </p>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}

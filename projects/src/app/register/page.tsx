@@ -4,8 +4,9 @@ import { useState, useEffect } from "react";
 import type { FormEvent } from "react";
 import { Eye, EyeOff, Mail, Lock, Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
+import { migrateGuestLocalState } from "@/lib/guest-client";
 import { apiPath, withBasePath } from "@/lib/base-path";
-import { getPostLoginRoute } from "@/lib/onboarding-status";
+import { getOnboardingContinueRoute, getPostLoginRoute } from "@/lib/onboarding-status";
 import { normalizeCityName } from "@/lib/city";
 import { CityField } from "@/components/city-field";
 import { BrandMark } from "@/components/brand-mark";
@@ -28,7 +29,7 @@ export default function RegisterPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && !user?.isGuest) {
       // Hard navigation matches login: avoids client router + middleware fighting under /ha2.
       window.location.replace(withBasePath(getPostLoginRoute(user)));
     }
@@ -59,6 +60,7 @@ export default function RegisterPage() {
     }
 
     setLoading(true);
+    const guestId = user?.isGuest ? user.id : null;
     try {
       const res = await fetch(apiPath("/api/auth/register"), {
         method: "POST",
@@ -80,8 +82,11 @@ export default function RegisterPage() {
       }
 
       if (data.session) {
+        migrateGuestLocalState(guestId, data.session.user?.id);
         await refreshSession();
-        const next = getPostLoginRoute(data.session.user ?? user);
+        const next = guestId
+          ? getOnboardingContinueRoute(data.session.user ?? user)
+          : getPostLoginRoute(data.session.user ?? user);
         window.location.replace(withBasePath(next));
       }
     } catch (err) {
@@ -105,6 +110,12 @@ export default function RegisterPage() {
         <h1 className="mb-8 text-center font-serif text-2xl font-medium tracking-wide text-[#F5F7FF]">
           创建账号
         </h1>
+
+        {user?.isGuest ? (
+          <p className="mb-5 rounded-xl border border-[#B5A8F7]/25 bg-[#B5A8F7]/10 px-3 py-2 text-center text-xs leading-5 text-[#d7d2ee]">
+            当前体验记录会在注册后保存到新账号。
+          </p>
+        ) : null}
 
         <form onSubmit={handleRegister} className="space-y-5">
           <div>

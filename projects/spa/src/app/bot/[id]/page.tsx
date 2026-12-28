@@ -13,6 +13,7 @@ import {
   botOpening,
   botTitle,
   emptySpaBotPrefs,
+  SPA_ARCHIVE_TOPIC_CHIPS,
   isCustomBotId,
   readSpaBotPrefs,
   writeSpaBotPrefs,
@@ -462,7 +463,7 @@ export default function BotChatPage() {
                   ? "随手记今天 · 开心或不开心的都可以"
                   : "记好了 · 也可以继续聊聊"
                 : isArchive
-                  ? "合拍 AI · 婚恋档案（找人场景之一）"
+                  ? "合拍 AI · 你的（找人场景之一）"
                   : isIdealPortrait
                     ? "对比或描述 · 沉淀找人偏好"
                     : isCustomBotId(id)
@@ -631,6 +632,25 @@ export default function BotChatPage() {
                 >
                   再记一笔
                 </button>
+              </div>
+            ) : null}
+            {isArchive ? (
+              <div className="mb-2 flex gap-2 overflow-x-auto pb-0.5 [&::-webkit-scrollbar]:hidden">
+                {SPA_ARCHIVE_TOPIC_CHIPS.map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void sendText(chip.sendText)}
+                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
+                      chip.kind === "topic"
+                        ? "bg-[var(--accent)]/15 text-[var(--accent)] hover:bg-[var(--accent)]/25"
+                        : "bg-white/[0.06] text-[var(--muted-foreground)] hover:bg-white/[0.1]"
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
               </div>
             ) : null}
             <div className="flex w-full min-w-0 max-w-full items-end gap-2">

@@ -2,7 +2,9 @@ import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHmac } from
 import type { NextRequest, NextResponse } from "next/server";
 import { getDbPool, ensureHa2Schema } from "@/lib/db";
 import { getRedisClient } from "@/lib/redis";
+import { isGuestEmail } from "@/lib/guest-utils";
 export const HA2_SESSION_COOKIE = "ha2_session";
+export const HA2_GUEST_SESSION_COOKIE = "ha2_guest_session";
 const HA2_SESSION_PREFIX = "ha2:session:";
 const HA2_SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 
@@ -55,6 +57,7 @@ export interface Ha2User {
   age: number | null;
   gender: string | null;
   profile: Record<string, unknown> | null;
+  isGuest: boolean;
 }
 
 interface Ha2SessionPayload {
@@ -78,13 +81,15 @@ function verifyPassword(password: string, storedHash: string): boolean {
 }
 
 function normalizeUser(row: Record<string, unknown>): Ha2User {
+  const email = String(row.email);
   return {
     id: String(row.id),
-    email: String(row.email),
+    email,
     nickname: row.nickname ? String(row.nickname) : null,
     age: typeof row.age === "number" ? row.age : row.age == null ? null : Number(row.age),
     gender: row.gender ? String(row.gender) : null,
     profile: (row.profile as Record<string, unknown> | null) ?? null,
+    isGuest: isGuestEmail(email),
   };
 }
 
@@ -165,6 +170,7 @@ export async function ensureHa2UserPersisted(user: Ha2User): Promise<Ha2User> {
       age: byEmail.age,
       gender: byEmail.gender,
       profile: byEmail.profile,
+      isGuest: byEmail.isGuest,
     };
   }
 
@@ -205,6 +211,21 @@ export async function createHa2User(
   return normalizeUser(result.rows[0]);
 }
 
+/** Pre-registration visitor: real ha2_users row + signed session, no password login. */
+export async function createHa2GuestUser(): Promise<Ha2User> {
+  await ensureHa2Schema();
+  const pool = getDbPool();
+  const userId = randomUUID();
+  const email = `guest-${userId}@guest.ha2.local`;
+  const result = await pool.query(
+    `INSERT INTO ha2_users (id, email, password_hash, profile)
+     VALUES ($1, $2, $3, '{}'::jsonb)
+     RETURNING id, email, nickname, age, gender, profile`,
+    [userId, email, hashPassword(`ha2-guest-${randomUUID()}`)],
+  );
+  return normalizeUser(result.rows[0]);
+}
+
 export async function saveHa2City(userId: string, city: string): Promise<Ha2User | null> {
   await ensureHa2Schema();
   const pool = getDbPool();
@@ -232,6 +253,7 @@ export async function verifyHa2User(identifier: string, password: string): Promi
     age: user.age,
     gender: user.gender,
     profile: user.profile,
+    isGuest: user.isGuest,
   };
 }
 
@@ -310,6 +332,8 @@ function unpackSelfContainedToken(token: string): Ha2SessionPayload | null {
 export function extractHa2SessionToken(request: NextRequest): string | null {
   const cookie = request.cookies.get(HA2_SESSION_COOKIE)?.value;
   if (cookie) return cookie;
+  const guestCookie = request.cookies.get(HA2_GUEST_SESSION_COOKIE)?.value;
+  if (guestCookie) return guestCookie;
   const auth = request.headers.get("authorization");
   if (auth?.toLowerCase().startsWith("bearer ")) {
     const bearer = auth.slice(7).trim();
@@ -319,8 +343,20 @@ export function extractHa2SessionToken(request: NextRequest): string | null {
   return header || null;
 }
 
-export async function resolveHa2UserFromRequest(request: NextRequest): Promise<Ha2User | null> {
-  const rawToken = extractHa2SessionToken(request);
+/** Resolve only the pre-registration guest cookie (used when merging on register/login). */
+export async function resolveHa2GuestFromRequest(
+  request: NextRequest,
+): Promise<Ha2User | null> {
+  const guestCookie = request.cookies.get(HA2_GUEST_SESSION_COOKIE)?.value;
+  if (!guestCookie) return null;
+  const user = await resolveHa2UserByToken(guestCookie);
+  if (!user) return null;
+  return user.isGuest ? user : null;
+}
+
+export async function resolveHa2UserByToken(
+  rawToken: string | null | undefined,
+): Promise<Ha2User | null> {
   if (!rawToken) return null;
 
   const selfPayload = unpackSelfContainedToken(rawToken);
@@ -377,8 +413,12 @@ export async function resolveHa2UserFromRequest(request: NextRequest): Promise<H
   }
 }
 
-export async function destroyHa2Session(request: NextRequest): Promise<void> {
+export async function resolveHa2UserFromRequest(request: NextRequest): Promise<Ha2User | null> {
   const rawToken = extractHa2SessionToken(request);
+  return resolveHa2UserByToken(rawToken);
+}
+
+export async function destroyHa2SessionByToken(rawToken: string | null): Promise<void> {
   if (!rawToken) return;
   const selfPayload = unpackSelfContainedToken(rawToken);
   const innerToken = selfPayload?.token || rawToken;
@@ -388,6 +428,15 @@ export async function destroyHa2Session(request: NextRequest): Promise<void> {
   }
   const store = getMemorySessions();
   store.delete(innerToken);
+}
+
+export async function destroyHa2Session(request: NextRequest): Promise<void> {
+  await destroyHa2SessionByToken(extractHa2SessionToken(request));
+}
+
+export async function destroyHa2GuestSession(request: NextRequest): Promise<void> {
+  const guestCookie = request.cookies.get(HA2_GUEST_SESSION_COOKIE)?.value;
+  await destroyHa2SessionByToken(guestCookie ?? null);
 }
 
 function cookieSecure(request?: NextRequest): boolean {
@@ -422,6 +471,33 @@ export function clearHa2SessionCookie(
   request?: NextRequest,
 ): void {
   response.cookies.set(HA2_SESSION_COOKIE, "", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: cookieSecure(request),
+    path: "/",
+    maxAge: 0,
+  });
+}
+
+export function attachHa2GuestSessionCookie(
+  response: NextResponse,
+  token: string,
+  request?: NextRequest,
+): void {
+  response.cookies.set(HA2_GUEST_SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: cookieSecure(request),
+    path: "/",
+    maxAge: HA2_SESSION_TTL_SECONDS,
+  });
+}
+
+export function clearHa2GuestSessionCookie(
+  response: NextResponse,
+  request?: NextRequest,
+): void {
+  response.cookies.set(HA2_GUEST_SESSION_COOKIE, "", {
     httpOnly: true,
     sameSite: "lax",
     secure: cookieSecure(request),

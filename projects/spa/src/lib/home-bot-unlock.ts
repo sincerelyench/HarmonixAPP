@@ -1,7 +1,7 @@
 /**
  * Post-register / first-entry: land on 婚恋档案, then show a simple home shell.
  * Default home: 婚恋档案 + 合拍·推荐人 + 日常生活记录. Other bots are not
- * time-unlocked — they appear via Focus / 「+」 intent.
+ * time-unlocked — they appear via 「+」 intent.
  * Client-local unlock state; does not change match scoring or relationship status.
  */
 
@@ -143,10 +143,9 @@ export function spaBotAllowedAtTier(botId: string, tier: RevealTier): boolean {
   return true;
 }
 
-export const ARCHIVE_BOT_TITLE = "婚恋档案";
+export const ARCHIVE_BOT_TITLE = "自我发现";
 
-export const ARCHIVE_BOT_SUBTITLE =
-  "自我发现：先认识你是谁、想找怎样的人——不是婚恋咨询";
+export const ARCHIVE_BOT_SUBTITLE = "";
 
 /** Warm first landing; self-discovery framing (not 婚恋咨询师). */
 export function archiveWelcomeOpening(nickname?: string | null): string {

@@ -10,6 +10,7 @@ import {
   ListOrdered,
   Loader2,
   MessageSquare,
+  Pencil,
   Plus,
   Search,
   Sparkles,
@@ -40,7 +41,6 @@ import {
 import type { AITabMode } from "@/lib/ai-tab";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
-import { FocusStrip } from "@/components/personal-agent-panel";
 import { ProgressiveBotCreateTip } from "@/components/progressive-bot-create-tip";
 import {
   emptyPersonalAgentState,
@@ -112,7 +112,7 @@ type BotListHomeProps = {
 
 /**
  * Grok-style vertical bot list — main ha2 surface after onboarding.
- * Default: 婚恋档案 + 合拍; 心动 only with heartbeat; others via Focus / 「+」.
+ * Default: 婚恋档案 + 合拍; 心动 only with heartbeat; others via 「+」.
  */
 export function BotListHome({
   archiveComplete,
@@ -131,6 +131,7 @@ export function BotListHome({
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
+  const [plusHint, setPlusHint] = useState(false);
   const [requirement, setRequirement] = useState("");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -139,6 +140,15 @@ export function BotListHome({
     emptyProgressiveTipState(),
   );
   const [homeTip, setHomeTip] = useState<ProgressiveBotTip | null>(null);
+
+  useEffect(() => {
+    const show = window.setTimeout(() => setPlusHint(true), 450);
+    const hide = window.setTimeout(() => setPlusHint(false), 8500);
+    return () => {
+      window.clearTimeout(show);
+      window.clearTimeout(hide);
+    };
+  }, []);
 
   useEffect(() => {
     setPa(readPersonalAgentState());
@@ -156,6 +166,7 @@ export function BotListHome({
   }, [tipState, prefs]);
 
   function openPlusWithIntent(intent?: string) {
+    setPlusHint(false);
     setCreateError(null);
     if (intent?.trim()) setRequirement(intent.trim());
     setPlusOpen(true);
@@ -306,24 +317,77 @@ export function BotListHome({
     if (isHomeAiBot(bot.id)) onSelectAi(bot.id);
   }
 
-  /** Grok-like: 婚恋档案 is the primary hero; everything else is a nested sub-bot. */
+  /** 主 bot 居中显示为小 icon；其余 bot 平铺在下方。 */
   const primaryBot = bots.find((b) => b.id === "archive") ?? null;
-  const subBots = bots.filter((b) => b.id !== "archive");
+  const subBots = bots.filter((b) => b.id !== "archive" && b.id !== "match");
   const searching = Boolean(query.trim());
 
-  function renderBotRow(bot: HomeBotDef, variant: "primary" | "sub") {
+  function renderPrimaryBot(bot: HomeBotDef) {
+    const Icon = iconFor(bot.id);
+    const title = prefs.primaryBotName.trim() || "自我发现";
+    const meta = previewMap.get(bot.id);
+    const statusDot =
+      meta?.statusDot ?? (meta?.unread ? ("red" as const) : null);
+
+    return (
+      <div className="flex flex-col items-center px-3 pb-2 pt-3">
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => onRowClick(bot)}
+            className="group flex flex-col items-center gap-2 text-center"
+            aria-label={title}
+          >
+            <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-[#F5C9A8]/25 to-[#9B7FE8]/20 text-[#F5C9A8] ring-1 ring-[#F5C9A8]/25 transition group-hover:ring-[#F5C9A8]/50">
+              <Icon className="h-5 w-5" aria-hidden />
+              {statusDot === "red" ? (
+                <span
+                  className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-[#E85D5D] ring-2 ring-[#0E0B1A]"
+                  aria-label="未读主动消息"
+                />
+              ) : statusDot === "yellow" ? (
+                <span
+                  className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-[#E8C15D] ring-2 ring-[#0E0B1A]"
+                  aria-label="已读待回复"
+                />
+              ) : null}
+            </span>
+            <span className="max-w-[180px] truncate text-[14px] font-semibold tracking-tight text-[#F2EDE5]">
+              {title}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const name = window.prompt(
+                "给自我发现起个名字（留空则显示「自我发现」）",
+                prefs.primaryBotName || "",
+              );
+              if (name == null) return;
+              commitPrefs({
+                ...prefs,
+                primaryBotName: name.trim().slice(0, 24),
+              });
+            }}
+            className="absolute right-[-1.75rem] top-0 inline-flex h-7 w-7 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/10 hover:text-[#F2EDE5]"
+            aria-label="给自我发现起名字"
+            title="给自我发现起名字"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  function renderBotRow(bot: HomeBotDef) {
     const Icon = iconFor(bot.id);
     const title = homeBotTitle(bot.id, user?.gender, prefs.customBots);
     const meta = previewMap.get(bot.id);
-    const preview =
-      meta?.preview?.trim() ||
-      homeBotSubtitle(bot.id, user?.gender, prefs.customBots) ||
-      bot.subtitle;
     const timeLabel = meta?.timeLabel;
     const statusDot =
       meta?.statusDot ?? (meta?.unread ? ("red" as const) : null);
     const canDelete = !isFixedHomeBot(bot.id);
-    const isPrimary = variant === "primary";
 
     return (
       <li key={bot.id} className="group relative">
@@ -335,50 +399,26 @@ export function BotListHome({
             e.preventDefault();
             removeBot(bot.id);
           }}
-          className={
-            isPrimary
-              ? "flex w-full items-center gap-3.5 rounded-2xl bg-white/[0.045] px-3.5 py-3.5 text-left ring-1 ring-white/[0.06] transition hover:bg-white/[0.07] active:bg-white/[0.09]"
-              : "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition hover:bg-white/[0.04] active:bg-white/[0.06]"
-          }
+          className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition hover:bg-white/[0.04] active:bg-white/[0.06]"
           aria-label={title}
         >
-          <span
-            className={
-              isPrimary
-                ? "relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#F5C9A8]/25 to-[#9B7FE8]/20 text-[#F5C9A8] ring-1 ring-[#F5C9A8]/25"
-                : "relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/5 text-[#C8BFD6]"
-            }
-          >
-            <Icon className={isPrimary ? "h-6 w-6" : "h-4 w-4"} aria-hidden />
+          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/5 text-[#C8BFD6]">
+            <Icon className="h-4 w-4" aria-hidden />
             {statusDot === "red" ? (
               <span
-                className={`absolute rounded-full bg-[#E85D5D] ring-2 ring-[#0E0B1A] ${
-                  isPrimary
-                    ? "right-0.5 top-0.5 h-2.5 w-2.5"
-                    : "right-0 top-0 h-2 w-2"
-                }`}
+                className="absolute right-0 top-0 h-2 w-2 rounded-full bg-[#E85D5D] ring-2 ring-[#0E0B1A]"
                 aria-label="未读主动消息"
               />
             ) : statusDot === "yellow" ? (
               <span
-                className={`absolute rounded-full bg-[#E8C15D] ring-2 ring-[#0E0B1A] ${
-                  isPrimary
-                    ? "right-0.5 top-0.5 h-2.5 w-2.5"
-                    : "right-0 top-0 h-2 w-2"
-                }`}
+                className="absolute right-0 top-0 h-2 w-2 rounded-full bg-[#E8C15D] ring-2 ring-[#0E0B1A]"
                 aria-label="已读待回复"
               />
             ) : null}
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline justify-between gap-2">
-              <span
-                className={
-                  isPrimary
-                    ? "truncate text-[17px] font-semibold tracking-tight text-[#F2EDE5]"
-                    : "truncate text-[14px] font-medium text-[#E4DFD6]"
-                }
-              >
+              <span className="truncate text-[14px] font-medium text-[#E4DFD6]">
                 {title}
               </span>
               {timeLabel ? (
@@ -386,15 +426,6 @@ export function BotListHome({
                   {timeLabel}
                 </span>
               ) : null}
-            </span>
-            <span
-              className={
-                isPrimary
-                  ? "mt-0.5 block truncate text-[13px] leading-snug text-[#B5ADC4]"
-                  : "mt-0.5 block truncate text-[11px] leading-snug text-[#8A8498]"
-              }
-            >
-              {preview}
             </span>
           </span>
         </button>
@@ -463,7 +494,7 @@ export function BotListHome({
             </div>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="relative flex shrink-0 items-center gap-1">
           {!searchOpen ? (
             <button
               type="button"
@@ -477,7 +508,9 @@ export function BotListHome({
           <button
             type="button"
             onClick={() => openPlusWithIntent()}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#F5C9A8] hover:bg-white/5"
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full text-[#F5C9A8] hover:bg-white/5 ${
+              plusHint ? "hp-pulse-soft" : ""
+            }`}
             aria-label="新建助手"
           >
             <Plus className="h-5 w-5" />
@@ -485,15 +518,29 @@ export function BotListHome({
         </div>
       </header>
 
+      {user?.isGuest ? (
+        <div className="mx-4 mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[#F5C9A8]/25 bg-[#F5C9A8]/10 px-3 py-2">
+          <span className="text-[11px] leading-4 text-[#E4DFD6]">
+            体验模式 · 注册后保存你的记录
+          </span>
+          <Link
+            href="/register"
+            className="shrink-0 rounded-full bg-[#F5C9A8] px-2.5 py-1 text-[11px] font-medium text-[#0E0B1A]"
+          >
+            注册保存
+          </Link>
+        </div>
+      ) : null}
+
+      {plusHint && !plusOpen ? (
+        <div className="flex shrink-0 justify-end px-4 pb-1">
+          <div className="hp-rise-in rounded-full border border-[#F5C9A8]/25 bg-[#F5C9A8]/10 px-2.5 py-1 text-[10px] leading-none text-[#E4DFD6]">
+            点 <span className="font-medium text-[#F5C9A8]">+</span> 可新建任意 bot · 如婚恋优先级、理想对象
+          </div>
+        </div>
+      ) : null}
+
       <div className="shrink-0 px-3 pb-2">
-        <FocusStrip
-          state={pa}
-          onChange={setPa}
-          onOpenProfile={() => {
-            window.location.href = apiPath("/settings");
-          }}
-          onMakeBot={openPlusWithIntent}
-        />
         {homeTip ? (
           <div className="mt-2">
             <ProgressiveBotCreateTip
@@ -522,28 +569,20 @@ export function BotListHome({
           </p>
         ) : (
           <div className="space-y-1">
-            {primaryBot ? (
-              <ul className="space-y-0.5" aria-label="主助手">
-                {renderBotRow(primaryBot, "primary")}
-              </ul>
-            ) : null}
+            {primaryBot ? renderPrimaryBot(primaryBot) : null}
 
             {subBots.length > 0 ? (
-              <div className={primaryBot ? "mt-3" : undefined}>
+              <div className={primaryBot ? "mt-2" : undefined}>
                 {primaryBot && !searching ? (
-                  <div className="mb-1.5 flex items-center gap-2 px-3">
-                    <span className="h-px flex-1 bg-white/[0.06]" aria-hidden />
+                  <div className="mb-1.5 flex items-center gap-2 px-2">
                     <span className="shrink-0 text-[11px] font-medium tracking-wide text-[#6B6578]">
-                      更多助手
+                      你新建的bot
                     </span>
                     <span className="h-px flex-1 bg-white/[0.06]" aria-hidden />
                   </div>
                 ) : null}
-                <ul
-                  className={`space-y-0.5 ${primaryBot ? "ml-2 border-l border-white/[0.06] pl-2" : ""}`}
-                  aria-label="子助手"
-                >
-                  {subBots.map((bot) => renderBotRow(bot, "sub"))}
+                <ul className="space-y-0.5" aria-label="你新建的bot">
+                  {subBots.map((bot) => renderBotRow(bot))}
                 </ul>
               </div>
             ) : null}

@@ -4,10 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BotListHome, type BotListPreview } from "@/components/bot-list-home";
 import { DemoUserBar } from "@/components/demo-user-bar";
-import {
-  FocusStrip,
-  ProactiveNudgeBanner,
-} from "@/components/personal-agent-panel";
+import { HomeTabs } from "@/components/home-tabs";
+import { ProactiveNudgeBanner } from "@/components/personal-agent-panel";
 import {
   readSpaWelcomeSeen,
   WelcomeOrbitFlow,
@@ -107,7 +105,6 @@ export default function HomePage() {
   const [showWelcome, setShowWelcome] = useState<boolean | null>(null);
   const [onboard, setOnboard] = useState<ArchiveOnboardState | null>(null);
   const [revealTier, setRevealTier] = useState<RevealTier>("core");
-  const [botIntent, setBotIntent] = useState<string | null>(null);
   const [tipState, setTipState] = useState<ProgressiveTipState>(() =>
     emptyProgressiveTipState(),
   );
@@ -229,7 +226,7 @@ export default function HomePage() {
     return (
       <main style={visualViewportShellStyle(viewport)}>
         <div className="flex h-full items-center justify-center text-sm text-[var(--muted-foreground)]">
-          正在进入婚恋档案…
+          正在进入你的…
         </div>
       </main>
     );
@@ -254,12 +251,6 @@ export default function HomePage() {
                   }}
                 />
               ) : null}
-              <FocusStrip
-                state={pa}
-                onChange={setPa}
-                onOpenProfile={() => router.push("/profile")}
-                onMakeBot={(intent) => setBotIntent(intent)}
-              />
               {homeTip ? (
                 <div className="mt-2">
                   <ProgressiveBotCreateTip
@@ -284,8 +275,6 @@ export default function HomePage() {
               onPrefsChange={setPrefs}
               previews={previews}
               revealTier={revealTier}
-              intentToCreate={botIntent}
-              onIntentConsumed={() => setBotIntent(null)}
               onSelect={onSelect}
               onAvatar={() => router.push("/profile")}
             />
@@ -295,6 +284,7 @@ export default function HomePage() {
             </div>
           )}
         </div>
+        <HomeTabs active="bots" />
       </div>
     </main>
   );

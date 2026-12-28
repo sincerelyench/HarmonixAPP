@@ -3,6 +3,8 @@
  * ha2 web 主界面是 Grok 式 bot 列表（`home-bots.ts`）；点 AI bot 进全屏对话。见 AI_BOT_CATALOG / HOME_BOT_CATALOG。
  */
 
+import type { TodayBrief } from "@/lib/today";
+
 export type AITabMode =
   | "archive"
   | "companion"
@@ -54,8 +56,8 @@ export type AiBotDef = {
 export const AI_BOT_CATALOG: AiBotDef[] = [
   {
     id: "archive",
-    title: "婚恋档案",
-    subtitle: "先认识你是谁、想找怎样的人——找人场景之一，不是婚恋咨询",
+    title: "自我发现",
+    subtitle: "",
     visibility: "always",
   },
   {
@@ -205,7 +207,7 @@ export function idealPartnerCopy(gender: string | null | undefined): {
 }
 
 export const AI_TAB_LABELS: Record<AITabMode, string> = {
-  archive: "婚恋档案",
+  archive: "自我发现",
   companion: "日常生活记录",
   plan: "吸引力提升",
   ideal_girlfriend: "理想对象（画像）",
@@ -657,6 +659,35 @@ export function archivePickedFirstEntry(
   return null;
 }
 
+/** Latest explicit first-phase action wins (topic switch can happen anytime). */
+function archiveLatestFirstEntryIntent(
+  messages: Array<ArchiveMessageLike>,
+):
+  | { kind: "pick"; entry: ArchiveFirstEntry }
+  | { kind: "skip" }
+  | { kind: "other" }
+  | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (!isUserArchiveUtterance(message)) continue;
+    const text = (message.content || "").trim();
+    const hit = ARCHIVE_FIRST_ENTRIES.find(
+      (entry) =>
+        text === entry.sendText ||
+        text.includes(entry.label) ||
+        text.includes(entry.ask.slice(0, 12)),
+    );
+    if (hit) return { kind: "pick", entry: hit };
+    if (text === ARCHIVE_FIRST_SKIP_SEND || text.includes("暂时跳过")) {
+      return { kind: "skip" };
+    }
+    if (text === ARCHIVE_FIRST_OTHER_SEND || text.includes("聊别的")) {
+      return { kind: "other" };
+    }
+  }
+  return null;
+}
+
 export function archiveSkippedFirstEntries(
   messages: Array<ArchiveMessageLike>,
 ): boolean {
@@ -696,9 +727,10 @@ export function buildArchiveSystemPrompt(
   const covered = new Set(coveredKeys);
   const seenProbes = new Set(coveredProbeIds);
   const history = opts?.messages ?? [];
-  const skippedFirst = archiveSkippedFirstEntries(history);
-  const wantsOther = archiveWantsOtherTopic(history);
-  const picked = archivePickedFirstEntry(history);
+  const intent = archiveLatestFirstEntryIntent(history);
+  const skippedFirst = intent?.kind === "skip";
+  const wantsOther = intent?.kind === "other";
+  const picked = intent?.kind === "pick" ? intent.entry : null;
   if (skippedFirst) {
     for (const id of ARCHIVE_FIRST_PROBE_IDS) seenProbes.add(id);
   }
@@ -1188,12 +1220,69 @@ export function mergeIdealGfTagPool(suggested: string[]): string[] {
 export function buildCompanionSystemPrompt(opts?: {
   archiveComplete?: boolean;
   coveredKeys?: string[];
+  todayBrief?: TodayBrief | null;
+  globalFocus?: { title: string; detail?: string } | null;
 }): string {
   const base = MODE_SYSTEM_PROMPTS.companion;
-  if (opts?.archiveComplete === false) {
-    return `${base}\n\n补充：用户画像还没补完。如果对方主动聊到自己的经历、偏好或关系期待，自然记住即可，不要像问卷一样追问。`;
+  const parts: string[] = [base];
+
+  if (opts?.globalFocus?.title) {
+    const focus = opts.globalFocus;
+    parts.push(
+      `【全局 Focus】\n用户当前的确定性目标：${focus.title}` +
+        (focus.detail ? `\n补充：${focus.detail}` : "") +
+        "\n可以围绕它给出今天可执行的小步，但不要生硬安利，也要接住用户当下的话。",
+    );
   }
-  return base;
+
+  const brief = opts?.todayBrief;
+  if (brief) {
+    const lines: string[] = [];
+    if (brief.weather) {
+      const temp =
+        brief.weather.tempMinC != null && brief.weather.tempMaxC != null
+          ? `${brief.weather.tempMinC}~${brief.weather.tempMaxC}℃`
+          : brief.weather.tempC != null
+            ? `约 ${brief.weather.tempC}℃`
+            : "";
+      lines.push(
+        `天气：${brief.city || "所在城市"} ${brief.weather.description}${temp ? `，${temp}` : ""}${brief.weather.precipitationProbability != null ? `，降水概率 ${brief.weather.precipitationProbability}%` : ""}`,
+      );
+    }
+    if (brief.preferenceKeywords?.length) {
+      lines.push(`用户兴趣偏好：${brief.preferenceKeywords.join("、")}`);
+    }
+    if (brief.news.length) {
+      lines.push(
+        `本地新闻：${brief.news
+          .map((n) => `${n.title}${n.matchedPreference ? `（与「${n.matchedPreference}」相关）` : ""}`)
+          .join("；")}`,
+      );
+    }
+    if (brief.recentSignals.length) {
+      lines.push(`最近消息：${brief.recentSignals.join("；")}`);
+    }
+    if (brief.suggestions.length) {
+      lines.push(
+        `今日建议：${brief.suggestions
+          .map((s) => `[${s.category}] ${s.title}：${s.body}`)
+          .join("；")}`,
+      );
+    }
+    if (brief.task) {
+      lines.push(`今日要推进的小事：${brief.task.title}${brief.task.reason ? `（${brief.task.reason}）` : ""}`);
+    }
+    if (lines.length) {
+      parts.push(
+        `【今日上下文（Today 简报）】\n${lines.join("\n")}\n回复时可自然引用这些信息；不要编造输入里没有的天气、新闻或用户经历，也不要打分或改匹配状态。`,
+      );
+    }
+  }
+
+  if (opts?.archiveComplete === false) {
+    parts.push("补充：用户画像还没补完。如果对方主动聊到自己的经历、偏好或关系期待，自然记住即可，不要像问卷一样追问。");
+  }
+  return parts.join("\n\n");
 }
 
 export const OPENING_MESSAGES: Record<AITabMode, string> = {

@@ -47,6 +47,22 @@ app.prepare().then(() => {
         dev ? 'development' : process.env.COZE_PROJECT_ENV
       }`,
     );
+    if (process.env.COZE_PROJECT_ENV === 'PROD') {
+      const basePath = process.env.NEXT_PUBLIC_BASE_PATH || '';
+      const token = process.env.HA2_INTERNAL_TOKEN || 'ha2-local-cron';
+      const tick = async () => {
+        try {
+          await fetch(
+            `http://127.0.0.1:${port}${basePath}/api/today/proactive/dispatch`,
+            { method: 'POST', headers: { 'x-ha2-internal': token } },
+          );
+        } catch {
+          /* proactive dispatch is best-effort */
+        }
+      };
+      setTimeout(() => { void tick(); }, 8000);
+      setInterval(() => { void tick(); }, 10 * 60 * 1000);
+    }
   };
   if (listenHost) {
     server.listen(port, listenHost, onListen);

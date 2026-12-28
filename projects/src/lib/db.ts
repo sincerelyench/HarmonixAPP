@@ -239,6 +239,75 @@ export async function ensureHa2Schema(): Promise<void> {
           ai_processing_allowed BOOLEAN NOT NULL DEFAULT TRUE,
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
+
+        CREATE TABLE IF NOT EXISTS ha2_global_focus (
+          user_id TEXT PRIMARY KEY REFERENCES ha2_users(id) ON DELETE CASCADE,
+          title TEXT NOT NULL,
+          detail TEXT,
+          source_mode TEXT,
+          source_text TEXT,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS ha2_daily_briefs (
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          date_key TEXT NOT NULL,
+          brief JSONB NOT NULL DEFAULT '{}'::jsonb,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (user_id, date_key)
+        );
+
+        CREATE TABLE IF NOT EXISTS ha2_proactive_messages (
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          date_key TEXT NOT NULL,
+          bot_id TEXT NOT NULL DEFAULT 'companion',
+          kind TEXT NOT NULL DEFAULT 'today',
+          content TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          seen_at TIMESTAMPTZ,
+          PRIMARY KEY (user_id, date_key, bot_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS ha2_connector_settings (
+          user_id TEXT PRIMARY KEY REFERENCES ha2_users(id) ON DELETE CASCADE,
+          region TEXT NOT NULL DEFAULT 'cn',
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE TABLE IF NOT EXISTS ha2_connector_scopes (
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          connector_id TEXT NOT NULL,
+          scope_id TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'not_requested',
+          reason TEXT,
+          requested_at TIMESTAMPTZ,
+          decided_at TIMESTAMPTZ,
+          granted_at TIMESTAMPTZ,
+          revoked_at TIMESTAMPTZ,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (user_id, connector_id, scope_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS ha2_connector_scopes_user_status_idx
+          ON ha2_connector_scopes(user_id, status);
+
+        CREATE TABLE IF NOT EXISTS ha2_memory_items (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          source TEXT NOT NULL,
+          connector_id TEXT,
+          scope_id TEXT,
+          kind TEXT NOT NULL DEFAULT 'context',
+          content TEXT NOT NULL,
+          confirmed BOOLEAN NOT NULL DEFAULT TRUE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE INDEX IF NOT EXISTS ha2_memory_items_user_source_idx
+          ON ha2_memory_items(user_id, source, updated_at DESC);
       `);
     })();
   }

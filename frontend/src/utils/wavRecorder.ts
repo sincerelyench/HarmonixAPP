@@ -39,14 +39,9 @@ export function encodeWav(samples: Float32Array, sampleRate: number): Blob {
 export type WavSession = {
   stream: MediaStream;
   stop: () => Promise<Blob>;
-  /** Take the audio gathered so far and keep the mic open. */
-  cutWav: () => Blob;
 };
 
-export async function startWavSession(
-  stream: MediaStream,
-  onSamples?: (samples: Float32Array, sampleRate: number) => void,
-): Promise<WavSession> {
+export async function startWavSession(stream: MediaStream): Promise<WavSession> {
   const w = window as Window & { webkitAudioContext?: typeof AudioContext };
   const Ctx = window.AudioContext || w.webkitAudioContext;
   if (!Ctx) throw new Error("AudioContext unavailable");
@@ -63,24 +58,11 @@ export async function startWavSession(
   const processor = ctx.createScriptProcessor(4096, 1, 1);
   const mute = ctx.createGain();
   mute.gain.value = 0;
-  let chunks: Float32Array[] = [];
-
-  const mergeChunks = () => {
-    const total = chunks.reduce((n, c) => n + c.length, 0);
-    const merged = new Float32Array(total);
-    let offset = 0;
-    for (const c of chunks) {
-      merged.set(c, offset);
-      offset += c.length;
-    }
-    return merged;
-  };
+  const chunks: Float32Array[] = [];
 
   processor.onaudioprocess = (event) => {
     const input = event.inputBuffer.getChannelData(0);
-    const copy = new Float32Array(input);
-    chunks.push(copy);
-    onSamples?.(copy, ctx.sampleRate || 16000);
+    chunks.push(new Float32Array(input));
   };
   source.connect(processor);
   processor.connect(mute);
@@ -88,12 +70,6 @@ export async function startWavSession(
 
   return {
     stream,
-    cutWav: () => {
-      const sampleRate = ctx.sampleRate || 16000;
-      const merged = mergeChunks();
-      chunks = [];
-      return encodeWav(merged, sampleRate);
-    },
     stop: async () => {
       try {
         processor.disconnect();
@@ -109,7 +85,14 @@ export async function startWavSession(
         /* ignore */
       }
       stream.getTracks().forEach((t) => t.stop());
-      return encodeWav(mergeChunks(), sampleRate);
+      const total = chunks.reduce((n, c) => n + c.length, 0);
+      const merged = new Float32Array(total);
+      let offset = 0;
+      for (const c of chunks) {
+        merged.set(c, offset);
+        offset += c.length;
+      }
+      return encodeWav(merged, sampleRate);
     },
   };
 }

@@ -32,10 +32,9 @@ enum VoiceModePolicy {
         }
     }
 
-    /// A pause is enough. The assistant answers, and the user can talk over it.
+    /// 倾听 / 倾听记录：等用户点「我说完了」再回复，避免短暂停顿就被抢话。
     static func waitsForUserToFinishBeforeAssistantSpeech(mode: VoiceChatView.Mode) -> Bool {
-        _ = mode
-        return false
+        mode == .onboarding || mode == .listeningRecord
     }
 
     /// Continuous always-on capture — no push-to-talk mic affordance in the composer.
@@ -48,16 +47,22 @@ enum VoiceModePolicy {
         }
     }
 
-    /// The room stays open after a phrase. No extra "I'm done" button.
+    /// 「我说完了」 ends the current user utterance so AI can continue guiding;
+    /// it must not dismiss the voice session.
     static func showsFinishedSpeakingControl(mode: VoiceChatView.Mode) -> Bool {
-        _ = mode
-        return false
+        waitsForUserToFinishBeforeAssistantSpeech(mode: mode)
     }
 
-    /// Doubao ASR end-pointing silence window (ms). A short pause sends the phrase.
+    /// Doubao ASR end-pointing silence window (ms). Higher = wait longer after pauses.
     static func endSmoothWindowMs(mode: VoiceChatView.Mode) -> Int {
-        _ = mode
-        return 700
+        switch mode {
+        case .onboarding:
+            return 1800
+        case .companion:
+            return 1200
+        case .listeningRecord:
+            return 800
+        }
     }
 
     /// - Parameter archiveCollectionPending: when true, companion/listening open with
@@ -72,15 +77,15 @@ enum VoiceModePolicy {
             if archiveCollectionPending {
                 return "我在。想先从你对一段关系的期待，或者最近感情里最在意的事聊起——我来带着问。"
             }
-            return "我在。想先听听你最近在感情或关系里，哪一件事最牵动情绪？"
+            return "档案先记下了。接下来在陪伴里，我会一直了解你。你讲得越多，我的回应就越贴你。日常想说的时候，就在这里讲你的故事、一段感情，或者以前的经历。你想从哪一件讲起？"
         case .onboarding:
             let opening = onboardingOpeningMessage.trimmingCharacters(in: .whitespacesAndNewlines)
             return opening.isEmpty ? "你好，我们开始建立你的档案吧" : opening
         case .listeningRecord:
             if archiveCollectionPending {
-                return "我在听。你可以慢慢说说对关系的期待、择偶或感情里的事。停一下我就接，你也可以随时开口。"
+                return "我在听。你可以慢慢说说对关系的期待、择偶或感情里的事；说完点「我说完了」，我会帮你整理并反馈。"
             }
-            return "我在听。停一下我就接，你也可以随时开口。"
+            return "我在听。你可以慢慢说，说完点「我说完了」，我会帮你整理并反馈。"
         }
     }
 }

@@ -73,6 +73,7 @@ export function draftImprovementPlan(
   sessionId: string,
   selectedKeys?: string[] | null,
   force = false,
+  userFocus?: string | null,
 ): Promise<ImprovementSession> {
   return apiRequest<ImprovementSession>('/improvement/draft', {
     method: 'POST',
@@ -80,6 +81,7 @@ export function draftImprovementPlan(
       session_id: sessionId,
       selected_keys: selectedKeys ?? null,
       force,
+      user_focus: userFocus || null,
     } as unknown as Record<string, unknown>,
   })
 }

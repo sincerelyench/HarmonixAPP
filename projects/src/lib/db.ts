@@ -143,6 +143,48 @@ export async function ensureHa2Schema(): Promise<void> {
 
         CREATE INDEX IF NOT EXISTS ha2_match_slot_purchases_user_idx
           ON ha2_match_slot_purchases(user_id, created_at DESC);
+
+        CREATE TABLE IF NOT EXISTS ha2_ai_threads (
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          mode TEXT NOT NULL,
+          messages JSONB NOT NULL DEFAULT '[]'::jsonb,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (user_id, mode)
+        );
+
+        ALTER TABLE ha2_crushes ADD COLUMN IF NOT EXISTS close_reason TEXT;
+
+        CREATE TABLE IF NOT EXISTS ha2_harmony_threads (
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          candidate_id TEXT NOT NULL,
+          requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          PRIMARY KEY (user_id, candidate_id)
+        );
+
+        CREATE TABLE IF NOT EXISTS ha2_harmony_messages (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          candidate_id TEXT NOT NULL,
+          content TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE INDEX IF NOT EXISTS ha2_harmony_messages_pair_idx
+          ON ha2_harmony_messages(user_id, candidate_id, created_at ASC);
+
+        CREATE TABLE IF NOT EXISTS ha2_authenticity_files (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL REFERENCES ha2_users(id) ON DELETE CASCADE,
+          slot TEXT NOT NULL,
+          file_name TEXT NOT NULL,
+          mime TEXT NOT NULL,
+          size INTEGER NOT NULL,
+          bytes BYTEA NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+
+        CREATE INDEX IF NOT EXISTS ha2_authenticity_files_user_idx
+          ON ha2_authenticity_files(user_id, slot);
       `);
     })();
   }

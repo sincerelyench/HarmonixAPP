@@ -24,6 +24,17 @@ declare namespace WechatMiniprogram {
     onStart: (cb: () => void) => void
     onStop: (cb: (res: { tempFilePath: string; duration: number }) => void) => void
     onError: (cb: (err: { errMsg: string }) => void) => void
+    onFrameRecorded?: (cb: (res: { frameBuffer: ArrayBuffer; isLastFrame: boolean }) => void) => void
+  }
+
+  interface InnerAudioContext {
+    src: string
+    autoplay: boolean
+    stop: () => void
+    destroy: () => void
+    onEnded: (cb: () => void) => void
+    onError: (cb: (err: { errMsg?: string }) => void) => void
+    onStop: (cb: () => void) => void
   }
 
   interface RealtimeLogManager {
@@ -105,14 +116,6 @@ declare const wx: {
   getWindowInfo?: () => WechatMiniprogram.WindowInfo
   getSystemInfoSync: () => WechatMiniprogram.SystemInfo
   getRecorderManager: () => WechatMiniprogram.RecorderManager
-  env: { USER_DATA_PATH: string }
-  createInnerAudioContext: () => {
-    src: string
-    play: () => void
-    stop: () => void
-    onEnded: (cb: () => void) => void
-    onError: (cb: () => void) => void
-  }
   getFileSystemManager: () => {
     readFile: (opts: {
       filePath: string
@@ -127,7 +130,14 @@ declare const wx: {
       success?: () => void
       fail?: (err: { errMsg: string }) => void
     }) => void
+    unlink: (opts: {
+      filePath: string
+      success?: () => void
+      fail?: (err: { errMsg: string }) => void
+    }) => void
   }
+  createInnerAudioContext: () => WechatMiniprogram.InnerAudioContext
+  env?: { USER_DATA_PATH?: string }
   uploadFile: (opts: Record<string, unknown>) => void
   authorize: (opts: {
     scope: string

@@ -11,12 +11,12 @@ private let allOnboardingTopics = [
 ]
 
 private let onboardingNudgeMap: [String: String] = [
-    "work_identity": "我最近的工作和生活节奏",
-    "relationship_vision": "我期待怎样的亲密关系",
-    "conflict_approach": "我遇到分歧时怎么处理",
-    "lifestyle_values": "我的生活方式和核心价值观",
-    "family_timeline": "我对婚姻和家庭的时间期待",
-    "self_awareness": "我对自己性格的认识",
+    "work_identity": "我想讲讲最近普通的一天",
+    "relationship_vision": "我想说说我需要怎样的相处",
+    "conflict_approach": "我想讲一次我怎么把话说开",
+    "lifestyle_values": "我想讲一段对我重要的经历",
+    "family_timeline": "我想说说我对家的期待",
+    "self_awareness": "我想用一件小事说说我平时怎么表达",
 ]
 
 private let onboardingScopeLabelMap: [String: String] = [
@@ -86,11 +86,6 @@ struct OnboardingView: View {
     @State private var draft = ""
     @State private var isStreaming = false
     @State private var isRecording = false
-    @State private var handsFree = false
-    @State private var vadSpeechMs: Double = 0
-    @State private var vadSilenceMs: Double = 0
-    @State private var vadTalking = false
-    @State private var vadBusy = false
     @State private var isTranscribing = false
     @State private var isExtracting = false
     @State private var extractionStage: ExtractionStage = .collecting
@@ -199,10 +194,6 @@ struct OnboardingView: View {
                     if store.voiceSyncStatus == .syncing {
                         syncBanner
                     }
-                    // Welcome can still explain what we collect; no permanent dimension checklist.
-                    if messages.count <= 1 {
-                        coachCard
-                    }
                     topicProgressCard
                     ForEach(Array(messages.enumerated()), id: \.element.id) { index, msg in
                         let next = index + 1 < messages.count ? messages[index + 1] : nil
@@ -297,19 +288,25 @@ struct OnboardingView: View {
                 .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 7, x: 0, y: 3)
 
                 Button {
-                    Task { await toggleRecording() }
+                    if isRecording {
+                        store.speechService.cancelRecording()
+                        isRecording = false
+                        removeLiveUserBubbleIfNeeded()
+                    }
+                    showVoiceEntry = true
                 } label: {
-                    Image(systemName: isRecording ? "stop.fill" : "mic.fill")
+                    Image(systemName: "mic.fill")
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(isRecording ? HXColor.inverseTextPrimary : HXColor.textPrimary)
+                        .foregroundStyle(HXColor.textPrimary)
                         .frame(width: 46, height: 46)
                         .background(
-                            isRecording ? HXColor.statusRed : HXColor.cardBackground,
+                            HXColor.cardBackground,
                             in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                         )
                         .shadow(color: HXColor.cardShadow.opacity(0.5), radius: 7, x: 0, y: 3)
                 }
-                .disabled(isTranscribing || isExtracting)
+                .disabled(isExtracting)
+                .accessibilityLabel("进入连续语音对话")
 
                 Button {
                     send()
@@ -537,23 +534,6 @@ struct OnboardingView: View {
         .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
     }
 
-    private var coachCard: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: "ear")
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(HXColor.accent)
-                .padding(.top, 2)
-            Text("默认从语音开始，像倾诉一样自然地说。你每多讲一点，我就更懂你的需求、故事和理想对象。")
-                .font(.subheadline)
-                .foregroundStyle(HXColor.textSecondary)
-                .lineSpacing(3)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 15)
-        .padding(.vertical, 13)
-        .background(HXColor.accentSoftFill, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-    }
-
     private var topicProgressCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -572,14 +552,6 @@ struct OnboardingView: View {
                         .fill(coveredTopics.contains(topic) ? HXColor.accent : HXColor.accent.opacity(0.14))
                         .frame(height: 6)
                 }
-            }
-
-            let captured = allOnboardingTopics.filter { coveredTopics.contains($0) }
-            if !captured.isEmpty {
-                Text(captured.compactMap { onboardingTopicLabel($0) }.joined(separator: " · "))
-                    .font(.caption2)
-                    .foregroundStyle(HXColor.textTertiary)
-                    .lineLimit(2)
             }
         }
         .padding(.horizontal, 14)
@@ -630,18 +602,6 @@ struct OnboardingView: View {
             .foregroundStyle(HXColor.textTertiary)
             .frame(maxWidth: .infinity, alignment: .center)
             .accessibilityLabel("隐私提示：对话仅你与助手 可见")
-    }
-
-    private func onboardingTopicLabel(_ topic: String) -> String? {
-        let labels = [
-            "work_identity": "工作与日常",
-            "relationship_vision": "理想关系",
-            "conflict_approach": "处理矛盾",
-            "lifestyle_values": "生活方式与价值观",
-            "family_timeline": "家庭与婚姻期待",
-            "self_awareness": "自我认识",
-        ]
-        return labels[topic]
     }
 
     private var syncBanner: some View {
@@ -875,6 +835,7 @@ struct OnboardingView: View {
             interruptCurrentStream()
         }
 
+        PlanOfferStore.noteUserText(text)
         draft = ""
         isStreaming = true
         messages.append(ChatMessage(role: "user", content: text))
@@ -1079,18 +1040,11 @@ struct OnboardingView: View {
     }
 
     private func toggleRecording() async {
-        if handsFree {
-            handsFree = false
-            if isRecording {
-                await stopRecordingAndTranscribe(autoSend: true)
-            }
-            return
+        if isRecording {
+            await stopRecordingAndTranscribe(autoSend: false)
+        } else {
+            await startRecordingIfPossible()
         }
-        handsFree = true
-        vadSpeechMs = 0
-        vadSilenceMs = 0
-        vadTalking = false
-        await startRecordingIfPossible()
     }
 
     private func ensureLiveUserBubble(placeholder: String = "正在聆听…") {
@@ -1123,8 +1077,7 @@ struct OnboardingView: View {
     }
 
     private func startRecordingIfPossible() async {
-        guard handsFree || (!isStreaming && !isTranscribing) else { return }
-        guard !isTranscribing else { return }
+        guard !isStreaming && !isTranscribing else { return }
         let granted = await store.speechService.requestPermission()
         guard granted else {
             store.errorMessage = "未获得麦克风权限"
@@ -1168,42 +1121,6 @@ struct OnboardingView: View {
 
     private func refreshRecordingMeter() {
         waveformPhase += 0.35
-
-        if handsFree && isRecording && !vadBusy {
-            let power = store.speechService.currentAveragePower()
-            let rms = pow(10, Double(power) / 20)
-            let loud = isStreaming
-            let level = loud ? 0.06 : 0.02
-            if rms >= level {
-                vadSpeechMs += 80
-                if vadTalking { vadSilenceMs = 0 }
-            } else if vadTalking {
-                vadSilenceMs += 80
-            } else {
-                vadSpeechMs = 0
-            }
-            let minSpeech = loud ? 420.0 : 260.0
-            if !vadTalking && vadSpeechMs >= minSpeech {
-                vadTalking = true
-                vadSilenceMs = 0
-                if isStreaming {
-                    interruptCurrentStream()
-                }
-            }
-            if vadTalking && vadSilenceMs >= 700 {
-                vadBusy = true
-                vadTalking = false
-                vadSpeechMs = 0
-                vadSilenceMs = 0
-                Task {
-                    await stopRecordingAndTranscribe(autoSend: true)
-                    if handsFree {
-                        await startRecordingIfPossible()
-                    }
-                    vadBusy = false
-                }
-            }
-        }
 
         if isRecording {
             let power = store.speechService.currentAveragePower()

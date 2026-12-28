@@ -16,6 +16,8 @@ from app.schemas.verification import (
     VerificationStatusResponse,
     VerificationUploadResponse,
 )
+from app.services.authenticity_catalog import StoredDoc, build_sections
+from app.services.media_bytes import media_allowed, sniff_media
 from app.services.verification_service import verification_service
 from app.utils.errors import raise_http_error
 
@@ -25,12 +27,31 @@ settings = get_settings()
 _MAX_IMAGE_BYTES = 10 * 1024 * 1024  # 10 MB
 _MAX_VIDEO_BYTES = 50 * 1024 * 1024  # 50 MB
 
+_IMAGE = frozenset({"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"})
+_FILE = _IMAGE | frozenset({"application/pdf"})
+_VIDEO = frozenset({"video/mp4", "video/quicktime", "video/webm", "video/x-m4v"})
+_FACE = _IMAGE | _VIDEO
+_TEXT = frozenset({"text/plain"})
+
 _ALLOWED_MIME: dict[str, frozenset[str]] = {
-    "photo": frozenset({"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"}),
-    "id_card": frozenset({"image/jpeg", "image/png", "image/webp", "application/pdf"}),
-    "degree": frozenset({"image/jpeg", "image/png", "image/webp", "application/pdf"}),
-    "salary": frozenset({"image/jpeg", "image/png", "image/webp", "application/pdf"}),
-    "video": frozenset({"video/mp4", "video/quicktime", "video/x-m4v"}),
+    "photo": _IMAGE,
+    "photo_liveness": _VIDEO,
+    "work_wecom": _IMAGE,
+    "work_badge": _IMAGE,
+    "work_social_security": _FILE,
+    "property_certificate": _IMAGE,
+    "appearance": _IMAGE,
+    "vehicle_license": _IMAGE,
+    "education_chsi": _FILE,
+    "education_chsi_code": _TEXT | _FILE,
+    "id_card": _FILE,
+    "id_face": _FACE,
+    "marriage": _FILE,
+    "income_tax_record": _FILE,
+    "income_tax_detail": _FILE,
+    "degree": _FILE,
+    "salary": _FILE,
+    "video": _VIDEO,
 }
 
 
@@ -47,7 +68,7 @@ async def upload_document(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db_session),
 ) -> VerificationUploadResponse:
-    max_bytes = _MAX_VIDEO_BYTES if doc_type == "video" else _MAX_IMAGE_BYTES
+    max_bytes = _MAX_VIDEO_BYTES if doc_type in {"video", "photo_liveness", "id_face"} else _MAX_IMAGE_BYTES
     payload = await file.read(max_bytes + 1)
     if len(payload) > max_bytes:
         raise_http_error(
@@ -67,15 +88,18 @@ async def upload_document(
 
     content_type = (file.content_type or "application/octet-stream").split(";")[0].strip().lower()
     allowed = _ALLOWED_MIME.get(doc_type)
-    if allowed is not None and content_type not in allowed:
+    text_code = doc_type == "education_chsi_code" and content_type == "text/plain"
+    sniffed = None if text_code else sniff_media(payload)
+    if text_code:
+        content_type = "text/plain"
+    elif allowed is None or not media_allowed(allowed, sniffed):
         raise_http_error(
             status_code=400,
             code="VERIFY_MIME_UNSUPPORTED",
-            message=(
-                f"Unsupported content type '{content_type}' for doc_type '{doc_type}'. "
-                f"Allowed: {', '.join(sorted(allowed))}"
-            ),
+            message="文件内容不是这一项要的图片、PDF 或录像，没有保存",
         )
+    else:
+        content_type = sniffed or content_type
 
     try:
         doc = await verification_service.upload_document(
@@ -117,6 +141,33 @@ async def get_status(
         )
 
     return VerificationStatusResponse(user_id=current_user_id, documents=documents)
+
+
+@router.get("/catalog")
+async def get_catalog(
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: AsyncSession = Depends(get_db_session),
+) -> dict[str, object]:
+    """Authenticity sections for 我的. Photos are 比对通过 only after a real face compare."""
+    try:
+        documents = await verification_service.get_status(db=db, user_id=current_user_id)
+    except ValueError as exc:
+        raise_http_error(
+            status_code=404,
+            code="VERIFY_STATUS_NOT_FOUND",
+            message=str(exc),
+        )
+    stored = [
+        StoredDoc(
+            doc_type=item.doc_type,
+            status=item.status,
+            doc_id=str(item.doc_id),
+            reviewer_note=item.reviewer_note or "",
+            file_name=f"已保存的文件 {item.doc_id}",
+        )
+        for item in documents
+    ]
+    return {"sections": build_sections(stored)}
 
 
 @router.get("/status/{user_id}", response_model=VerificationStatusResponse)

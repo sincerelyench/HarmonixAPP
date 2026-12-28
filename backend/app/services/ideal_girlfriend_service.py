@@ -16,7 +16,7 @@ import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
 from time import perf_counter, time
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -767,18 +767,15 @@ class IdealGirlfriendService:
         self, messages: list[dict[str, str]], *, role_label: str = "理想对象"
     ) -> AsyncGenerator[str, None]:
         try:
-            stream_response = cast(
-                AsyncGenerator[Any, None],
-                await llm_service._client.chat.completions.create(
-                    model=llm_service._require_model(),
-                    messages=messages,  # type: ignore[arg-type]
-                    max_tokens=500,
-                    temperature=0.8,
-                    top_p=0.9,
-                    stream=True,
-                ),
+            stream_response = await llm_service._client.chat.completions.create(
+                model=llm_service._require_model(),
+                messages=messages,  # type: ignore[arg-type]
+                max_tokens=500,
+                temperature=0.8,
+                top_p=0.9,
+                stream=True,
             )
-            async for chunk in stream_response:
+            async for chunk in stream_response:  # type: ignore[union-attr]
                 delta = chunk.choices[0].delta if chunk.choices else None
                 if delta and delta.content:
                     yield delta.content

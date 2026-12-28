@@ -6,9 +6,15 @@
     </view>
     <view class="header-info">
       <text class="header-name">认识真实的你</text>
-      <text class="header-sub" style="color: #C4786B;">
-        {{sessionLoading ? '正在准备...' : '已覆盖 ' + coveredTopics.length + '/' + 6 + ' · 已聊 ' + messageCount + ' 条' + (canExtract ? ' · 可以提炼了' : '')}}
-      </text>
+      <view class="header-progress">
+        <view class="header-progress-row">
+          <text class="header-sub">对话进度</text>
+          <text class="header-sub">{{progressPercent}}% · {{detailDone}}/{{detailTotal}}</text>
+        </view>
+        <view class="header-progress-track">
+          <view class="header-progress-fill" style="width: {{progressPercent}}%;"></view>
+        </view>
+      </view>
     </view>
     <text class="skip-btn" bindtap="onSkip">跳过</text>
   </view>
@@ -16,19 +22,6 @@
   <!-- Message list -->
   <scroll-view class="msg-scroll" scroll-y scroll-into-view="{{scrollAnchor}}">
     <view class="msg-list">
-
-      <!-- Guidance banner — shown before first user message (welcome can explain facets) -->
-      <view wx:if="{{!sessionLoading && messages.length <= 1}}" class="guidance-banner">
-        <text class="guidance-icon">👂</text>
-        <text class="guidance-text">我们会了解六个方面，帮你看清真实需求。可以直接打字，或切到「对话」，我会用声音回答。每次只聊一点，不会催促、不会打分。</text>
-        <view class="dim-row">
-          <text
-            wx:for="{{dimensions}}"
-            wx:key="key"
-            class="dim-chip {{item.covered ? 'covered' : ''}}"
-          >{{item.covered ? '✓ ' : ''}}{{item.label}}</text>
-        </view>
-      </view>
 
       <view wx:if="{{coverageTip}}" class="coverage-tip">
         <text>✧ {{coverageTip}}</text>
@@ -119,16 +112,17 @@
       <button class="extract-retry-btn" bindtap="onExtract">再试一次</button>
     </view>
 
+    <text wx:if="{{!canExtract && !extracting && !extractionError}}" class="extract-hint">{{extractLabel}}</text>
     <button
       wx:if="{{canExtract}}"
       class="btn-primary"
       disabled="{{extracting || isStreaming}}"
       bindtap="onExtract"
-    >{{extracting ? '正在提取性格特质...' : '✨ 提炼我的特质，开始匹配'}}</button>
+    >{{extracting ? '正在提取性格特质...' : extractLabel}}</button>
   </view>
 
-  <!-- Input bar: type, or hold to talk and hear the reply -->
-  <view class="input-bar" wx:if="{{inputKind === 'text'}}">
+  <!-- Input bar -->
+  <view class="input-bar">
     <input
       class="chat-input"
       placeholder="{{isStreaming ? '助手正在回复...' : '说点关于你的事…'}}"
@@ -139,8 +133,19 @@
       bindinput="onDraftInput"
       bindconfirm="onSend"
     />
-    <view class="voice-btn" bindtap="onEnterTalk" aria-role="button" aria-label="对话">
-      <text class="kind-label">对话</text>
+    <!-- Voice button: immersive continuous conversation -->
+    <view
+      class="voice-btn {{isRecording ? 'voice-btn--active' : ''}}"
+      bindtap="onVoiceTap"
+      aria-role="button"
+      aria-label="进入连续对话"
+    >
+      <view class="icon-mic voice-btn-mic">
+        <view class="icon-mic-capsule"></view>
+        <view class="icon-mic-arc"></view>
+        <view class="icon-mic-stem"></view>
+        <view class="icon-mic-base"></view>
+      </view>
     </view>
     <view
       class="send-btn {{draft && !isStreaming && !extracting && !sessionLoading ? 'send-btn--active' : 'send-btn--inactive'}}"
@@ -149,12 +154,17 @@
       <text class="send-icon">➤</text>
     </view>
   </view>
-  <view class="input-bar" wx:else>
-    <view class="voice-btn" bindtap="onLeaveTalk" aria-role="button" aria-label="改用文字">
-      <text class="kind-label">文字</text>
-    </view>
-    <view class="talk-hold {{talkPhase === 'listening' ? 'talk-hold--live' : ''}}">
-      <text>{{talkPhase === 'speaking' ? '我在说，你也可以直接开口' : '正在听'}}</text>
+
+  <!-- Immersive continuous voice — not the text composer -->
+  <view wx:if="{{immersive}}" class="voice-overlay">
+    <view class="voice-overlay-inner">
+      <text class="voice-overlay-text">{{voicePhase === 'replying' ? (voiceBargeArmed ? '回应中，开口就能打断' : '回应中，点一下可以打断') : '陪聊中，停一下我会接话，也会问你'}}</text>
+      <text class="voice-overlay-caption">{{voiceLiveCaption || '正在聆听…'}}</text>
+      <text wx:if="{{voicePhase === 'replying' && assistantLine}}" class="voice-overlay-caption">{{assistantLine}}</text>
+      <view class="voice-overlay-actions">
+        <view class="voice-overlay-btn" bindtap="onVoiceTap">{{isRecording ? '说完这句' : '继续说'}}</view>
+        <view class="voice-overlay-btn ghost" bindtap="closeImmersive">结束</view>
+      </view>
     </view>
   </view>
 </view>

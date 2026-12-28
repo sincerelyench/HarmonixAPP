@@ -72,6 +72,8 @@ struct UserProfileResponse: Decodable {
     let verificationStatus: String?
     let onboardingStage: String
     let traits: [UserTraitItem]
+    /// 建档原话写成的人格画像。缺省为空，旧接口也能解码。
+    let personalityPortrait: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -84,6 +86,7 @@ struct UserProfileResponse: Decodable {
         case verificationStatus = "verification_status"
         case onboardingStage = "onboarding_stage"
         case traits
+        case personalityPortrait = "personality_portrait"
     }
 }
 
@@ -1056,6 +1059,7 @@ struct CandidateProfile: Decodable {
     let occupation: String?
     let location: String?
     let photoURL: String?
+    let photoPresentationLabel: String?
     let distanceLabel: String?
     let verificationStatus: String
     let matchedPreferences: [String]
@@ -1069,6 +1073,7 @@ struct CandidateProfile: Decodable {
         case occupation
         case location
         case photoURL = "photo_url"
+        case photoPresentationLabel = "photo_presentation_label"
         case distanceLabel = "distance_label"
         case verificationStatus = "verification_status"
         case matchedPreferences = "matched_preferences"
@@ -1082,6 +1087,7 @@ struct CandidateProfile: Decodable {
         occupation = try c.decodeIfPresent(String.self, forKey: .occupation)
         location = try c.decodeIfPresent(String.self, forKey: .location)
         photoURL = try c.decodeIfPresent(String.self, forKey: .photoURL)
+        photoPresentationLabel = try c.decodeIfPresent(String.self, forKey: .photoPresentationLabel)
         distanceLabel = try c.decodeIfPresent(String.self, forKey: .distanceLabel)
         verificationStatus = try c.decodeIfPresent(String.self, forKey: .verificationStatus) ?? "unverified"
         matchedPreferences = try c.decodeIfPresent([String].self, forKey: .matchedPreferences) ?? []
@@ -1102,6 +1108,7 @@ struct MatchItem: Decodable, Identifiable {
     let confirmedByMe: Bool
     let declinedByMe: Bool
     let photoUnlocked: Bool
+    let chatRequestedByMe: Bool
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -1116,6 +1123,7 @@ struct MatchItem: Decodable, Identifiable {
         case confirmedByMe = "confirmed_by_me"
         case declinedByMe = "declined_by_me"
         case photoUnlocked = "photo_unlocked"
+        case chatRequestedByMe = "chat_requested_by_me"
     }
 
     init(from decoder: Decoder) throws {
@@ -1132,6 +1140,7 @@ struct MatchItem: Decodable, Identifiable {
         confirmedByMe = try c.decodeIfPresent(Bool.self, forKey: .confirmedByMe) ?? false
         declinedByMe = try c.decodeIfPresent(Bool.self, forKey: .declinedByMe) ?? false
         photoUnlocked = try c.decodeIfPresent(Bool.self, forKey: .photoUnlocked) ?? false
+        chatRequestedByMe = try c.decodeIfPresent(Bool.self, forKey: .chatRequestedByMe) ?? false
     }
 }
 
@@ -1189,6 +1198,7 @@ struct ExpressedInterestItem: Decodable, Identifiable {
     let otherConfirmed: Bool
     let otherDeclined: Bool
     let seenByOther: Bool
+    let rejectionReason: String?
     let profile: CandidateProfile?
 
     enum CodingKeys: String, CodingKey {
@@ -1201,6 +1211,7 @@ struct ExpressedInterestItem: Decodable, Identifiable {
         case otherConfirmed = "other_confirmed"
         case otherDeclined = "other_declined"
         case seenByOther = "seen_by_other"
+        case rejectionReason = "rejection_reason"
         case profile
     }
 
@@ -1215,6 +1226,7 @@ struct ExpressedInterestItem: Decodable, Identifiable {
         otherConfirmed = try c.decodeIfPresent(Bool.self, forKey: .otherConfirmed) ?? false
         otherDeclined = try c.decodeIfPresent(Bool.self, forKey: .otherDeclined) ?? false
         seenByOther = try c.decodeIfPresent(Bool.self, forKey: .seenByOther) ?? false
+        rejectionReason = try c.decodeIfPresent(String.self, forKey: .rejectionReason)
         profile = try c.decodeIfPresent(CandidateProfile.self, forKey: .profile)
     }
 }
@@ -1488,6 +1500,68 @@ struct HeartbeatMessageListResponse: Decodable {
     }
 }
 
+struct HeartbeatEndRequest: Encodable {
+    let reason: String
+}
+
+struct HeartbeatEndResponse: Decodable {
+    let matchId: Int
+    let status: String
+    let closeReason: String
+    let harmonyTabVisible: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case matchId = "match_id"
+        case status
+        case closeReason = "close_reason"
+        case harmonyTabVisible = "harmony_tab_visible"
+    }
+}
+
+struct HarmonyChatStateResponse: Decodable {
+    let matchId: Int
+    let status: String
+    let chatOpen: Bool
+    let notice: String
+
+    enum CodingKeys: String, CodingKey {
+        case matchId = "match_id"
+        case status
+        case chatOpen = "chat_open"
+        case notice
+    }
+}
+
+struct HarmonyChatMessageItem: Decodable, Identifiable {
+    let id: Int
+    let matchId: Int
+    let senderUserId: Int
+    let content: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case matchId = "match_id"
+        case senderUserId = "sender_user_id"
+        case content
+    }
+}
+
+struct HarmonyChatMessageListResponse: Decodable {
+    let matchId: Int
+    let messages: [HarmonyChatMessageItem]
+    let notice: String
+
+    enum CodingKeys: String, CodingKey {
+        case matchId = "match_id"
+        case messages
+        case notice
+    }
+}
+
+struct HarmonyChatSendRequest: Encodable {
+    let content: String
+}
+
 struct HeartbeatMessageRequest: Encodable {
     let content: String
 }
@@ -1579,6 +1653,59 @@ struct VerifyStatusResponse: Decodable {
         case userId = "user_id"
         case documents
     }
+}
+
+struct AuthStoredFile: Decodable, Identifiable {
+    let id: String
+    let name: String
+    let kind: String?
+}
+
+struct AuthenticitySlot: Decodable, Identifiable {
+    var id: String { key }
+    let key: String
+    let label: String
+    let accept: String
+    let docType: String
+    let present: Bool
+    let fileName: String
+    let action: String
+    let guide: String
+    let files: [AuthStoredFile]?
+
+    enum CodingKeys: String, CodingKey {
+        case key, label, accept, present, action, guide, files
+        case docType = "doc_type"
+        case fileName = "file_name"
+    }
+}
+
+struct AuthenticitySection: Decodable, Identifiable {
+    let id: String
+    let title: String
+    let summary: String
+    let status: String
+    let steps: [String]
+    let submit: [String]
+    let exampleTitle: String
+    let exampleLines: [String]
+    let exampleNote: String
+    let photoCount: Int?
+    let photoMax: Int?
+    let slots: [AuthenticitySlot]
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, summary, status, steps, submit, slots
+        case exampleTitle = "example_title"
+        case exampleLines = "example_lines"
+        case exampleNote = "example_note"
+        case photoCount = "photo_count"
+        case photoMax = "photo_max"
+    }
+}
+
+struct AuthenticityCatalogResponse: Decodable {
+    let sections: [AuthenticitySection]
 }
 
 struct VerifyUploadResponse: Decodable {
@@ -1853,11 +1980,13 @@ struct ImprovementDraftRequest: Encodable {
     let sessionId: String
     let selectedKeys: [String]?
     let force: Bool
+    let userFocus: String?
 
     enum CodingKeys: String, CodingKey {
         case sessionId = "session_id"
         case selectedKeys = "selected_keys"
         case force
+        case userFocus = "user_focus"
     }
 }
 

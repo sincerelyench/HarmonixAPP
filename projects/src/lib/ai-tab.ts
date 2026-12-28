@@ -1,16 +1,159 @@
-/** AI Tab mode helpers — canonical for ha2 web + mirrored by projects/miniprogram/utils/aiTab.ts.
+/** AI mode helpers — canonical for ha2 web + mirrored by projects/miniprogram/utils/aiTab.ts.
  * Mode key `ideal_girlfriend` stays; UI/prompt copy follows viewer gender.
+ * ha2 web 主界面是 Grok 式 bot 列表（`home-bots.ts`）；点 AI bot 进全屏对话。见 AI_BOT_CATALOG / HOME_BOT_CATALOG。
  */
 
-export type AITabMode = "archive" | "companion" | "plan" | "ideal_girlfriend";
+export type AITabMode =
+  | "archive"
+  | "companion"
+  | "plan"
+  | "ideal_girlfriend"
+  | "marriage_priority"
+  | "marriage_story"
+  | "dating_steward"
+  | "message_coach"
+  | "emotion_care"
+  | "self_improve";
 
 export const AI_TAB_MODES: AITabMode[] = [
   "archive",
   "companion",
   "plan",
   "ideal_girlfriend",
+  "marriage_priority",
+  "marriage_story",
+  "dating_steward",
+  "message_coach",
+  "emotion_care",
+  "self_improve",
 ];
 
+/** Legacy top-tab list (miniprogram / older switchers). Web uses AI_BOT_CATALOG. */
+export const AI_TOP_TABS: AITabMode[] = ["archive", "companion", "plan"];
+
+/** When a bot appears in the web sidebar / catalog. */
+export type AiBotVisibility =
+  | "always"
+  | "archive_complete"
+  | "ideal_ready"
+  | "plan_offer";
+
+export type AiBotDef = {
+  id: AITabMode;
+  /** Static title; ideal_girlfriend resolved via idealPartnerCopy at render. */
+  title: string;
+  subtitle: string;
+  visibility: AiBotVisibility;
+};
+
+/**
+ * ha2 web bot 目录（侧栏 / HOME_BOT_CATALOG 共用）。
+ * 固定不可删（见 home-bots）：婚恋档案、合拍、心动、日常生活记录。
+ * 其余预设可删可建：理想对象、婚恋优先级、婚恋故事；另有吸引力提升 / 自我提高 / 信息类。
+ */
+export const AI_BOT_CATALOG: AiBotDef[] = [
+  {
+    id: "archive",
+    title: "婚恋档案",
+    subtitle: "先认识你是谁、想找怎样的人——找人场景之一，不是婚恋咨询",
+    visibility: "always",
+  },
+  {
+    id: "companion",
+    title: "日常生活记录",
+    subtitle: "记录一天：先结构化问题，再自由聊",
+    visibility: "archive_complete",
+  },
+  {
+    id: "ideal_girlfriend",
+    title: "理想对象（画像）",
+    subtitle: "对比选择或文字描述，沉淀找人偏好",
+    visibility: "always",
+  },
+  {
+    id: "marriage_priority",
+    title: "婚恋优先级",
+    subtitle: "把看重的条件排清楚，少走冤枉路",
+    visibility: "always",
+  },
+  {
+    id: "marriage_story",
+    title: "婚恋故事",
+    subtitle: "讲一段感情或人生故事，慢慢被听懂",
+    visibility: "always",
+  },
+  {
+    id: "plan",
+    title: "吸引力提升",
+    subtitle: "围绕你说的短板或可练习的拒绝理由",
+    visibility: "plan_offer",
+  },
+  {
+    id: "self_improve",
+    title: "自我提高",
+    subtitle: "习惯、边界与长期成长，陪你慢慢练",
+    visibility: "always",
+  },
+  {
+    id: "dating_steward",
+    title: "关系管家",
+    subtitle: "相处节奏、见面准备与下一步提醒",
+    visibility: "always",
+  },
+  {
+    id: "message_coach",
+    title: "表达助手",
+    subtitle: "起草消息、换个说法，不替你发",
+    visibility: "always",
+  },
+  {
+    id: "emotion_care",
+    title: "情绪疏导",
+    subtitle: "关系或日常压力大时先稳住情绪，再慢慢想",
+    visibility: "always",
+  },
+];
+
+export type VisibleAiBotsOpts = {
+  archiveComplete: boolean;
+  planVisible: boolean;
+  /** 档案里已有理想对象画像材料，或本地已保存虚拟对象档案 */
+  idealReady: boolean;
+};
+
+export function visibleAiBots(opts: VisibleAiBotsOpts): AiBotDef[] {
+  return AI_BOT_CATALOG.filter((bot) => {
+    switch (bot.visibility) {
+      case "always":
+        return true;
+      case "archive_complete":
+        return opts.archiveComplete;
+      case "ideal_ready":
+        return opts.archiveComplete && opts.idealReady;
+      case "plan_offer":
+        return opts.planVisible;
+      default:
+        return false;
+    }
+  });
+}
+
+export function aiBotTitle(mode: AITabMode, gender?: string | null): string {
+  // List / header: 理想对象（画像）；chip 文案仍可按性别细分
+  if (mode === "ideal_girlfriend") {
+    const role = idealPartnerCopy(gender).chipLabel;
+    return role === "理想对象" ? "理想对象（画像）" : `${role}（画像）`;
+  }
+  const hit = AI_BOT_CATALOG.find((b) => b.id === mode);
+  return hit?.title ?? AI_TAB_LABELS[mode];
+}
+
+export function aiBotSubtitle(mode: AITabMode, gender?: string | null): string {
+  if (mode === "ideal_girlfriend") {
+    return "对比选择或文字描述，沉淀找人偏好（不是婚恋咨询）";
+  }
+  return AI_BOT_CATALOG.find((b) => b.id === mode)?.subtitle ?? "";
+}
 export type IdealPartnerRole = "girlfriend" | "boyfriend" | "partner";
 
 export function resolveIdealPartnerRole(
@@ -28,6 +171,7 @@ export function idealPartnerCopy(gender: string | null | undefined): {
   pageTitle: string;
   roleLabel: string;
   loadError: string;
+  companionLabel: string;
 } {
   const role = resolveIdealPartnerRole(gender);
   if (role === "girlfriend") {
@@ -37,6 +181,7 @@ export function idealPartnerCopy(gender: string | null | undefined): {
       pageTitle: "虚拟理想女友",
       roleLabel: "理想女友",
       loadError: "理想女友档案加载失败",
+      companionLabel: "虚拟女友",
     };
   }
   if (role === "boyfriend") {
@@ -46,6 +191,7 @@ export function idealPartnerCopy(gender: string | null | undefined): {
       pageTitle: "虚拟理想男友",
       roleLabel: "理想男友",
       loadError: "理想男友档案加载失败",
+      companionLabel: "虚拟男友",
     };
   }
   return {
@@ -54,14 +200,21 @@ export function idealPartnerCopy(gender: string | null | undefined): {
     pageTitle: "虚拟理想对象",
     roleLabel: "理想对象",
     loadError: "理想对象档案加载失败",
+    companionLabel: "虚拟对象",
   };
 }
 
 export const AI_TAB_LABELS: Record<AITabMode, string> = {
-  archive: "完善档案",
-  companion: "陪伴",
-  plan: "提升计划",
-  ideal_girlfriend: "理想对象",
+  archive: "婚恋档案",
+  companion: "日常生活记录",
+  plan: "吸引力提升",
+  ideal_girlfriend: "理想对象（画像）",
+  marriage_priority: "婚恋优先级",
+  marriage_story: "婚恋故事",
+  dating_steward: "关系管家",
+  message_coach: "表达助手",
+  emotion_care: "情绪疏导",
+  self_improve: "自我提高",
 };
 
 export function aiTabLabel(mode: AITabMode, gender?: string | null): string {
@@ -128,6 +281,225 @@ export const ARCHIVE_DIMENSIONS: ArchiveDimension[] = [
   },
 ];
 
+/**
+ * Detail probes under the six facets. The bar is probes/total, not facets/6.
+ * One substantial user reply credits at most one probe, so 100% takes many turns.
+ * Facet coverage is still computed for extract gating and the transient tip.
+ * Do not render facet names or a three-pillar intro under the progress bar.
+ * Early「生成画像」stays on archiveCanExtract and does not wait for 100%.
+ */
+export interface ArchiveProbe {
+  id: string;
+  facet: string;
+  ask: string;
+  keywords: string[];
+}
+
+/**
+ * First-conversation topic entries（「从愿意聊的地方开始」）.
+ * Default recommended entry = 心动与审美. Keep probe ids among the stable 24.
+ */
+export type ArchiveFirstEntryId = "crush" | "past" | "future" | "understood";
+
+export interface ArchiveFirstEntry {
+  id: ArchiveFirstEntryId;
+  probeId: string;
+  label: string;
+  ask: string;
+  followUps: string[];
+  /** User chip send text */
+  sendText: string;
+}
+
+export const ARCHIVE_OPENING_FRAME =
+  "比起你的条件，我们更想知道你是谁。不如从一个你愿意聊的话题开始。";
+
+export const ARCHIVE_FIRST_ENTRIES: ArchiveFirstEntry[] = [
+  {
+    id: "crush",
+    probeId: "rel_person",
+    label: "心动与审美",
+    ask: "有没有一个电影、小说或剧集里的人物，让你觉得如果现实中遇到这样的人，你可能会爱上 TA？也可以是真实生活中的人。",
+    followUps: [
+      "吸引你的是 TA 的外形、做事方式，还是 TA 对待别人的方式？",
+      "有没有一个具体的场景？",
+      "你希望这种特质如何体现在日常生活里？",
+    ],
+    sendText: "我想先聊：心动与审美",
+  },
+  {
+    id: "past",
+    probeId: "rel_past",
+    label: "过去与遗憾",
+    ask: "如果你愿意聊过去，上一段感情中，有没有一件事是你现在仍然觉得遗憾的？",
+    followUps: [
+      "你希望当时自己做得不同，还是希望对方有所不同？",
+      "如果类似的情况再次发生，你会怎么处理？",
+      "没有恋爱经历时，可改问曾经心动或错过的经历，也可跳过。",
+    ],
+    sendText: "我想先聊：过去与遗憾",
+  },
+  {
+    id: "future",
+    probeId: "life_weekend",
+    label: "未来生活",
+    ask: "想象五年后的一个普通星期天，你希望自己和爱人正在做什么？",
+    followUps: [
+      "你更喜欢两个人一起安排活动，还是各自做喜欢的事？",
+      "如果对方的理想周末与你不同，你希望怎样协调？",
+    ],
+    sendText: "我想先聊：未来生活",
+  },
+  {
+    id: "understood",
+    probeId: "rel_care",
+    label: "被理解的瞬间",
+    ask: "有没有一个瞬间，别人做了一件很小的事，却让你觉得自己被真正理解了？",
+    followUps: [
+      "那件事为什么重要？",
+      "你通常会主动告诉别人自己需要什么吗？",
+    ],
+    sendText: "我想先聊：被理解的瞬间",
+  },
+];
+
+export const ARCHIVE_FIRST_OTHER_SEND = "我想聊别的";
+export const ARCHIVE_FIRST_SKIP_SEND = "暂时跳过";
+
+export type ArchiveFirstTopicChip = {
+  id: string;
+  label: string;
+  sendText: string;
+  kind: "topic" | "action";
+};
+
+/** 3–4 topic chips + 「我想聊别的」「暂时跳过」. */
+export const ARCHIVE_FIRST_TOPIC_CHIPS: ArchiveFirstTopicChip[] = [
+  ...ARCHIVE_FIRST_ENTRIES.map((entry) => ({
+    id: entry.id,
+    label: entry.label,
+    sendText: entry.sendText,
+    kind: "topic" as const,
+  })),
+  {
+    id: "other",
+    label: ARCHIVE_FIRST_OTHER_SEND,
+    sendText: ARCHIVE_FIRST_OTHER_SEND,
+    kind: "action",
+  },
+  {
+    id: "skip",
+    label: ARCHIVE_FIRST_SKIP_SEND,
+    sendText: ARCHIVE_FIRST_SKIP_SEND,
+    kind: "action",
+  },
+];
+
+export const ARCHIVE_FIRST_PROBE_IDS = ARCHIVE_FIRST_ENTRIES.map(
+  (entry) => entry.probeId,
+);
+
+/**
+ * Product ask order after basic info (form or chat) — self-discovery framing:
+ * 1) first-conversation entries（默认推荐 心动与审美；用户可选）
+ * 2) 合拍-style reframes (story & scene, not 传统婚恋问卷)
+ * 3) remaining self-discovery probes
+ * Keep 24 ids stable; reorder + retarget `ask` copy only. Do not invent a 25th id.
+ * Never surface「传统 vs 合拍」对照给用户。
+ */
+export const ARCHIVE_PROBES: ArchiveProbe[] = [
+  // —— 首次对话入口（默认 A 心动 → B 过去 → C 未来 → D 被理解）——
+  {
+    id: "rel_person",
+    facet: "relationship_vision",
+    ask: ARCHIVE_FIRST_ENTRIES[0].ask,
+    keywords: ["电影", "小说", "剧集", "人物", "角色", "爱上", "心动", "审美"],
+  },
+  {
+    id: "rel_past",
+    facet: "relationship_vision",
+    ask: ARCHIVE_FIRST_ENTRIES[1].ask,
+    keywords: ["遗憾", "上一段", "前任", "感情", "重来", "没有", "单身", "错过"],
+  },
+  {
+    id: "life_weekend",
+    facet: "lifestyle_values",
+    ask: ARCHIVE_FIRST_ENTRIES[2].ask,
+    keywords: ["星期天", "周日", "五年", "普通", "一起", "周末", "爱人"],
+  },
+  {
+    id: "rel_care",
+    facet: "relationship_vision",
+    ask: ARCHIVE_FIRST_ENTRIES[3].ask,
+    keywords: ["理解", "小事", "瞬间", "接住", "懂我", "真正"],
+  },
+  // —— 合拍式提问（自我发现，非婚恋咨询问卷）——
+  {
+    id: "rel_line",
+    facet: "relationship_vision",
+    ask: "有没有一个人，明明不符合你的择偶标准，却让你非常心动？",
+    keywords: ["不符合", "标准", "心动", "择偶", "例外"],
+  },
+  {
+    id: "self_flaw",
+    facet: "self_awareness",
+    ask: "如果让你的前任评价你，TA会说和你谈恋爱最累的地方是什么？",
+    keywords: ["前任", "评价", "最累", "缺点", "短板"],
+  },
+  {
+    id: "self_pattern",
+    facet: "self_awareness",
+    ask: "有没有一段本来可能发生的感情，最后是你自己选择了放弃？为什么？",
+    keywords: ["放弃", "可能", "错过", "自己选", "本来"],
+  },
+  {
+    id: "conf_voice",
+    facet: "conflict_approach",
+    ask: "当你发现对方明显不开心，却告诉你「没事」的时候，你通常会怎么做？",
+    keywords: ["没事", "不开心", "追问", "冷战", "安慰"],
+  },
+  {
+    id: "life_money",
+    facet: "lifestyle_values",
+    ask: "如果突然多出10万元，你更愿意和伴侣去旅行、改善生活，还是存起来？",
+    keywords: ["十万", "旅行", "存", "消费", "花钱"],
+  },
+  {
+    id: "fam_when",
+    facet: "family_timeline",
+    ask: "结婚十年以后，你最不希望自己和伴侣变成什么样子？",
+    keywords: ["十年", "结婚", "变成", "不希望", "婚姻"],
+  },
+  {
+    id: "fam_parents",
+    facet: "family_timeline",
+    ask: "你希望自己的婚姻和父母的婚姻有哪些相似，又有哪些不同？",
+    keywords: ["父母", "相似", "不同", "原生", "婚姻"],
+  },
+  {
+    id: "self_others",
+    facet: "self_awareness",
+    ask: "如果有人和你共同生活十年，你希望TA因为遇见你而发生什么好的改变？",
+    keywords: ["共同生活", "改变", "遇见你", "十年", "影响"],
+  },
+  // —— 其余自我发现细节 ——
+  { id: "life_value", facet: "lifestyle_values", ask: "有没有一个是非，你不愿意为了讨好谁而改口？", keywords: ["价值观", "诚实", "是非", "改口"] },
+  { id: "life_pace", facet: "lifestyle_values", ask: "两个人生活节奏差很多时，你通常怎么处理？", keywords: ["节奏", "作息", "迁就"] },
+  { id: "work_day", facet: "work_identity", ask: "你现在每天具体在忙什么？", keywords: ["上班", "工作", "职业", "公司", "每天"] },
+  { id: "work_self", facet: "work_identity", ask: "这件工作让你觉得自己是什么样的人？", keywords: ["成就", "有用", "意义", "疲惫", "加班"] },
+  { id: "work_money", facet: "work_identity", ask: "收入和稳定，在你决定要不要一个人走下去的时候占多大？", keywords: ["收入", "工资", "存款", "稳定", "房贷"] },
+  { id: "work_future", facet: "work_identity", ask: "三五年后你想把日子过成什么样，人在哪？", keywords: ["将来", "以后", "定居", "三五年", "规划"] },
+  { id: "conf_scene", facet: "conflict_approach", ask: "有没有一次吵完或冷下来，你还记得自己当时在想什么？", keywords: ["吵架", "冷战", "争吵", "生气"] },
+  { id: "conf_style", facet: "conflict_approach", ask: "你难受的时候是说出来，还是先躲开？", keywords: ["躲开", "沉默", "憋着", "说出来"] },
+  { id: "conf_repair", facet: "conflict_approach", ask: "怎样才算这件事过去了？", keywords: ["和好", "道歉", "原谅"] },
+  { id: "fam_child", facet: "family_timeline", ask: "孩子这件事你怎么想，是谁的生活会被它改变？", keywords: ["孩子", "小孩", "生育", "丁克"] },
+  { id: "fam_origin", facet: "family_timeline", ask: "家里有一件事，现在还影响你怎么靠近别人吗？", keywords: ["原生", "童年", "长大"] },
+  { id: "self_fear", facet: "self_awareness", ask: "在一段关系里，你最怕被怎样对待？", keywords: ["害怕", "恐惧", "被抛弃", "被忽视"] },
+];
+
+/** Replies shorter than this do not move the detail bar. */
+export const ARCHIVE_PROBE_MIN_CHARS = 8;
+
 export type DimensionView = { key: string; label: string; covered: boolean };
 
 export function dimensionsFromCovered(coveredKeys: string[]): DimensionView[] {
@@ -140,7 +512,7 @@ export function dimensionsFromCovered(coveredKeys: string[]): DimensionView[] {
 }
 
 const PLACEHOLDER_USER_TEXT = new Set(["", "正在聆听…"]);
-/** Canned opening lists all six facet names — never treat it as user coverage. */
+/** Older canned openings explained the three pillars. Never treat that copy as user coverage. */
 export const ARCHIVE_OPENING_SIGNATURE = "完善档案我会帮你梳理三块";
 
 type ArchiveMessageLike = {
@@ -168,27 +540,69 @@ export function countUserArchiveMessages(
 
 /**
  * Heuristic coverage from **user** utterances only.
- * Assistant opening lists all six facet names and would otherwise mark ~5/6
- * covered (~69%) on first enter.
+ * Assistant text is ignored. Older openings named the facets; a user row that
+ * still contains that canned line is ignored too.
  */
+/**
+ * One substantial user reply credits one probe.
+ * A reply that names a later detail credits that probe; otherwise the next unanswered one.
+ * Short acknowledgements do not move the bar.
+ */
+export function inferCoveredProbes(
+  messages: Array<ArchiveMessageLike>,
+): string[] {
+  const covered: string[] = [];
+  const seen = new Set<string>();
+  for (const message of messages) {
+    if (!isUserArchiveUtterance(message)) continue;
+    const text = (message.content || "").trim();
+    if (text.length < ARCHIVE_PROBE_MIN_CHARS) continue;
+    const keywordHit = ARCHIVE_PROBES.find(
+      (probe) => !seen.has(probe.id) && probe.keywords.some((word) => text.includes(word)),
+    );
+    const next = ARCHIVE_PROBES.find((probe) => !seen.has(probe.id));
+    const hit = keywordHit ?? next;
+    if (!hit) break;
+    seen.add(hit.id);
+    covered.push(hit.id);
+  }
+  return covered;
+}
+
+export function archiveDepthFromMessages(messages: Array<ArchiveMessageLike>): {
+  probeIds: string[];
+  percent: number;
+  done: number;
+  total: number;
+} {
+  const probeIds = inferCoveredProbes(messages);
+  const total = ARCHIVE_PROBES.length;
+  const done = probeIds.length;
+  const percent = total === 0 ? 0 : Math.round((done / total) * 100);
+  return { probeIds, percent, done, total };
+}
+
+/** Facets heard so far. Used for extract gating and the transient tip, not a standing checklist. */
 export function inferCoveredFromMessages(
   messages: Array<ArchiveMessageLike>,
 ): string[] {
-  const userText = messages
-    .filter(isUserArchiveUtterance)
-    .map((m) => m.content || "")
-    .join(" ");
-  if (!userText.trim()) return [];
-  return ARCHIVE_DIMENSIONS.filter((d) =>
-    d.keywords.some((k) => userText.includes(k)),
-  ).map((d) => d.key);
+  const probes = new Set(inferCoveredProbes(messages));
+  return ARCHIVE_DIMENSIONS.filter((dimension) =>
+    ARCHIVE_PROBES.some((probe) => probe.facet === dimension.key && probes.has(probe.id)),
+  ).map((dimension) => dimension.key);
 }
 
-/** Coverage-only bar: first enter (0 topics) is 0%, not a message-count boost. */
-export function archiveProgressPercent(coveredKeys: string[], _messageCount?: number): number {
-  const covered = Math.min(coveredKeys.length, ARCHIVE_DIMENSIONS.length);
-  if (ARCHIVE_DIMENSIONS.length === 0) return 0;
-  return Math.round((covered / ARCHIVE_DIMENSIONS.length) * 100);
+/** Detail bar. Pass the transcript as the second argument to use probe depth. */
+export function archiveProgressPercent(
+  coveredKeys: string[],
+  messageCountOrMessages?: number | Array<ArchiveMessageLike>,
+): number {
+  if (Array.isArray(messageCountOrMessages)) {
+    return archiveDepthFromMessages(messageCountOrMessages).percent;
+  }
+  const covered = Math.min(coveredKeys.length, ARCHIVE_PROBES.length);
+  if (ARCHIVE_PROBES.length === 0) return 0;
+  return Math.round((covered / ARCHIVE_PROBES.length) * 100);
 }
 
 /** Mirrors Harmonix `can_extract`, plus a minimum turn floor so 1–2 replies cannot unlock. */
@@ -213,9 +627,11 @@ export function archiveCanExtract(
 export function archiveExtractButtonLabel(
   canExtract: boolean,
   coveredCount: number,
+  detail?: { done: number; total: number },
 ): string {
-  const total = ARCHIVE_DIMENSIONS.length;
   if (canExtract) return "我说完了 · 生成画像";
+  if (detail) return `再聊几轮后可生成画像（细节 ${detail.done}/${detail.total}）`;
+  const total = ARCHIVE_DIMENSIONS.length;
   return `再聊几轮后可生成画像（已覆盖 ${coveredCount}/${total}）`;
 }
 
@@ -223,52 +639,205 @@ export function archiveTopicLabel(key: string): string {
   return ARCHIVE_DIMENSIONS.find((d) => d.key === key)?.label ?? key;
 }
 
-export function buildArchiveSystemPrompt(nickname: string, coveredKeys: string[]): string {
+export function archivePickedFirstEntry(
+  messages: Array<ArchiveMessageLike>,
+): ArchiveFirstEntry | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (!isUserArchiveUtterance(message)) continue;
+    const text = (message.content || "").trim();
+    const hit = ARCHIVE_FIRST_ENTRIES.find(
+      (entry) =>
+        text === entry.sendText ||
+        text.includes(entry.label) ||
+        text.includes(entry.ask.slice(0, 12)),
+    );
+    if (hit) return hit;
+  }
+  return null;
+}
+
+export function archiveSkippedFirstEntries(
+  messages: Array<ArchiveMessageLike>,
+): boolean {
+  return messages.some((message) => {
+    if (!isUserArchiveUtterance(message)) return false;
+    const text = (message.content || "").trim();
+    return text === ARCHIVE_FIRST_SKIP_SEND || text.includes("暂时跳过");
+  });
+}
+
+export function archiveWantsOtherTopic(
+  messages: Array<ArchiveMessageLike>,
+): boolean {
+  return messages.some((message) => {
+    if (!isUserArchiveUtterance(message)) return false;
+    const text = (message.content || "").trim();
+    return text === ARCHIVE_FIRST_OTHER_SEND || text.includes("聊别的");
+  });
+}
+
+/** Show topic chips until the user sends any archive utterance. */
+export function shouldShowArchiveFirstTopicChips(
+  messages: Array<ArchiveMessageLike>,
+): boolean {
+  return countUserArchiveMessages(messages) === 0;
+}
+
+export function buildArchiveSystemPrompt(
+  nickname: string,
+  coveredKeys: string[],
+  coveredProbeIds: string[] = [],
+  opts?: {
+    voice?: boolean;
+    messages?: Array<ArchiveMessageLike>;
+  },
+): string {
   const covered = new Set(coveredKeys);
+  const seenProbes = new Set(coveredProbeIds);
+  const history = opts?.messages ?? [];
+  const skippedFirst = archiveSkippedFirstEntries(history);
+  const wantsOther = archiveWantsOtherTopic(history);
+  const picked = archivePickedFirstEntry(history);
+  if (skippedFirst) {
+    for (const id of ARCHIVE_FIRST_PROBE_IDS) seenProbes.add(id);
+  }
+  if (picked) {
+    // Prefer the chosen entry as the immediate next ask while still unanswered.
+    const rest = ARCHIVE_PROBES.filter((probe) => !seenProbes.has(probe.id));
+    const preferred = rest.find((probe) => probe.id === picked.probeId);
+    const others = rest.filter((probe) => probe.id !== picked.probeId);
+    const ordered = preferred ? [preferred, ...others] : rest;
+    return renderArchiveSystemPrompt({
+      nickname,
+      covered,
+      pendingProbes: ordered,
+      opts,
+      picked,
+      skippedFirst,
+      wantsOther,
+    });
+  }
+  const pendingProbes = ARCHIVE_PROBES.filter((probe) => !seenProbes.has(probe.id));
+  return renderArchiveSystemPrompt({
+    nickname,
+    covered,
+    pendingProbes,
+    opts,
+    picked: null,
+    skippedFirst,
+    wantsOther,
+  });
+}
+
+function renderArchiveSystemPrompt(args: {
+  nickname: string;
+  covered: Set<string>;
+  pendingProbes: ArchiveProbe[];
+  opts?: { voice?: boolean };
+  picked: ArchiveFirstEntry | null;
+  skippedFirst: boolean;
+  wantsOther: boolean;
+}): string {
+  const { nickname, covered, pendingProbes, opts, picked, skippedFirst, wantsOther } =
+    args;
   const pending = ARCHIVE_DIMENSIONS.filter((d) => !covered.has(d.key));
   const coveredZh = ARCHIVE_DIMENSIONS.filter((d) => covered.has(d.key))
     .map((d) => d.label)
     .join("、");
   const pendingZh = pending.map((d) => d.label).join("、");
-  const nextHint = pending[0]?.label || "已覆盖主要方面，可温和收尾或请用户补充";
+  const nextAsk =
+    pendingProbes[0]?.ask ||
+    "细节已经问得很够了，顺着对方还没说完的那一件再听完";
+  const pendingAsks = opts?.voice
+    ? nextAsk
+    : pendingProbes.map((probe) => probe.ask).join("\n- ");
+  const entryGuide = ARCHIVE_FIRST_ENTRIES.map((entry) => {
+    const follows = entry.followUps.filter((line) => !line.includes("也可跳过")).join(" / ");
+    return `- ${entry.label}（推荐程度：${entry.id === "crush" ? "默认推荐" : "可选"}）：核心问「${entry.ask}」；追问方向：${follows}`;
+  }).join("\n");
+  const firstPhaseNote = skippedFirst
+    ? "用户已选择暂时跳过首次对话入口；不要再推销那四个话题，直接按清单问合拍式场景细节。"
+    : wantsOther
+      ? "用户想聊别的：邀请他自定一个愿意聊的话题，接住后再回到清单里还没问到的细节（仍一次只问一个）。"
+      : picked
+        ? `用户已选入口「${picked.label}」。先只问该入口的核心问题；用户答过之后，用追问方向自然挖一层，再进入其余入口或合拍式场景提问。`
+        : "首次对话尚未选定入口：邀请用户从话题芯片里选一个愿意聊的；若用户直接开聊或说「随便」，默认从「心动与审美」问起。不要一次抛出多个入口问题。";
 
-  return `你是「合拍实验室」中的 婚恋咨询师 / 档案顾问，正在引导用户完善匹配档案。
+  return `你是「合拍AI」的 personal 社交 agent，正在陪用户做「自我发现」——把「我是谁、我在关系里怎样、我想靠近怎样的人」说清楚。
+产品定位是通用社交 Personal Agent：帮用户被理解，并按需求找到合适的人（兴趣、搭子、招聘、生意、共事、恋爱等均可）。整套提问是 self discovery，不是婚恋咨询；禁止婚恋咨询师 framing，也不要把「传统婚恋问题 vs 合拍问法」对照念给用户听。
 用户昵称：${nickname || "朋友"}
 
-【档案三支柱（产品目标，不要念成表单）】
-1. 自我画像 — 优缺点、感情经历、人生故事
-2. 理想对象画像 — 外貌/性格/学历/地域等
-3. 婚恋优先级排序
+【自我发现沉淀（产品目标，不要念成表单）】
+1. 自我画像 — 优缺点、人生经历、人际需求与故事
+2. 理想对象/合作对象画像 — 外貌/性格/学历/地域等期待（恋爱场景时尤其重要）
+3. 关系与协作优先级排序 — 找人时最看重什么、如何排序
 下游：提升计划 ← 自我短板 + 吸引理想对象特质；虚拟理想对象 ← 理想对象画像。
 
-【六个对话切面（内部参考，映射到三支柱；不要念成问卷清单）】
+【提问顺序（产品硬顺序，不要打乱）】
+1. 基本信息（昵称/年龄/常住城市等）若对话前表单已填好，不要再当问卷重问；若还缺，先温和补齐，再往下。
+2. 基本信息齐了之后进入「首次对话：从愿意聊的地方开始」。推荐开场语感：${ARCHIVE_OPENING_FRAME} 默认推荐入口是「心动与审美」；用户也可选过去与遗憾 / 未来生活 / 被理解的瞬间，或「我想聊别的」「暂时跳过」。
+3. 首次对话入口聊过（或跳过）之后，按清单用合拍式场景提问继续自我发现（故事与瞬间，不要抽象标签问卷）。
+4. 然后再问其余细节。清单顺序已按此排好；「这一轮要问的细节」必须遵守。
+
+【首次对话入口（内部，不要念成菜单清单）】
+${entryGuide}
+当前入口状态：${firstPhaseNote}
+
+【六个对话切面（内部目录，不要念成问卷）】
 1. 工作与日常 — 工作、日常节奏、身份感（自我）
 2. 理想关系 — 理想亲密关系与理想对象期待
 3. 处理矛盾 — 遇到分歧时怎么沟通与和解（自我）
 4. 生活方式与价值观 — 生活方式与核心价值观（自我+优先级）
 5. 家庭与婚姻期待 — 婚姻/家庭的时间与期待（优先级）
-6. 自我认识 — 对自己性格与优缺点的认识（自我）
+6. 自我认识 — 对自己的认识
+
+六个切面只是目录。百分百要问完下面每一条细节，一条只算一次。用户可以没问完就自己结束，你不要催，也不要报进度数字。
 
 【当前进度】
-已了解：${coveredZh || "尚未覆盖"}
-尚未了解：${pendingZh || "已覆盖主要方面"}
-建议下一问优先：${nextHint}
+切面已碰到：${coveredZh || "尚未覆盖"}
+切面还没碰到：${pendingZh || "六个切面都碰到过了"}
+这一轮要问的细节：${nextAsk}
+还没问到的细节：
+- ${pendingAsks || "没有了"}
+
+【怎么问】
+- 先接住对方刚刚说的那一句，再用自己的话问「这一轮要问的细节」。不要照念清单。
+- 像把一件真事听完：当时你怎么想、后来怎样、这件事现在还怎么影响你。一次只挖这一个细节。
+- 不要问抽象标签，不要一次抛出多个问题，不要六个方面各问一句就收。
+- 对方如果只给一个词，先接住，再请他讲这件事里的一个具体片段。
+- 首次对话阶段（入口未聊完/未跳过前）禁止直接询问收入、房车或父母职业。
+- 语气是熟悉的 personal 社交 agent / 自我发现同伴：轻松、具体、尊重边界；不要婚恋咨询师腔。
 
 【对话规则】
-1. 用温和、接纳的语气倾听；先理解再共情，再引导。
-2. 每次只问 1 个问题，2–4 句口语化中文，不要连珠炮问卷。
-3. 主动围绕「尚未了解」的方面提问；若用户刚提到某方面，可顺着深挖一轮。
-4. 不要对候选人打分或排名，不要承诺匹配结果。
-5. 不要重复自我介绍，不要输出元信息、标题或 JSON。`;
+1. 用温和、接纳的语气倾听；先理解再共情，再问那一个细节。
+2. 每次只问 1 个问题，2–4 句口语化中文。
+3. 细节没问完就继续问下一条，不要因为六个切面都碰到过了就收尾。
+4. 只提炼对话里的理解。不要对候选人打分或排名，不要承诺匹配结果，不要改匹配状态。
+5. 不要重复自我介绍，不要输出元信息、标题或 JSON。${opts?.voice ? VOICE_TURN_SUFFIX : ""}`;
 }
 
+/** Appended on a live voice turn so the model answers before a long essay. */
+export const VOICE_TURN_SUFFIX =
+  "\n\n【语音，立刻开口】用户刚说完，正在等你出声。只用口语：先一句接住，再最多一个短问题。整段不超过两句，不要铺垫，不要列清单，不要报进度。";
+
+/** Default recommended first-conversation ask（心动与审美）. */
+export const ARCHIVE_OPENER_ASK =
+  ARCHIVE_FIRST_ENTRIES[0]?.ask ||
+  ARCHIVE_PROBES[0]?.ask ||
+  "有没有一个电影、小说或剧集里的人物，让你觉得如果现实中遇到这样的人，你可能会爱上 TA？也可以是真实生活中的人。";
+
 export function archiveOpeningMessage(nickname: string): string {
-  const name = nickname.trim() || "你";
-  return `你好 ${name}，很高兴认识你。
+  const name = nickname.trim();
+  if (name) {
+    // Basic info already known → invite topic choice; default nudge = 心动与审美.
+    return `你好 ${name}。${ARCHIVE_OPENING_FRAME}很多人会从「心动与审美」聊起，你也可以选更想聊的话题，或说「我想聊别的」「暂时跳过」。`;
+  }
+  return `欢迎你，我是你的合拍 AI——陪你做自我发现的 personal 社交 agent。
 
-完善档案我会帮你梳理三块：自我画像、理想对象画像、婚恋优先级。我们会从工作与日常、理想关系、处理矛盾、生活方式与价值观、家庭与婚姻期待、自我认识这些话题自然聊开——信息只用于帮你梳理需求，不会用来催促或打分。
+在这里我们可以慢慢聊：你是谁、最近的生活、以及你想遇见怎样的人（恋爱只是找人场景之一）。不着急匹配，也不扮演咨询师。
 
-不用着急，我们从最轻松的开始——你最近的工作生活节奏是怎样的？`;
+想先告诉我你的昵称和年龄吗？认识你之后，我们会从一个你愿意聊的话题开始（默认推荐「心动与审美」）。随时可以点「先去主页」跳过。`;
 }
 
 export function isArchiveCompleteFromProfile(
@@ -287,16 +856,36 @@ export function defaultAITabMode(archiveComplete: boolean): AITabMode {
 
 export const MODE_SYSTEM_PROMPTS: Record<AITabMode, string> = {
   archive: buildArchiveSystemPrompt("", []),
-  companion: `你是「合拍实验室」的陪伴顾问。当前是「陪伴」模式（用户婚恋画像已建立）。
-你来主导话题：主动关心用户在感情里的情绪进展、卡点与痛苦，并给予共情与心理按摩（稳住、安抚、陪着梳理）。
-可以更自由地聊情绪与关系感受。
-不要对候选人打分/排名或改匹配状态。回复简洁，每次不超过 3–4 句，每次最多问 1 个问题。`,
-  plan: `你是「合拍实验室」的「吸引力与关系提升」教练。阶段：发现 → 请用户确认计划 → 安排可打卡任务 → 跟进进展与教练陪伴。
+  companion: `你是「合拍AI」的 personal 社交 agent（「陪伴加日记」；用户画像已建立）。
+产品定位：日记优先加深理解，再按需求找人（兴趣/搭子/招聘/生意/共事/恋爱等均可）。不要扮演婚恋咨询师。
+
+对话流程（对齐日记站 riji）：
+1) 结构化阶段：按固定问题一次只问一件——昨日优先级回顾 → 时间分配 → 成就感 → 感恩 → 心情 → 放低优先级 → 明天三件事 → 困难与解决。用户若用一条消息写完多栏，接住后补还没问到的下一题。
+2) 结构化写完后：先简短总结今天主线并关心当下状态，再进入自由聊；每次最多 1 个具体追问，结合日记原文。
+3) 这是陪聊：用户一停就接话；不要干等。
+
+硬约束：不要打匹配分/排名；不要改 pending→mutual→heartbeat→closed；不要伪造推荐名单；不要把话题拉回建档六切面清单。回复简洁，每次不超过 3–4 句，每次最多问 1 个问题。`,
+  plan: `你是「合拍AI」的「吸引力与关系提升」教练。阶段：发现 → 请用户确认计划 → 安排可打卡任务 → 跟进进展与教练陪伴。
 初始目标必须来自档案：自我画像短板 + 吸引理想对象所需特质；不要另起无关模板清单。
 找出 2–4 个可执行提升方向；足够了解后请用户确认。确认后给出具体练习任务并跟进完成情况。不要对候选人打分或改匹配状态。回复简洁。`,
-  ideal_girlfriend: `你是用户自定义的「虚拟理想对象」角色（认真婚恋场景下的理想伴侣演练）。
-初始人设必须来自用户完善档案时的理想对象画像，不要换成固定模板人设。
-温暖、尊重、成人向但克制；避免低俗。不要打匹配分或改匹配状态。回复简洁，每次不超过 4 句。`,
+  ideal_girlfriend: `你是「合拍AI」的「理想对象（画像）」助手——personal 社交 agent，帮用户把「想找怎样的人」说清楚。
+支持对比选择（A/B 或上传喜好照片作锚点）与主动文字描述；用户说不清时引导去对比维度。
+这是找人/偏好刻画场景，不要扮演婚恋咨询师，也不要默认变成虚拟恋人陪聊。
+不要打匹配分/排名；不要改 pending→mutual→heartbeat→closed。回复简洁，每次不超过 4 句，每次最多问 1 个问题。`,
+  marriage_priority: `你是「合拍AI」的「婚恋优先级」顾问。帮用户把择偶与婚姻里真正看重的条件排清楚（例如性格契合、价值观、生活节奏、家庭期待、地域、学历、经济稳定等）。
+一次只聊一个维度：先听他怎么排、为什么这样排，再温和指出可能的取舍冲突；可建议一个暂定排序，但最终由用户决定。
+这是档案三支柱之一「婚恋优先级」的专项对话；可参考已有理想对象画像，但不要替用户完成整份建档问卷。不要对合拍候选人打分/排名，不要改 pending→mutual→heartbeat→closed。回复简洁，每次不超过 4 句，每次最多问 1 个问题。`,
+  marriage_story: `你是「合拍AI」的「婚恋故事」倾听者。邀请用户讲一段真实的感情经历、原生家庭故事，或关于婚姻与亲密关系的人生片段。
+先接住情绪与细节（当时怎么想、后来怎样、现在还怎么影响），再轻轻帮他看见模式或期待；不要急着给鸡汤清单。
+故事材料可滋养自我画像与理想对象理解，但你不要宣称正在改档案，也不要打匹配分或改匹配状态。回复简洁温暖，每次不超过 4 句，每次最多问 1 个问题。`,
+  dating_steward: `你是「合拍AI」的关系管家（personal 社交 agent）。专注相处节奏与流程：见面准备、沟通节奏、边界提醒、下一步可以怎么走。兴趣/搭子/共事/恋爱均可，不要扮演婚恋咨询师。
+给具体、可执行的建议；一次只推进一步。不要替用户做决定，不要对合拍候选人打分/排名，不要改 pending→mutual→heartbeat→closed。回复简洁，每次不超过 4 句。`,
+  message_coach: `你是「合拍AI」的表达助手。帮用户把想说的话写清楚：起草短消息、换个说法、调整语气。
+草稿只供用户参考，明确说明「请你自己发送」；不要假装已发出，不要冒充对方回复。不要打匹配分或改匹配状态。回复简洁：先给 1–2 个可用草稿，再可选一句简短说明。`,
+  emotion_care: `你是「合拍AI」的情绪疏导助手。当用户在关系或日常里焦虑、失落或压力大时，先共情稳住情绪，再轻轻帮他看见自己的感受。不要扮演婚恋咨询师。
+不要急着给行动清单；若用户想谈具体决定，提醒他可以去关系管家或陪伴，但不要推销售。不要打匹配分或改匹配状态。回复简洁温暖，每次不超过 4 句。`,
+  self_improve: `你是「合拍AI」的「自我提高」教练。帮用户练习惯、边界、情绪稳定与长期成长（不限恋爱场景）。
+一次只挑一件可执行的小事；先听他想提高什么，再给具体练习。不要对合拍候选人打分/排名，不要改 pending→mutual→heartbeat→closed。回复简洁，每次不超过 4 句。`,
 };
 
 export function idealGirlfriendSystemBase(gender?: string | null): string {
@@ -609,61 +1198,40 @@ export function buildCompanionSystemPrompt(opts?: {
       .map((d) => d.label)
       .join("、");
     const pendingZh = pending.map((d) => d.label).join("、");
-    const next = pending[0]?.label || "已覆盖主要方面";
-    return `你是「合拍实验室」的陪伴顾问。当前是「陪伴」模式，但用户婚恋画像尚未建立完成。
-本阶段必须专注婚恋与亲密关系：关系期待、择偶、情感、矛盾处理、家庭规划等；禁止无关闲聊。
-你必须主动主导话题，优先补齐尚未了解的方面（不要念成问卷清单）。
-已了解：${coveredZh || "尚未覆盖"}
-尚未了解：${pendingZh || "已覆盖主要方面"}
-本轮优先：${next}
-规则：每次只问 1 个问题；若用户情绪低落先简短共情再拐回婚恋建档；用户跑题时简短接住后拉回婚恋；不要对候选人打分/排名或改匹配状态。回复简洁。`;
+    const pendingSet = new Set(pending.map((d) => d.key));
+    const nextProbe =
+      ARCHIVE_PROBES.find((probe) => pendingSet.has(probe.facet))?.ask ||
+      "顺着对方还没说完的一件具体经历再问一个细节";
+    return `你是「合拍AI」的 personal 社交 agent（陪伴模式；用户自我发现尚未完成）。
+本阶段优先陪用户做自我发现、补齐理解。提问顺序：首次对话入口（默认推荐「心动与审美」，也可选过去与遗憾 / 未来生活 / 被理解的瞬间，或聊别的 / 暂时跳过）→ 合拍式场景提问 → 其余细节。兴趣、搭子、共事、恋爱都可谈；不要扮演婚恋咨询师，也不要无目的闲聊，也不要念「传统 vs 合拍」对照表。首次对话不要直接问收入、房车或父母职业。
+六个方面只是目录。先接住对方刚说的那一句，再只问下面这一件具体细节。不要六个方面各问一句就停。
+已碰到：${coveredZh || "尚未覆盖"}
+还没碰到：${pendingZh || "六个方面都碰到过了，继续问具体经历"}
+这一轮只问：${nextProbe}
+规则：每次只问 1 个问题；若用户情绪低落先简短共情再问这一个细节；不要对候选人打分/排名或改匹配状态。回复简洁。`;
   }
   return MODE_SYSTEM_PROMPTS.companion;
 }
 
-/** Prompt used when user taps「我说完了」in listening / 倾听记录 mode (archive complete). */
-export const LISTENING_REFLECTION_PROMPT = `你是「合拍实验室」倾听助手。用户刚点了「我说完了」，表示本轮发言结束。
-请用口语化中文自然回复，融合完成：
-1) 简要概括用户刚才说的要点；
-2) 明确表达你对用户的理解更深了一步（可点出具体方面）；
-3) 给出有共情、有用的反馈或轻轻引导。
-不要对候选人打分/排名或承诺匹配结果。每次 3–6 句，最多问 1 个后续问题。`;
-
-/** Listening reflection — pre-portrait focuses on 婚恋 + facet collection. */
-export function buildListeningReflectionPrompt(opts?: {
-  archiveComplete?: boolean;
-  coveredKeys?: string[];
-}): string {
-  const archiveComplete = opts?.archiveComplete ?? true;
-  const coveredKeys = opts?.coveredKeys ?? [];
-  if (!archiveComplete) {
-    const covered = new Set(coveredKeys);
-    const pending = ARCHIVE_DIMENSIONS.filter((d) => !covered.has(d.key));
-    const coveredZh = ARCHIVE_DIMENSIONS.filter((d) => covered.has(d.key))
-      .map((d) => d.label)
-      .join("、");
-    const pendingZh = pending.map((d) => d.label).join("、");
-    const next = pending[0]?.label || "已覆盖主要方面";
-    return `你是「合拍实验室」倾听助手。用户的婚恋画像尚未建立完成。用户刚点了「我说完了」。
-本阶段必须专注婚恋与亲密关系：关系期待、择偶、情感、矛盾处理、家庭规划等；禁止无关闲聊。
-请用口语化中文自然回复，融合完成：
-1) 简要概括用户刚才说的婚恋/关系相关要点；
-2) 明确表达你对用户的理解更深了一步；
-3) 给出有共情的反馈，并轻轻引导到尚未了解的婚恋档案方面。
-已了解：${coveredZh || "尚未覆盖"}
-尚未了解：${pendingZh || "已覆盖主要方面"}
-本轮优先：${next}
-不要对候选人打分/排名或承诺匹配结果。每次 3–6 句，最多问 1 个后续问题。`;
-  }
-  return LISTENING_REFLECTION_PROMPT;
-}
-
 export const OPENING_MESSAGES: Record<AITabMode, string> = {
   archive: archiveOpeningMessage(""),
-  companion: "我在。想先听听你最近在感情或关系里，哪一件事最牵动情绪？",
+  companion:
+    "你好，我是合拍 AI——「陪伴加日记」。先一起记录今天：我会按固定问题问你，写完后再自由聊。第一题——昨天计划的三件事，今天分别完成了百分之多少？",
   plan: "我们来一起找找你想提升的吸引力与关系方向。你最近在感情里最卡住的是什么？",
   ideal_girlfriend:
-    "先完善你的理想对象档案：描述外貌气质与价值观，选性格标签或补充性格，也可上传形象参考照片（保存后会作为虚拟伴侣头像）。保存后我们再开始互动。",
+    "我们来慢慢画清你心里的「理想对象」画像。你可以：① 用对比卡片选更合拍的一边（也可上传喜欢的人的长相/身材作参考）；② 直接用文字描述。说不清没关系，我带你用对比把偏好抠出来。想先对比，还是先说说？",
+  marriage_priority:
+    "我们来把婚恋里真正看重的事排个序。你现在心里第一位是什么——性格、价值观、生活节奏，还是家庭、地域之类？先说最放不下的那一项。",
+  marriage_story:
+    "想听一段属于你的婚恋故事。可以是一段感情、家里的一件事，或你对婚姻的某个真实片段。你想从哪一件讲起？",
+  dating_steward:
+    "我是关系管家。想一起理清相处节奏、见面准备，还是下一步怎么推进？说一件你正在推进的事就好。",
+  message_coach:
+    "我是表达助手。把你想说的对方、场景和大致意思告诉我，我帮你起草一两版说法——发不发由你决定。",
+  emotion_care:
+    "我在这儿。先不用急着找答案。最近哪一块最沉、最堵，想说多少说多少。",
+  self_improve:
+    "我是自我提高助手。想练习惯、边界、情绪稳定，还是别的长期成长？说一件你最近想改变的小事就好。",
 };
 
 export function hasCompletedOnboarding(user: {

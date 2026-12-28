@@ -9,6 +9,7 @@ import { ImmersiveVoice } from "@/components/immersive-voice";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { ConversationProgress } from "@/components/conversation-progress";
 import { createReplySpeaker, stopAllPlayback } from "@/lib/browser-tts";
+import { readSseJson, sseEventError, sseEventText } from "@/lib/read-sse";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import {
   type CognitiveCard,
@@ -220,9 +221,6 @@ export function ChatStep({
         if (!res.ok || !res.body) {
           throw new Error(`LLM 调用失败: ${res.status}`);
         }
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let done = false;
         const speaker = spoken
           ? createReplySpeaker({
               apiPath,
@@ -232,44 +230,21 @@ export function ChatStep({
           : null;
         if (speaker) speechRef.current = speaker;
         setAiState("speaking");
-        while (!done) {
-          const { value, done: d } = await reader.read();
-          done = d;
-          if (value) {
-            const chunk = decoder.decode(value, { stream: true });
-            // 解析 SSE 格式：data: {"content": "文本"}
-            const lines = chunk.split("\n").filter((l) => l.trim());
-            for (const line of lines) {
-              if (line.startsWith("data: ")) {
-                const data = line.slice(6).trim();
-                if (data === "[DONE]") break;
-                try {
-                  const parsed = JSON.parse(data);
-                  if (parsed.content) {
-                    buffer += parsed.content;
-                    speaker?.push(parsed.content);
-                    setMessages((ms) =>
-                      ms.map((m) =>
-                        m.id === id
-                          ? { ...m, content: m.content + parsed.content, streaming: true }
-                          : m
-                      )
-                    );
-                  }
-                } catch {
-                  buffer += data;
-                  setMessages((ms) =>
-                    ms.map((m) =>
-                      m.id === id
-                        ? { ...m, content: m.content + data, streaming: true }
-                        : m
-                    )
-                  );
-                }
-              }
-            }
-          }
-        }
+        await readSseJson(res.body, (parsed) => {
+          const err = sseEventError(parsed);
+          if (err) throw new Error(err);
+          const piece = sseEventText(parsed);
+          if (!piece) return;
+          buffer += piece;
+          speaker?.push(piece);
+          setMessages((ms) =>
+            ms.map((m) =>
+              m.id === id
+                ? { ...m, content: m.content + piece, streaming: true }
+                : m
+            )
+          );
+        });
         setMessages((ms) =>
           ms.map((m) =>
             m.id === id ? { ...m, streaming: false } : m

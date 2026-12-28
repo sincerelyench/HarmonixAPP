@@ -10,6 +10,7 @@ import { formatDiaryFieldsAsMessage } from "@/lib/diary-format";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath, withBasePath } from "@/lib/base-path";
 import { createReplySpeaker, stopAllPlayback } from "@/lib/browser-tts";
+import { readSseJson, sseEventError, sseEventText } from "@/lib/read-sse";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import { hasCompletedOnboarding } from "@/lib/onboarding-status";
 import {
@@ -924,39 +925,25 @@ export default function AITabPage() {
 
         if (!res.ok || !res.body) throw new Error("请求失败");
 
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
         let assistantText = "";
         setMessagesByMode((prev) => ({
           ...prev,
           [mode]: [...(prev[mode] ?? []), { role: "assistant", content: "" }],
         }));
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const chunk = decoder.decode(value, { stream: true });
-          const lines = chunk.split("\n");
-          for (const line of lines) {
-            if (!line.startsWith("data: ")) continue;
-            const data = line.slice(6).trim();
-            if (data === "[DONE]") continue;
-            try {
-              const parsed = JSON.parse(data);
-              if (parsed.content) {
-                assistantText += parsed.content;
-                speaker?.push(parsed.content);
-                setMessagesByMode((prev) => {
-                  const copy = [...(prev[mode] ?? [])];
-                  copy[copy.length - 1] = { role: "assistant", content: assistantText };
-                  return { ...prev, [mode]: copy };
-                });
-              }
-            } catch {
-              /* skip */
-            }
-          }
-        }
+        await readSseJson(res.body, (parsed) => {
+          const err = sseEventError(parsed);
+          if (err) throw new Error(err);
+          const piece = sseEventText(parsed);
+          if (!piece) return;
+          assistantText += piece;
+          speaker?.push(piece);
+          setMessagesByMode((prev) => {
+            const copy = [...(prev[mode] ?? [])];
+            copy[copy.length - 1] = { role: "assistant", content: assistantText };
+            return { ...prev, [mode]: copy };
+          });
+        });
         // Text chat: bubbles only. TTS only when spoken=true (immersive voice mode).
         if (speaker) await speaker.finish();
 

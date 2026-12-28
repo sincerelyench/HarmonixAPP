@@ -49,6 +49,8 @@ If instructions conflict, update docs first or explicitly document the exception
 
 Covers shared-backend smoke (`@pytest.mark.smoke`): auth/JWT, onboard session + explicit AI unavailable, ranked matches, `pending → mutual → heartbeat`, scoring boundary, verify ownership, listening_record voice contract, and asserts demo quick users are gone. Details: `docs/verification.md`.
 
+**ha2 Next (`projects/`) changes:** run `bash projects/scripts/verify.sh` (all `projects/tests/*.test.ts` + `ts-check`); before deploy also run production `next build` + `tsup`; after deploy run read-only `bash projects/scripts/verify-deploy.sh` (never creates data). CI runs the `ha2-next` job. Workflow details: `.opencode/skills/harmonix-ha2-verify/SKILL.md`, `.opencode/skills/harmonix-ha2-deploy/SKILL.md`, `.opencode/skills/harmonix-error-to-check/SKILL.md`, and `docs/agent-autonomy-workflow.md`.
+
 Manual checklist (still required for product claims):
 
 - onboarding endpoint works (or returns explicit AI unavailable error)

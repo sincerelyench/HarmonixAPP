@@ -42,7 +42,9 @@ Pods/
 ## Large binary assets (keep locally, do not commit)
 *.pdf
 *.xcuserstate
-.opencode
+.opencode/*
+!.opencode/skills/
+!.opencode/skills/*/
 # Xcode CompilationCache sparse files (logical 16GB / 8GB / 1GB)
 ios/harmonix/DerivedData/CompilationCache.noindex/generic/v1.1/v3.actions
 ios/harmonix/DerivedData/CompilationCache.noindex/generic/v1.1/v8.data

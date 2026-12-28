@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   IMMERSIVE_ONBOARDING_DONE_KEY,
+  getOnboardingContinueRoute,
   getPostLoginRoute,
   hasCompletedImmersiveOnboarding,
 } from "../src/lib/onboarding-status";
@@ -36,6 +37,19 @@ test("completed first-run onboarding routes to main AI tab", () => {
   };
   assert.equal(hasCompletedImmersiveOnboarding(done), true);
   assert.equal(getPostLoginRoute(done), "/ai");
+});
+
+test("completed onboarding resumes the self-discovery bot, not the bot list", () => {
+  const done = {
+    ...baseUser,
+    profile: {
+      city: "杭州",
+      onboarding_v11_completed_at: "2026-12-19T00:00:00.000Z",
+    },
+  };
+  assert.equal(getOnboardingContinueRoute(done), "/ai?mode=archive");
+  assert.equal(getOnboardingContinueRoute(baseUser), "/onboarding");
+  assert.equal(getOnboardingContinueRoute(null), "/onboarding");
 });
 
 test("null or malformed state never claims completion", () => {

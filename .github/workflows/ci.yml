@@ -34,6 +34,42 @@ jobs:
       - name: Build
         run: npm run build
 
+  ha2-next:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: projects
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: projects/pnpm-lock.yaml
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Unit and invariant tests
+        run: pnpm test
+
+      - name: TypeScript check
+        run: pnpm ts-check
+
+      - name: Production build
+        run: NEXT_PUBLIC_BASE_PATH=/ha2-next COZE_PROJECT_ENV=PROD pnpm exec next build
+
+      - name: Bundle server
+        run: pnpm exec tsup src/server.ts --format cjs --platform node --target node20 --outDir dist --no-splitting --no-minify
+
   backend:
     runs-on: ubuntu-latest
     defaults:

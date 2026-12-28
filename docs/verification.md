@@ -10,8 +10,10 @@ Fast regression / smoke gate so every change can confirm core product flows stil
 | Same, explicit script | `bash scripts/verify_smoke.sh` |
 | Full backend unit suite | `make backend-test` |
 | Live stack e2e (running API + real AI) | `make backend-smoke` |
+| ha2 Next (`projects/`) local gate before claiming verified | `bash projects/scripts/verify.sh` |
+| ha2 Next read-only deployed HTTP smoke | `bash projects/scripts/verify-deploy.sh [BASE_URL]` |
 
-**Agent habit:** run `make verify` before stating that onboarding / matches / confirm / heartbeat still work.
+**Agent habit:** run `make verify` before stating that onboarding / matches / confirm / heartbeat still work; run `bash projects/scripts/verify.sh` before claiming a `projects/` change is verified.
 
 ## Prerequisites
 
@@ -43,7 +45,8 @@ Pytest marker: `@pytest.mark.smoke`
 - Full iOS UI (Simulator/device) — see `docs/ios-revamp-regression-checklist.md`
 - Full miniprogram UI in WeChat DevTools
 - nginx / production deploy / HTTPS certs
-- ha2 Next.js package (`projects/`) unless separately tested
+- ha2 Next.js package (`projects/`) through `make verify`; use `bash projects/scripts/verify.sh` (tests + `ts-check`, CI `ha2-next` also runs production `next build` + `tsup`) and read-only `bash projects/scripts/verify-deploy.sh` after deploy
+- Real browser/device visual + interaction acceptance for ha2 web/miniprogram; always verify the changed user flow manually or with browser evidence
 
 ## Dual-track client appendix (manual, short)
 

@@ -7,6 +7,7 @@ export interface MatchProfile {
   occupation?: string | null
   location?: string | null
   photo_url?: string | null
+  photo_presentation_label?: string | null
   matched_preferences?: string[]
   risk_flags?: string[]
   verification_status?: string
@@ -37,6 +38,7 @@ export interface ExpressedItem {
   other_confirmed: boolean
   other_declined: boolean
   seen_by_other: boolean
+  rejection_reason?: string | null
   profile: { nickname: string; age: number | null; photo_url: string | null }
 }
 
@@ -76,6 +78,19 @@ export interface ReceivedItem {
   }
 }
 
+export interface EmptyInsightPayload {
+  fits_you_count: number
+  fits_you_count_label: string
+  gap_reasons: Array<{
+    dimension: string
+    summary: string
+    from_data: boolean
+  }>
+  understanding_shallow: boolean
+  source: 'preferences+candidates' | 'placeholder'
+  source_note: string
+}
+
 export function fetchMatchBundle() {
   return apiRequest<{
     matches: MatchItem[]
@@ -88,16 +103,20 @@ export function fetchMatchBundle() {
   }>('/match/candidates')
 }
 
+export function fetchEmptyInsight() {
+  return apiRequest<EmptyInsightPayload>('/match/empty-insight')
+}
+
 export function fetchReceived() {
   return apiRequest<{ received: ReceivedItem[] }>('/match/received')
 }
 
-export function declineReceived(matchId: string) {
+export function declineReceived(matchId: string, reason?: string | null) {
   return apiRequest<{ match_id: string; status: string; received?: ReceivedItem[]; notice?: string }>(
     '/match/received',
     {
       method: 'POST',
-      data: { matchId, action: 'decline' },
+      data: { matchId, action: 'decline', reason: reason || null },
     },
   )
 }
@@ -172,6 +191,33 @@ export interface CrushItem {
 
 export function fetchCrushes(userId: string) {
   return apiRequest<{ crushes: CrushItem[] }>(`/crush?userId=${encodeURIComponent(userId)}`)
+}
+
+export function endCrush(userId: string, reason: 'success' | 'exit') {
+  return apiRequest<{ status: string; harmony_tab_visible?: boolean }>('/crush', {
+    method: 'POST',
+    data: { userId, action: 'end', reason },
+  })
+}
+
+export function requestHarmonyChat(candidateId: string) {
+  return apiRequest<{ notice?: string; messages?: HarmonyChatMessage[]; status?: string }>(
+    '/match/chat',
+    { method: 'POST', data: { candidateId, action: 'request' } },
+  )
+}
+
+export function sendHarmonyMessage(candidateId: string, content: string) {
+  return apiRequest<{ notice?: string; messages?: HarmonyChatMessage[]; error?: string }>(
+    '/match/chat',
+    { method: 'POST', data: { candidateId, action: 'send', content } },
+  )
+}
+
+export interface HarmonyChatMessage {
+  id: string
+  content: string
+  created_at: string
 }
 
 export function expressInterest(userId: string, candidateId: string) {

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import cast
 from uuid import uuid4
 
 from sqlalchemy import delete, desc, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.db.redis import cache_delete
 from app.models.conversation import (
     AI_SESSION_STATUS_ACTIVE,
@@ -17,8 +19,10 @@ from app.models.conversation import (
 )
 from app.models.user import User, UserEmbedding, UserMemory, UserTrait, UserTraitRefreshCandidate
 from app.utils.logging import get_logger
+from app.utils.profile_embedding import profile_embedding_cache_key
 
 logger = get_logger(__name__)
+settings = get_settings()
 
 
 class ConversationTurnConflictError(ValueError):
@@ -58,7 +62,10 @@ class ConversationService:
         return session
 
     async def get_session(self, *, db: AsyncSession, session_id: str) -> AISession | None:
-        return await db.scalar(select(AISession).where(AISession.session_id == session_id))
+        return cast(
+            AISession | None,
+            await db.scalar(select(AISession).where(AISession.session_id == session_id)),
+        )
 
     async def list_sessions(
         self,
@@ -161,11 +168,14 @@ class ConversationService:
         session_id: str,
         turn_id: str,
     ) -> AITurn | None:
-        return await db.scalar(
-            select(AITurn).where(
-                AITurn.session_id == session_id,
-                AITurn.turn_id == turn_id,
-            )
+        return cast(
+            AITurn | None,
+            await db.scalar(
+                select(AITurn).where(
+                    AITurn.session_id == session_id,
+                    AITurn.turn_id == turn_id,
+                )
+            ),
         )
 
     @staticmethod
@@ -260,7 +270,11 @@ class ConversationService:
             .values(onboarding_stage="init", updated_at=now)
         )
         await db.commit()
-        await cache_delete(f"traits:{user_id}", f"embedding:{user_id}", f"matches:{user_id}")
+        await cache_delete(
+            f"traits:{user_id}",
+            profile_embedding_cache_key(user_id, settings.doubao_embedding_model),
+            f"matches:{user_id}",
+        )
         logger.info("conversation.sessions_cleared user_id=%s count=%s", user_id, count)
         return count
 

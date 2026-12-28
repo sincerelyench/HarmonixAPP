@@ -70,6 +70,8 @@ struct MatchesView: View {
     @State private var pendingConfirmIDs: Set<Int> = []
     @State private var pendingDeclineIDs: Set<Int> = []
     @State private var feedbackMatchID: Int?
+    @State private var declineReasonMatchID: Int?
+    @State private var declineReasonText = ""
     @State private var feedbackText = ""
     @State private var feedbackSelectedTags: Set<String> = []
     @State private var isSubmittingFeedback = false
@@ -87,6 +89,7 @@ struct MatchesView: View {
     @State private var billingCatalog: MatchBillingCatalogResponse?
     @State private var isBillingPresented = false
     @State private var isBillingBusy = false
+    @State private var harmonyChatMatch: MatchItem?
 
     private let feedbackTagOptions = [
         "性格不符", "距离太远", "年龄差距大", "价值观不同",
@@ -157,11 +160,22 @@ struct MatchesView: View {
             )) {
                 feedbackSheet
             }
+            .sheet(isPresented: Binding(
+                get: { declineReasonMatchID != nil },
+                set: { if !$0 { declineReasonMatchID = nil; declineReasonText = "" } }
+            )) {
+                declineReasonSheet
+            }
             .sheet(isPresented: $isPreferencesPresented) {
                 preferencesSheet
             }
             .sheet(isPresented: $isBillingPresented) {
                 billingSheet
+            }
+            .sheet(item: $harmonyChatMatch) { match in
+                HarmonyChatView(store: store, match: match) {
+                    harmonyChatMatch = nil
+                }
             }
         }
     }
@@ -533,6 +547,12 @@ struct MatchesView: View {
                             .foregroundStyle(HXColor.textTertiary)
                     }
 
+                    if let label = match.profile?.photoPresentationLabel, !label.isEmpty {
+                        Text(label)
+                            .font(.caption2)
+                            .foregroundStyle(HXColor.textSecondary)
+                    }
+
                     HStack(spacing: HXSpacing.sm) {
                         Text("匹配 \(scoreText(match.score))")
                             .font(.subheadline.weight(.semibold))
@@ -582,6 +602,14 @@ struct MatchesView: View {
                     .buttonStyle(HXSecondaryButtonStyle())
                     .disabled(isBillingBusy)
                 }
+
+                Button {
+                    harmonyChatMatch = match
+                } label: {
+                    Text(match.chatRequestedByMe ? "继续聊天" : "申请聊天")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(HXSecondaryButtonStyle())
 
                 Button {
                     Task { await confirm(matchID: match.id) }
@@ -739,7 +767,8 @@ struct MatchesView: View {
             .buttonStyle(HXPrimaryButtonStyleCompact())
 
             Button {
-                Task { await decline(matchID: item.matchId) }
+                declineReasonText = ""
+                declineReasonMatchID = item.matchId
             } label: {
                 Text(pendingDeclineIDs.contains(item.matchId) ? "处理中..." : "婉拒")
                     .font(.caption.weight(.medium))
@@ -794,6 +823,14 @@ struct MatchesView: View {
                 }
             }
 
+            if let rejection = item.rejectionReason?.trimmingCharacters(in: .whitespacesAndNewlines), !rejection.isEmpty {
+                Text("对方婉拒时说：\(rejection)")
+                    .font(.subheadline)
+                    .foregroundStyle(HXColor.textSecondary)
+                    .lineSpacing(2)
+                    .lineLimit(4)
+            }
+
             if let reason = DisplayLabels.matchReason(item.aiReasonText) {
                 Text(reason)
                     .font(.subheadline)
@@ -807,7 +844,7 @@ struct MatchesView: View {
             if let deadlineLine = deadlineText(item.waitDeadline) {
                 HStack(spacing: HXSpacing.xs) {
                     Image(systemName: deadlineLine.urgent ? "exclamationmark.triangle.fill" : "clock")
-                        .font(.caption2)
+                    .font(.caption2)
                     Text(deadlineLine.text)
                 }
                 .font(.caption.weight(.semibold))
@@ -1000,8 +1037,7 @@ struct MatchesView: View {
         do {
             let response = try await store.matchService.getMatches()
             candidates = response.matches
-            let hasHeartbeat = response.matches.contains { $0.status == "heartbeat" }
-            store.setHasHeartbeat(hasHeartbeat)
+            await store.refreshHeartbeatState()
             candidatesLoadFailed = false
         } catch {
             candidatesLoadFailed = candidates.isEmpty
@@ -1120,6 +1156,11 @@ struct MatchesView: View {
         do {
             let response = try await store.matchService.getExpressedInterests()
             expressedEndpointUnavailable = false
+            for item in response.expressed {
+                if let reason = item.rejectionReason {
+                    PlanOfferStore.noteRejectionReason(reason)
+                }
+            }
             expressedItems = response.expressed.sorted { lhs, rhs in
                 let lhsScore = lhs.score ?? 0
                 let rhsScore = rhs.score ?? 0
@@ -1212,13 +1253,48 @@ struct MatchesView: View {
         }
     }
 
-    private func decline(matchID: Int) async {
+    private var declineReasonSheet: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: HXSpacing.md) {
+                Text("可以留一句原因，对方会看到。只有能练习的相处方式才会出现提升计划。")
+                    .font(.subheadline)
+                    .foregroundStyle(HXColor.textSecondary)
+                TextField("例如：聊天时感觉不太会接话", text: $declineReasonText, axis: .vertical)
+                    .lineLimit(3...6)
+                    .textFieldStyle(.roundedBorder)
+                Spacer()
+            }
+            .padding(HXSpacing.lg)
+            .navigationTitle("婉拒")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") {
+                        declineReasonMatchID = nil
+                        declineReasonText = ""
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("确认婉拒") {
+                        guard let matchID = declineReasonMatchID else { return }
+                        let reason = declineReasonText
+                        declineReasonMatchID = nil
+                        declineReasonText = ""
+                        Task { await decline(matchID: matchID, reason: reason) }
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func decline(matchID: Int, reason: String? = nil) async {
         if pendingDeclineIDs.contains(matchID) { return }
         pendingDeclineIDs.insert(matchID)
         defer { pendingDeclineIDs.remove(matchID) }
 
         do {
-            _ = try await store.matchService.declineMatch(matchID: matchID)
+            _ = try await store.matchService.declineMatch(matchID: matchID, reason: reason)
             await loadReceivedIfNeeded(force: true)
             await loadExpressedIfNeeded(force: true)
             await loadCandidates()

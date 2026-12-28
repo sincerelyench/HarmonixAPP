@@ -1,12 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PrivacyBadge } from "@/components/privacy-badge";
+import { PersonalAgentPanel } from "@/components/personal-agent-panel";
+import {
+  emptyPersonalAgentState,
+  readPersonalAgentState,
+  type PersonalAgentState,
+} from "@/lib/personal-agent";
 
 export default function SettingsPage() {
   const router = useRouter();
   const [showConfirm, setShowConfirm] = useState<string | null>(null);
+  const [pa, setPa] = useState<PersonalAgentState>(emptyPersonalAgentState());
+
+  useEffect(() => {
+    setPa(readPersonalAgentState());
+  }, []);
 
   const handleClearData = () => {
     localStorage.removeItem("onboarding-profile");
@@ -41,6 +52,11 @@ export default function SettingsPage() {
       </header>
 
       <main className="flex-1 px-4 py-6">
+        <section className="mb-8">
+          <h2 className="mb-3 px-1 text-sm font-medium text-[#9C95A8]">委托</h2>
+          <PersonalAgentPanel state={pa} onChange={setPa} />
+        </section>
+
         {/* Privacy Section */}
         <section className="mb-6">
           <h2 className="mb-3 px-1 text-sm font-medium text-[#9C95A8]">
@@ -140,7 +156,7 @@ export default function SettingsPage() {
 
         {/* Version */}
         <div className="text-center">
-          <p className="text-xs text-[#9C95A8]">合拍实验室 v1.0.0</p>
+          <p className="text-xs text-[#9C95A8]">合拍AI v1.0.0</p>
         </div>
       </main>
 

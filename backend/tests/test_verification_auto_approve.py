@@ -27,6 +27,9 @@ class _FakeDB:
             return self._returns.pop(0)
         return None
 
+    async def scalars(self, *_args, **_kwargs):
+        return []
+
     def add(self, obj: object) -> None:
         self.added.append(obj)
 
@@ -52,7 +55,7 @@ async def test_upload_document_auto_approves_when_enabled(monkeypatch) -> None:
     doc = await verification_service.upload_document(
         db=db,
         user_id=101,
-        doc_type="photo",
+        doc_type="appearance",
         filename="a.jpg",
         content_type="image/jpeg",
         payload=b"x",

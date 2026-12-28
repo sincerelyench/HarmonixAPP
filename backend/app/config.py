@@ -48,11 +48,11 @@ class Settings(BaseSettings):
         default="", validation_alias=_env_alias("doubao_api_key", "DOUBAO_API_KEY")
     )
     doubao_llm_model: str = Field(
-        default="doubao-seed-2-0-pro-260215",
+        default="doubao-seed-2-1-pro-260915",
         validation_alias=_env_alias("doubao_llm_model", "DOUBAO_LLM_MODEL"),
     )
     doubao_embedding_model: str = Field(
-        default="doubao-embedding-vision-250615",
+        default="doubao-embedding-vision-251215",
         validation_alias=_env_alias("doubao_embedding_model", "DOUBAO_EMBEDDING_MODEL"),
     )
     doubao_embedding_uri: str = Field(
@@ -106,11 +106,22 @@ class Settings(BaseSettings):
     admin_review_key: str = Field(
         default="change-me", validation_alias=_env_alias("admin_review_key", "ADMIN_REVIEW_KEY")
     )
-    # When true, verification documents are auto-approved on upload (no manual review).
-    # Auto-approve is also implicitly on in development so the demo flow can resolve to 已通过.
+    # When true, verification documents are auto-approved on upload.
+    # Leave this off unless a real reviewer path is intentionally bypassed.
+    # Development no longer implies 已通过 — 我的 only shows 未提交 / 已提交待审.
     verification_auto_approve: bool = Field(
         default=False,
         validation_alias=_env_alias("verification_auto_approve", "VERIFICATION_AUTO_APPROVE"),
+    )
+    # Optional face-compare HTTP service. Empty means photos stay 已提交待审.
+    # A pass requires the service to return JSON {"matched": true}.
+    face_compare_url: str = Field(
+        default="",
+        validation_alias=_env_alias("face_compare_url", "FACE_COMPARE_URL"),
+    )
+    face_compare_key: str = Field(
+        default="",
+        validation_alias=_env_alias("face_compare_key", "FACE_COMPARE_KEY"),
     )
 
     # Doubao Speech file ASR (used by POST /ai/speech-to-text)
@@ -142,8 +153,8 @@ class Settings(BaseSettings):
         default="", validation_alias=_env_alias("wechat_app_secret", "WECHAT_APP_SECRET")
     )
     # Allowlisted demo wx_login codes (101–115 / demo_*) even when WECHAT_* is set.
-    # Production defaults off; set ALLOW_DEMO_LOGIN=true so /ha web + iOS Debug
-    # quick-switch keep working alongside real miniprogram jscode2session.
+    # Legacy flag; demo persona allowlist (101–115) was removed (HX-19).
+    # Kept so existing env files still parse; has no effect on login.
     allow_demo_login: bool = Field(
         default=False,
         validation_alias=_env_alias("allow_demo_login", "ALLOW_DEMO_LOGIN"),
@@ -222,6 +233,30 @@ class Settings(BaseSettings):
             "doubao_realtime_tts_speaker",
             "DOUBAO_REALTIME_TTS_SPEAKER",
             "DOUBAO_TTS_SPEAKER",
+        ),
+    )
+    # Unidirectional HTTP TTS (miniprogram / non-realtime clients).
+    # Uses same App-Id / Access-Token as realtime; resource differs from dialog WS.
+    doubao_tts_synthesize_url: str = Field(
+        default="https://openspeech.bytedance.com/api/v3/tts/unidirectional",
+        validation_alias=_env_alias(
+            "doubao_tts_synthesize_url",
+            "DOUBAO_TTS_SYNTHESIZE_URL",
+        ),
+    )
+    doubao_tts_resource_id: str = Field(
+        default="seed-tts-2.0",
+        validation_alias=_env_alias(
+            "doubao_tts_resource_id",
+            "DOUBAO_TTS_RESOURCE_ID",
+            "DOUBAO_REALTIME_TTS_RESOURCE_ID",
+        ),
+    )
+    doubao_tts_timeout_seconds: float = Field(
+        default=30.0,
+        validation_alias=_env_alias(
+            "doubao_tts_timeout_seconds",
+            "DOUBAO_TTS_TIMEOUT_SECONDS",
         ),
     )
 

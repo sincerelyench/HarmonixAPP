@@ -37,6 +37,14 @@ class LLMService:
             raise ValueError("LLM model is required")
         return self._chat_model
 
+    def _completion_options(self, max_tokens: int) -> dict[str, Any]:
+        # seed-2.1-pro 默认开思考会把内部规划文本漏进回复正文并拖慢回复；
+        # 补全/流式/结构化一律显式关思考，新增直调不得绕过本入口。
+        return {
+            "max_tokens": max_tokens,
+            "extra_body": {"thinking": {"type": "disabled"}},
+        }
+
     @staticmethod
     def _extract_response_text(response: Any) -> str:
         output_text = getattr(response, "output_text", None)
@@ -96,7 +104,7 @@ class LLMService:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            "max_tokens": max_tokens,
+            **self._completion_options(max_tokens),
             "temperature": temperature,
             "top_p": top_p,
             "model": self._require_model(),
@@ -127,9 +135,9 @@ class LLMService:
         response = await self._client.chat.completions.create(
             model=model or self._require_model(),
             messages=messages,  # type: ignore[arg-type]
-            max_tokens=max_tokens,
             temperature=temperature,
             top_p=top_p,
+            **self._completion_options(max_tokens),
         )
         return (response.choices[0].message.content or "").strip()
 
@@ -151,10 +159,10 @@ class LLMService:
         stream_response: Any = await self._client.chat.completions.create(
             model=model or self._require_model(),
             messages=messages,  # type: ignore[arg-type]
-            max_tokens=max_tokens,
             temperature=temperature,
             top_p=top_p,
             stream=True,
+            **self._completion_options(max_tokens),
         )
         async for chunk in stream_response:
             delta = chunk.choices[0].delta if chunk.choices else None
@@ -238,13 +246,27 @@ class LLMService:
         prev_bad_text: str | None = None
 
         for attempt in range(2):
+            messages = list(base_messages)
+            if attempt == 1 and prev_bad_text is not None:
+                messages = [
+                    *base_messages,
+                    {"role": "assistant", "content": prev_bad_text},
+                    {
+                        "role": "user",
+                        "content": (
+                            "Your previous output was invalid JSON. "
+                            "Reply with strictly valid JSON object only."
+                        ),
+                    },
+                ]
+
             try:
                 response = await self._client.chat.completions.create(
                     model=self._require_model(),
-                    messages=base_messages,  # type: ignore[arg-type]
-                    max_tokens=max_tokens,
+                    messages=messages,  # type: ignore[arg-type]
                     temperature=0.2,
                     top_p=0.8,
+                    **self._completion_options(max_tokens),
                 )
                 text = response.choices[0].message.content or "{}"
             except Exception as chat_exc:
@@ -351,8 +373,8 @@ class LLMService:
             _ = await self._client.chat.completions.create(
                 model=model,
                 messages=[{"role": "user", "content": "Reply with: ok"}],
-                max_tokens=16,
                 temperature=0,
+                **self._completion_options(16),
             )
             result["chat_completions"]["ok"] = True
         except Exception as exc:

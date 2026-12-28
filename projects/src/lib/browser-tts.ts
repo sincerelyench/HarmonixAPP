@@ -103,12 +103,11 @@ export async function playHa2Tts(
     voice?: string;
     /** Default false: fail closed for iOS timbre parity. Pass true only for demos. */
     allowBrowserFallback?: boolean;
-    /** Fires when audible playback actually starts (not when the request is sent). */
-    onPlay?: () => void;
-    /** When true just before play(), drop the clip (mic interrupt / newer utterance). */
-    isCancelled?: () => boolean;
     onEnd?: () => void;
     onError?: () => void;
+    /** Resolve when playback ends, not when play() starts. */
+    untilEnded?: boolean;
+    isCancelled?: () => boolean;
   },
 ): Promise<void> {
   const content = text.trim();
@@ -121,8 +120,7 @@ export async function playHa2Tts(
         onEnd: opts.onEnd,
         onError: opts.onError,
       });
-      if (started) opts.onPlay?.();
-      else opts.onError?.();
+      if (!started) opts.onError?.();
       return;
     }
     opts.onError?.();
@@ -148,47 +146,147 @@ export async function playHa2Tts(
     const url = URL.createObjectURL(blob);
     const el = opts.audioRef?.current ?? new Audio();
     if (opts.audioRef) opts.audioRef.current = el;
-
-    // Resolve when playback actually finishes or is stopped, so callers can
-    // keep the speaking motion up for the whole utterance.
-    const outcome = await new Promise<"ended" | "stopped" | "error">((resolve) => {
+    el.onended = () => {
+      URL.revokeObjectURL(url);
+      opts.onEnd?.();
+    };
+    el.onerror = () => {
+      URL.revokeObjectURL(url);
+      failOrBrowser();
+    };
+    el.src = url;
+    if (!opts.untilEnded) {
+      await el.play().catch(() => {
+        URL.revokeObjectURL(url);
+        failOrBrowser();
+      });
+      return;
+    }
+    await new Promise<void>((resolve) => {
       let settled = false;
-      let started = false;
-      const finish = (reason: "ended" | "stopped" | "error") => {
+      const done = () => {
         if (settled) return;
         settled = true;
-        el.onended = null;
-        el.onpause = null;
-        el.onerror = null;
+        resolve();
+      };
+      el.onended = () => {
         URL.revokeObjectURL(url);
-        resolve(reason);
+        opts.onEnd?.();
+        done();
       };
-      el.onended = () => finish("ended");
-      el.onerror = () => finish("error");
+      el.onerror = () => {
+        URL.revokeObjectURL(url);
+        failOrBrowser();
+        done();
+      };
       el.onpause = () => {
-        if (!started || settled || el.ended) return;
-        if (Number.isFinite(el.duration) && el.currentTime >= el.duration - 0.05) return;
-        finish("stopped");
+        if (opts.isCancelled?.()) done();
       };
-      el.src = url;
-      if (opts.isCancelled?.()) {
-        finish("stopped");
-        return;
-      }
-      void el.play().then(() => {
-        if (opts.isCancelled?.()) {
-          el.pause();
-          finish("stopped");
-          return;
-        }
-        started = true;
-        opts.onPlay?.();
-      }).catch(() => finish("error"));
+      void el.play().catch(() => {
+        URL.revokeObjectURL(url);
+        failOrBrowser();
+        done();
+      });
     });
-
-    if (outcome === "ended") opts.onEnd?.();
-    else if (outcome === "error") failOrBrowser();
   } catch {
     failOrBrowser();
   }
+}
+
+function playBlobUntilEnded(
+  blob: Blob,
+  audioRef: { current: HTMLAudioElement | null } | undefined,
+  isCancelled: () => boolean,
+): Promise<void> {
+  stopAllPlayback(audioRef);
+  const url = URL.createObjectURL(blob);
+  const el = audioRef?.current ?? new Audio();
+  if (audioRef) audioRef.current = el;
+  el.src = url;
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      URL.revokeObjectURL(url);
+      resolve();
+    };
+    el.onended = () => done();
+    el.onerror = () => done();
+    el.onpause = () => {
+      if (isCancelled()) done();
+    };
+    void el.play().catch(() => done());
+  });
+}
+
+/**
+ * Start speaking as soon as the first clause arrives, then queue the rest.
+ * The full reply is no longer synthesized before the first sound.
+ */
+export function createReplySpeaker(opts: {
+  apiPath: (path: string) => string;
+  audioRef?: { current: HTMLAudioElement | null };
+  voice?: string;
+}): { push: (chunk: string) => void; finish: () => Promise<void>; cancel: () => void } {
+  let buf = "";
+  let chain = Promise.resolve();
+  let cancelled = false;
+
+  const enqueue = (sentence: string) => {
+    const text = sentence.trim();
+    if (!text || cancelled) return;
+    const voice = (opts.voice ?? "").trim() || IOS_DEFAULT_TTS_SPEAKER;
+    // Fetch the next clause while the previous one is still playing.
+    const ready = fetch(opts.apiPath("/api/tts"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, voice }),
+    })
+      .then((res) => (res.ok ? res.blob() : null))
+      .catch(() => null);
+    chain = chain.then(async () => {
+      if (cancelled) return;
+      const blob = await ready;
+      if (!blob || cancelled) return;
+      await playBlobUntilEnded(blob, opts.audioRef, () => cancelled);
+    });
+  };
+
+  const drain = (force: boolean) => {
+    while (buf.trim()) {
+      const end = /[。！？!?]/.exec(buf);
+      if (end) {
+        enqueue(buf.slice(0, end.index + 1));
+        buf = buf.slice(end.index + 1);
+        continue;
+      }
+      const comma = /[，、；;]/.exec(buf);
+      if (comma && comma.index >= 6) {
+        enqueue(buf.slice(0, comma.index + 1));
+        buf = buf.slice(comma.index + 1);
+        continue;
+      }
+      if (!force && buf.length < 28) return;
+      enqueue(buf);
+      buf = "";
+    }
+  };
+
+  return {
+    push(chunk: string) {
+      if (cancelled || !chunk) return;
+      buf += chunk;
+      drain(false);
+    },
+    async finish() {
+      drain(true);
+      await chain;
+    },
+    cancel() {
+      cancelled = true;
+      buf = "";
+      stopAllPlayback(opts.audioRef);
+    },
+  };
 }

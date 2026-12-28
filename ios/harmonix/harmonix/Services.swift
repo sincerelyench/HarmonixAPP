@@ -525,13 +525,16 @@ final class AuthService {
         self.api = api
     }
 
-    /// Dev login. Uses a stable demo openid so seeded personas (101–115) are
-    /// reachable. Pass an explicit code to switch personas; default comes from
-    /// UserDefaults (`harmonix_demo_openid`, fallback `"101"`).
+    /// Dev login with a stable openid (reused across launches). Demo personas
+    /// 101–115 were removed (HX-19); do not default to those ids.
     func loginDev(code: String? = nil) async throws -> WxLoginResponse {
         let resolved = code
             ?? UserDefaults.standard.string(forKey: Self.demoOpenIDKey)
-            ?? "101"
+            ?? {
+                let generated = "ios_\(UUID().uuidString)"
+                UserDefaults.standard.set(generated, forKey: Self.demoOpenIDKey)
+                return generated
+            }()
         let req = try api.makeRequest(
             path: "auth/wx_login",
             method: "POST",
@@ -924,11 +927,21 @@ final class ImprovementService {
         return try await api.send(req)
     }
 
-    func draft(sessionID: String, selectedKeys: [String]?, force: Bool = false) async throws -> ImprovementSessionResponse {
+    func draft(
+        sessionID: String,
+        selectedKeys: [String]?,
+        force: Bool = false,
+        userFocus: String? = nil
+    ) async throws -> ImprovementSessionResponse {
         let req = try api.makeRequest(
             path: "improvement/draft",
             method: "POST",
-            body: ImprovementDraftRequest(sessionId: sessionID, selectedKeys: selectedKeys, force: force)
+            body: ImprovementDraftRequest(
+                sessionId: sessionID,
+                selectedKeys: selectedKeys,
+                force: force,
+                userFocus: userFocus
+            )
         )
         return try await api.send(req)
     }
@@ -994,11 +1007,34 @@ final class ConversationService {
     }
 }
 
+private struct DeclineReasonBody: Encodable {
+    let reason: String
+}
+
 final class MatchService {
     private let api: APIClient
 
     init(api: APIClient) {
         self.api = api
+    }
+
+    func requestHarmonyChat(matchID: Int) async throws -> HarmonyChatStateResponse {
+        let req = try api.makeRequest(path: "match/\(matchID)/chat-request", method: "POST")
+        return try await api.send(req)
+    }
+
+    func listHarmonyMessages(matchID: Int) async throws -> HarmonyChatMessageListResponse {
+        let req = try api.makeRequest(path: "match/\(matchID)/harmony-messages", method: "GET")
+        return try await api.send(req)
+    }
+
+    func sendHarmonyMessage(matchID: Int, content: String) async throws -> HarmonyChatMessageItem {
+        let req = try api.makeRequest(
+            path: "match/\(matchID)/harmony-messages",
+            method: "POST",
+            body: HarmonyChatSendRequest(content: content)
+        )
+        return try await api.send(req)
     }
 
     func getMatches() async throws -> MatchesResponse {
@@ -1026,8 +1062,10 @@ final class MatchService {
         return try await api.send(req)
     }
 
-    func declineMatch(matchID: Int) async throws -> ConfirmMatchResponse {
-        let req = try api.makeRequest(path: "match/\(matchID)/decline", method: "POST")
+    func declineMatch(matchID: Int, reason: String? = nil) async throws -> ConfirmMatchResponse {
+        let trimmed = reason?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let body: DeclineReasonBody? = trimmed.isEmpty ? nil : DeclineReasonBody(reason: trimmed)
+        let req = try api.makeRequest(path: "match/\(matchID)/decline", method: "POST", body: body)
         return try await api.send(req)
     }
 
@@ -1106,6 +1144,15 @@ final class HeartbeatService {
 
     func listMessages(matchID: Int) async throws -> HeartbeatMessageListResponse {
         let req = try api.makeRequest(path: "heartbeat/\(matchID)/messages", method: "GET")
+        return try await api.send(req)
+    }
+
+    func endHeartbeat(matchID: Int, reason: String) async throws -> HeartbeatEndResponse {
+        let req = try api.makeRequest(
+            path: "heartbeat/\(matchID)/end",
+            method: "POST",
+            body: HeartbeatEndRequest(reason: reason)
+        )
         return try await api.send(req)
     }
 
@@ -1196,6 +1243,19 @@ final class VerifyService {
     func getStatus() async throws -> VerifyStatusResponse {
         let req = try api.makeRequest(path: "verify/status", method: "GET")
         return try await api.send(req)
+    }
+
+    func getCatalog() async throws -> AuthenticityCatalogResponse {
+        let req = try api.makeRequest(path: "verify/catalog", method: "GET")
+        return try await api.send(req)
+    }
+
+    func documentURL(docId: String) async throws -> URL {
+        let req = try api.makeRequest(path: "verify/doc/\(docId)/url", method: "GET")
+        struct Body: Decodable { let url: String }
+        let body: Body = try await api.send(req)
+        guard let url = URL(string: body.url) else { throw APIError.invalidResponse }
+        return url
     }
 
     func uploadDocument(docType: String, fileURL: URL, mimeType: String, fileName: String) async throws -> VerifyUploadResponse {

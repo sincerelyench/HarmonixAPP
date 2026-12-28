@@ -74,12 +74,11 @@ export function SummaryStep({ profile, summary, onRestart, onConfirm }: SummaryS
   }, []);
 
   const playText = async (text: string, section: "self" | "plan") => {
-    setPlayingSection(null);
+    setPlayingSection(section);
     await playHa2Tts(text, {
       apiPath,
       audioRef,
       voice: speakerForUserGender(profile.gender),
-      onPlay: () => setPlayingSection(section),
       onEnd: () => setPlayingSection(null),
       onError: () => setPlayingSection(null),
     });
@@ -114,7 +113,7 @@ export function SummaryStep({ profile, summary, onRestart, onConfirm }: SummaryS
     <div className="hp-fade-in flex h-full flex-col overflow-hidden">
       {/* Header */}
       <header className="flex flex-col items-center gap-3 px-6 pt-8 pb-4 text-center">
-        <AIAura size={104} state={playingSection ? "speaking" : "idle"} />
+        <AIAura size={104} state="speaking" />
         <p className="text-[11px] uppercase tracking-[0.3em] text-muted-foreground">
           你的专属画像
         </p>

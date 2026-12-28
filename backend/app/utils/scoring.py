@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Literal, cast
 
 from app.schemas.user import UserTraitItem
 
@@ -88,14 +88,17 @@ STYLE_COMPATIBILITY: dict[str, dict[str, float]] = {
     },
 }
 
+# Location is the heaviest factor. The other weights are the previous
+# trait weights scaled by 0.6 so the total stays 1. LLM does not set these.
 WEIGHTS: dict[str, float] = {
-    "attachment": 0.25,
-    "extroversion": 0.15,
-    "communication": 0.15,
-    "love_language": 0.1,
-    "conflict": 0.15,
-    "financial": 0.1,
-    "marriage_priority": 0.1,
+    "location": 0.40,
+    "attachment": 0.15,
+    "extroversion": 0.09,
+    "communication": 0.09,
+    "love_language": 0.06,
+    "conflict": 0.09,
+    "financial": 0.06,
+    "marriage_priority": 0.06,
 }
 
 
@@ -124,57 +127,91 @@ def _trait_map(traits: list[UserTraitItem]) -> dict[str, UserTraitItem]:
     return {t.trait_key: t for t in traits}
 
 
+def _trait_text(traits: dict[str, UserTraitItem], key: str) -> str | None:
+    item = traits.get(key)
+    return item.trait_text if item is not None else None
+
+
+def _trait_value(traits: dict[str, UserTraitItem], key: str) -> float | None:
+    item = traits.get(key)
+    return item.trait_value if item is not None else None
+
+
+def _as_attachment(style: str) -> Attachment | None:
+    if style in {"secure", "anxious", "avoidant", "disorganized"}:
+        return cast(Attachment, style)
+    return None
+
+
+def _attachment_score(a_style: str, b_style: str) -> float:
+    row = ATTACHMENT_MATRIX[_as_attachment(a_style) or "secure"]
+    other = _as_attachment(b_style)
+    if other is None:
+        return 0.6
+    return row[other]
+
+
+def _city_key(value: str | None) -> str:
+    if not value:
+        return ""
+    city = value.strip().split(",")[0].split("，")[0].strip().replace(" ", "")
+    if city.endswith("市") and len(city) > 1:
+        city = city[:-1]
+    return city
+
+
+def location_factor(a_location: str | None, b_location: str | None) -> float:
+    """1 when both cities match, 0 when they differ, 0.5 when either is missing."""
+    left, right = _city_key(a_location), _city_key(b_location)
+    if not left or not right:
+        return 0.5
+    return 1.0 if left == right else 0.0
+
+
 def compute_score(
-    a_traits: list[UserTraitItem], b_traits: list[UserTraitItem]
+    a_traits: list[UserTraitItem],
+    b_traits: list[UserTraitItem],
+    a_location: str | None = None,
+    b_location: str | None = None,
 ) -> tuple[float, dict[str, float]]:
     a = _trait_map(a_traits)
     b = _trait_map(b_traits)
 
-    a_attach = (
-        a.get("attachment_style").trait_text if a.get("attachment_style") else None
-    ) or "secure"
-    b_attach = (
-        b.get("attachment_style").trait_text if b.get("attachment_style") else None
-    ) or "secure"
-    attachment = ATTACHMENT_MATRIX.get(a_attach, ATTACHMENT_MATRIX["secure"]).get(
-        b_attach, 0.6
+    attachment = _attachment_score(
+        _trait_text(a, "attachment_style") or "secure",
+        _trait_text(b, "attachment_style") or "secure",
     )
-
     extroversion = _num_score(
-        a.get("extroversion").trait_value if a.get("extroversion") else None,
-        b.get("extroversion").trait_value if b.get("extroversion") else None,
+        _trait_value(a, "extroversion"),
+        _trait_value(b, "extroversion"),
     )
-
     communication = _style_score(
         "communication_style",
-        a.get("communication_style").trait_text
-        if a.get("communication_style")
-        else None,
-        b.get("communication_style").trait_text
-        if b.get("communication_style")
-        else None,
+        _trait_text(a, "communication_style"),
+        _trait_text(b, "communication_style"),
     )
     love_language = _style_score(
         "love_language",
-        a.get("love_language").trait_text if a.get("love_language") else None,
-        b.get("love_language").trait_text if b.get("love_language") else None,
+        _trait_text(a, "love_language"),
+        _trait_text(b, "love_language"),
     )
     conflict = _style_score(
         "conflict_style",
-        a.get("conflict_style").trait_text if a.get("conflict_style") else None,
-        b.get("conflict_style").trait_text if b.get("conflict_style") else None,
+        _trait_text(a, "conflict_style"),
+        _trait_text(b, "conflict_style"),
     )
     financial = _style_score(
         "financial_attitude",
-        a.get("financial_attitude").trait_text if a.get("financial_attitude") else None,
-        b.get("financial_attitude").trait_text if b.get("financial_attitude") else None,
+        _trait_text(a, "financial_attitude"),
+        _trait_text(b, "financial_attitude"),
     )
     marriage_priority = _num_score(
-        a.get("marriage_priority").trait_value if a.get("marriage_priority") else None,
-        b.get("marriage_priority").trait_value if b.get("marriage_priority") else None,
+        _trait_value(a, "marriage_priority"),
+        _trait_value(b, "marriage_priority"),
     )
 
     breakdown = {
+        "location": round(location_factor(a_location, b_location), 4),
         "attachment": round(attachment, 4),
         "extroversion": round(extroversion, 4),
         "communication": round(communication, 4),

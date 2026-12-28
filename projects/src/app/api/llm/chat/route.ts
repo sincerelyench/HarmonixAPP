@@ -39,6 +39,8 @@ export async function POST(req: NextRequest) {
           model: getDoubaoChatModel(),
           temperature: 0.7,
           streaming: true,
+          // Seed thinking holds the first visible token. Keep it off for chat.
+          thinking: "disabled",
         });
         for await (const chunk of gen) {
           // chunk.content 可能是 string 或 ContentPart[]

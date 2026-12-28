@@ -7,7 +7,7 @@ no-relationship, abstract-claim and correction semantics are enforced here.
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, TypeVar
 
 from app.schemas.profile_field import (
     CandidateSignal,
@@ -96,7 +96,10 @@ def _upsert_update(updates: list[CoverageUpdate], new: CoverageUpdate) -> None:
     updates.append(new)
 
 
-def _drop_field(updates: list[CandidateSignal] | list[CoverageUpdate], field_key: str) -> None:
+_FieldItem = TypeVar("_FieldItem", CandidateSignal, CoverageUpdate)
+
+
+def _drop_field(updates: list[_FieldItem], field_key: str) -> None:
     updates[:] = [item for item in updates if item.field_key != field_key]
     return None
 
@@ -147,7 +150,7 @@ def _skip_target(message: str, current_field_key: str | None) -> str | None:
     return current_field_key
 
 
-def _state(items: list[dict[str, Any]], field_key: str) -> dict[str, Any]:
+def _state(items: dict[str, dict[str, Any]], field_key: str) -> dict[str, Any]:
     return items.get(field_key) or {}
 
 
@@ -375,9 +378,8 @@ def apply_conversational_rules(
                 item.status = "candidate"
                 item.source_type = "D"
                 item.value = normalize_field_value(item.field_key, claimed)
-        if not any(
-            item.field_key in ABSTRACT_CLAIM_FIELDS
-            for item in [*updates, *signals]
+        if not any(item.field_key in ABSTRACT_CLAIM_FIELDS for item in updates) and not any(
+            item.field_key in ABSTRACT_CLAIM_FIELDS for item in signals
         ):
             signals.append(
                 CandidateSignal(
@@ -390,9 +392,12 @@ def apply_conversational_rules(
                     reason="抽象自我评价，需具体实例后才能确认",
                 )
             )
-        for item in confirmations:
-            if item.field_key in ABSTRACT_CLAIM_FIELDS and item.proposed_value != claimed:
-                item.proposed_value = claimed
+        for confirmation in confirmations:
+            if (
+                confirmation.field_key in ABSTRACT_CLAIM_FIELDS
+                and confirmation.proposed_value != claimed
+            ):
+                confirmation.proposed_value = claimed
         if not any(item.field_key == "self_description" for item in confirmations):
             confirmations.append(
                 ConfirmationItem(
@@ -428,8 +433,8 @@ def apply_conversational_rules(
                             note="由家庭收入语境归入理想家庭收入，不写入个人实际收入",
                         ),
                     )
-        for item in list(signals):
-            if item.field_key == "personal_income" and not re.search(
+        for signal in list(signals):
+            if signal.field_key == "personal_income" and not re.search(
                 r"(我个人|我月薪|我年薪|我的收入|我工资)", text
             ):
                 _drop_field(signals, "personal_income")
@@ -439,26 +444,26 @@ def apply_conversational_rules(
                     signals.append(
                         CandidateSignal(
                             field_key="target_household_income",
-                            value=item.value,
+                            value=signal.value,
                             source_type="D",
                             evidence_turn_ids=[turn_id] if turn_id else [],
                             evidence_text=text,
-                            confidence=item.confidence,
+                            confidence=signal.confidence,
                             reason="理想家庭收入不得写入个人实际收入",
                         )
                     )
 
     # 8) Skip/reject a question: stay skipped and never auto-fill later.
     if SKIP_PATTERN.search(text):
-        target = _skip_target(text, current_field_key)
-        if target and get_field_meta(target).get("skippable", True):
-            _drop_field(updates, target)
-            _drop_field(signals, target)
-            confirmations = [item for item in confirmations if item.field_key != target]
+        skip_target = _skip_target(text, current_field_key)
+        if skip_target and get_field_meta(skip_target).get("skippable", True):
+            _drop_field(updates, skip_target)
+            _drop_field(signals, skip_target)
+            confirmations = [item for item in confirmations if item.field_key != skip_target]
             _upsert_update(
                 updates,
                 _make_update(
-                    target,
+                    skip_target,
                     "skipped",
                     None,
                     source_type="D",

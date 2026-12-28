@@ -98,6 +98,24 @@ If a task conflicts with these docs, update docs first or document exception in 
   - default `allowBrowserFallback: false` in `playHa2Tts`
   - accept residual delta: realtime dialog jupiter vs HTTP uranus; web gender-opposite vs iOS picker default 维维
 
+### 5a5) Mistake: chat waits for the whole reply, then a whole mp3
+
+- Symptom: companion / onboard bubbles stay empty for most of a minute, then the full sentence appears at once; ha2 voice stays silent until the reply is finished and `/api/tts` returns a complete mp3.
+- Root cause (measured on `http://8.216.53.29`):
+  1. Seed models think before `delta.content`. The 30s stream timeout cancels that stream, then companion/onboard/ideal/improvement call `llm_service.generate` (Responses API first) and only then fake-chunk the finished text at 8 characters.
+  2. ha2 web called `playHa2Tts` only after the SSE loop.
+- Prevention:
+  - chat completions pass `extra_body.thinking = {type: disabled}` via `llm_service._completion_options` so visible tokens stream. Ideal-girlfriend and improvement coach streams must use `stream_messages` / `complete_messages`, not a raw SDK call that skips that entry.
+  - if any token was already yielded, do not regenerate the reply; a zero-token failure uses `complete_messages` (no Responses detour)
+  - ha2 web speaks the first clause while the rest is still streaming (`createReplySpeaker`); do not wait for the whole reply and one TTS file
+  - SSE clients keep a trailing partial line; a chunk split mid-line must not be dropped (`readSseJson`)
+
+### 5a6) Mistake: `raise_http_error` called with positional arguments
+
+- Symptom: demo purchase without confirm returns HTTP 500 instead of the 400 the UI expects.
+- Root cause: `raise_http_error` is keyword-only. `raise_http_error(400, "CONFIRM_REQUIRED", "...")` raises `TypeError` before the HTTP error is built.
+- Prevention: always pass `status_code=`, `code=`, and `message=`.
+
 ### 5a4) Mistake: iOS realtime TTS plays as noise/static
 
 - Symptom: Doubao realtime assistant speech is white noise / static instead of clear Chinese speech; ASR / listening_record may still work.
@@ -184,6 +202,14 @@ If a task conflicts with these docs, update docs first or document exception in 
   - keep `harmonix-ha2.service.d/override.conf` with `DATABASE_URL`/`REDIS_URL` on `127.0.0.1`
   - mini program should surface `err.message` (status / SSE error), not only a generic bubble
   - 「我说完了 · 生成画像」uses `/llm/summary` (has FALLBACK) and does **not** require chat replies to succeed
+
+### 5g) Mistake: ha2 chat shows the user text and a blank assistant bubble
+
+- Symptom: onboarding chat (and the AI tab) keeps the user's sentences, the assistant bubble stays empty. Probing `POST /ha2/api/llm/chat` from outside still streams `data: {"content":...}`.
+- Root cause: SSE was split with `chunk.split("\\n")` per read. A `data:` line cut across two chunks is dropped, so the assistant bubble stays empty.
+- Prevention:
+  - Reassemble SSE in `readSseJson` (`projects/src/lib/read-sse.ts`) before parsing. Do not parse each chunk on its own.
+  - An empty assistant turn must be removed or replaced with a visible sentence.
 
 ### 6) Mistake: editing onboarding flow without updating the full P0 demo quad
 

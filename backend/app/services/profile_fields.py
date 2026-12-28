@@ -49,7 +49,10 @@ class ProfileFieldValidationError(ValueError):
 @lru_cache(maxsize=1)
 def load_registry() -> dict[str, Any]:
     with _REGISTRY_PATH.open("r", encoding="utf-8") as fp:
-        return json.load(fp)
+        loaded = json.load(fp)
+    if not isinstance(loaded, dict):
+        raise ProfileFieldValidationError("profile field registry must be an object")
+    return loaded
 
 
 @lru_cache(maxsize=1)

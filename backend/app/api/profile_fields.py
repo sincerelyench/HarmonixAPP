@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, NoReturn
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
@@ -36,7 +36,7 @@ class RevokeRequest(BaseModel):
     scopes: list[str] | None = None
 
 
-def _validation_error(exc: Exception) -> None:
+def _validation_error(exc: Exception) -> NoReturn:
     raise_http_error(
         status_code=422,
         code="PROFILE_FIELD_VALIDATION_FAILED",

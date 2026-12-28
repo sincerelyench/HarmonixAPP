@@ -3,11 +3,14 @@ import {
   declineReceived,
   expressInterest,
   fetchBilling,
+  fetchEmptyInsight,
   fetchMatchBundle,
   fetchReceived,
   purchaseAction,
   purchasePlan,
   submitMatchFeedback,
+  updateProfile,
+  type EmptyInsightPayload,
   type ExpressedItem,
   type MatchItem,
   type ReceivedItem,
@@ -15,6 +18,7 @@ import {
 import { resolveHa2AssetUrl } from '../../config'
 import { applyContactTab, refreshContactTab } from '../../utils/tabState'
 import { toast } from '../../utils/toast'
+import { offerFromRejectionReason } from '../../utils/planOffer'
 
 type SubTab = 'candidates' | 'expressed' | 'received'
 
@@ -30,6 +34,7 @@ interface ViewCandidate {
   prefs: string[]
   unlocked: boolean
   photoUrl: string
+  photoLabel: string
   applyLabel: string
   confirming: boolean
 }
@@ -42,6 +47,7 @@ interface ViewExpressed {
   scoreText: string
   seenText: string
   reason: string
+  rejectionReason: string
 }
 
 interface ViewReceived {
@@ -91,6 +97,12 @@ Page({
     feedbackTags: DEFAULT_FEEDBACK_TAGS,
     feedbackSelectedTags: [] as string[],
     feedbackSubmitting: false,
+    emptyIntro:
+      '合拍只推荐双向都够匹配的人：你符合对方，对方也符合你。达不到这个门槛，就不会推。',
+    emptyFitsLabel: '暂无法统计（占位）',
+    emptyGaps: [] as Array<{ dimension: string; summary: string; placeholder: boolean }>,
+    emptySourceNote: '暂无足够偏好/对方条件数据，人数与原因均为诚实占位。',
+    emptyShallow: true,
   },
 
   onShow() {
@@ -103,16 +115,21 @@ Page({
   },
 
   async bootstrap() {
-    await refreshContactTab(this as never, 1)
+    const inHeartbeat = await refreshContactTab(this as never, 1)
+    if (inHeartbeat) {
+      wx.switchTab({ url: '/pages/crush/crush' })
+      return
+    }
     await this.load()
   },
 
   async load() {
     this.setData({ loading: true })
     try {
-      const [bundle, billing] = await Promise.all([
+      const [bundle, billing, insight] = await Promise.all([
         fetchMatchBundle(),
         fetchBilling().catch(() => null),
+        fetchEmptyInsight().catch(() => null as EmptyInsightPayload | null),
       ])
       const status = billing?.status || bundle.billing
       const price =
@@ -129,6 +146,19 @@ Page({
         this.toViewCandidate(m, i, price, covered, unlockedIds),
       )
       const expressedApi = bundle.expressed || []
+      for (const row of expressedApi) {
+        const offer = offerFromRejectionReason(row.rejection_reason || '')
+        if (!offer) continue
+        const user = store.get('user')
+        if (user) {
+          store.set('user', {
+            ...user,
+            profile: { ...(user.profile || {}), plan_offer: offer },
+          })
+        }
+        void updateProfile({ profile: { plan_offer: offer } }).catch(() => undefined)
+        break
+      }
       const expressed: ViewExpressed[] =
         expressedApi.length > 0
           ? expressedApi.map((e) => this.toViewExpressed(e))
@@ -142,6 +172,7 @@ Page({
                 scoreText: `匹配 ${Math.round(m.score * 100)}%`,
                 seenText: '等待对方查看',
                 reason: m.ai_reason_text || '',
+                rejectionReason: '',
               }))
       const receivedRaw = Array.isArray(bundle.received) ? bundle.received : []
       const received = receivedRaw.map((r) => this.toViewReceived(r))
@@ -150,6 +181,11 @@ Page({
           ? bundle.feedback_tags
           : DEFAULT_FEEDBACK_TAGS
 
+      const gaps = (insight?.gap_reasons || []).map((g) => ({
+        dimension: g.dimension,
+        summary: g.summary,
+        placeholder: !g.from_data,
+      }))
       this.setData({
         loading: false,
         fresh,
@@ -167,6 +203,21 @@ Page({
             }`
           : `按次 ¥${price}：看照片 / 增加对象（演示支付）`,
         plans: (billing?.plans || []).filter((p) => p.code !== 'per_action'),
+        emptyFitsLabel: insight?.fits_you_count_label || '暂无法统计（占位）',
+        emptyGaps:
+          gaps.length > 0
+            ? gaps
+            : [
+                {
+                  dimension: '对方偏好',
+                  summary: '暂无足够数据（占位）。',
+                  placeholder: true,
+                },
+              ],
+        emptySourceNote:
+          insight?.source_note ||
+          '暂无足够偏好/对方条件数据，人数与原因均为诚实占位。',
+        emptyShallow: insight?.understanding_shallow ?? true,
       })
     } catch (e) {
       this.setData({ loading: false })
@@ -184,7 +235,6 @@ Page({
     const candId = m.candidate_id || String(m.candidate_user_id)
     const unlocked = Boolean(m.photo_unlocked || covered || unlockedIds.includes(candId))
     const name = m.profile?.nickname || '候选人'
-    const rawPhoto = unlocked ? m.profile?.photo_url || m.photo_preview : m.photo_preview
     const bits: string[] = []
     if (m.profile?.age != null) bits.push(`${m.profile.age}岁`)
     if (m.profile?.occupation) bits.push(m.profile.occupation)
@@ -200,7 +250,8 @@ Page({
       reason: m.ai_reason_text || '',
       prefs: (m.profile?.matched_preferences || []).slice(0, 4),
       unlocked,
-      photoUrl: resolveHa2AssetUrl(rawPhoto || ''),
+      photoUrl: unlocked ? resolveHa2AssetUrl(m.profile?.photo_url || '') : '',
+      photoLabel: m.profile?.photo_presentation_label || '',
       applyLabel: `申请看照片 · ¥${price}（演示支付）`,
       confirming: false,
     }
@@ -219,6 +270,7 @@ Page({
       scoreText: e.score != null ? `匹配 ${Math.round(e.score * 100)}%` : '',
       seenText: e.seen_by_other ? '对方已查看' : '等待对方查看',
       reason: e.ai_reason_text || '',
+      rejectionReason: e.rejection_reason || '',
     }
   },
 
@@ -330,6 +382,15 @@ Page({
     }
   },
 
+  onChat(e: WechatMiniprogram.TouchEvent) {
+    const id = String(e.currentTarget.dataset['id'] || '')
+    const name = String(e.currentTarget.dataset['nickname'] || '')
+    if (!id) return
+    wx.navigateTo({
+      url: `/pages/harmony-chat/harmony-chat?candidateId=${encodeURIComponent(id)}&name=${encodeURIComponent(name)}`,
+    })
+  },
+
   async onInterest(e: WechatMiniprogram.TouchEvent) {
     const id = String(e.currentTarget.dataset['id'] || '')
     const user = store.get('user')
@@ -404,12 +465,25 @@ Page({
   async onDeclineReceived(e: WechatMiniprogram.TouchEvent) {
     const matchId = String(e.currentTarget.dataset['matchId'] || '')
     if (!matchId) return
+    const modal = await new Promise<WechatMiniprogram.ShowModalSuccessCallbackResult>((resolve) => {
+      wx.showModal({
+        title: '婉拒',
+        content: '可以留一句原因，对方会看到。只有能练习的相处方式才会出现提升计划。',
+        editable: true,
+        placeholderText: '例如：聊天时感觉不太会接话',
+        confirmText: '确认婉拒',
+        success: resolve,
+        fail: () => resolve({ confirm: false, cancel: true }),
+      })
+    })
+    if (!modal.confirm) return
+    const reason = (modal.content || '').trim()
     const list = this.data.received.map((r) =>
       r.matchId === matchId ? { ...r, declining: true } : r,
     )
     this.setData({ received: list })
     try {
-      const res = await declineReceived(matchId)
+      const res = await declineReceived(matchId, reason)
       const received = (res.received || []).map((r) => this.toViewReceived(r))
       this.setData({ received, receivedCount: received.length })
       toast(res.notice || '已婉拒', 'success')

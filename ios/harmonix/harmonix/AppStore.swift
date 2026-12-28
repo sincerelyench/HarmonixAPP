@@ -19,6 +19,9 @@ final class AppStore {
     var currentUserID: Int?
     /// From `GET /user/me` (`users.gender`); drives ideal-partner copy.
     var currentUserGender: String?
+    /// 本次启动里已经确认过常住城市。进程内有效，下次打开再确认一次。
+    var cityConfirmedThisLaunch = false
+    var knownLocation: String?
     var hasCompletedIntro: Bool
     var hasCompletedOnboarding: Bool
     var needsOnboardingReview: Bool
@@ -235,11 +238,24 @@ final class AppStore {
         return ok
     }
 
-    func completeIntro(nickname: String, age: Int?, gender: String?) async {
+    func confirmCity(_ city: String) async {
         do {
             let profile = try await userService.patchMe(
-                UserProfilePatch(nickname: nickname, gender: gender, age: age, location: nil, occupation: nil)
+                UserProfilePatch(nickname: nil, gender: nil, age: nil, location: city, occupation: nil)
             )
+            cityConfirmedThisLaunch = true
+            syncFlowState(from: profile)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func completeIntro(nickname: String, age: Int?, gender: String?, location: String) async {
+        do {
+            let profile = try await userService.patchMe(
+                UserProfilePatch(nickname: nickname, gender: gender, age: age, location: location, occupation: nil)
+            )
+            cityConfirmedThisLaunch = true
             syncFlowState(from: profile)
         } catch {
             errorMessage = error.localizedDescription
@@ -273,13 +289,6 @@ final class AppStore {
         setReviewPending(false)
     }
 
-    /// Switch to a seeded demo persona (openid == "\(userID)"). Resets local
-    /// flow cache and re-bootstraps so 合拍 / 心动 reflect that user's matches.
-    func switchDemoUser(_ userID: Int) async {
-        resetLocalSession()
-        UserDefaults.standard.set(String(userID), forKey: AuthService.demoOpenIDKey)
-        await bootstrap()
-    }
     #endif
 
     func setHasHeartbeat(_ value: Bool) {
@@ -293,7 +302,7 @@ final class AppStore {
     }
 
     /// Active heartbeat matches (`GET /heartbeat/matches`, at most one).
-    /// Drives empty-state / badges; tab bar always shows both 合拍 and 心动.
+    /// When one exists, the 合拍 tab is hidden until the heartbeat ends.
     func refreshHeartbeatState() async {
         guard authService.getToken() != nil else {
             setHasHeartbeat(false)
@@ -354,6 +363,7 @@ final class AppStore {
         )
 
         currentUserGender = profile.gender
+        knownLocation = profile.location
         setIntroCompleted(gates.introCompleted)
         setOnboardingCompleted(gates.onboardingCompleted)
 
@@ -394,6 +404,8 @@ final class AppStore {
         authService.clear()
         currentUserID = nil
         currentUserGender = nil
+        knownLocation = nil
+        cityConfirmedThisLaunch = false
         extractedTraits = []
         pendingSessionID = nil
         setIntroCompleted(false)

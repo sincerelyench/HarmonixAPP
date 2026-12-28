@@ -116,28 +116,34 @@ export function App() {
   const setSelectedMatchId = useAppStore((s) => s.setSelectedMatchId);
   const [authResolved, setAuthResolved] = useState(false);
 
-  const loginAsUser = useCallback(
-    async (id: number) => {
-      try {
-        const resp = await wxLogin(String(id));
-        setToken(resp.access_token);
-        setCurrentUserId(resp.user_id);
-        setSelectedMatchId(null);
-      } catch (err) {
-        console.warn("wx_login failed, falling back to unauthenticated mode", err);
-        setCurrentUserId(id);
-        setToken(null);
-        setSelectedMatchId(null);
-      } finally {
-        setAuthResolved(true);
-      }
-    },
-    [setCurrentUserId, setToken, setSelectedMatchId]
-  );
+  const loginWithStableOpenid = useCallback(async () => {
+    const storageKey = "harmonix_stable_openid";
+    let openid = localStorage.getItem(storageKey);
+    if (!openid) {
+      openid =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? `web_${crypto.randomUUID()}`
+          : `web_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      localStorage.setItem(storageKey, openid);
+    }
+    try {
+      const resp = await wxLogin(openid);
+      setToken(resp.access_token);
+      setCurrentUserId(resp.user_id);
+      setSelectedMatchId(null);
+    } catch (err) {
+      console.warn("wx_login failed, falling back to unauthenticated mode", err);
+      setCurrentUserId(0);
+      setToken(null);
+      setSelectedMatchId(null);
+    } finally {
+      setAuthResolved(true);
+    }
+  }, [setCurrentUserId, setToken, setSelectedMatchId]);
 
   useEffect(() => {
     setAuthResolved(false);
-    loginAsUser(userId);
+    void loginWithStableOpenid();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -189,25 +195,12 @@ export function App() {
           <p className="text-base font-bold" style={{ color: "var(--color-text-primary)" }}>
             合拍
           </p>
-          <div className="flex items-center gap-1">
-            {[101, 102, 103, 104, 105].map((id) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => {
-                  setAuthResolved(false);
-                  void loginAsUser(id);
-                }}
-                className="rounded-full px-1.5 py-0.5 text-[10px] font-semibold transition"
-                style={{
-                  background: userId === id ? "var(--color-primary)" : "var(--color-bg-muted)",
-                  color: userId === id ? "#fff" : "var(--color-text-secondary)",
-                }}
-                title={`切换到 demo 用户 ${id}`}
-              >
-                {id}
-              </button>
-            ))}
+          <div
+            className="h-8 min-w-8 rounded-full flex items-center justify-center text-[10px] font-semibold px-2"
+            style={{ background: "var(--color-bg-muted)", color: "var(--color-text-secondary)" }}
+            title={userId ? `当前用户 ${userId}` : "未登录"}
+          >
+            {userId || "—"}
           </div>
         </header>
 

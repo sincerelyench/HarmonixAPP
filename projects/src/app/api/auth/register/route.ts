@@ -5,18 +5,23 @@ import {
   createHa2User,
   findHa2UserByEmail,
 } from "@/lib/ha2-auth";
+import { normalizeCityName } from "@/lib/city";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as { email?: string; password?: string };
+    const body = (await request.json()) as { email?: string; password?: string; city?: unknown };
     const email = body.email?.trim().toLowerCase() ?? "";
     const password = body.password ?? "";
+    const city = normalizeCityName(body.city);
 
     if (!email || !password) {
       return NextResponse.json({ error: "请填写邮箱和密码" }, { status: 400 });
+    }
+    if (!city) {
+      return NextResponse.json({ error: "请选择常住城市" }, { status: 400 });
     }
     if (password.length < 6) {
       return NextResponse.json({ error: "密码至少需要 6 个字符" }, { status: 400 });
@@ -27,7 +32,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "该邮箱已注册" }, { status: 409 });
     }
 
-    const user = await createHa2User(email, password);
+    const user = await createHa2User(email, password, city);
     const token = await createHa2Session(user);
     const response = NextResponse.json({ session: { user }, token });
     attachHa2SessionCookie(response, token);

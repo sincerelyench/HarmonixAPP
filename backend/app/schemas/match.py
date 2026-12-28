@@ -17,6 +17,9 @@ class CandidateProfile(BaseModel):
     occupation: str | None = None
     location: str | None = None
     photo_url: str | None = None
+    # Product attestation when a photo exists. Not a face-detection result.
+    photo_presentation: str | None = None
+    photo_presentation_label: str | None = None
     # Deterministic, city-based only: "同城" / "异地" / null when unknown.
     distance_label: str | None = None
     verification_status: str = "unverified"
@@ -42,6 +45,8 @@ class MatchItem(BaseModel):
     profile: CandidateProfile = Field(default_factory=CandidateProfile)
     # Monetization: photo visible when A/C membership active or B per-candidate unlock.
     photo_unlocked: bool = False
+    # 合拍 chat request by the current user. Does not change ``status``.
+    chat_requested_by_me: bool = False
 
 
 class MatchListResponse(BaseModel):
@@ -52,6 +57,33 @@ class MatchListResponse(BaseModel):
 class MatchConfirmResponse(BaseModel):
     match_id: int
     status: str
+
+
+class HarmonyChatStateResponse(BaseModel):
+    match_id: int
+    status: str
+    chat_requested_by_me: bool
+    chat_open: bool
+    notice: str
+
+
+class HarmonyChatMessageItem(BaseModel):
+    id: int
+    match_id: int
+    sender_user_id: int
+    content: str
+    created_at: datetime
+
+
+class HarmonyChatMessageListResponse(BaseModel):
+    match_id: int
+    messages: list[HarmonyChatMessageItem]
+    chat_open: bool
+    notice: str
+
+
+class HarmonyChatSendRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=2000)
 
 
 class MatchDeclineResponse(BaseModel):
@@ -101,6 +133,9 @@ class ExpressedInterestItem(BaseModel):
     other_declined: bool = False
     # Whether the other side has viewed this expressed interest (read receipt).
     seen_by_other: bool = False
+    # Reason the other side gave when they declined, shown to this user.
+    # Empty when they declined without a reason. Does not change match status.
+    rejection_reason: str | None = None
     profile: CandidateProfile = Field(default_factory=CandidateProfile)
 
 
@@ -155,3 +190,28 @@ class MatchPreferencesResponse(BaseModel):
     dealbreakers: list[str]
     priority_tags: list[str]
     updated_at: datetime | None = None
+
+
+class MatchEmptyGapReason(BaseModel):
+    dimension: str
+    summary: str
+    from_data: bool = False
+
+
+class MatchEmptyInsightResponse(BaseModel):
+    """合拍空状态洞察：符合你要求的人数 + 你不符合对方的维度汇总。
+
+    不返回具体名单。LLM 不参与计数/排序/状态。
+    """
+
+    user_id: int
+    fits_you_count: int
+    fits_you_count_label: str
+    gap_reasons: list[MatchEmptyGapReason] = Field(default_factory=list)
+    understanding_shallow: bool = True
+    source: Literal["preferences+candidates", "placeholder"] = "placeholder"
+    source_note: str = ""
+    pool_size: int = 0
+    notice: str = (
+        "合拍空状态洞察：确定性偏好过滤 + 对方偏好反推；名单不返回；LLM 不打分。"
+    )

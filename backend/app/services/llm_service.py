@@ -12,18 +12,6 @@ settings = get_settings()
 logger = get_logger(__name__)
 
 
-def _thinking_disabled(extra_body: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Doubao Seed 2.0 thinks before `delta.content` by default.
-
-    Interactive chat must turn that off. Otherwise the first visible token
-    waits for the whole reasoning pass, the 30s stream timeout fires, and
-    callers fall back to a second non-streaming completion.
-    """
-    merged: dict[str, Any] = dict(extra_body or {})
-    merged["thinking"] = {"type": "disabled"}
-    return merged
-
-
 def _normalize_openai_base(endpoint: str) -> str:
     normalized = endpoint.rstrip("/")
     if normalized.endswith("/v1"):
@@ -48,6 +36,14 @@ class LLMService:
         if not self._chat_model:
             raise ValueError("LLM model is required")
         return self._chat_model
+
+    def _completion_options(self, max_tokens: int) -> dict[str, Any]:
+        # seed-2.1-pro 默认开思考会把内部规划文本漏进回复正文并拖慢回复；
+        # 补全/流式/结构化一律显式关思考，新增直调不得绕过本入口。
+        return {
+            "max_tokens": max_tokens,
+            "extra_body": {"thinking": {"type": "disabled"}},
+        }
 
     @staticmethod
     def _extract_response_text(response: Any) -> str:
@@ -108,30 +104,18 @@ class LLMService:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            "max_tokens": max_tokens,
+            **self._completion_options(max_tokens),
             "temperature": temperature,
             "top_p": top_p,
             "model": self._require_model(),
         }
-        response = await self._create_chat(**request_kwargs)
+        response = await self._client.chat.completions.create(**request_kwargs)
         return (response.choices[0].message.content or "").strip()
 
     @staticmethod
     def _enforce_token_budget(max_tokens: int, budget: int, purpose: str) -> None:
         if max_tokens > budget:
             raise ValueError(f"{purpose} max_tokens {max_tokens} exceeds budget {budget}")
-
-    async def _create_chat(self, **kwargs: Any) -> Any:
-        """Chat completion with Seed thinking off. Retry once if the gateway rejects it."""
-        extra = kwargs.pop("extra_body", None)
-        merged = _thinking_disabled(extra if isinstance(extra, dict) else None)
-        try:
-            return await self._client.chat.completions.create(**kwargs, extra_body=merged)
-        except openai.BadRequestError as exc:
-            logger.warning("llm.thinking_param_rejected error=%s", exc)
-            if isinstance(extra, dict) and extra:
-                return await self._client.chat.completions.create(**kwargs, extra_body=extra)
-            return await self._client.chat.completions.create(**kwargs)
 
     async def complete_messages(
         self,
@@ -148,12 +132,12 @@ class LLMService:
             budget=1000,
             purpose="complete_messages",
         )
-        response = await self._create_chat(
+        response = await self._client.chat.completions.create(
             model=model or self._require_model(),
             messages=messages,  # type: ignore[arg-type]
-            max_tokens=max_tokens,
             temperature=temperature,
             top_p=top_p,
+            **self._completion_options(max_tokens),
         )
         return (response.choices[0].message.content or "").strip()
 
@@ -172,13 +156,13 @@ class LLMService:
             budget=500,
             purpose="stream_messages",
         )
-        stream_response: Any = await self._create_chat(
+        stream_response: Any = await self._client.chat.completions.create(
             model=model or self._require_model(),
             messages=messages,  # type: ignore[arg-type]
-            max_tokens=max_tokens,
             temperature=temperature,
             top_p=top_p,
             stream=True,
+            **self._completion_options(max_tokens),
         )
         async for chunk in stream_response:
             delta = chunk.choices[0].delta if chunk.choices else None
@@ -277,12 +261,12 @@ class LLMService:
                 ]
 
             try:
-                response = await self._create_chat(
+                response = await self._client.chat.completions.create(
                     model=self._require_model(),
                     messages=messages,  # type: ignore[arg-type]
-                    max_tokens=max_tokens,
                     temperature=0.2,
                     top_p=0.8,
+                    **self._completion_options(max_tokens),
                 )
                 text = response.choices[0].message.content or "{}"
             except Exception as chat_exc:
@@ -386,11 +370,11 @@ class LLMService:
             result["responses_api"]["error"] = str(exc)
 
         try:
-            _ = await self._create_chat(
+            _ = await self._client.chat.completions.create(
                 model=model,
                 messages=[{"role": "user", "content": "Reply with: ok"}],
-                max_tokens=16,
                 temperature=0,
+                **self._completion_options(16),
             )
             result["chat_completions"]["ok"] = True
         except Exception as exc:

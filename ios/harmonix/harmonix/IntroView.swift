@@ -6,6 +6,8 @@ struct IntroView: View {
     @State private var step = 0
     @State private var nickname = ""
     @State private var ageText = ""
+    @State private var cityChoice = ""
+    @State private var customCity = ""
     @State private var gender: String?
     @State private var showConsent = false
     @State private var showPrivacyInfo = false
@@ -14,7 +16,19 @@ struct IntroView: View {
     @FocusState private var focusedField: Field?
 
     enum Field: Hashable {
-        case nickname, age
+        case nickname, age, city
+    }
+
+    private let cityOptions = [
+        "北京", "上海", "广州", "深圳", "杭州", "成都", "南京", "武汉", "西安", "重庆",
+        "天津", "苏州", "长沙", "郑州", "青岛", "厦门", "合肥", "福州", "济南", "大连", "其他",
+    ]
+
+    private var resolvedCity: String {
+        let raw = cityChoice == "其他" ? customCity : cityChoice
+        let city = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: " ", with: "")
+        if city.isEmpty || city == "其他" { return "" }
+        return String(city.prefix(20))
     }
 
     /// Age is optional; if provided it must be a sensible 18-100.
@@ -91,7 +105,7 @@ struct IntroView: View {
                         .foregroundStyle(HXColor.textTertiary)
                     Text("简单认识一下你")
                         .hxHeadline()
-                    Text("你的 婚恋咨询师会先记住这些基本信息，再通过后续对话帮你梳理婚恋需求、理想对象和成长方向")
+                    Text("你的 personal 社交 agent 会先记住这些基本信息，再通过后续对话帮你梳理需求、想找什么样的人和成长方向")
                         .font(.subheadline)
                         .foregroundStyle(HXColor.textSecondary)
                         .lineSpacing(2)
@@ -105,6 +119,24 @@ struct IntroView: View {
                             TextField("填一个你喜欢的名字", text: $nickname)
                                 .focused($focusedField, equals: .nickname)
                                 .textFieldStyle(.roundedBorder)
+                        }
+
+                        VStack(alignment: .leading, spacing: HXSpacing.sm) {
+                            Text("常住城市*")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(HXColor.textSecondary)
+                            Picker("常住城市", selection: $cityChoice) {
+                                Text("请选择").tag("")
+                                ForEach(cityOptions, id: \.self) { city in
+                                    Text(city).tag(city)
+                                }
+                            }
+                            .pickerStyle(.menu)
+                            if cityChoice == "其他" {
+                                TextField("填写常住城市", text: $customCity)
+                                    .focused($focusedField, equals: .city)
+                                    .textFieldStyle(.roundedBorder)
+                            }
                         }
 
                         // Age input
@@ -164,7 +196,7 @@ struct IntroView: View {
             .buttonStyle(HXPrimaryButtonStyle())
             .disabled(
                 step == 3 &&
-                (nickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !ageIsValid)
+                (nickname.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || resolvedCity.isEmpty || !ageIsValid)
             )
             .padding(.bottom, HXSpacing.lg)
         }
@@ -186,7 +218,8 @@ struct IntroView: View {
                     await store.completeIntro(
                         nickname: nickname.trimmingCharacters(in: .whitespacesAndNewlines),
                         age: age,
-                        gender: gender
+                        gender: gender,
+                        location: resolvedCity
                     )
                 }
             }
@@ -238,7 +271,7 @@ struct ConsentSheet: View {
                 .font(.title3.weight(.bold))
                 .foregroundStyle(HXColor.textPrimary)
 
-            Text("合拍实验室会用你的对话来帮助你更了解自己、整理理想对象画像，并生成匹配与成长建议。我们不会把原始对话直接展示给其他人。")
+            Text("合拍AI会用你的对话来帮助你更了解自己、整理理想对象画像，并生成匹配与成长建议。我们不会把原始对话直接展示给其他人。")
                 .font(.subheadline)
                 .foregroundStyle(HXColor.textSecondary)
 

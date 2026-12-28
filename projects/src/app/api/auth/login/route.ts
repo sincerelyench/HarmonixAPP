@@ -29,6 +29,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Persist demo / ephemeral users when DB is reachable; never block login on DB hiccups.
+    // City is collected at register / profile only — returning login does not touch city.
     let user = verified;
     try {
       user = await ensureHa2UserPersisted(verified);

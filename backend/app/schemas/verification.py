@@ -3,7 +3,27 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-DocType = Literal["photo", "degree", "salary", "video", "id_card"]
+DocType = Literal[
+    "photo",
+    "photo_liveness",
+    "work_wecom",
+    "work_badge",
+    "work_social_security",
+    "property_certificate",
+    "appearance",
+    "vehicle_license",
+    "education_chsi",
+    "education_chsi_code",
+    "id_card",
+    "id_face",
+    "marriage",
+    "income_tax_record",
+    "income_tax_detail",
+    # Older clients may still upload these. New 我的 does not offer them.
+    "degree",
+    "salary",
+    "video",
+]
 DocStatus = Literal["pending", "approved", "rejected"]
 
 
@@ -16,6 +36,7 @@ class VerificationUploadResponse(BaseModel):
 
 
 class VerificationStatusItem(BaseModel):
+    doc_id: int
     doc_type: str
     status: str
     reviewer_note: str | None

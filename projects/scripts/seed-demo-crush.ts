@@ -1,16 +1,8 @@
 #!/usr/bin/env tsx
 /**
- * Seed ha2 demo user 111@111 with a mutual crush (林清) + opener message.
- * Usage (from projects/): pnpm exec tsx scripts/seed-demo-crush.ts
+ * Retired (HX-19): ha2 demo crush seed for 111@111 / 林清 was removed.
  */
-import { ensureDemoMutualCrush, HA2_DEMO_USER_ID } from "../src/lib/ha2-crush-seed";
-
-async function main() {
-  const result = await ensureDemoMutualCrush(HA2_DEMO_USER_ID);
-  console.log(JSON.stringify({ ok: true, ...result }, null, 2));
-}
-
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+console.error(
+  "seed-demo-crush.ts retired: demo users and fake mutual crush were removed (HX-19).\nSee docs/purge-demo-users.md",
+);
+process.exit(2);

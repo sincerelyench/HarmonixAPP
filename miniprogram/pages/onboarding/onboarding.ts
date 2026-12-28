@@ -1,6 +1,6 @@
 // pages/onboarding/onboarding.ts
 //
-// Counsellor-paced onboarding — mirrors frontend/src/pages/Onboarding.tsx.
+// Agent-paced onboarding (personal 社交 agent) — mirrors frontend/src/pages/Onboarding.tsx.
 //
 // Architecture:
 //   • onLoad / onShow: GET /user/onboard-session → personalised opening (LLM)
@@ -15,10 +15,12 @@
 // LLM boundary preserved: no scoring/ranking logic here.
 
 import { store } from '../../store/store'
+import { offerFromGrowthText } from '../../utils/planOffer'
 import {
   onboardUser,
   getOnboardSession,
   streamOnboardChat,
+  getUser,
   type OnboardChatMeta,
   type OnboardSessionHistoryItem,
 } from '../../api/user'
@@ -26,6 +28,16 @@ import { ApiError } from '../../api/client'
 import { showError, showSuccess } from '../../utils/toast'
 import { logger } from '../../utils/logger'
 import { createVoiceRecorder, type VoiceRecorder } from '../../utils/voice'
+import { createBargeInMonitor, type BargeInMonitor } from '../../utils/bargeIn'
+import { createReplySpeaker, stopAllTtsPlayback } from '../../utils/tts'
+import { speakerForUserGender } from '../../utils/ttsSpeaker'
+import {
+  archiveCanExtract,
+  archiveDepthFromMessages,
+  archiveExtractButtonLabel,
+  countUserArchiveMessages,
+  inferCoveredFromMessages,
+} from '../../utils/aiTab'
 
 interface Message {
   id: number
@@ -56,12 +68,12 @@ const TOPIC_LABELS: Record<string, string> = {
 
 // Nudge chip text for each missing topic
 const NUDGE_CHIP_MAP: Record<string, string> = {
-  work_identity: '我最近的工作和生活节奏',
-  relationship_vision: '我期待怎样的亲密关系',
-  conflict_approach: '我遇到分歧时怎么处理',
-  lifestyle_values: '我的生活方式和核心价值观',
-  family_timeline: '我对婚姻和家庭的时间期待',
-  self_awareness: '我对自己性格的认识',
+  work_identity: '我想讲讲最近普通的一天',
+  relationship_vision: '我想说说我需要怎样的相处',
+  conflict_approach: '我想讲一次我怎么把话说开',
+  lifestyle_values: '我想讲一段对我重要的经历',
+  family_timeline: '我想说说我对家的期待',
+  self_awareness: '我想用一件小事说说我平时怎么表达',
 }
 
 function dimsFromCovered(covered: string[]) {
@@ -79,7 +91,7 @@ Page({
       {
         id: 0,
         from: 'ai' as const,
-        text: '你好！很高兴认识你。接下来我会围绕工作与日常、理想关系、处理矛盾、生活方式与价值观、家庭与婚姻期待、自我认识六个方面了解你——每次只聊一点，不用着急。',
+        text: '你好，最近过得怎么样？',
       },
     ] as Message[],
     draft: '',
@@ -87,11 +99,15 @@ Page({
     sessionLoading: true,
     sessionId: null as string | null,
     canExtract: false,
+    progressPercent: 0,
+    detailDone: 0,
+    detailTotal: 24,
+    extractLabel: '再聊几轮后可生成画像（细节 0/24）',
     messageCount: 0,
     extracting: false,
     extractionStage: 'collecting' as 'collecting' | 'extracting' | 'preparing',
     extractionError: '',
-    userId: 101,
+    userId: 0,
     // Streaming cursor visibility (toggled by blink interval)
     cursorVisible: true,
     // Nudge chips (max 2 uncovered topics shown after AI reply)
@@ -103,6 +119,11 @@ Page({
     isRecording: false,
     isTranscribing: false,
     voiceLiveCaption: '',
+    assistantLine: '',
+    immersive: false,
+    voicePhase: 'idle' as 'idle' | 'listening' | 'replying',
+    voiceBargeArmed: false,
+    viewerGender: null as string | null,
     // scroll-into-view anchor (toggled to force re-scroll after each setData)
     scrollAnchor: '',
   },
@@ -116,6 +137,10 @@ Page({
   // Voice recorder (WechatSI chunked → bubble; RecorderManager fallback)
   _voiceRecorder: null as VoiceRecorder | null,
   _voiceBubbleId: null as number | null,
+  _immersive: false,
+  _pauseTimer: null as ReturnType<typeof setTimeout> | null,
+  _replySpeaker: null as null | ReturnType<typeof createReplySpeaker>,
+  _bargeMonitor: null as BargeInMonitor | null,
   _extractionTimers: [] as ReturnType<typeof setTimeout>[],
   _coverageTipTimer: null as ReturnType<typeof setTimeout> | null,
   _skipCoverageTip: true,
@@ -124,6 +149,12 @@ Page({
     this.setData({ userId: store.get('currentUserId') })
     this._ensureVoiceRecorder()
     this._startSession()
+    const uid = store.get('currentUserId') as number
+    if (uid) {
+      getUser(uid)
+        .then((u) => this.setData({ viewerGender: u.gender ?? null }))
+        .catch(() => { /* ignore */ })
+    }
   },
 
   onShow() {
@@ -135,10 +166,14 @@ Page({
   },
 
   onUnload() {
+    this._immersive = false
+    this._clearPauseTimer()
+    this._stopReplyAudio()
+    this._stopBargeMonitor()
     this._abortStream()
     this._stopCursor()
     this._clearExtractionTimers()
-    try { this._voiceRecorder?.stop() } catch { /* ignore */ }
+    try { this._voiceRecorder?.cancel() } catch { /* ignore */ }
   },
 
   // ── Session initialisation ─────────────────────────────────────────────────
@@ -148,7 +183,7 @@ Page({
     const fallbackMsg: Message = {
       id: 0,
       from: 'ai',
-      text: '你好！很高兴认识你。接下来我会围绕工作与日常、理想关系、处理矛盾、生活方式与价值观、家庭与婚姻期待、自我认识六个方面了解你——每次只聊一点，不用着急。',
+      text: '你好，很高兴认识你。我们先从一件简单的事聊起。之后你可以讲讲经历、你需要什么、你平时怎么说话，我也会直接问几个问题把档案补齐。你最近过得怎么样？',
     }
     this.setData({
       messages: [fallbackMsg],
@@ -170,7 +205,6 @@ Page({
       .then((info) => {
         this.setData({
           sessionId: info.session_id,
-          canExtract: info.can_extract,
           messageCount: info.message_count,
           sessionLoading: false,
           coveredTopics: info.covered_topics ?? [],
@@ -179,15 +213,15 @@ Page({
         this._updateNudgeChips(info.covered_topics ?? [])
 
         // If backend returned full history (session resume), reconstruct all bubbles
+        let nextMessages = this.data.messages
         if (info.history && info.history.length > 0) {
-          const restored = this._historyToMessages(info.history)
-          this.setData({ messages: restored })
+          nextMessages = this._historyToMessages(info.history)
         } else if (info.opening_message && info.opening_message !== fallbackMsg.text) {
-          // Brand-new session with a personalised opening
-          this.setData({
-            messages: [{ id: Date.now(), from: 'ai', text: info.opening_message }],
-          })
+          nextMessages = [{ id: Date.now(), from: 'ai', text: info.opening_message }]
         }
+        this.data.messages = nextMessages
+        this.setData({ messages: nextMessages })
+        this._refreshArchiveUi(nextMessages)
         this._scrollToBottom()
       })
       .catch((err) => {
@@ -196,6 +230,25 @@ Page({
         this.setData({ sessionLoading: false })
         this._scrollToBottom()
       })
+  },
+
+  _refreshArchiveUi(messages: Message[] = this.data.messages) {
+    const mapped = messages.map((message) => ({
+      from: message.from,
+      text: message.text,
+      streaming: message.streaming,
+    }))
+    const depth = archiveDepthFromMessages(mapped)
+    const covered = inferCoveredFromMessages(mapped)
+    const users = countUserArchiveMessages(mapped)
+    const canExtract = archiveCanExtract(covered, users)
+    this.setData({
+      canExtract,
+      progressPercent: depth.percent,
+      detailDone: depth.done,
+      detailTotal: depth.total,
+      extractLabel: archiveExtractButtonLabel(canExtract, depth),
+    })
   },
 
   // ── Nudge chips ───────────────────────────────────────────────────────────
@@ -255,7 +308,23 @@ Page({
     const aiMsgId = userMsgId + 1
     this._streamingMsgId = aiMsgId
 
+    const growth = offerFromGrowthText(text)
+    if (growth) {
+      try {
+        wx.setStorageSync('hx_plan_offer_v1', growth)
+      } catch {
+        /* ignore */
+      }
+    }
     const prior = this.data.messages.filter((m) => m.id !== userMsgId)
+
+    this._stopReplyAudio()
+    const speaker = this._immersive
+      ? createReplySpeaker({ voice: speakerForUserGender(this.data.viewerGender) })
+      : null
+    this._replySpeaker = speaker
+    if (this._immersive) this._startBargeMonitor()
+
     this.setData({
       messages: [
         ...prior,
@@ -266,6 +335,9 @@ Page({
       nudgeChips: [],
       draft: '',
       voiceLiveCaption: '',
+      ...(this._immersive
+        ? { voicePhase: 'replying' as const, voiceBargeArmed: true }
+        : {}),
     })
     this._startCursor()
     this._scrollToBottom()
@@ -281,15 +353,17 @@ Page({
         const msgs = this.data.messages.map((m) =>
           m.id === aiMsgId ? { ...m, text: m.text + chunk } : m
         )
-        this.setData({ messages: msgs })
+        const ai = msgs.find((m) => m.id === aiMsgId)
+        this.setData({
+          messages: msgs,
+          ...(this._immersive ? { assistantLine: ai?.text || '', voicePhase: 'replying' as const } : {}),
+        })
+        if (speaker) speaker.push(chunk)
         this._scrollToBottom()
       },
       // onMeta
       (meta: OnboardChatMeta) => {
-        this.setData({
-          canExtract: meta.can_extract,
-          messageCount: meta.message_count,
-        })
+        this.setData({ messageCount: meta.message_count })
         if (Array.isArray(meta.covered_topics)) {
           this._updateNudgeChips(meta.covered_topics)
         }
@@ -299,24 +373,51 @@ Page({
         const msgs = this.data.messages.map((m) =>
           m.id === aiMsgId ? { ...m, streaming: false } : m
         )
+        this.data.messages = msgs
         this.setData({ messages: msgs, isStreaming: false })
+        this._refreshArchiveUi(msgs)
         this._streamingMsgId = null
         this._streamCancel = null
         this._stopCursor()
         this._scrollToBottom()
+        const finishAndListen = async () => {
+          if (speaker && this._replySpeaker === speaker) {
+            try {
+              await speaker.finish()
+            } catch {
+              /* ignore */
+            }
+            if (this._replySpeaker === speaker) this._replySpeaker = null
+          }
+          this._stopBargeMonitor()
+          this.setData({ voicePhase: this._immersive ? 'listening' : 'idle' })
+          if (this._immersive) this._resumeImmersiveListen()
+        }
+        void finishAndListen()
       },
       // onError
       (errMsg) => {
+        if (speaker && this._replySpeaker === speaker) {
+          speaker.cancel()
+          this._replySpeaker = null
+        }
+        this._stopBargeMonitor()
         const msgs = this.data.messages.map((m) =>
           m.id === aiMsgId
             ? { ...m, text: errMsg || '助手暂时不可用，请稍后再试', streaming: false }
             : m
         )
-        this.setData({ messages: msgs, isStreaming: false })
+        this.setData({
+          messages: msgs,
+          isStreaming: false,
+          voicePhase: this._immersive ? 'listening' : 'idle',
+          voiceBargeArmed: false,
+        })
         this._streamingMsgId = null
         this._streamCancel = null
         this._stopCursor()
         this._scrollToBottom()
+        if (this._immersive) this._resumeImmersiveListen()
       },
     )
   },
@@ -366,42 +467,145 @@ Page({
     if (this._voiceRecorder) return this._voiceRecorder
     this._voiceRecorder = createVoiceRecorder({
       onStart: () => {
-        this.setData({ isRecording: true, voiceLiveCaption: '正在聆听…' })
-        this._upsertVoiceBubble('正在聆听…', { streaming: true })
+        this.setData({ isRecording: true, voiceLiveCaption: '正在聆听…', voicePhase: 'listening' })
+        if (!this._immersive) this._upsertVoiceBubble('正在聆听…', { streaming: true })
       },
       onInterim: (text) => {
-        if (!this.data.isRecording) return
-        this._upsertVoiceBubble(text || '正在聆听…', { streaming: true })
+        const show = text || '正在聆听…'
+        this.setData({ isRecording: true, voiceLiveCaption: show, voicePhase: 'listening' })
+        if (!this._immersive) this._upsertVoiceBubble(show, { streaming: true })
+        this._armPauseSend(show)
       },
       onTranscript: (text) => {
-        this.setData({ isRecording: false, isTranscribing: false, voiceLiveCaption: '' })
-        this._sendMessage(text, { reuseVoiceBubble: true })
+        if (!this._immersive) return
+        this._clearPauseTimer()
+        this.setData({ isRecording: false, isTranscribing: false, voiceLiveCaption: text, voicePhase: 'replying' })
+        this._sendMessage(text, { reuseVoiceBubble: !this._immersive })
       },
       onError: () => {
+        this._clearPauseTimer()
         this._dropEmptyVoiceBubble()
-        this.setData({ isRecording: false, isTranscribing: false, voiceLiveCaption: '' })
+        this.setData({ isRecording: false, isTranscribing: false, voiceLiveCaption: '', voicePhase: this._immersive ? 'listening' : 'idle' })
       },
     })
     return this._voiceRecorder
   },
 
-  onVoiceStart() {
-    if (this.data.isStreaming || this.data.extracting || this.data.sessionLoading) return
-    this.setData({ isRecording: true, voiceLiveCaption: '正在聆听…' })
-    this._upsertVoiceBubble('正在聆听…', { streaming: true })
-    this._ensureVoiceRecorder().start()
+  _clearPauseTimer() {
+    if (this._pauseTimer) {
+      clearTimeout(this._pauseTimer)
+      this._pauseTimer = null
+    }
   },
 
-  onVoiceEnd() {
-    if (!this.data.isRecording && !this._voiceRecorder?.isRecording()) return
-    this._ensureVoiceRecorder().stop()
+  _stopReplyAudio() {
+    try {
+      this._replySpeaker?.cancel()
+    } catch {
+      /* ignore */
+    }
+    this._replySpeaker = null
+    stopAllTtsPlayback()
   },
 
-  onVoiceCancel() {
-    if (!this.data.isRecording && !this._voiceRecorder?.isRecording()) return
+  _stopBargeMonitor() {
+    try {
+      this._bargeMonitor?.stop()
+    } catch {
+      /* ignore */
+    }
+    if (this.data.voiceBargeArmed) this.setData({ voiceBargeArmed: false })
+  },
+
+  _startBargeMonitor() {
+    this._stopBargeMonitor()
+    if (!this._immersive) return
+    if (!this._bargeMonitor) {
+      this._bargeMonitor = createBargeInMonitor(() => {
+        if (!this._immersive) return
+        if (!this.data.isStreaming && !this._replySpeaker) return
+        this._abortStream()
+        this._stopReplyAudio()
+        this._stopBargeMonitor()
+        this.data.isStreaming = false
+        this.setData({ isStreaming: false, voicePhase: 'listening', voiceBargeArmed: false })
+        this._resumeImmersiveListen()
+      })
+    }
+    this._bargeMonitor.start()
+    this.setData({ voiceBargeArmed: true })
+  },
+
+  _armPauseSend(text: string) {
+    this._clearPauseTimer()
+    if (!this._immersive) return
+    const spoken = (text || '').trim()
+    if (!spoken || spoken === '正在聆听…') return
+    this._pauseTimer = setTimeout(() => {
+      this._pauseTimer = null
+      if (!this._immersive || !this._voiceRecorder?.isRecording()) return
+      this.setData({ voicePhase: 'replying' })
+      this._voiceRecorder.stop()
+    }, 450)
+  },
+
+  _resumeImmersiveListen() {
+    if (!this._immersive || this.data.isStreaming || this.data.extracting) return
+    this._stopBargeMonitor()
+    const recorder = this._ensureVoiceRecorder()
+    if (recorder.isRecording()) return
+    this.setData({
+      voicePhase: 'listening',
+      isRecording: true,
+      voiceLiveCaption: '正在聆听…',
+      assistantLine: '',
+      voiceBargeArmed: false,
+    })
+    recorder.start()
+  },
+
+  onVoiceTap() {
+    if (this.data.extracting || this.data.sessionLoading) return
+    if (!this._immersive) {
+      this._immersive = true
+      this.setData({ immersive: true, voicePhase: 'listening', voiceLiveCaption: '正在聆听…' })
+      this._ensureVoiceRecorder().start()
+      return
+    }
+    if (this.data.isStreaming || this._replySpeaker) {
+      this._abortStream()
+      this._stopReplyAudio()
+      this._stopBargeMonitor()
+      this.data.isStreaming = false
+      this.setData({ isStreaming: false, voicePhase: 'listening', voiceBargeArmed: false })
+      this._resumeImmersiveListen()
+      return
+    }
+    const recorder = this._ensureVoiceRecorder()
+    if (this.data.isRecording || recorder.isRecording()) {
+      this._clearPauseTimer()
+      this.setData({ voicePhase: 'replying' })
+      recorder.stop()
+      return
+    }
+    this._resumeImmersiveListen()
+  },
+
+  closeImmersive() {
+    this._immersive = false
+    this._clearPauseTimer()
+    this._abortStream()
+    this._stopReplyAudio()
+    this._stopBargeMonitor()
     try { this._voiceRecorder?.cancel() } catch { /* ignore */ }
     this._dropEmptyVoiceBubble()
-    this.setData({ isRecording: false, voiceLiveCaption: '' })
+    this.setData({
+      immersive: false,
+      isRecording: false,
+      voiceLiveCaption: '',
+      voicePhase: 'idle',
+      voiceBargeArmed: false,
+    })
   },
 
   // ── Extraction ────────────────────────────────────────────────────────────

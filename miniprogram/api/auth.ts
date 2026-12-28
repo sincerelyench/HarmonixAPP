@@ -7,6 +7,8 @@ export interface WxLoginResponse {
   token_type: string
   user_id: number
   is_new_user: boolean
+  /** wechat = openid from jscode2session; dev_openid = `code` is the user key. */
+  identity_mode?: 'wechat' | 'dev_openid'
 }
 
 /**

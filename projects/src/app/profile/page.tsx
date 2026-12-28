@@ -2,10 +2,14 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { BottomNav } from "@/components/bottom-nav";
+import { BackToHome } from "@/components/back-to-home";
 import { PrivacyBadge } from "@/components/privacy-badge";
-import { useAuth } from "@/lib/auth-context";
+import { useAuth, type AppUser } from "@/lib/auth-context";
+import { apiPath } from "@/lib/base-path";
 import { cn } from "@/lib/utils";
+import { normalizeCityName } from "@/lib/city";
+import { AuthenticityPanel } from "@/components/authenticity-panel";
+import { CityField } from "@/components/city-field";
 
 interface UserProfile {
   nickname: string;
@@ -16,68 +20,99 @@ interface UserProfile {
   avatarColor: string;
 }
 
+function cardFromAccount(account: AppUser | null | undefined): UserProfile | null {
+  if (!account) return null;
+  const extra =
+    account.profile && typeof account.profile === "object" ? account.profile : {};
+  const gender = account.gender || "unknown";
+  const city = typeof extra.city === "string" ? extra.city : undefined;
+  const occupation = typeof extra.occupation === "string" ? extra.occupation : undefined;
+  return {
+    nickname: account.nickname || "用户",
+    age: account.age || 0,
+    gender,
+    city,
+    occupation,
+    avatarColor:
+      gender === "female"
+        ? "from-[#F5C9A8] to-[#9B7FE8]"
+        : "from-[#7DD3C0] to-[#9B7FE8]",
+  };
+}
+
 export default function ProfilePage() {
   const router = useRouter();
   const { user, signOut } = useAuth();
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [sessionCount, setSessionCount] = useState(0);
+  // Auth user is already loaded on the AI tab. Paint it immediately; refresh from the DB after.
+  const [profile, setProfile] = useState<UserProfile | null>(() => cardFromAccount(user));
+  const [portrait, setPortrait] = useState("");
+  const [cityChoice, setCityChoice] = useState("");
+  const [cityMessage, setCityMessage] = useState("");
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [showRestartConfirm, setShowRestartConfirm] = useState(false);
 
   useEffect(() => {
-    const stored = localStorage.getItem("onboarding-profile");
-    if (stored) {
-      const data = JSON.parse(stored);
-      setProfile({
-        nickname: data.nickname || "用户",
-        age: data.age || 0,
-        gender: data.gender || "unknown",
-        city: data.city,
-        occupation: data.occupation,
-        avatarColor: data.gender === "female"
-          ? "from-[#F5C9A8] to-[#9B7FE8]"
-          : "from-[#7DD3C0] to-[#9B7FE8]",
-      });
-    }
+    const seeded = cardFromAccount(user);
+    if (seeded) setProfile((current) => current ?? seeded);
+  }, [user]);
 
-    const sessions = localStorage.getItem("onboarding-sessions");
-    if (sessions) {
-      setSessionCount(JSON.parse(sessions).length || 0);
-    }
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const profileRes = await fetch(apiPath("/api/profile"), {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (cancelled || !profileRes.ok) return;
+        const data = (await profileRes.json()) as { user?: AppUser };
+        const card = cardFromAccount(data.user);
+        if (card) setProfile(card);
+        const extra = data.user?.profile;
+        const savedCity = extra && typeof extra.city === "string" ? extra.city : "";
+        const savedPortrait = extra && typeof extra.personalityPortrait === "string" ? extra.personalityPortrait : "";
+        if (!cancelled) {
+          setPortrait(savedPortrait);
+          const known = normalizeCityName(savedCity);
+          if (known) setCityChoice(known);
+        }
+      } catch {
+        // 账号资料以数据库为准；读失败就保留已有会话里的档案，不再改读本地缓存
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
+  async function saveCity() {
+    const city = normalizeCityName(cityChoice);
+    if (!city) {
+      setCityMessage("请选择常住城市");
+      return;
+    }
+    setCityMessage("");
+    try {
+      const response = await fetch(apiPath("/api/profile"), {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile: { city } }),
+      });
+      const data = (await response.json()) as { error?: string; user?: AppUser };
+      if (!response.ok) {
+        setCityMessage(data.error || "城市没有保存");
+        return;
+      }
+      const card = cardFromAccount(data.user);
+      if (card) setProfile(card);
+      setCityMessage("常住城市已保存");
+    } catch {
+      setCityMessage("城市没有保存");
+    }
+  }
+
   const menuItems = [
-    {
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
-          <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
-          <circle cx="12" cy="7" r="4" />
-        </svg>
-      ),
-      label: "编辑档案",
-      desc: "修改个人信息和偏好设置",
-      onClick: () => router.push("/profile/edit"),
-    },
-    {
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
-          <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-      ),
-      label: "真实性认证",
-      desc: "上传证件提升匹配准确度",
-      onClick: () => router.push("/profile/verification"),
-    },
-    {
-      icon: (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
-          <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-      ),
-      label: "会话历史",
-      desc: `共 ${sessionCount} 个会话`,
-      onClick: () => router.push("/profile/history"),
-    },
     {
       icon: (
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
@@ -114,10 +149,13 @@ export default function ProfilePage() {
   ];
 
   return (
-    <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#0E0B1A] to-[#1A1430] pb-20">
-      {/* Header */}
+    <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#0E0B1A] to-[#1A1430] pb-8">
+      {/* Header — 档案建设（含原「我的」全部内容与真实性验证） */}
       <header className="sticky top-0 z-40 border-b border-white/5 bg-[#0E0B1A]/80 px-4 py-3 backdrop-blur-xl">
-        <h1 className="text-lg font-medium text-[#F2EDE5]">我的</h1>
+        <div className="flex items-center gap-3">
+          <BackToHome />
+          <h1 className="text-lg font-medium text-[#F2EDE5]">档案建设</h1>
+        </div>
       </header>
 
       <main className="flex-1 px-4 py-6">
@@ -159,65 +197,30 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        {/* Stats */}
-        {profile && (
-          <div className="mb-6 grid grid-cols-3 gap-3">
-            <div className="rounded-xl border border-white/5 bg-white/[0.03] p-4 text-center">
-              <div className="text-2xl font-bold text-[#7DD3C0]">
-                {sessionCount}
-              </div>
-              <p className="mt-1 text-xs text-[#9C95A8]">会话</p>
-            </div>
-            <div className="rounded-xl border border-white/5 bg-white/[0.03] p-4 text-center">
-              <div className="text-2xl font-bold text-[#9B7FE8]">
-                0
-              </div>
-              <p className="mt-1 text-xs text-[#9C95A8]">认证</p>
-            </div>
-            <div className="rounded-xl border border-white/5 bg-white/[0.03] p-4 text-center">
-              <div className="text-2xl font-bold text-[#F5C9A8]">
-                0
-              </div>
-              <p className="mt-1 text-xs text-[#9C95A8]">心动</p>
-            </div>
-          </div>
-        )}
+        <div className="mb-6 rounded-2xl border border-white/5 bg-white/[0.03] p-4">
+          <CityField value={cityChoice} onChange={setCityChoice} />
+          <button
+            type="button"
+            onClick={() => void saveCity()}
+            className="mt-3 rounded-xl bg-[#F5C9A8] px-4 py-2 text-sm text-[#0E0B1A]"
+          >
+            保存城市
+          </button>
+          {cityMessage && <p className="mt-2 text-xs text-[#9C95A8]">{cityMessage}</p>}
+        </div>
 
-        {/* Personality Portrait */}
         <div className="mb-6 overflow-hidden rounded-2xl border border-white/5 bg-white/[0.03]">
-          <div className="flex items-center justify-between p-4">
+          <div className="p-4">
             <h3 className="text-sm font-medium text-[#F2EDE5]">人格画像</h3>
-            <span className="text-xs text-[#9C95A8]">完成档案建立后会展示</span>
           </div>
           <div className="border-t border-white/5 px-4 py-3">
-            <p className="text-sm text-[#9C95A8]">
-              {profile ? "完成更多对话后，将为你生成专属画像标签" : "完成引导后展示你的画像标签"}
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#F2EDE5]">
+              {portrait || "建档、日常陪伴和档案里还没有足够的原话。你开口之后，这里会按已经聊过的内容和档案里理解到的话写成人格画像，而不是只放标签。"}
             </p>
           </div>
         </div>
 
-        {/* Verification Status */}
-        <div className="mb-6 overflow-hidden rounded-2xl border border-white/5 bg-white/[0.03]">
-          <div className="flex items-center justify-between p-4">
-            <h3 className="text-sm font-medium text-[#F2EDE5]">真实性资料</h3>
-            <button
-              onClick={() => router.push("/profile/verification")}
-              className="text-xs text-[#F5C9A8] hover:underline"
-            >
-              管理
-            </button>
-          </div>
-          <div className="border-t border-white/5 px-4 py-3">
-            <div className="flex items-center gap-2">
-              <span className="text-sm text-[#9C95A8]">已通过</span>
-              <span className="text-sm font-medium text-[#7DD3C0]">0</span>
-              <span className="text-sm text-[#9C95A8]">项</span>
-              <span className="text-sm text-[#9C95A8]">审核中</span>
-              <span className="text-sm font-medium text-[#9B7FE8]">0</span>
-              <span className="text-sm text-[#9C95A8]">项</span>
-            </div>
-          </div>
-        </div>
+        <AuthenticityPanel />
 
         {/* Menu */}
         <div className="space-y-2">
@@ -244,7 +247,6 @@ export default function ProfilePage() {
         </div>
       </main>
 
-      <BottomNav />
       <PrivacyBadge />
 
       {/* Sign Out Confirmation */}
@@ -298,7 +300,7 @@ export default function ProfilePage() {
                     localStorage.removeItem(`hp:onboarding-state-v1:${user.id}`);
                   }
                   setShowRestartConfirm(false);
-                  router.push("/");
+                  router.push("/?redo=1");
                 }}
                 className="flex-1 rounded-xl bg-[#F5C9A8] py-3 text-sm font-medium text-[#0E0B1A] hover:bg-[#F5C9A8]/90"
               >

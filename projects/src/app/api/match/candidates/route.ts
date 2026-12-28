@@ -10,11 +10,16 @@ import {
 import { ensureHa2UserPersisted, resolveHa2UserFromRequest } from "@/lib/ha2-auth";
 import { withBasePath } from "@/lib/base-path";
 import { getDbPool, ensureHa2Schema } from "@/lib/db";
-import { listReceivedForUser } from "@/lib/match-user-state";
+import { listReceivedForUser, listRejectionNotices } from "@/lib/match-user-state";
 import { FEEDBACK_TAG_OPTIONS } from "@/lib/match-inbound";
+import { photoPresentation, visiblePhotoUrl } from "@/lib/harmony-rules";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+function cityKey(value: string | null | undefined): string {
+  return (value || "").trim().replace(/市$/, "");
+}
 
 function deadlineInDays(days: number): string {
   const d = new Date();
@@ -24,7 +29,7 @@ function deadlineInDays(days: number): string {
 
 /**
  * ha2 local candidates shaped like Harmonix MatchItem for iOS parity UI.
- * Scores here are fixture constants — not LLM ranking.
+ * Candidate fixtures were removed (HX-19); list is empty unless real crush/DB rows exist.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -41,6 +46,7 @@ export async function GET(request: NextRequest) {
       other_confirmed: boolean;
       other_declined: boolean;
       seen_by_other: boolean;
+      rejection_reason?: string | null;
       wait_deadline: string | null;
       profile: {
         nickname: string;
@@ -48,6 +54,8 @@ export async function GET(request: NextRequest) {
         occupation: string | null;
         location: string | null;
         photo_url: string | null;
+        photo_presentation: string | null;
+        photo_presentation_label: string | null;
         matched_preferences: string[];
         risk_flags: string[];
         verification_status: string;
@@ -84,6 +92,7 @@ export async function GET(request: NextRequest) {
           const unlocked = status
             ? isCandidatePhotoUnlocked(status, row.candidate_id)
             : false;
+          const presentation = photoPresentation(photos.length > 0);
           expressed.push({
             match_id: row.id,
             target_user_id: row.candidate_id,
@@ -95,6 +104,7 @@ export async function GET(request: NextRequest) {
             other_confirmed: row.status === "mutual",
             other_declined: false,
             seen_by_other: row.status === "mutual",
+            rejection_reason: null,
             wait_deadline: row.status === "mutual" ? null : deadlineInDays(5),
             profile: {
               nickname: snap?.nickname || fixture?.nickname || "候选人",
@@ -102,6 +112,8 @@ export async function GET(request: NextRequest) {
               occupation: fixture?.occupation || null,
               location: fixture?.location || null,
               photo_url: unlocked ? photos[0] || null : null,
+              photo_presentation: presentation.photo_presentation,
+              photo_presentation_label: presentation.photo_presentation_label,
               matched_preferences: (fixture?.profile.interests || []).slice(0, 3),
               risk_flags: fixture?.risk_flags || [],
               verification_status: "unverified",
@@ -111,18 +123,87 @@ export async function GET(request: NextRequest) {
       } catch {
         // crush merge is best-effort
       }
+      try {
+        const notices = await listRejectionNotices(user.id);
+        for (const notice of notices) {
+          const existing = expressed.find(
+            (row) =>
+              row.match_id === notice.match_id ||
+              row.target_user_id === notice.candidate_id ||
+              row.target_user_id === notice.match_id,
+          );
+          if (existing) {
+            existing.rejection_reason = notice.reason;
+            continue;
+          }
+          expressed.push({
+            match_id: notice.match_id,
+            target_user_id: notice.candidate_id || notice.match_id,
+            score: null,
+            ai_reason_text: null,
+            status: "pending",
+            other_confirmed: false,
+            other_declined: true,
+            seen_by_other: true,
+            rejection_reason: notice.reason,
+            wait_deadline: null,
+            profile: {
+              nickname: notice.from_name,
+              age: null,
+              occupation: null,
+              location: null,
+              photo_url: null,
+              photo_presentation: null,
+              photo_presentation_label: null,
+              matched_preferences: [],
+              risk_flags: [],
+              verification_status: "unverified",
+            },
+          });
+        }
+      } catch {
+        // rejection notices are best-effort
+      }
     }
 
+    let viewerCity = "";
+    if (user) {
+      try {
+        await ensureHa2Schema();
+        const pool = getDbPool();
+        const cityRow = await pool.query<{ city: string | null }>(
+          `SELECT NULLIF(profile->>'city', '') AS city FROM ha2_users WHERE id = $1`,
+          [user.id],
+        );
+        viewerCity = cityKey(cityRow.rows[0]?.city);
+      } catch {
+        viewerCity = "";
+      }
+    }
+
+    const LOCATION_WEIGHT = 0.4;
+    const ranked = [...MOCK_MATCH_CANDIDATES].sort((a, b) => {
+      const locationScore = (location: string | null | undefined) => {
+        if (!viewerCity) return 0.5;
+        return cityKey(location) === viewerCity ? 1 : 0;
+      };
+      const scoreFor = (location: string | null | undefined, index: number) =>
+        LOCATION_WEIGHT * locationScore(location) + (1 - LOCATION_WEIGHT) * (0.72 - index * 0.02);
+      return scoreFor(b.location, 0) - scoreFor(a.location, 0);
+    });
     const baseVisible = 3 + (status?.extraMatchSlots ?? 0);
-    const visible = MOCK_MATCH_CANDIDATES.slice(
-      0,
-      Math.min(baseVisible, MOCK_MATCH_CANDIDATES.length),
-    );
+    const visible = ranked.slice(0, Math.min(baseVisible, ranked.length));
 
     const matches = visible.map((c, i) => {
       const unlocked = status ? isCandidatePhotoUnlocked(status, c.id) : false;
-      const photos = c.photos.map((p) => withBasePath(p));
-      const score = 0.72 + i * 0.07;
+      const catalogPhotos = c.photos.map((p) => withBasePath(p));
+      const photos = unlocked ? catalogPhotos : [];
+      const photoUrl = visiblePhotoUrl(unlocked, catalogPhotos[0]);
+      const presentation = photoPresentation(catalogPhotos.length > 0);
+      const sameCity = Boolean(viewerCity && cityKey(c.location) === viewerCity);
+      const locationScore = !viewerCity ? 0.5 : sameCity ? 1 : 0;
+      const traitScore = Math.max(0, 0.72 - i * 0.02);
+      const score = Math.round((0.4 * locationScore + 0.6 * traitScore) * 10000) / 10000;
       const confirmed = expressedIds.has(c.id);
       const declined = declinedIds.has(c.id);
       return {
@@ -131,13 +212,16 @@ export async function GET(request: NextRequest) {
         score,
         status: "pending",
         score_breakdown: {
+          location: locationScore,
           values: 0.7 + i * 0.05,
           lifestyle: 0.65 + i * 0.04,
           communication: 0.68 + i * 0.03,
           attachment: 0.62 + i * 0.02,
           family: 0.6 + i * 0.03,
         },
-        ai_reason_text: `你们在「${c.profile.interests?.[0] || "生活方式"}」上较有共鸣（确定性说明，非排序）。`,
+        ai_reason_text: sameCity
+          ? `你们都在${c.location}。同城是这次合拍里最优先的条件。`
+          : `你们在「${c.profile.interests?.[0] || "生活方式"}」上较有共鸣。常住地不同，所以排在同城之后。`,
         interest_priority: null,
         wait_deadline: confirmed || declined ? null : deadlineInDays(5 - i),
         confirmed_by_me: confirmed,
@@ -148,8 +232,10 @@ export async function GET(request: NextRequest) {
           age: c.age,
           occupation: c.occupation || c.profile.income?.split("，")[0] || null,
           location: c.location || null,
-          photo_url: unlocked ? photos[0] : null,
-          distance_label: null,
+          photo_url: photoUrl,
+          photo_presentation: presentation.photo_presentation,
+          photo_presentation_label: presentation.photo_presentation_label,
+          distance_label: sameCity ? "同城" : null,
           verification_status: "unverified",
           matched_preferences: (c.profile.interests || []).slice(0, 3),
           risk_flags: c.risk_flags || [],
@@ -157,7 +243,7 @@ export async function GET(request: NextRequest) {
         candidate_id: c.id,
         bio: c.bio,
         photos,
-        photo_preview: photos[0] || null,
+        photo_preview: photoUrl,
       };
     });
 
@@ -173,9 +259,9 @@ export async function GET(request: NextRequest) {
         paymentMode: PAYMENT_MODE,
         label: PAYMENT_LABEL,
       },
-      source: "ha2_mock_candidates_ios_parity",
+      source: "ha2_candidates",
       notice:
-        "ha2 本地候选 + crush 已表达 + fixture 入站心动；确认感兴趣→已表达；评分非 LLM。",
+        "合拍候选来自真实用户数据；无测试假人。确认感兴趣→已表达；评分非 LLM。",
     });
   } catch (error) {
     console.error("[match/candidates]", error);

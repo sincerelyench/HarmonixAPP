@@ -34,8 +34,8 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Symptom: logs/docs mention wrong quick users (`202/303`) while UI uses others.
 - Root cause: stale copy after data changes.
 - Prevention:
-  - keep one canonical quick-user range in UI/docs/scripts
-  - when changing quick users, update `frontend/src/App.tsx`, seed script logs, and docs together
+  - seeded quick users were removed (HX-19); do not reintroduce 101~105
+  - purge leftovers via `docs/purge-demo-users.md` / `seed_demo.py`
 
 ### 3) Mistake: script success assumed without service readiness
 
@@ -60,6 +60,9 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Prevention:
   - use `DOUBAO_BASE_URL` + `DOUBAO_API_KEY` for chat/embedding only
   - use `DOUBAO_LLM_MODEL` and `DOUBAO_EMBEDDING_MODEL` with `DOUBAO_EMBEDDING_DIM=2048`
+  - 2026-12 迁移：`doubao-seed-2-0-pro-260215` 在方舟已标记 `Retiring`；后端默认 `DOUBAO_LLM_MODEL` 升级为 `doubao-seed-2-1-pro-260915`。2.1-pro 默认开思考时实测会把内部规划文本漏进回复正文（陪伴场景），且延迟 5–11s；豆包补全/流式/结构化路径已统一经 `_completion_options` 显式关思考（`thinking: {"type": "disabled"}`），新增豆包直调不得绕过该入口。只换模型 ID 不加关思考参数是不安全升级。
+  - 2026-12 迁移：`doubao-embedding-vision-250615` 在方舟已标记 `Retiring`；默认 `DOUBAO_EMBEDDING_MODEL` 升级为 `doubao-embedding-vision-251215`（同 `/embeddings/multimodal` API，实测原生 2048 维）。embedding 缓存键必须经 `profile_embedding_cache_key(user_id, model)` 构造（含模型名），禁止手写 `embedding:{user_id}`——否则换模型后 TTL 内旧向量会以新 `model_name` 写库，造成向量空间静默污染。换模型后必须跑 `rebuild_embeddings.py` 全量重算。
+  - ha2 `/api/llm/chat|summary|insight` must call `getDoubaoChatModel()` (`DOUBAO_LLM_MODEL`). Do not hardcode `doubao-seed-2-0-lite-260215` / `mini` — those endpoints return `InvalidEndpoint.ClosedEndpoint` while `doubao-seed-2-0-pro-260215` still answers. Opening text is local, so only later turns look like “AI 不回复”.
   - use `DOUBAO_SPEECH_*` for `/ai/speech-to-text`
   - use `DOUBAO_REALTIME_*` for `/voice/*` `companion` / `onboarding`
   - use `DOUBAO_SAUC_ASR_*` for `/voice/*` `listening_record`
@@ -124,9 +127,9 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Prevention:
   - 「我说完了」 must keep the session open for AI-led turns (onboarding realtime: Doubao `EndASR`; listening_record: accumulate → `/voice/text-turn` reflection)
   - In full-screen `VoiceChatView` continuous modes (`onboarding` / realtime `listening_record`), hide the secondary composer mic; exit only via close control
-  - iOS AI Tab / ha2 mini: keep composer mic (输入+麦+发送) + global 陪聊|倾听; no header「通话」overlay; recognition text goes into the chat user bubble
-  - **Mini / all-client mic**: **禁止**进 AI Tab / 切 陪聊|倾听 / 回合后 / overlay 打开自动开麦；仅点麦克风才听（iOS、ha web、ha2 web、root+ha2 mini 一致）
-  - Web：通话 / 倾听 overlay 打开后保持 idle，点麦才收音；ha2 web inline VoiceInput 必须 `autoStart={false}`；do not use Doubao realtime WS on ha2 web composer
+  - ha2 web / ha2 mini / 根小程序专属 AI：点麦克风进入沉浸式连续对话（`ImmersiveVoice` / 全屏层），不要退回一次性 `VoiceInput`。语音一律是陪聊：安静约 0.4 秒就接话并提问，说话可打断。ha2 web 用 `createReplySpeaker` 分句出声，不要等整段回复和整段 TTS。语音轮最多两句短口语。打断要停掉正在播的句子，并取消还没结束的对话请求。不要再提供「倾听」，界面也不要出现陪聊/倾听切换，也不要靠「我说完了」才接话。进入页面不自动开麦。不用 Doubao realtime WS。**文字发送只回文字气泡，禁止在非 immersive/`spoken` 路径自动 `playHa2Tts`**（曾有 bug：`ai/page.tsx` / `ChatStep` 在 `else` 分支对文字回复整段播 TTS）。
+  - iOS AI Tab 仍是 composer 麦，没有陪聊/倾听切换，也没有这个全屏层。说完一轮会立刻回复。
+  - **Onboarding 对话麦克风**（ha2 web `ChatStep`、ha2 / 根小程序 onboarding、iOS Onboarding 输入栏麦克风）点按进入**沉浸式连续对话**：听完一句就回复，回复结束后继续听，助手说话时开口可以打断。不要做成「录一句塞进文字输入框」。ha2 web 用 PCM WAV ASR + `/llm/chat` + TTS（不是豆包 realtime WS）。iOS 输入栏麦克风打开 `VoiceChatView` realtime。小程序留在全屏语音页，沿用现有 ASR，每轮回复后自动再听（无豆包 realtime WS）。文字输入仍是单独入口。ha2 web 与小程序进入对话页不要自动打开这场连续会话（仍要点麦克风）。iOS Onboarding 会话就绪后仍可进入 `VoiceChatView`；输入栏麦克风走同一页，不要改回文字录音。进度只留进度条和计数（ha2 为 n/24）。进度条下面不要列出具体要问的切面名称，也不要写介绍档案材料的文字（例如三支柱）。不要改 24 条计数规则。
   - Web / mini program inline voice do not use Doubao realtime WS; use ASR + chat or `/voice/session/open` + `/voice/text-turn`, and still keep the session open after 「我说完了」
   - iOS AI Tab inline mic: prefer SAUC streaming ASR (live partials in chat bubble; bootstrap via `listening_record`); do not attach Doubao realtime duplex WS to the composer. On SAUC failure, fall back to file ASR with honest「正在聆听…」
   - `listening_record` text-turn must stream summarize + deepened-understanding + feedback (not empty / no-reply)
@@ -155,12 +158,22 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Symptom: miniprogram onboarding「确认并进入 AI」toasts profile update failure; summary showed raw JSON.
 - Root causes (stacked):
   1. Host systemd ha2 used `DATABASE_URL=...@postgres:5432` (Docker DNS). Host cannot resolve `postgres` → `EAI_AGAIN` → 500「更新用户信息失败」.
-  2. Demo `111@111` was in-memory only (`ha2-demo-111`); even with reachable DB, UPDATE 0 rows until upserted.
+  2. (Historical) Demo `111@111` was in-memory only (`ha2-demo-111`); HX-19 removed that demo account entirely.
   3. Client dumped `JSON.stringify(summary)` instead of cards; confirm used PUT `/profile` without finish-save alignment.
 - Prevention:
   - ha2 host override: `DATABASE_URL`/`REDIS_URL` → `127.0.0.1` published ports (`harmonix-ha2.service.d/override.conf`)
   - `ensureHa2UserPersisted` on login (soft-fail) + profile/onboarding save; session resolve prefers DB demo profile
   - summary UI: self/ideal/plan cards; confirm: `onboarding/save` finish + `POST /profile`
+  - chat transcript must be written on the same `ha2_onboarding_sessions` row (keep the returned `id`). Do not POST `finish` with `messages: []`
+  - do not `reset()` local onboarding state just because the in-memory auth user still has an empty `profile` — that races the save. A non-empty `ha2_users.profile` on the next visit goes to `/ai` (explicit redo uses `/?redo=1`)
+  - ha2「我的 / 编辑档案 / 会话历史」必须读数据库（`/api/profile`、`/api/onboarding/save`），不要用 `onboarding-profile` 这类 localStorage 当档案来源
+  - 专属 AI 各模式对话写入 `ha2_ai_threads`（`/api/ai/history`）。画像保存后进入「陪伴」，开场说明会继续了解用户，并邀请他讲故事、感情和过往经历。陪伴里还没有用户发言时，不要因为建档对话还在就把人送回「完善档案」
+  - `/api/onboarding/save` 不得用空 `messages` 覆盖已有对话；画像 JSON 用合并，不要整份替换掉已存字段
+  - ha2 **注册**与第一次填资料（网页 `BasicInfoStep`、小程序 onboarding info / 档案建设「我的」）必须收常住城市，写入 `ha2_users.profile.city`。合拍候选按同城优先排序（匹配侧确定性分，`location` 权重 0.40），不是 LLM 打分
+  - **返回登录**只要账号凭据：不要城市/省份，不要 WelcomeOrbit / 产品介绍门闸（`ha2_login_welcome_seen` 已废弃）。常住城市只有一个字段：省→市级联下拉（全国地级市数据集），出现在**注册**与档案建设/「我的」，不要短名单+「其他」自由填写，也不要两个并列城市输入框。ha2 写入规范化市名 `profile.city`（去空格与尾「市」）；Harmonix 写入 `users.location`。地点是合拍确定性匹配分里最重的因素。不要只做同城排序，也不要让 LLM 打这个分或改 `pending → mutual → heartbeat → closed`
+  - 「我的」人格画像要渲染建档原话、日常陪伴原话，以及档案里已经理解到的句子（ha2 `GET /api/profile` 的 `personalityPortrait`，Harmonix `GET /user/me` 的 `personality_portrait`）。只存字段或只放短标签都不算完成。不要打分，不要改关系状态
+  - 「我的」只保留一处真实性资料。文件要真的上传并保存，能再打开。状态是「未提交」或「已提交待审」。照片 1–15 张，用来体现生活；和本人录像都保存后才做比对。只有 `FACE_COMPARE_URL` 返回 `{"matched": true}` 才显示「比对通过」，照片才能使用。没有比对服务时不要标成已通过。`VERIFICATION_AUTO_APPROVE` 默认关闭，且不能把照片标成已通过。
+  - ha2「理想对象 / 理想女友」卡片只占一行摘要。编辑表单限制在大约 28dvh 内滚动，对话文字留在卡片下面，不要用整块资料把消息挤出屏幕
 
 ### 5f) Mistake: ha2 onboarding chat shows「暂时无法回复」during deploy
 
@@ -172,43 +185,36 @@ If a task conflicts with these docs, update docs first or document exception in 
   - mini program should surface `err.message` (status / SSE error), not only a generic bubble
   - 「我说完了 · 生成画像」uses `/llm/summary` (has FALLBACK) and does **not** require chat replies to succeed
 
-### 5g) Mistake: ha2 chat shows the user text and a blank assistant orb, so it looks offline
-
-- Symptom: onboarding chat (and the AI tab) keeps the user's sentences, the assistant avatar appears with no words, progress stays `0/6`. Probing `POST /ha2/api/llm/chat` from outside still streams `data: {"content":...}`.
-- Root cause:
-  1. The page did `let history = []; setMessages(() => { history = ... }); await reply(history)`. The updater runs later, so the request went out with an empty transcript.
-  2. SSE was split with `chunk.split("\\n")` per read. A `data:` line cut across two chunks is dropped, so the assistant bubble stays empty.
-  3. Tapping the mic called interrupt and aborted that in-flight reply before the first token.
-- Prevention:
-  - Build the next history from a ref synchronously, then send that array.
-  - Reassemble SSE in `readSseJson` before parsing. Do not parse each chunk on its own.
-  - An empty assistant turn must be removed or replaced with a visible sentence. Do not abort the reply just because the mic was tapped to listen.
-
-### 5h) Mistake: backend CI stays red on mypy while the web change is unrelated
-
-- Symptom: every push fails the `backend` job at `mypy app` (about 60 errors) even when the commit only touched ha2.
-- Root cause: `warn_return_any` plus keyword-only `raise_http_error` returning `None` instead of `NoReturn`, nullable SQLAlchemy columns typed without `| None`, and a few `Any` returns.
-- Prevention:
-  - `raise_http_error` stays keyword-only and returns `NoReturn`
-  - nullable columns are `Mapped[T | None]`
-  - run `mypy app` in `backend/` before pushing backend or when CI is already red
-
 ### 6) Mistake: editing onboarding flow without updating the full P0 demo quad
 
 - Symptom: Welcome/Onboarding/OnboardingReview pages diverge from seed script, demo guide, and App.tsx quick users.
-- Root cause: P0 introduced four tightly coupled pieces — `Welcome`, `ConsentModal`, `Onboarding` (counsellor-paced), `OnboardingReview` — but agents edited one in isolation.
+- Root cause: P0 introduced four tightly coupled pieces — `Welcome`, `ConsentModal`, `Onboarding` (agent-paced), `OnboardingReview` — but agents edited one in isolation.
 - Prevention:
   - treat `Welcome` → `ConsentModal` → `Onboarding` → `OnboardingReview` as one atomic unit
-  - any change to this flow must be reflected in `seed_demo.py`, `demo_three_users_flow.py`, `onboarding-demo.md`, and `App.tsx` quick users at the same time
+  - any change to this flow must be reflected in `onboarding-demo.md` and client Intro/Onboarding pages together (no demo quick users)
 
-### 7) Mistake: adding fixed-step logic back to counsellor-paced onboarding
+### 7) Mistake: adding fixed-step logic back to agent-paced onboarding
 
 - Symptom: onboarding reverts to a rigid 5-question script instead of open dialogue with nudge chips.
 - Root cause: old pattern was 5 hard-coded steps; P0 replaced it with open-ended flow.
 - Prevention:
   - `Onboarding` must never enforce a fixed question sequence
-  - extract /「生成画像」must only enable when `can_extract` (Harmonix: covered_topics ≥ 4 OR message_count ≥ 8; ha2 local: same, **user** messages only, **and at least 4 user turns** unless 6/6). Do not look fully enabled after 1–2 turns. Incomplete: **do not render a tappable CTA** — muted hint「再聊几轮后可生成画像（已覆盖 x/6）」. Ready: button「我说完了 · 生成画像」. Opening assistant text must never count as coverage (would show ~5/6 / ~69% on first enter).
+  - extract /「生成画像」must only enable when `can_extract` (Harmonix: covered_topics ≥ 4 OR message_count ≥ 8; ha2 local: same, **user** messages only, **and at least 4 user turns** unless all 6 facets). Do not look fully enabled after 1–2 turns. The percent is detail probes (24), not facets/6; early extract does not wait for 100%. Incomplete: **do not render a tappable CTA** — muted hint「再聊几轮后可生成画像（细节 n/24）」. Ready: button「我说完了 · 生成画像」. Opening assistant text must never count as coverage.
   - nudge chips are suggestions only (max 2 per turn); user is never forced to use them
+
+### 7d) Mistake: onboarding uses only one question style
+
+- Symptom: the personal 社交 agent either quizzes personality items from the first turn, or later refuses direct questions and only asks for stories.
+- Root cause: the prompt treated story invites and direct profile questions as mutually exclusive.
+- Prevention:
+  - opening still starts with one simple, concrete question (近况 / 普通的一天); do not dump a full personality questionnaire in the first turn
+  - both ways stay available: invite one story at a time (人生经历, 需要什么, 怎么说话) or ask one direct question that fills an uncovered facet (性格, 优缺点, 理想对象, 分歧处理, 家庭期待, 怎么看自己)
+  - one question per turn; do not drop direct questions
+  - ha2 100% is 24 detail probes (`ARCHIVE_PROBES`), one substantial user reply credits one probe. The next turn asks the next unanswered probe as a single concrete follow-up. Do not restore a 6/6 percent. Early「生成画像」still uses `archiveCanExtract` and does not wait for 100%. Probe product order after basic info（self discovery，非婚恋咨询）：首次对话从愿意聊的地方开始（默认推荐 crush/心动与审美；可选 past / future / understood + 我想聊别的 / 暂时跳过；首次对话禁问收入/房车/父母职业）→ 合拍式场景提问 → other（keep 24 ids; 前 4 为 `rel_person`/`rel_past`/`life_weekend`/`rel_care`；retarget `ask` copy only, do not invent a 25th probe; never surface 传统vs合拍对照给用户）.
+  - if the user only gives a label, ask for a concrete episode or one follow-up direct question
+  - prompt version is `story_and_direct_v4` (`onboard_chat_service`); ha2 uses the same shape in `buildArchiveSystemPrompt` (web `projects/src/lib/ai-tab.ts` and mini `projects/miniprogram/utils/aiTab.ts`); iOS realtime uses `buildOnboardingSystemRole`
+  - extraction (`user_modeling._build_onboarding_prompt`, ha2 `/llm/summary`) may infer traits and explanations from stories and direct answers; it must not emit match scores, rankings, or state transitions
+  - demo users `101~105` were removed; paste answers in `docs/onboarding-demo.md` are sample dialogue only
 
 ### 7b) Mistake: virtual ideal girlfriend as fixed persona / fake match data
 
@@ -234,6 +240,14 @@ If a task conflicts with these docs, update docs first or document exception in 
   - initial goals/tasks MUST derive from `self_profile` weaknesses + traits needed to attract `ideal_partner_profile` (`derive_seed_focus_from_archive`); LLM may refine wording only
   - complete/feedback via deterministic `PATCH /improvement/tasks/{id}` (LLM must not set done)
   - AI failures on confirm → prefer archive-seeded tasks if available; else explicit 503, no fake progress
+
+### 7d) Mistake: 提升计划 chip is always on, or its copy is one fixed script
+
+- Symptom: AI Tab shows 提升计划 before the user has talked about a shortcoming or received a practiceable rejection; or every user gets the same plan text.
+- Prevention:
+  - Hide the chip until `plan_offer` / `hx_plan_offer_v1` is set. Gate is `extract_own_growth_focus` (user turns only) or `judge_rejection_for_growth` (practiceable clause only). Logistics-only rejections stay hidden.
+  - Plan why/how/benefits/tasks quote that excerpt (`user_focus` / `coachingFromFocus`). Do not hardcode one unrelated script. Archive-seeded tasks are the fallback when there is no excerpt.
+  - The gate is deterministic. LLM may explain or suggest. It must not score, rank, or move `pending → mutual → heartbeat → closed`. Do not seed a fake demo rejection to force the chip on.
 
 ### 8) Mistake: P1 sub-tab "收到的心动" backed by wrong endpoint
 
@@ -261,18 +275,14 @@ If a task conflicts with these docs, update docs first or document exception in 
 - Prevention:
   - upsert may refresh score/breakdown, but must not replace non-deterministic (seed/LLM) reasons
   - deterministic stubs use Chinese prefix `"规则估算："` (legacy English `"Overall compatibility"` still recognized); seed reasons must not start with either
-  - demo login openids are `"101"`…`"115"` (not `demo_101`) so quick-switch hits seeded personas
-  - after prod `WECHAT_*` is set, demo codes must still bypass jscode2session via allowlist + (`APP_ENV!=production` or `ALLOW_DEMO_LOGIN=true`); otherwise `/ha` header 101–105 and iOS Debug switch fail with `WX_LOGIN_FAILED`
+  - demo login allowlist 101–115 was removed (HX-19)
+  - clients reuse a stable openid when WECHAT_* is unset; production uses real WeChat
   - demo `location` / match-card city labels stay Chinese (上海 / 北京…), not `Shanghai, CN`
 
 ### 8b) Mistake: WECHAT_* credentials break /ha web demo login
 
-- Symptom: https://yqchen.blog/ha/ header buttons 101–105 no longer authenticate; API calls 401; console `wx_login failed`.
-- Root cause: with `WECHAT_APP_ID`/`SECRET` set, `POST /auth/wx_login` sent `code:"101"` to real WeChat jscode2session → fail. Frontend fell back to unauthenticated mode.
-- Prevention:
-  - allowlisted demo codes `101`–`115` / `demo_*` skip WeChat when non-production **or** `ALLOW_DEMO_LOGIN=true` (prod compose sets the flag)
-  - do not require unsetting WECHAT_* to demo; random codes still use real WeChat
-  - `/ha` has no email/password — that is `/ha2`; Harmonix onboarding ≠ ha2 register
+- Symptom (historical): `/ha` header buttons 101–105 failed after WECHAT_* was set.
+- Resolution (HX-19): demo quick-switch and allowlist removed. `/ha` uses stable openid (dev) or real WeChat; `/ha2` uses email/password register.
 
 ### 9a) Mistake: allowing multiple concurrent 心动 partners
 
@@ -311,7 +321,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - keep TypeScript plugin green: no missing required fields / wrong `logger` arity that fail compile
   - do not call `wx.onKeyboardHeightChange` / `wx.getWindowInfo` unless they exist on project `wx` typings (missing methods = 启动失败); wrap with a helper
   - do not put arithmetic / nested `a + b` in WXML `style` — preformat in TS; avoid `<page-meta>` on custom-nav chat pages unless required
-  - root mini input is text or 对话 (one take + `POST /ai/text-to-speech`). Do not put voice-to-text or WechatSI live captions back on the root composer. ha2 may still use WechatSI captions; never fake interim text
+  - live caption may use WechatSI when authorized; without auth, code must fall back to RecorderManager + file ASR with honest「正在聆听…」, never fake interim text
 
 ### 10b) Mistake: declaring WechatSI in `app.json` without MP plugin authorization
 
@@ -321,7 +331,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - **未授权前不要**声明 `plugins.WechatSI`；授权后必须写入才能 `requirePlugin` 做 interim 流式字幕
   - ha2（`projects/miniprogram/app.json`）在 AppID 已添加「微信同声传译」后应保留 `plugins.WechatSI`（`0.3.5` / `wx069ba97219f66d99`）；用 `project.private.config.json` 的真实 AppID 打开，不要用裸 `touristappid` 测插件
   - 语音路径：`requirePlugin('WechatSI')` + `getRecordRecognitionManager`（provider `wx069ba97219f66d99`）。**勿只靠 `onRecognize`**：0.3.5+ 社区反馈已失效；用短 chunk（~3s）`onStop` 累加并自动 restart 做渐进上屏，并写入对话气泡；`onStop` 无字时对该 chunk 文件 ASR
-  - **根包**对话不走 WechatSI 字幕。`miniprogram/` 用一次录音 + `/ai/speech-to-text`，回复走 `/ai/text-to-speech`（维维/云舟）。不要把「语音转文字填进输入框」加回去
+  - **根包** `miniprogram/app.json` 与 ha2 一样声明 `plugins.WechatSI`（同一调试 AppID 已授权）；未声明时 `requirePlugin` 永失败，重启也只会「正在聆听…」无边说边出字
   - 插件不可用时 `voice.ts` 回退 RecorderManager +「正在聆听…」（不造假字）；看控制台 `[liveSpeech] probe` / `[voice] fallback`
   - **不要**在创建 VoiceRecorder 时立刻 `getRecorderManager()`：与 WechatSI 共用录音单例会抢 `onStop`，导致实时识别无字幕；仅 fallback 时再懒创建
   - 通话 overlay 字幕区须放在底部 `overlay-ft` 内（`flex-shrink:0`），勿夹在 `flex:1` 消息区与 footer 之间否则会被挤出屏
@@ -341,20 +351,22 @@ If a task conflicts with these docs, update docs first or document exception in 
 
 - Symptom: both sides confirmed 心动 but user remains on Decision/Matches; or TabBar rename 合拍→心动 does not refresh.
 - Root cause (historical): mutually exclusive single middle tab + SwiftUI `tabItem` cache; `selection = .relationship` no-op when already on that tab under a pushed Decision stack.
-- Current temporary product rule (all clients):
-  - Always show **合拍** and **心动** as two separate tabs.
-  - After `confirmHeartbeat` returns `status == heartbeat` (or ha2 mutual), **navigate/select 心动 tab** and dismiss Decision.
-  - One-sided confirm that stays `mutual` may remain on waiting UI.
-  - Do not rely on rename-flip for now.
+- Current product rule (all clients):
+  - Show **合拍** and **心动** as separate tabs while there is no active heartbeat.
+  - Once status is `heartbeat` (ha2: crush `mutual`), **hide 合拍** and select 心动.
+  - Show 合拍 again when there is no active heartbeat: never started, **成功结束** (`close_reason=success`), or **一方退出** (`close_reason=exit`). Both ends are `heartbeat → closed` and are not LLM transitions.
+  - One-sided FastAPI confirm that stays `mutual` does not hide 合拍.
+  - Do not rely on rename-flip.
 
 ### 11a) Mistake: edited root `miniprogram/` while user was on ha2 `projects/miniprogram/`
 
-- Symptom: screenshot still shows「录/麦/发/通话」text buttons after icon CSS landed in `miniprogram/pages/discover`.
-- Root cause: dark AI 陪伴 UI +「文字 + 语音随时聊」is **ha2** (`projects/miniprogram/pages/ai/`), not root Harmonix discover (light theme).
+- Symptom: screenshot still shows「录/麦/发/通话」text buttons after icon CSS landed in `miniprogram/pages/discover`; or TTS/语音改在根包后用户仍说「还是不一样」。
+- Root cause: dark AI 陪伴 UI +「文字 + 语音随时聊」is **ha2** (`projects/miniprogram/pages/ai/`), not root Harmonix discover (light theme). 用户本机常开 `…/harmonix/projects/miniprogram`。
 - Prevention:
-  - Match screenshot copy/theme to package before editing: dark peach → `projects/miniprogram`; light coral → root `miniprogram/`.
-  - Dual-track: if task says「小程序」and screenshot is ambiguous, confirm which package or fix both.
-  - ha2 AI Tab / onboarding chat: interim ASR streams into the **chat user bubble** (not a separate caption strip). Web Speech / WechatSI when available; else「正在聆听…」until file ASR final — never fake interim.
+  - **「小程序」默认 = `projects/miniprogram/`**（`projectname: ha2-miniprogram`，pages 首项 `pages/ai/ai`）。只有任务点名根包 / FastAPI / `harmonix-miniprogram` 才改仓库根 `miniprogram/`。
+  - Match screenshot copy/theme to package before editing: dark peach → `projects/miniprogram`; light coral → root `miniprogram/`. AppID 可能相同（`wx45ce1339ec73aa2b`）— 用 `projectname` / 首页路径区分。
+  - Dual-track: if task says「小程序」and screenshot is ambiguous, prefer ha2 mini; confirm only if still unclear.
+  - ha2 AI Tab / onboarding chat: interim ASR streams into the **chat user bubble** (not a separate caption strip). Web Speech / WechatSI when available; else「正在聆听…」until file ASR final — never fake interim. Immersive reply uses `/tts` + energy barge-in (same as web first-clause TTS).
 
 ### 12) Mistake: editing Intro flow without treating it as an atomic unit
 
@@ -407,13 +419,23 @@ If a task conflicts with these docs, update docs first or document exception in 
   - verify `curl -N -X POST http://127.0.0.1:5001/api/llm/chat -H 'Content-Type: application/json' -d '{"system":"x","messages":[{"role":"user","content":"你好"}]}'` streams `data: {"content":...}`
   - keep `HA2_USE_WEBPACK=1` only when Turbopack cache on iCloud path is corrupted; then wipe `projects/.next`
 
+### 15e) Mistake: `next build` Collecting page data crashes on coze SDK (`A.Q.add is not a function`)
+
+- Symptom: `pnpm build` / `next build` fails during "Collecting page data" for API routes (`/api/supabase-config`, `/api/llm/insight`, …) with `TypeError: A.Q.add is not a function`.
+- Root cause: bundling `coze-coding-dev-sdk` (or modules that top-level-import it, e.g. `supabase-client`) into the Next 16.1 server graph breaks page-data collection.
+- Prevention:
+  - keep `serverExternalPackages: ['coze-coding-dev-sdk', '@langchain/core', '@langchain/openai']` in `projects/next.config.ts` so the published CJS loads via Node `require`
+  - `/api/supabase-config` still reads `COZE_SUPABASE_URL` / `COZE_SUPABASE_ANON_KEY` from `process.env` directly (no `supabase-client` import) with `dynamic = "force-dynamic"` + `runtime = "nodejs"`
+  - do not remove those externals when adding new LLM/Supabase API routes that import the SDK
+  - verify with `cd projects && NEXT_PUBLIC_BASE_PATH=/ha2 pnpm next build` past "Collecting page data"
+
 ### 15c) Mistake: Mini program「后端未接通/助手不可用」while CVM backend is healthy
 
 - Symptom: 微信 DevTools AI Tab subtitle shows `后端未接通` or `助手不可用`; ha2 专属AI 发消息显示 `抱歉，暂时无法回复：request:fail TypeError: Failed to fetch`; `curl https://yqchen.blog/healthz`（或 `/ha2/api`）from Mac fails (TLS reset); HTTP may show Aliyun「未备案/Non-compliance ICP Filing」page.
 - Root cause: domain/IP on Aliyun without completed ICP filing — **external** HTTPS is reset / HTTP intercepted. On-server `curl http://127.0.0.1:18000/healthz` and LLM health can still be ok. ha2 mini defaulting develop to production URL reproduces the same fetch failure.
 - Prevention:
   - Do not “fix” miniprogram API client code first; probe `curl -v https://yqchen.blog/healthz` vs `ssh … curl http://127.0.0.1:18000/healthz`.
-  - Root mini defaults to `https://yqchen.blog/ha/api/v1` for develop, trial, and release. Do not point trial/release at `http://8.216.53.29` — WeChat rejects raw-IP HTTP. Localhost is an explicit `harmonix_api_base` override only.
+  - Root mini DevTools: develop 默认 `http://127.0.0.1:8000/ha/api/v1` +「不校验合法域名」; 公网 trial/release 用 `http://8.216.53.29/ha/api/v1`（nginx :80 → FastAPI :18000）。隧道：`ssh -N -L 8000:127.0.0.1:18000 root@8.216.53.29`。
   - ha2 mini (`projects/miniprogram`): 默认 `https://yqchen.blog/ha2/api`。DevTools 走本机时不校验合法域名。本机仍用设置页「使用本机」→ `http://127.0.0.1:5001/api`（`cd projects && pnpm dev`，AirPlay 时常 :5001）
   - Web `/ha`：`http://8.216.53.29/ha/`；健康检查机内 `curl http://127.0.0.1:18000/healthz`。
   - Distinguish UI: network fail → `后端未接通` / `Failed to fetch`; `/system/health/llm` returns ok:false → `助手不可用`.
@@ -461,7 +483,7 @@ If a task conflicts with these docs, update docs first or document exception in 
   - show a transient tip only when `covered_topics` gains a new archive facet (never tip on empty / no-op / bootstrap seed)
   - auto-dismiss tip in ~2.6s; never show `+0` rows
   - bootstrap/open may suppress tip once; discovery polls must not suppress real deltas
-  - **Archive-mode exception (all clients):** AI「完善档案」may show compact six-facet progress chips (covered ✓ / pending) labeled with backend `TOPIC_LABELS_ZH` (`工作与日常` / `理想关系` / `处理矛盾` / `生活方式与价值观` / `家庭与婚姻期待` / `自我认识`) — not a `+0` insight strip; still keep the transient coverage tip
+  - **Archive progress:** ha2 web、ha2 小程序、根小程序、iOS 的「完善档案」只显示进度条和计数（ha2 为 n/24）。不要在进度和正文之间列出六切面名称，也不要介绍三支柱档案材料。切面仍用于计数、生成门槛和短暂覆盖提示。不要恢复常驻 checklist，也不要 `+0` 条。ha `frontend` Discover 这次未改。
   - apply coverage-tip rules to companion + listening + archive/onboarding voice and text surfaces (iOS / ha / ha2 / miniprogram)
 
 ### 18) Mistake: iOS stale token never recovers after backend token invalidation
@@ -498,8 +520,8 @@ If a task conflicts with these docs, update docs first or document exception in 
   - Message list: `min-h-0 flex-1 overflow-y-auto overscroll-contain` — scroll via `container.scrollTop = scrollHeight`, **never** `scrollIntoView` for chat autoscroll
   - Composer: `shrink-0` + `padding-bottom: calc(gap + env(safe-area-inset-bottom))` (add, do not `max()` with a tiny gap that loses the home indicator); onboarding voice uses compact mic (listening status stays in the top pill)
   - Header/progress: `padding-top: calc(gap + env(safe-area-inset-top))` (add inset, not `max` with a tiny gap); progress is flex `shrink-0` chrome (吸顶), not inside the message scrollport. Mini custom `nav-bar` full-bleed uses `width:100vw; left:50%; transform:translateX(-50%)` — never `margin-left:-50vw` with `left+right:50%` (breaks when parent padding is 0 and shifts the bar off the status area)
-  - Keyboard: `interactiveWidget: "resizes-content"` + bind shell to `visualViewport` with **`position:fixed; top:offsetTop; height:vv.height`** so the message list shrinks and the composer stays above the keyboard; text sheets must pin to visualViewport, not layout-viewport `fixed inset-0; items-end`. Mini chat: `disableScroll` + `adjust-position=false` + `wx.onKeyboardHeightChange` padding (do not rely on WeChat auto-adjust with a 100vh flex shell)
-  - ha2 archive progress: infer coverage from **user** text only. The opening lists all six facet names — counting assistant text marks ~5/6 and ~69% on first enter. Extract CTA stays hidden until `archiveCanExtract` (min 4 user turns + ≥4 topics, or 8 user turns, or 6/6)
+  - Keyboard: `interactiveWidget: "resizes-content"` + bind shell to `visualViewport` with **`position:fixed; top:offsetTop; left:offsetLeft; width:vv.width; height:vv.height; overflow:hidden`** (not `left:0; width:100%` — layout-viewport width clips mic/send on the right when IME shifts `offsetLeft`). Composer row: `w-full min-w-0 overflow-x-hidden`, input `min-w-0 flex-1`, action buttons `shrink-0`. Bottom padding: `calc(gap + max(0px, safeBottom - keyboardInset))` so safe-area shrinks with the keyboard instead of a binary jump that flashes the bar. On focus/IME, `window.scrollTo(0,0)` so document scroll does not flash the fixed shell. The composer is the page input itself — do not open a second text sheet (`TextInputDialog` / 「输入你想说的」). Enter sends only when the IME is not composing (`isComposing`). Mini chat: `disableScroll` + `adjust-position=false` + `wx.onKeyboardHeightChange` padding (do not rely on WeChat auto-adjust with a 100vh flex shell). ha2 小程序、根小程序、iOS 对话已经是页内输入框，不要改成点一下再弹窗。
+  - ha2 archive progress: infer coverage from **user** text only. Do not count the assistant opening. Percent is `n/24` detail probes (one substantial user reply credits one probe). The bar shows that count only — do not list facet names or a three-pillar intro between the bar and the transcript. Extract CTA stays hidden until `archiveCanExtract` (min 4 user turns + ≥4 topics, or 8 user turns, or all 6 facets). 100% is the full probe list, and the user can still generate the portrait earlier.
   - Root layout: `viewportFit: "cover"` so safe-area insets apply
   - Same pattern for AI Tab, crush `[id]` chat, onboarding `chat` step
   - **Also for onboarding welcome / basic-info:** do not stack Aura + dual cards + CTA inside `h-full justify-between` under the fixed `overflow-hidden` shell — the CTA is clipped and `PrivacyBadge` floating at `bottom-6` sits over the cut-off cards. Use scrollable body (`min-h-0 flex-1 overflow-y-auto`) + sticky footer CTA (`shrink-0`); prefer inline privacy hint over floating badge on gate steps. ha2 mini (`projects/miniprogram` onboarding welcome/info) mirrors the same gate-scroll + gate-footer pattern.
@@ -510,6 +532,20 @@ If a task conflicts with these docs, update docs first or document exception in 
   - update docs in `docs/` if behavior changed
 - For demo changes:
   - update scripts + UI quick users + demo guide as one unit
+
+### 21) Mistake: mini program cold start creates a new Harmonix user
+
+- Symptom: user fills intro + onboarding, portrait is generated, then reopening the mini program shows an empty profile and they type everything again. Older rows are still in Postgres under the previous `user_id`.
+- Root cause (stacked):
+  1. `app.ts` `onLaunch` called `store.reset()` → `wx.clearStorageSync()`, dropping the JWT, intro flag, and privacy flag.
+  2. develop login used a new `demo_` + random openid every launch. trial/release sent a fresh `wx.login()` code.
+  3. Live API at `http://8.216.53.29/ha/api/v1` has no `WECHAT_*`, so `_exchange_code_for_openid` stores `code` as `users.openid`. A different code inserts a new user (`identity_mode=dev_openid`). Traits (`user_traits`), relationship profile, and `ai_turns` stay on the old id. Redis `onboard_session:{user_id}` is not deleted; it is simply no longer loaded.
+- Prevention:
+  - reuse the saved JWT across launches; do not clear storage on `onLaunch`
+  - persist one `harmonix_stable_openid` and resend it while `identity_mode` is not `wechat`
+  - develop must not mint a new openid per launch
+  - `identity_mode=wechat` means the openid comes from jscode2session; do not reuse the one-time js code
+  - do not mint a new openid per launch; never reintroduce seeded 101–115
 
 ## Fast verification list
 

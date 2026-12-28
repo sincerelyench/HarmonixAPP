@@ -1,7 +1,6 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { Check } from "lucide-react";
 
 export interface Dimension {
   key: string;
@@ -12,14 +11,15 @@ export interface Dimension {
 interface ConversationProgressProps {
   progress: number; // 0-100
   dimensions: Dimension[];
-  topicTags?: string[];
+  /** Finer fraction, e.g. detail probes 3/24. Falls back to covered facets. */
+  detailLabel?: string;
   className?: string;
 }
 
 export function ConversationProgress({
   progress,
   dimensions,
-  topicTags = [],
+  detailLabel,
   className,
 }: ConversationProgressProps) {
   const coveredCount = dimensions.filter((d) => d.covered).length;
@@ -32,7 +32,7 @@ export function ConversationProgress({
         <div className="flex items-center justify-between text-[10px] text-[--text-muted]">
           <span>对话进度</span>
           <span>
-            {Math.round(progress)}% · {coveredCount}/{totalDimensions}
+            {Math.round(progress)}% · {detailLabel ?? `${coveredCount}/${totalDimensions}`}
           </span>
         </div>
         <div className="h-1 overflow-hidden rounded-full bg-white/5">
@@ -41,37 +41,6 @@ export function ConversationProgress({
             style={{ width: `${progress}%` }}
           />
         </div>
-      </div>
-
-      {/* Topic Tags */}
-      {topicTags.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {topicTags.map((tag) => (
-            <span
-              key={tag}
-              className="rounded-full bg-[--accent-warm]/10 px-2 py-0.5 text-[10px] text-[--accent-warm] hp-fade-in"
-            >
-              {tag}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* Dimension Coverage */}
-      <div className="flex flex-wrap gap-x-3 gap-y-1">
-        {dimensions.map((dim) => (
-          <span
-            key={dim.key}
-            className={cn(
-              "flex items-center gap-1 text-[10px] transition-all duration-300",
-              dim.covered ? "text-[--accent-green]" : "text-[--text-muted]/50"
-            )}
-          >
-            {dim.covered && <Check className="h-2.5 w-2.5" />}
-            {dim.label}
-            {dim.covered && " ✓"}
-          </span>
-        ))}
       </div>
     </div>
   );

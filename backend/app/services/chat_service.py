@@ -157,16 +157,13 @@ class ChatService:
             .order_by(Conversation.created_at.desc(), Conversation.id.desc())
             .limit(20)
         )
-        messages: list[ChatMessageItem] = []
-        for row in reversed(list(rows)):
-            if row.role not in ("user", "assistant", "system"):
-                continue
-            messages.append(
-                ChatMessageItem(
-                    role=cast(Literal["user", "assistant", "system"], row.role),
-                    content=row.content,
-                )
+        messages = [
+            ChatMessageItem(
+                role=cast(Literal["user", "assistant", "system"], row.role),
+                content=row.content,
             )
+            for row in reversed(list(rows))
+        ]
         await cache_set_json(
             cache_key,
             [item.model_dump() for item in messages],

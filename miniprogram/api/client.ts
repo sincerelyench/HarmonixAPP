@@ -9,6 +9,12 @@ import { store } from '../store/store'
 import { logger } from '../utils/logger'
 import { API_BASE_URL as _CONFIGURED_BASE } from '../config'
 import { IS_DEV } from '../config'
+import {
+  clearStableOpenId,
+  ensureDevOpenId,
+  readStableOpenId,
+  rememberIdentity,
+} from '../utils/loginIdentity'
 
 export { API_BASE_URL } from '../config'
 
@@ -72,24 +78,43 @@ function silentRelogin(): Promise<boolean> {
       _reloginPromise = null
       resolve(ok)
     }
-    const applyToken = (codeOrOpenId: string) => {
+    const applyToken = (codeOrOpenId: string, canRetryWithWx: boolean) => {
       // Dynamic import avoids circular dependency with api/auth.ts
       const { wxLogin } = require('./auth') as typeof import('./auth')
       wxLogin(codeOrOpenId)
         .then((resp) => {
+          rememberIdentity(codeOrOpenId, resp.identity_mode)
           store.set('currentUserId', resp.user_id)
           store.set('token', resp.access_token)
           finish(true)
         })
-        .catch(() => finish(false))
+        .catch(() => {
+          if (canRetryWithWx && !IS_DEV) {
+            clearStableOpenId()
+            wx.login({
+              success: (res) => {
+                if (res.code) applyToken(res.code, false)
+                else finish(false)
+              },
+              fail: () => finish(false),
+            })
+            return
+          }
+          finish(false)
+        })
+    }
+    const stable = readStableOpenId()
+    if (stable) {
+      applyToken(stable, true)
+      return
     }
     if (IS_DEV) {
-      applyToken('demo_' + Math.random().toString(36).slice(-8))
+      applyToken(ensureDevOpenId(), false)
       return
     }
     wx.login({
       success: (res) => {
-        if (res.code) applyToken(res.code)
+        if (res.code) applyToken(res.code, false)
         else finish(false)
       },
       fail: () => finish(false),

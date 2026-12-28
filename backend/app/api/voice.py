@@ -45,8 +45,10 @@ logger = get_logger(__name__)
 
 
 async def _load_onboarding_stage(db: AsyncSession, user_id: int) -> str | None:
-    stage = await db.scalar(select(User.onboarding_stage).where(User.id == user_id))
-    return cast(str | None, stage)
+    return cast(
+        str | None,
+        await db.scalar(select(User.onboarding_stage).where(User.id == user_id)),
+    )
 
 
 async def _listening_opening_message(*, db: AsyncSession, user_id: int) -> str:
@@ -1262,9 +1264,9 @@ async def finalize_session(
 
 @router.get("/session/latest", response_model=VoiceSessionDetailResponse)
 async def get_latest_session(
+    current_user_id: Annotated[int, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db_session)],
     mode: str | None = None,
-    current_user_id: Annotated[int, Depends(get_current_user)] = 0,
 ) -> VoiceSessionDetailResponse:
     session = await voice_ledger_service.get_latest_session(db=db, user_id=current_user_id, mode=mode)
     if session is None:

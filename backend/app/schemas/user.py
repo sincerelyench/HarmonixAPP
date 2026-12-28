@@ -25,7 +25,7 @@ class UserOnboardRequest(BaseModel):
     session_id: str | None = None
 
 
-# ── Onboard Chat (live counsellor-paced session) ──────────────────────────────
+# ── Onboard Chat (live agent-paced session) ───────────────────────────────────
 
 class OnboardChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
@@ -106,6 +106,7 @@ class UserProfileResponse(BaseModel):
     verification_status: str = "unverified"
     onboarding_stage: str
     traits: list[UserTraitItem]
+    personality_portrait: str | None = None
 
 
 class AvatarUploadResponse(BaseModel):

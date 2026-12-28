@@ -11,12 +11,25 @@
     <view
       wx:for="{{modes}}"
       wx:key="*this"
-      class="mode {{aiMode === item ? 'on' : ''}}"
+      class="mode {{(item === 'companion' ? (aiMode === 'companion' || aiMode === 'ideal_girlfriend') : aiMode === item) ? 'on' : ''}}"
       data-mode="{{item}}"
       bindtap="switchMode"
     >
       <text class="mode-text">{{labels[item]}}</text>
     </view>
+  </view>
+
+  <view wx:if="{{aiMode === 'companion' || aiMode === 'ideal_girlfriend'}}" class="companion-fns">
+    <view
+      class="companion-fn {{aiMode === 'companion' ? 'on' : ''}}"
+      data-mode="companion"
+      bindtap="switchMode"
+    >AI 陪伴</view>
+    <view
+      class="companion-fn {{aiMode === 'ideal_girlfriend' ? 'on' : ''}}"
+      data-mode="ideal_girlfriend"
+      bindtap="switchMode"
+    >{{partnerLabel}}</view>
   </view>
 
   <view wx:if="{{aiMode === 'archive'}}" class="archive-progress card">
@@ -27,14 +40,6 @@
     <view class="progress-track">
       <view class="progress-fill" style="width: {{progress}}%;"></view>
     </view>
-    <view class="dim-row">
-      <text
-        wx:for="{{dimensions}}"
-        wx:key="key"
-        class="dim-chip {{item.covered ? 'covered' : ''}}"
-      >{{item.covered ? '✓ ' : ''}}{{item.label}}</text>
-    </view>
-    <text class="muted archive-pillars">三支柱：自我画像 · 理想对象画像 · 婚恋优先级（六切面映射，不打匹配分）</text>
   </view>
 
   <view wx:if="{{coverageTip}}" class="coverage-tip">
@@ -43,7 +48,7 @@
 
   <view class="plan-box card" wx:if="{{aiMode === 'plan'}}">
     <text class="plan-title">{{planTitle}}</text>
-    <text class="muted">先了解为何给你这份计划、怎么执行、完成后有什么好处，再确认并打卡。初始任务来自自我短板与理想对象画像。不会改匹配状态。</text>
+    <text class="muted">先看这份计划为什么围绕这句话、怎么练、练完有什么变化。内容跟着你说的话，或对方告诉你的拒绝理由走。也可以让助手换成相近的帮助。不会改匹配状态。</text>
     <view class="plan-intro" wx:if="{{planWhy || planHow || planBenefits.length}}">
       <view class="row-between">
         <text class="plan-intro-title">计划导读</text>
@@ -142,33 +147,13 @@
 
     <block wx:elif="{{idealGfReady}}">
     <view class="row-between">
-      <text class="plan-title">{{idealGfTitle}}</text>
+      <text class="plan-title ig-ready-line">{{idealGfDescription || idealGfTitle}}</text>
       <text class="link" bindtap="onIdealGfEdit">编辑</text>
     </view>
-    <text class="muted ig-lead">初始人设来自档案理想对象画像；照片仅本机参考。</text>
-    <text wx:if="{{idealGfPortraitLine}}" class="muted ig-portrait-line">{{idealGfPortraitLine}}</text>
-    <scroll-view scroll-y class="ig-summary-scroll" enhanced show-scrollbar="{{true}}">
-      <view class="ig-summary">
-        <view class="ig-persona-row">
-          <image
-            wx:if="{{idealGfPhotoPath}}"
-            class="ig-persona-avatar"
-            src="{{idealGfPhotoPath}}"
-            mode="aspectFill"
-          />
-          <view wx:else class="ig-persona-avatar ig-persona-avatar--ph"><text>✨</text></view>
-          <view class="ig-persona-meta">
-            <text class="ig-summary-desc">{{idealGfDescription}}</text>
-            <text class="muted ig-summary-meta">{{idealGfSummaryMeta}}</text>
-          </view>
-        </view>
-      </view>
-    </scroll-view>
     </block>
   </view>
 
-  <!-- 建档编辑时隐藏对话与输入，避免表单与 composer 抢高度 -->
-  <block wx:if="{{aiMode !== 'ideal_girlfriend' || !idealGfEditing}}">
+  <block>
     <scroll-view scroll-y class="msgs" scroll-into-view="{{scrollInto}}">
       <view
         wx:for="{{messages}}"
@@ -187,11 +172,15 @@
     </scroll-view>
 
     <view class="composer-wrap" style="{{composerPadStyle}}">
-      <view wx:if="{{false && (recording || liveCaption || pendingListenText)}}" class="live-caption">
-        <text class="live-label">{{recording ? '实时识别' : '你刚刚说'}}</text>
-        <text class="live-text">{{liveCaption || pendingListenText || '正在聆听…'}}</text>
+      <view wx:if="{{aiMode === 'archive' && showFirstTopicChips}}" class="topic-chips">
+        <view
+          wx:for="{{firstTopicChips}}"
+          wx:key="id"
+          class="topic-chip {{item.kind === 'topic' ? 'topic' : 'action'}}"
+          data-send="{{item.sendText}}"
+          bindtap="onFirstTopicChip"
+        >{{item.label}}</view>
       </view>
-
       <view class="composer">
         <input
           class="input flex"
@@ -230,29 +219,21 @@
         </view>
       </view>
 
-      <view class="voice-kinds">
-        <view
-          class="voice-kind {{voiceKind === 'companion' ? 'on' : ''}}"
-          data-kind="companion"
-          bindtap="switchVoiceKind"
-          aria-role="button"
-          aria-label="陪聊"
-        >陪聊</view>
-        <view
-          class="voice-kind {{voiceKind === 'listening' ? 'on' : ''}}"
-          data-kind="listening"
-          bindtap="switchVoiceKind"
-          aria-role="button"
-          aria-label="倾听"
-        >倾听</view>
-      </view>
-      <text class="muted voice-hint">{{voiceHint}}</text>
-
-      <view
-        wx:if="{{voiceKind === 'listening' && (recording || pendingListenText || (liveCaption && liveCaption !== '正在聆听…'))}}"
-        class="btn-primary finish-btn"
-        bindtap="finishUtterance"
-      >我说完了</view>
     </view>
   </block>
+
+  <view wx:if="{{immersive}}" class="immersive">
+    <view class="immersive-top">
+      <text class="immersive-title">陪聊</text>
+      <view class="immersive-close" bindtap="closeImmersive">结束</view>
+    </view>
+    <view class="immersive-body">
+      <text class="immersive-status">{{voicePhase === 'replying' ? (voiceBargeArmed ? '回应中，开口就能打断' : '回应中，点麦克风可以打断') : '陪聊中，停一下我会接话，也会问你'}}</text>
+      <text wx:if="{{liveCaption && liveCaption !== '正在聆听…'}}" class="immersive-user">{{liveCaption}}</text>
+      <text wx:if="{{voicePhase === 'replying' && assistantLine}}" class="immersive-ai">{{assistantLine}}</text>
+    </view>
+    <view class="immersive-mic {{recording ? 'rec' : ''}}" bindtap="toggleMic">
+      <text>{{recording ? '说完这句' : '继续说'}}</text>
+    </view>
+  </view>
 </view>

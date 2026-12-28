@@ -10,6 +10,11 @@ import {
   type MatchPreferencesState,
   type ReceivedInterestFixture,
 } from "@/lib/match-inbound";
+import {
+  offerFromRejectionReason,
+  readRejectionNotices,
+  type RejectionNotice,
+} from "@/lib/plan-offer";
 
 type ProfileBlob = Record<string, unknown>;
 
@@ -85,9 +90,49 @@ export async function listReceivedForUser(userId: string): Promise<ReceivedInter
   });
 }
 
+export async function listRejectionNotices(userId: string): Promise<RejectionNotice[]> {
+  const profile = await readProfile(userId);
+  return readRejectionNotices(profile);
+}
+
+/**
+ * Tell another ha2 user why they were declined, and open 提升计划 only when
+ * the reason names something they could practice. Does not change crush status.
+ */
+export async function deliverRejectionReason(input: {
+  targetUserId: string;
+  matchId: string;
+  fromName: string;
+  reason: string;
+  candidateId?: string | null;
+}): Promise<void> {
+  const reason = input.reason.trim();
+  const targetUserId = input.targetUserId.trim();
+  if (!reason || !targetUserId) return;
+  await ensureHa2Schema();
+  const pool = getDbPool();
+  const exists = await pool.query(`SELECT id FROM ha2_users WHERE id = $1`, [targetUserId]);
+  if (!exists.rows[0]) return;
+
+  const profile = await readProfile(targetUserId);
+  const notices = readRejectionNotices(profile).filter((n) => n.match_id !== input.matchId);
+  notices.push({
+    match_id: input.matchId,
+    candidate_id: input.candidateId || null,
+    from_name: input.fromName.trim() || "对方",
+    reason: reason.slice(0, 200),
+  });
+  profile.rejection_notices = notices.slice(-20);
+  const offer = offerFromRejectionReason(reason);
+  if (offer) profile.plan_offer = offer;
+  await writeProfile(targetUserId, profile);
+}
+
 export async function declineReceivedInterest(
   userId: string,
   matchId: string,
+  reason?: string | null,
+  fromName?: string | null,
 ): Promise<{ ok: boolean }> {
   const profile = await readProfile(userId);
   const declined = new Set(
@@ -100,6 +145,19 @@ export async function declineReceivedInterest(
   declined.add(matchId);
   profile.declined_received_ids = [...declined];
   await writeProfile(userId, profile);
+  const trimmed = (reason || "").trim();
+  if (trimmed) {
+    const fixture = MOCK_RECEIVED_INTERESTS.find((row) => row.match_id === matchId);
+    if (fixture?.requester_user_id) {
+      await deliverRejectionReason({
+        targetUserId: fixture.requester_user_id,
+        matchId,
+        fromName: (fromName || "").trim() || "对方",
+        reason: trimmed,
+        candidateId: fixture.requester_user_id,
+      }).catch(() => undefined);
+    }
+  }
   return { ok: true };
 }
 

@@ -10,6 +10,14 @@ const nextConfig: NextConfig = {
   // Prefer webpack for basePath reliability under a subpath reverse-proxy (/ha2).
   // Turbopack prod builds have emitted bare /_next URLs that hit the site root SPA.
   ...(basePath ? { basePath, assetPrefix: basePath } : {}),
+  // coze-coding-dev-sdk (and its LangChain stack) crashes Next 16.1 page-data
+  // collection when bundled (`TypeError: A.Q.add is not a function` on routes
+  // like /api/llm/insight). Keep it external so Node loads the published CJS.
+  serverExternalPackages: [
+    'coze-coding-dev-sdk',
+    '@langchain/core',
+    '@langchain/openai',
+  ],
   images: {
     remotePatterns: [
       {

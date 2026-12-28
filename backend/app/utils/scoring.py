@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Literal, cast
 
 from app.schemas.user import UserTraitItem
 
@@ -88,14 +88,17 @@ STYLE_COMPATIBILITY: dict[str, dict[str, float]] = {
     },
 }
 
+# Location is the heaviest factor. The other weights are the previous
+# trait weights scaled by 0.6 so the total stays 1. LLM does not set these.
 WEIGHTS: dict[str, float] = {
-    "attachment": 0.25,
-    "extroversion": 0.15,
-    "communication": 0.15,
-    "love_language": 0.1,
-    "conflict": 0.15,
-    "financial": 0.1,
-    "marriage_priority": 0.1,
+    "location": 0.40,
+    "attachment": 0.15,
+    "extroversion": 0.09,
+    "communication": 0.09,
+    "love_language": 0.06,
+    "conflict": 0.09,
+    "financial": 0.06,
+    "marriage_priority": 0.06,
 }
 
 
@@ -126,43 +129,62 @@ def _trait_map(traits: list[UserTraitItem]) -> dict[str, UserTraitItem]:
 
 def _trait_text(traits: dict[str, UserTraitItem], key: str) -> str | None:
     item = traits.get(key)
-    if item is None:
-        return None
-    return item.trait_text
+    return item.trait_text if item is not None else None
 
 
 def _trait_value(traits: dict[str, UserTraitItem], key: str) -> float | None:
     item = traits.get(key)
-    if item is None:
-        return None
-    return item.trait_value
+    return item.trait_value if item is not None else None
 
 
-def _attachment(raw: str | None) -> Attachment:
-    if raw == "anxious":
-        return "anxious"
-    if raw == "avoidant":
-        return "avoidant"
-    if raw == "disorganized":
-        return "disorganized"
-    return "secure"
+def _as_attachment(style: str) -> Attachment | None:
+    if style in {"secure", "anxious", "avoidant", "disorganized"}:
+        return cast(Attachment, style)
+    return None
+
+
+def _attachment_score(a_style: str, b_style: str) -> float:
+    row = ATTACHMENT_MATRIX[_as_attachment(a_style) or "secure"]
+    other = _as_attachment(b_style)
+    if other is None:
+        return 0.6
+    return row[other]
+
+
+def _city_key(value: str | None) -> str:
+    if not value:
+        return ""
+    city = value.strip().split(",")[0].split("，")[0].strip().replace(" ", "")
+    if city.endswith("市") and len(city) > 1:
+        city = city[:-1]
+    return city
+
+
+def location_factor(a_location: str | None, b_location: str | None) -> float:
+    """1 when both cities match, 0 when they differ, 0.5 when either is missing."""
+    left, right = _city_key(a_location), _city_key(b_location)
+    if not left or not right:
+        return 0.5
+    return 1.0 if left == right else 0.0
 
 
 def compute_score(
-    a_traits: list[UserTraitItem], b_traits: list[UserTraitItem]
+    a_traits: list[UserTraitItem],
+    b_traits: list[UserTraitItem],
+    a_location: str | None = None,
+    b_location: str | None = None,
 ) -> tuple[float, dict[str, float]]:
     a = _trait_map(a_traits)
     b = _trait_map(b_traits)
 
-    a_attach = _attachment(_trait_text(a, "attachment_style"))
-    b_attach = _attachment(_trait_text(b, "attachment_style"))
-    attachment = ATTACHMENT_MATRIX[a_attach].get(b_attach, 0.6)
-
+    attachment = _attachment_score(
+        _trait_text(a, "attachment_style") or "secure",
+        _trait_text(b, "attachment_style") or "secure",
+    )
     extroversion = _num_score(
         _trait_value(a, "extroversion"),
         _trait_value(b, "extroversion"),
     )
-
     communication = _style_score(
         "communication_style",
         _trait_text(a, "communication_style"),
@@ -189,6 +211,7 @@ def compute_score(
     )
 
     breakdown = {
+        "location": round(location_factor(a_location, b_location), 4),
         "attachment": round(attachment, 4),
         "extroversion": round(extroversion, 4),
         "communication": round(communication, 4),

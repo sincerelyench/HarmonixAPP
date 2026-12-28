@@ -4,6 +4,9 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { apiPath } from "@/lib/base-path";
+import { CityField } from "@/components/city-field";
+import { normalizeCityName } from "@/lib/city";
 
 interface UserProfile {
   nickname: string;
@@ -27,39 +30,88 @@ export default function ProfileEditPage() {
     interests: [],
   });
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    const stored = localStorage.getItem("onboarding-profile");
-    if (stored) {
-      const data = JSON.parse(stored);
-      setProfile({
-        nickname: data.nickname || "",
-        age: data.age || 0,
-        gender: data.gender || "unknown",
-        city: data.city || "",
-        occupation: data.occupation || "",
-        bio: data.bio || "",
-        interests: data.interests || [],
-      });
-    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch(apiPath("/api/profile"), {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          user?: {
+            nickname?: string | null;
+            age?: number | null;
+            gender?: string | null;
+            profile?: {
+              city?: string;
+              occupation?: string;
+              bio?: string;
+              interests?: string[];
+            } | null;
+          };
+        };
+        const account = data.user;
+        if (!account || cancelled) return;
+        const extra = account.profile && typeof account.profile === "object" ? account.profile : {};
+        setProfile({
+          nickname: account.nickname || "",
+          age: account.age || 0,
+          gender: account.gender || "unknown",
+          city: normalizeCityName(extra.city) || "",
+          occupation: extra.occupation || "",
+          bio: extra.bio || "",
+          interests: Array.isArray(extra.interests) ? extra.interests : [],
+        });
+      } catch {
+        if (!cancelled) setError("没有读到账号资料");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleSave = async () => {
     setSaving(true);
-    // Save to localStorage
-    localStorage.setItem("onboarding-profile", JSON.stringify(profile));
-    
-    // In production, also save to Supabase
-    // await fetch("/api/profile", {
-    //   method: "PUT",
-    //   headers: { "Content-Type": "application/json" },
-    //   body: JSON.stringify({ userId: "...", ...profile }),
-    // });
-    
-    setTimeout(() => {
+    setError("");
+    const city = normalizeCityName(profile.city);
+    if (!city) {
+      setError("请选择常住城市");
       setSaving(false);
+      return;
+    }
+    try {
+      const res = await fetch(apiPath("/api/profile"), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nickname: profile.nickname,
+          age: profile.age || null,
+          gender: profile.gender,
+          profile: {
+            city,
+            occupation: profile.occupation || "",
+            bio: profile.bio || "",
+            interests: profile.interests || [],
+          },
+        }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        setError(data?.error || "保存失败");
+        return;
+      }
       router.push("/profile");
-    }, 500);
+    } catch {
+      setError("保存失败");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const updateField = (field: keyof UserProfile, value: unknown) => {
@@ -77,6 +129,7 @@ export default function ProfileEditPage() {
           <ArrowLeft className="h-4 w-4" />
         </button>
         <h1 className="text-lg font-medium text-[#F2EDE5]">编辑档案</h1>
+        {error ? <p className="ml-auto text-xs text-[#f0b27a]">{error}</p> : null}
       </header>
 
       <main className="flex-1 px-4 py-6">
@@ -140,13 +193,11 @@ export default function ProfileEditPage() {
             
             <div className="space-y-4">
               <div>
-                <label className="mb-1.5 block text-sm text-[#F2EDE5]">城市</label>
-                <input
-                  type="text"
-                  value={profile.city}
-                  onChange={(e) => updateField("city", e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-[#F2EDE5] placeholder:text-[#9C95A8] focus:border-[#F5C9A8]/50 focus:outline-none"
-                  placeholder="如：北京"
+                <CityField
+                  value={profile.city || ""}
+                  onChange={(city) => updateField("city", city)}
+                  label="常住城市"
+                  hint={null}
                 />
               </div>
 

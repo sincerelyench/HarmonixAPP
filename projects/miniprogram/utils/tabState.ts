@@ -1,4 +1,4 @@
-// Sync hasMutualContact for badges / empty-state; tab bar always shows 合拍+心动.
+// Mutual crush hides the 合拍 tab until the heartbeat ends.
 import { fetchCrushes } from '../api/match'
 import { store } from '../store/store'
 

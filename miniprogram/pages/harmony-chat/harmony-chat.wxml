@@ -1,0 +1,11 @@
+<view class="page">
+  <text class="title">合拍聊天</text>
+  <text class="notice">{{notice}}</text>
+  <text class="hint">状态不会因此变成心动。这里只显示真实发出的消息。</text>
+  <view wx:if="{{messages.length === 0}}" class="hint">还没有消息。</view>
+  <view wx:for="{{messages}}" wx:key="id" class="bubble">{{item.content}}</view>
+  <view class="composer">
+    <input value="{{draft}}" bindinput="onDraft" placeholder="写给对方" maxlength="2000" />
+    <button bindtap="onSend" disabled="{{sending}}">发送</button>
+  </view>
+</view>

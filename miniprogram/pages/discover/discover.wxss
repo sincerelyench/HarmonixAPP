@@ -1,6 +1,22 @@
 /* pages/discover/discover.wxss — brand coral/white style */
 
 /* ── Page root ── */
+.city-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48rpx;
+}
+.city-gate-card { width: 100%; background: #fff; border-radius: 28rpx; padding: 36rpx; }
+.city-gate-title { display: block; font-size: 36rpx; font-weight: 700; color: #0f172a; }
+.city-gate-sub { display: block; margin-top: 12rpx; font-size: 26rpx; line-height: 1.5; color: #475569; }
+.city-gate-pick { margin-top: 20rpx; padding: 20rpx; border: 1px solid #e2e8f0; border-radius: 16rpx; }
+.city-gate-btn { margin-top: 24rpx; text-align: center; padding: 22rpx; border-radius: 16rpx; background: #fb7185; color: #fff; }
+
 .page-root {
   position: relative;
   width: 100%;
@@ -566,6 +582,26 @@
 }
 .mode-chip--active .mode-chip-text { font-weight: 700; }
 
+.companion-fns {
+  display: flex;
+  gap: 12rpx;
+  padding: 0 24rpx 12rpx;
+}
+.companion-fn {
+  flex: 1;
+  text-align: center;
+  padding: 12rpx 0;
+  border-radius: 999rpx;
+  background: #f1f5f9;
+  color: #64748b;
+  font-size: 24rpx;
+}
+.companion-fn.on {
+  background: #ffffff;
+  color: #1e293b;
+  font-weight: 700;
+}
+
 .call-btn {
   width: 72rpx;
   height: 72rpx;
@@ -616,25 +652,6 @@
   color: #8B3A3A;
   white-space: nowrap;
 }
-.dim-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10rpx;
-}
-.dim-chip {
-  font-size: 20rpx;
-  color: #94a3b8;
-}
-.dim-chip.covered {
-  color: #059669;
-  font-weight: 600;
-}
-.archive-pillars {
-  font-size: 20rpx;
-  color: #94a3b8;
-  line-height: 1.4;
-  display: block;
-}
 
 .plan-card {
   margin: 0 32rpx 16rpx;
@@ -645,12 +662,12 @@
   flex-shrink: 0;
 }
 .plan-card--ig-edit {
-  flex: 1;
-  min-height: 0;
+  flex-shrink: 0;
+  max-height: 32vh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  margin-bottom: calc(16rpx + 110rpx + env(safe-area-inset-bottom));
+  margin-bottom: 12rpx;
 }
 .plan-title { font-size: 28rpx; font-weight: 700; color: #1e293b; display: block; }
 .plan-sub { font-size: 22rpx; color: #94a3b8; margin-top: 8rpx; display: block; line-height: 1.5; }
@@ -774,9 +791,9 @@
 .plan-title-row .plan-title { flex: 1; min-width: 0; }
 .ig-editor {
   margin-top: 8rpx;
-  flex: 1;
-  height: 0;
-  min-height: 280rpx;
+  height: 240rpx;
+  max-height: 28vh;
+  min-height: 0;
   box-sizing: border-box;
 }
 .ig-editor-inner {
@@ -1007,27 +1024,8 @@
   justify-content: center;
   color: #475569;
 }
-.composer-kind {
-  font-size: 22rpx;
-  color: #8B3A3A;
-  font-weight: 600;
-}
-.talk-hold {
-  flex: 1;
-  height: 80rpx;
-  border-radius: 24rpx;
-  background: #fff5f5;
-  border: 1rpx solid #f3d2cc;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #8B3A3A;
-  font-size: 28rpx;
-}
-.talk-hold--live {
-  background: linear-gradient(135deg, #C4786B, #8B3A3A);
-  color: #fff;
-  border-color: transparent;
+.composer-mic-icon {
+  color: #475569;
 }
 .composer-send {
   width: 80rpx;

@@ -1,7 +1,7 @@
 <view class="tab-bar">
+  <block wx:for="{{tabs}}" wx:key="page">
   <view
-    wx:for="{{tabs}}"
-    wx:key="page"
+    wx:if="{{!item.hidden}}"
     class="tab-item {{selected === index ? 'active' : ''}}"
     data-index="{{index}}"
     bindtap="onTabTap"
@@ -9,4 +9,5 @@
     <text class="icon">{{item.icon}}</text>
     <text class="label">{{item.text}}</text>
   </view>
+  </block>
 </view>

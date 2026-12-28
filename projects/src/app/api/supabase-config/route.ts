@@ -1,9 +1,15 @@
 import { NextResponse } from "next/server";
-import { getSupabaseCredentials } from "@/storage/database/supabase-client";
+
+// Avoid importing `@/storage/database/supabase-client` here: that module
+// top-level-imports `coze-coding-dev-sdk`, which crashes Next 16.1 page-data
+// collection (`TypeError: A.Q.add is not a function`).
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 export async function GET() {
   try {
-    const { url, anonKey } = getSupabaseCredentials();
+    const url = process.env.COZE_SUPABASE_URL;
+    const anonKey = process.env.COZE_SUPABASE_ANON_KEY;
 
     if (!url || !anonKey) {
       return NextResponse.json(

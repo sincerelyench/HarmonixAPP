@@ -665,3 +665,19 @@ CREATE TABLE IF NOT EXISTS match_slot_purchases (
 
 CREATE INDEX IF NOT EXISTS idx_match_slot_purchases_user
   ON match_slot_purchases(user_id, created_at DESC);
+
+-- 合拍 chat + heartbeat end (success / exit). Status stays pending → mutual → heartbeat → closed.
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS close_reason TEXT;
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS chat_requested_by_low BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE matches ADD COLUMN IF NOT EXISTS chat_requested_by_high BOOLEAN NOT NULL DEFAULT FALSE;
+
+CREATE TABLE IF NOT EXISTS harmony_messages (
+  id BIGSERIAL PRIMARY KEY,
+  match_id BIGINT NOT NULL REFERENCES matches(id) ON DELETE CASCADE,
+  sender_user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_harmony_messages_match_created
+  ON harmony_messages(match_id, created_at);

@@ -12,6 +12,15 @@ import {
   ARCHIVE_FIRST_SKIP_SEND,
   ARCHIVE_OPENING_FRAME,
 } from "../src/lib/ai-tab";
+import {
+  DIRECT_ONBOARD_DIMENSIONS,
+  DIRECT_ONBOARD_QUESTIONS,
+} from "../src/lib/direct-onboard-questions";
+import {
+  directAssistantPrompt,
+  nextDirectQuestionIndex,
+  parseArchiveChatStyle,
+} from "../src/lib/archive-chat-style";
 
 const baseUser = {
   id: "u1",
@@ -93,4 +102,57 @@ test("first-conversation onboarding exposes exact opening and four entries", () 
   );
   assert.equal(ARCHIVE_FIRST_OTHER_SEND, "我想聊别的");
   assert.equal(ARCHIVE_FIRST_SKIP_SEND, "暂时跳过");
+});
+
+test("efficient archive interview asks the direct questions across 8 dimensions", () => {
+  assert.deepEqual([...DIRECT_ONBOARD_DIMENSIONS], [
+    "个人背景",
+    "家庭环境",
+    "成长经历",
+    "情感经历",
+    "性格与沟通",
+    "生活方式",
+    "婚恋规划",
+    "伴侣期待",
+  ]);
+  assert.equal(DIRECT_ONBOARD_QUESTIONS.length, 32);
+  assert.deepEqual(
+    [...new Set(DIRECT_ONBOARD_QUESTIONS.map((item) => item.group))],
+    [...DIRECT_ONBOARD_DIMENSIONS],
+  );
+  for (const dimension of DIRECT_ONBOARD_DIMENSIONS) {
+    assert.equal(
+      DIRECT_ONBOARD_QUESTIONS.filter((item) => item.group === dimension).length,
+      3 + 1,
+      `${dimension} should have 4 questions`,
+    );
+  }
+  assert.equal(
+    DIRECT_ONBOARD_QUESTIONS[0].question,
+    "可以简单介绍一下你的个人情况吗？包括年龄、籍贯、学历、毕业院校、身高等。",
+  );
+  assert.equal(
+    DIRECT_ONBOARD_QUESTIONS[31].question,
+    "你希望伴侣能够满足你哪些情感需求？你认为自己又能够为伴侣和这段关系提供什么？",
+  );
+  const joined = DIRECT_ONBOARD_QUESTIONS.map((item) => item.question).join("\n");
+  for (const banned of ["心动与审美", "心动审美", "过去与遗憾", "过去遗憾", "未来生活", "被理解的瞬间"]) {
+    assert.equal(joined.includes(banned), false, `efficient questions must not wrap ${banned}`);
+  }
+});
+
+test("archive chat style helpers resume the next unanswered direct question", () => {
+  assert.equal(parseArchiveChatStyle("direct"), "direct");
+  assert.equal(parseArchiveChatStyle("flexible"), "flexible");
+  assert.equal(parseArchiveChatStyle("other"), "flexible");
+  assert.equal(nextDirectQuestionIndex([]), 0);
+  assert.equal(
+    nextDirectQuestionIndex([
+      { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[0].question },
+      { role: "user", content: "我 28 岁，在杭州。" },
+    ]),
+    1,
+  );
+  assert.equal(directAssistantPrompt(0), DIRECT_ONBOARD_QUESTIONS[0].question);
+  assert.match(directAssistantPrompt(32), /8 个方面已经聊完了/);
 });

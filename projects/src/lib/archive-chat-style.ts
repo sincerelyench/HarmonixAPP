@@ -1,0 +1,108 @@
+import {
+  DIRECT_ONBOARD_QUESTIONS,
+  type DirectOnboardQuestion,
+} from "@/lib/direct-onboard-questions";
+
+export type ArchiveChatStyle = "flexible" | "direct";
+
+export const ARCHIVE_CHAT_STYLE_KEY_PREFIX = "ha2_archive_chat_style_v1:";
+export const ARCHIVE_DIRECT_INDEX_KEY_PREFIX = "ha2_archive_direct_index_v1:";
+
+export const DIRECT_ARCHIVE_COMPLETE_MESSAGE =
+  "这 8 个方面已经聊完了。有想补充或修改的随时告诉我。";
+
+export function archiveChatStyleStorageKey(userId: string): string {
+  return `${ARCHIVE_CHAT_STYLE_KEY_PREFIX}${userId}`;
+}
+
+export function archiveDirectIndexStorageKey(userId: string): string {
+  return `${ARCHIVE_DIRECT_INDEX_KEY_PREFIX}${userId}`;
+}
+
+export function parseArchiveChatStyle(value: unknown): ArchiveChatStyle {
+  return value === "direct" ? "direct" : "flexible";
+}
+
+export function readStoredArchiveChatStyle(userId: string): ArchiveChatStyle | null {
+  if (typeof window === "undefined" || !userId) return null;
+  try {
+    const raw = window.localStorage.getItem(archiveChatStyleStorageKey(userId));
+    if (raw === "direct" || raw === "flexible") return raw;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+export function writeStoredArchiveChatStyle(
+  userId: string,
+  style: ArchiveChatStyle,
+): void {
+  if (typeof window === "undefined" || !userId) return;
+  try {
+    window.localStorage.setItem(archiveChatStyleStorageKey(userId), style);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function readStoredArchiveDirectIndex(userId: string): number | null {
+  if (typeof window === "undefined" || !userId) return null;
+  try {
+    const raw = window.localStorage.getItem(archiveDirectIndexStorageKey(userId));
+    if (raw == null) return null;
+    const n = Number(raw);
+    if (Number.isInteger(n) && n >= 0) return n;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+export function writeStoredArchiveDirectIndex(userId: string, index: number): void {
+  if (typeof window === "undefined" || !userId) return;
+  try {
+    window.localStorage.setItem(
+      archiveDirectIndexStorageKey(userId),
+      String(Math.max(0, index)),
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+export function resolveArchiveChatStyle(opts: {
+  userId?: string | null;
+  profileStyle?: unknown;
+}): ArchiveChatStyle {
+  const stored = opts.userId ? readStoredArchiveChatStyle(opts.userId) : null;
+  if (stored) return stored;
+  return parseArchiveChatStyle(opts.profileStyle);
+}
+
+export function nextDirectQuestionIndex(
+  messages: Array<{ role: string; content: string }>,
+  storedIndex?: number | null,
+): number {
+  let fromHistory = 0;
+  for (const item of DIRECT_ONBOARD_QUESTIONS) {
+    const asked = messages.some(
+      (message) =>
+        message.role === "assistant" && message.content.includes(item.question),
+    );
+    if (!asked) break;
+    fromHistory += 1;
+  }
+  if (typeof storedIndex === "number" && storedIndex > fromHistory) {
+    return Math.min(storedIndex, DIRECT_ONBOARD_QUESTIONS.length);
+  }
+  return fromHistory;
+}
+
+export function directQuestionAt(index: number): DirectOnboardQuestion | null {
+  return DIRECT_ONBOARD_QUESTIONS[index] ?? null;
+}
+
+export function directAssistantPrompt(index: number): string {
+  return directQuestionAt(index)?.question ?? DIRECT_ARCHIVE_COMPLETE_MESSAGE;
+}

@@ -72,6 +72,46 @@ test("next.config keeps Coze SDK server-external for page-data collection", () =
   }
 });
 
+test("mobile web hides archive topic chips and keeps transcript readable with keyboard", () => {
+  const css = readProject("src/app/globals.css");
+  assert.match(css, /\.ha2-archive-topic-chips/);
+  assert.match(css, /max-width:\s*767px/);
+  assert.match(css, /data-ha2-keyboard="open"/);
+  assert.match(css, /\.ha2-chat-transcript/);
+  assert.match(css, /min-height:\s*8rem/);
+
+  for (const file of [
+    "src/components/immersive-first-login.tsx",
+    "src/app/ai/page.tsx",
+    "src/components/steps/chat-step.tsx",
+  ]) {
+    const source = readProject(file);
+    assert.match(source, /ha2-archive-topic-chips/, `${file} must mark archive topic chips`);
+    assert.match(source, /ha2-chat-transcript/, `${file} must mark the chat transcript`);
+  }
+
+  const hook = readProject("src/hooks/use-visual-viewport-lock.ts");
+  assert.match(hook, /keyboardOpen/);
+  assert.match(hook, /isChatKeyboardOpen/);
+});
+
+test("efficient onboarding hides topic chips and does not jump by crush/past/future framing", () => {
+  const source = readProject("src/components/immersive-first-login.tsx");
+  assert.match(source, /style !== "direct"/);
+  assert.match(source, /DIRECT_ONBOARD_QUESTIONS/);
+  assert.doesNotMatch(source, /TOPIC_DIRECT_QUESTION_ID/);
+  assert.doesNotMatch(source, /32 题/);
+});
+
+test("main archive bot can switch 柔和/高效 anytime and persist the choice", () => {
+  const source = readProject("src/app/ai/page.tsx");
+  assert.match(source, /label: "柔和"/);
+  assert.match(source, /label: "高效"/);
+  assert.match(source, /writeStoredArchiveChatStyle/);
+  assert.match(source, /onboarding_v11_style/);
+  assert.match(source, /archiveChatStyle !== "direct"/);
+});
+
 test("ha2 miniprogram has a valid appid and all tab pages exist", () => {
   const projectConfig = JSON.parse(readProject("project.config.json")) as {
     appid?: string;

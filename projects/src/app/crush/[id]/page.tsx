@@ -5,6 +5,10 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { apiPath } from "@/lib/base-path";
 import { useAuth } from "@/lib/auth-context";
+import {
+  useVisualViewportLock,
+  visualViewportShellStyle,
+} from "@/hooks/use-visual-viewport-lock";
 
 interface Message {
   id: string;
@@ -84,6 +88,7 @@ export default function CrushChatPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { user } = useAuth();
+  const viewport = useVisualViewportLock();
   const crushId = String(params.id || "");
   const [peerName, setPeerName] = useState("心动对象");
   const [peerBio, setPeerBio] = useState("");
@@ -258,7 +263,16 @@ export default function CrushChatPage() {
   const lastPartner = [...messages].reverse().find((m) => m.role === "partner");
 
   return (
-    <div className="flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden bg-gradient-to-b from-[#0E0B1A] to-[#1A1430]">
+    <div
+      className="flex flex-col overflow-hidden bg-gradient-to-b from-[#0E0B1A] to-[#1A1430]"
+      style={{
+        ...visualViewportShellStyle(viewport),
+        ["--ha2-safe-top" as string]: `${viewport.safeTop}px`,
+        ["--ha2-safe-bottom" as string]: `${viewport.safeBottom}px`,
+        ["--ha2-keyboard-inset" as string]: `${viewport.keyboardInset}px`,
+      }}
+      data-ha2-keyboard={viewport.keyboardOpen ? "open" : "closed"}
+    >
       <header className="flex shrink-0 items-center gap-3 border-b border-white/5 bg-[#0E0B1A]/80 px-4 py-3 backdrop-blur-xl">
         <button
           type="button"
@@ -289,7 +303,7 @@ export default function CrushChatPage() {
       </header>
 
       {/* Status strip + next-step chips */}
-      <div className="mx-4 mt-3 shrink-0 rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3">
+      <div className="ha2-keyboard-collapse mx-4 mt-3 shrink-0 rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3">
         <div className="flex items-center justify-between gap-2">
           <p className="truncate text-sm font-semibold text-[#F2EDE5]">{peerName}</p>
           <span className="rounded-full bg-[#F5C9A8]/15 px-2 py-0.5 text-[10px] font-bold text-[#F5C9A8]">
@@ -321,7 +335,7 @@ export default function CrushChatPage() {
       </div>
 
       {showAITools && (
-        <div className="shrink-0 border-b border-white/5 bg-[#0E0B1A]/90 px-4 py-3">
+        <div className="ha2-keyboard-collapse shrink-0 border-b border-white/5 bg-[#0E0B1A]/90 px-4 py-3">
           <p className="mb-2 text-xs text-[#9C95A8]">
             只写入草稿，不会自动发送
           </p>
@@ -343,7 +357,7 @@ export default function CrushChatPage() {
 
       <div
         ref={messagesScrollRef}
-        className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain hp-scroll-touch px-4 py-4"
+        className="ha2-chat-transcript min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain hp-scroll-touch px-4 py-4"
       >
         {loading && <p className="py-8 text-center text-sm text-[#9C95A8]">加载消息中…</p>}
         {!loading && messages.length === 0 && (
@@ -379,9 +393,18 @@ export default function CrushChatPage() {
         <div ref={messagesEndRef} />
       </div>
 
-      <div className="flex shrink-0 items-center gap-2 border-t border-white/5 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]">
+      <div
+        className="flex w-full min-w-0 shrink-0 items-center gap-2 overflow-x-hidden border-t border-white/5 px-4 py-3"
+        style={{
+          paddingBottom:
+            "calc(0.75rem + max(0px, var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)) - var(--ha2-keyboard-inset, 0px)))",
+        }}
+      >
         <input
-          className="flex-1 rounded-xl bg-white/5 px-3 py-2.5 text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8]"
+          className="min-w-0 flex-1 rounded-xl bg-white/5 px-3 py-2.5 text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8]"
+          onFocus={() => {
+            if (typeof window !== "undefined") window.scrollTo(0, 0);
+          }}
           placeholder="输入要发给对方的消息…"
           value={input}
           onChange={(e) => setInput(e.target.value)}

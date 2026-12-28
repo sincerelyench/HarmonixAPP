@@ -1,7 +1,7 @@
 <scroll-view scroll-y class="page">
   <view class="header">
     <text class="title">{{title}}</text>
-    <text class="meta">合拍实验室 · 更新日期 {{updatedAt}}</text>
+    <text class="meta">合拍AI · 更新日期 {{updatedAt}}</text>
   </view>
 
   <view class="section" wx:for="{{sections}}" wx:key="heading">

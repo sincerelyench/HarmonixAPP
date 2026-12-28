@@ -5,10 +5,11 @@ import { ArrowLeft, Mic, Type, Check, Loader2, AudioLines } from "lucide-react";
 import { apiPath } from "@/lib/base-path";
 import { MessageList } from "@/components/message-list";
 import { CognitiveTags } from "@/components/cognitive-tags";
-import { VoiceInput, type Status as VoiceStatus } from "@/components/voice-input";
+import { ImmersiveVoice } from "@/components/immersive-voice";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { ConversationProgress } from "@/components/conversation-progress";
-import { playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
+import { createReplySpeaker, stopAllPlayback } from "@/lib/browser-tts";
+import { readSseJson, sseEventError, sseEventText } from "@/lib/read-sse";
 import { speakerForUserGender } from "@/lib/tts-speaker";
 import {
   type CognitiveCard,
@@ -20,30 +21,32 @@ import {
 } from "@/hooks/use-onboarding-state";
 import type { Message } from "@/components/message-list";
 import {
-  ARCHIVE_DIMENSIONS,
+  ARCHIVE_FIRST_TOPIC_CHIPS,
   archiveCanExtract,
+  archiveDepthFromMessages,
   archiveExtractButtonLabel,
   archiveOpeningMessage,
-  archiveProgressPercent,
   buildArchiveSystemPrompt,
   countUserArchiveMessages,
   dimensionsFromCovered,
   inferCoveredFromMessages,
+  shouldShowArchiveFirstTopicChips,
 } from "@/lib/ai-tab";
+import { growthFocusFromMessages } from "@/lib/plan-offer";
 
 interface ChatStepProps {
   profile: UserProfile;
   initialMessages?: Message[];
   initialCognitiveCards?: CognitiveCard[];
   onBack: () => void;
-  onFinish: (summary: unknown) => Promise<void> | void;
+  onFinish: (summary: unknown, messages: Message[]) => Promise<void> | void;
   onUpdate: (messages: Message[], cards: CognitiveCard[]) => void;
 }
 
 type AIState = "idle" | "thinking" | "speaking";
 type InputMode = "voice" | "text";
 
-const INSIGHT_PROMPT = `你是"合拍实验室"中的认知提取助手。请阅读用户与 婚恋咨询师的对话历史，提取助手对用户的最新认知。
+const INSIGHT_PROMPT = `你是"合拍AI"中的认知提取助手。请阅读用户与 personal 社交 agent 的对话历史，提取助手对用户的最新认知。
 
 请严格按 JSON 输出，不要输出其它文字。结构：
 {
@@ -75,6 +78,22 @@ export function ChatStep({
   onUpdate,
 }: ChatStepProps) {
   const [messages, setMessages] = useState<Message[]>(initialMessages);
+  const savedGrowthRef = useRef<string | null>(null);
+  useEffect(() => {
+    const focus = growthFocusFromMessages(
+      messages.map((m) => ({ role: m.role, content: m.content })),
+    );
+    if (!focus || savedGrowthRef.current === focus) return;
+    savedGrowthRef.current = focus;
+    void fetch(apiPath("/api/profile"), {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        profile: { plan_offer: { visible: true, source: "chat", focus } },
+      }),
+    }).catch(() => undefined);
+  }, [messages]);
   const [cards, setCards] = useState<CognitiveCard[]>(initialCognitiveCards);
   const [aiState, setAiState] = useState<AIState>("idle");
   const [inputMode, setInputMode] = useState<InputMode>("voice");
@@ -85,24 +104,19 @@ export function ChatStep({
   const insightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const streamingMsgIdRef = useRef<number | string | null>(null);
-  /** In-progress user bubble while ASR interim/partial text arrives. */
-  const voiceBubbleIdRef = useRef<string | null>(null);
   const hideHighlightTimersRef = useRef<
     Partial<Record<CognitiveDimension, ReturnType<typeof setTimeout>>>
   >({});
   const prevCardsSnapshotRef = useRef<string>("");
   const initialGreetedRef = useRef(initialMessages.length > 0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const speechRef = useRef<{ cancel: () => void } | null>(null);
   const [isStreaming, setIsStreaming] = useState(false);
-  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
-  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [immersive, setImmersive] = useState(false);
   const [highlightedDims, setHighlightedDims] = useState<Set<CognitiveDimension>>(
     new Set()
   );
   const [pinnedDims, setPinnedDims] = useState<Set<CognitiveDimension>>(new Set());
-
-  // Topic tags extracted from conversation
-  const [topicTags, setTopicTags] = useState<string[]>([]);
 
   // Dimension coverage tracking — Harmonix / ha2 six archive facets
   const coveredKeys = useMemo(
@@ -118,35 +132,21 @@ export function ChatStep({
     [coveredKeys],
   );
   const canExtract = archiveCanExtract(coveredKeys, userMessageCount);
-  const extractLabel = archiveExtractButtonLabel(canExtract, coveredKeys.length);
+  const depth = useMemo(() => archiveDepthFromMessages(messages), [messages]);
+  const extractLabel = archiveExtractButtonLabel(canExtract, coveredKeys.length, depth);
 
-  // Coverage-only progress: greeting-only session stays 0% / 0/6
-  const progress = useMemo(
-    () => archiveProgressPercent(coveredKeys, userMessageCount),
-    [coveredKeys, userMessageCount],
-  );
+  // Detail bar: one substantial reply moves one probe. Greeting-only stays 0%.
+  const progress = depth.percent;
 
-  // Extract topic tags from covered facets
-  useEffect(() => {
-    setTopicTags(
-      ARCHIVE_DIMENSIONS.filter((d) => coveredKeys.includes(d.key))
-        .map((d) => d.label)
-        .slice(0, 4),
-    );
-  }, [coveredKeys]);
-
-  // 录音计时
-  useEffect(() => {
-    if (voiceStatus !== "recording") {
-      setRecordingSeconds(0);
-      return;
+  const assistantLive = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const message = messages[i];
+      if (message?.role === "assistant" && message.content.trim()) {
+        return message.content.trim();
+      }
     }
-    const startedAt = Date.now();
-    const id = setInterval(() => {
-      setRecordingSeconds(Math.floor((Date.now() - startedAt) / 1000));
-    }, 250);
-    return () => clearInterval(id);
-  }, [voiceStatus]);
+    return "";
+  }, [messages]);
 
   // 同步到父组件 (持久化)
   useEffect(() => {
@@ -173,24 +173,19 @@ export function ChatStep({
     };
   }, []);
 
-  const greet = useCallback(async () => {
+  const greet = useCallback(() => {
     const greeting = archiveOpeningMessage(profile.nickname);
     const id = makeId("a");
     setMessages((ms) => [
       ...ms,
       { id, role: "assistant", content: greeting, timestamp: Date.now() },
     ]);
-    setAiState("speaking");
-    try {
-      await playTTS(greeting);
-    } finally {
-      setAiState("idle");
-    }
+    // Text mode: opening stays a bubble only. TTS only in immersive voice turns.
   }, [profile.nickname]);
 
   // ===== LLM 流式对话 =====
   const streamAssistantReply = useCallback(
-    async (history: Message[]) => {
+    async (history: Message[], spoken = false) => {
       const id = makeId("a");
       setMessages((ms) => [
         ...ms,
@@ -200,7 +195,12 @@ export function ChatStep({
 
       const covered = inferCoveredFromMessages(history);
       const payload = {
-        system: buildArchiveSystemPrompt(profile.nickname, covered),
+        system: buildArchiveSystemPrompt(
+          profile.nickname,
+          covered,
+          archiveDepthFromMessages(history).probeIds,
+          { voice: spoken, messages: history },
+        ),
         messages: history
           .filter((m) => !m.streaming)
           .map((m) => ({ role: m.role, content: m.content })),
@@ -221,58 +221,45 @@ export function ChatStep({
         if (!res.ok || !res.body) {
           throw new Error(`LLM 调用失败: ${res.status}`);
         }
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let done = false;
+        const speaker = spoken
+          ? createReplySpeaker({
+              apiPath,
+              audioRef,
+              voice: speakerForUserGender(profile.gender),
+            })
+          : null;
+        if (speaker) speechRef.current = speaker;
         setAiState("speaking");
-        while (!done) {
-          const { value, done: d } = await reader.read();
-          done = d;
-          if (value) {
-            const chunk = decoder.decode(value, { stream: true });
-            // 解析 SSE 格式：data: {"content": "文本"}
-            const lines = chunk.split("\n").filter((l) => l.trim());
-            for (const line of lines) {
-              if (line.startsWith("data: ")) {
-                const data = line.slice(6).trim();
-                if (data === "[DONE]") break;
-                try {
-                  const parsed = JSON.parse(data);
-                  if (parsed.content) {
-                    buffer += parsed.content;
-                    setMessages((ms) =>
-                      ms.map((m) =>
-                        m.id === id
-                          ? { ...m, content: m.content + parsed.content, streaming: true }
-                          : m
-                      )
-                    );
-                  }
-                } catch {
-                  buffer += data;
-                  setMessages((ms) =>
-                    ms.map((m) =>
-                      m.id === id
-                        ? { ...m, content: m.content + data, streaming: true }
-                        : m
-                    )
-                  );
-                }
-              }
-            }
-          }
-        }
+        await readSseJson(res.body, (parsed) => {
+          const err = sseEventError(parsed);
+          if (err) throw new Error(err);
+          const piece = sseEventText(parsed);
+          if (!piece) return;
+          buffer += piece;
+          speaker?.push(piece);
+          setMessages((ms) =>
+            ms.map((m) =>
+              m.id === id
+                ? { ...m, content: m.content + piece, streaming: true }
+                : m
+            )
+          );
+        });
         setMessages((ms) =>
           ms.map((m) =>
             m.id === id ? { ...m, streaming: false } : m
           )
         );
-        // 播放 TTS：如果还没被打断（abortRef 还指向这次 controller）才播
-        if (buffer.trim() && abortRef.current === controller) {
-          try {
-            await playTTS(buffer.trim());
-          } catch {
-            // TTS 失败不阻塞
+        // TTS only for spoken/immersive turns; text send = bubbles only.
+        if (speaker) {
+          if (buffer.trim() && abortRef.current === controller) {
+            try {
+              await speaker.finish();
+            } catch {
+              // TTS 失败不阻塞
+            }
+          } else {
+            speaker.cancel();
           }
         }
       } catch (e) {
@@ -302,7 +289,7 @@ export function ChatStep({
       }
       return buffer;
     },
-    [profile.nickname]
+    [profile.nickname, profile.gender]
   );
 
   const scheduleHideHighlight = useCallback(
@@ -422,74 +409,13 @@ export function ChatStep({
     [applyUpdatedCards]
   );
 
-  const upsertVoiceBubble = useCallback((text: string, streaming = true) => {
-    const show = (text || "").trim() || "正在聆听…";
-    setMessages((ms) => {
-      const id = voiceBubbleIdRef.current;
-      if (id) {
-        const idx = ms.findIndex((m) => m.id === id);
-        if (idx >= 0) {
-          const next = [...ms];
-          next[idx] = { ...next[idx], content: show, streaming };
-          return next;
-        }
-      }
-      const newId = makeId("u");
-      voiceBubbleIdRef.current = newId;
-      return [
-        ...ms,
-        {
-          id: newId,
-          role: "user",
-          content: show,
-          streaming,
-          timestamp: Date.now(),
-        },
-      ];
-    });
-  }, []);
-
-  const dropEmptyVoiceBubble = useCallback(() => {
-    const id = voiceBubbleIdRef.current;
-    if (!id) return;
-    setMessages((ms) => {
-      const idx = ms.findIndex((m) => m.id === id);
-      if (idx < 0) return ms;
-      const cur = ms[idx];
-      if (
-        cur.role === "user" &&
-        cur.streaming &&
-        (!cur.content || cur.content === "正在聆听…")
-      ) {
-        voiceBubbleIdRef.current = null;
-        return ms.filter((_, i) => i !== idx);
-      }
-      return ms;
-    });
-  }, []);
-
   const handleUserMessage = useCallback(
-    async (text: string, opts?: { reuseVoiceBubble?: boolean }) => {
+    async (text: string, spoken = false) => {
       const trimmed = text.trim();
       if (!trimmed) return;
 
-      const bubbleId = opts?.reuseVoiceBubble ? voiceBubbleIdRef.current : null;
-      if (opts?.reuseVoiceBubble) voiceBubbleIdRef.current = null;
-      else voiceBubbleIdRef.current = null;
-
       let nextHistory: Message[] = [];
       setMessages((ms) => {
-        if (bubbleId) {
-          const idx = ms.findIndex((m) => m.id === bubbleId);
-          if (idx >= 0) {
-            nextHistory = ms.map((m) =>
-              m.id === bubbleId
-                ? { ...m, content: trimmed, streaming: false }
-                : m,
-            );
-            return nextHistory;
-          }
-        }
         const cleaned = ms.filter(
           (m) =>
             !(
@@ -508,25 +434,13 @@ export function ChatStep({
         return nextHistory;
       });
 
-      await streamAssistantReply(nextHistory);
+      await streamAssistantReply(nextHistory, spoken);
       if (insightTimerRef.current) clearTimeout(insightTimerRef.current);
       insightTimerRef.current = setTimeout(() => {
         void extractInsights([...nextHistory]);
       }, 1000);
     },
     [streamAssistantReply, extractInsights]
-  );
-
-  // ===== TTS 播放（豆包 iOS 音色；性别对调） =====
-  const playTTS = useCallback(
-    async (text: string) => {
-      await playHa2Tts(text, {
-        apiPath,
-        audioRef,
-        voice: speakerForUserGender(profile.gender),
-      });
-    },
-    [profile.gender],
   );
 
   // ===== 收尾 =====
@@ -546,7 +460,10 @@ export function ChatStep({
       });
       if (!res.ok) throw new Error("生成总结失败");
       const data = await res.json();
-      await onFinish(data);
+      await onFinish(
+        data,
+        messages.filter((m) => !m.streaming && m.content.trim()),
+      );
     } catch (e) {
       console.error(e);
       setFinishing(false);
@@ -555,7 +472,8 @@ export function ChatStep({
 
   // ===== 打断 AI：停止流式回复 + 停止 TTS 播放 + 重置状态 =====
   const interruptAssistant = useCallback(() => {
-    // 1) 停止正在播放的 TTS 音频
+    speechRef.current?.cancel();
+    speechRef.current = null;
     stopAllPlayback(audioRef);
     // 2) 中断 LLM 流式请求（如果有）
     abortRef.current?.abort();
@@ -616,25 +534,7 @@ export function ChatStep({
 
         {showHint && (
           <div className="mx-5 mt-3 rounded-2xl border border-border bg-card/60 p-4 text-xs leading-relaxed text-muted-foreground">
-            点击下方麦克风说话，也可以切换到文字。覆盖至少 4 个方面并聊几轮后，「我说完了 · 生成画像」才会出现。
-          </div>
-        )}
-
-        {voiceStatus === "recording" && (
-          <div
-            className="mx-5 mt-3 flex items-center justify-center gap-2.5 rounded-full border border-primary/30 bg-primary/10 py-2 hp-fade-in"
-            role="status"
-          >
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-60" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
-            </span>
-            <span className="text-[11px] uppercase tracking-[0.3em] text-primary">
-              正在听取中
-            </span>
-            <span className="font-mono text-xs tabular-nums text-primary/85">
-              00:{recordingSeconds.toString().padStart(2, "0")}
-            </span>
+            点麦克风进入连续对话，也可以切换到文字。覆盖至少 4 个方面并聊几轮后，「我说完了 · 生成画像」才会出现。
           </div>
         )}
 
@@ -642,7 +542,7 @@ export function ChatStep({
           <ConversationProgress
             progress={progress}
             dimensions={dimensionCoverage}
-            topicTags={topicTags}
+            detailLabel={`${depth.done}/${depth.total}`}
           />
         </div>
       </div>
@@ -710,47 +610,50 @@ export function ChatStep({
 
       {/* Footer — always on-screen; keyboard shrinks the parent visualViewport shell */}
       <div
-        className="relative z-20 shrink-0 border-t border-white/5 bg-background/95 backdrop-blur-xl px-5 pt-3"
+        className="relative z-20 w-full min-w-0 max-w-full shrink-0 overflow-x-hidden border-t border-white/5 bg-background/95 backdrop-blur-xl px-4 pt-3 sm:px-5"
         style={{
           paddingBottom:
-            "calc(0.75rem + var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)))",
+            "calc(0.75rem + max(0px, var(--ha2-safe-bottom, 0px) - var(--ha2-keyboard-inset, 0px)))",
         }}
       >
-        <div className="relative flex items-center justify-center gap-3">
+        {shouldShowArchiveFirstTopicChips(messages) ? (
+          <div className="mb-3 flex flex-wrap gap-2">
+            {ARCHIVE_FIRST_TOPIC_CHIPS.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                disabled={finishing || aiState !== "idle"}
+                onClick={() => {
+                  interruptAssistant();
+                  void handleUserMessage(chip.sendText);
+                }}
+                className={`rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
+                  chip.kind === "topic"
+                    ? "bg-primary/15 text-primary hover:bg-primary/25"
+                    : "bg-white/5 text-muted-foreground hover:bg-white/10"
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div className="relative flex w-full min-w-0 items-center justify-center gap-3">
           {inputMode === "voice" ? (
             <div className="flex flex-col items-center gap-1.5">
-              <VoiceInput
-                variant="compact"
+              <button
+                type="button"
                 disabled={finishing}
-                autoStart={false}
-                onBeforeStart={() => {
+                onClick={() => {
                   interruptAssistant();
-                  upsertVoiceBubble("正在聆听…", true);
+                  setImmersive(true);
                 }}
-                onInterimTranscript={(text) => {
-                  upsertVoiceBubble(text || "正在聆听…", true);
-                }}
-                onTranscript={(text) =>
-                  void handleUserMessage(text, { reuseVoiceBubble: true })
-                }
-                onStatusChange={(s) => {
-                  setVoiceStatus(s);
-                  if (s === "error" || s === "idle") {
-                    if (s === "error") dropEmptyVoiceBubble();
-                  }
-                }}
-                onError={() => {
-                  dropEmptyVoiceBubble();
-                  setInputMode("text");
-                }}
-              />
-              <p className="text-[11px] text-muted-foreground">
-                {voiceStatus === "recording"
-                  ? "点击结束说话"
-                  : voiceStatus === "transcribing" || voiceStatus === "requesting"
-                    ? "正在理解…"
-                    : "点击麦克风说话"}
-              </p>
+                className="inline-flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary transition-colors hover:bg-primary/25 disabled:opacity-40"
+                aria-label="进入连续对话"
+              >
+                <Mic className="h-6 w-6" />
+              </button>
+              <p className="text-[11px] text-muted-foreground">进入连续对话</p>
             </div>
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-2 pr-11">
@@ -762,6 +665,9 @@ export function ChatStep({
                 placeholder="说说你的想法…"
                 className="h-11 min-w-0 flex-1 rounded-full border border-white/10 bg-white/5 px-4 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-primary/40"
                 onChange={(e) => setDraft(e.target.value.slice(0, 500))}
+                onFocus={() => {
+                  if (typeof window !== "undefined") window.scrollTo(0, 0);
+                }}
                 onKeyDown={(e) => {
                   if (e.nativeEvent.isComposing) return;
                   if (e.key === "Enter") {
@@ -786,11 +692,15 @@ export function ChatStep({
               type="button"
               onClick={() => {
                 interruptAssistant();
-                setInputMode(inputMode === "voice" ? "text" : "voice");
+                if (inputMode === "voice") {
+                  setInputMode("text");
+                  return;
+                }
+                setImmersive(true);
               }}
               className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/5 text-muted-foreground transition-colors hover:bg-white/10 hover:text-foreground"
-              aria-label="切换输入方式"
-              title={inputMode === "voice" ? "切换到文字" : "切换到语音"}
+              aria-label={inputMode === "voice" ? "切换到文字" : "进入连续对话"}
+              title={inputMode === "voice" ? "切换到文字" : "进入连续对话"}
             >
               {inputMode === "voice" ? (
                 <Type className="h-3.5 w-3.5" />
@@ -830,6 +740,19 @@ export function ChatStep({
           <PrivacyBadge variant="inline" />
         </div>
       </div>
+
+      <ImmersiveVoice
+        open={immersive}
+        onClose={() => {
+          interruptAssistant();
+          setImmersive(false);
+        }}
+        onBargeIn={interruptAssistant}
+        onUtterance={(text) => handleUserMessage(text, true)}
+        assistantText={assistantLive}
+        progress={progress}
+        progressLabel={`${depth.done}/${depth.total}`}
+      />
     </div>
   );
 }

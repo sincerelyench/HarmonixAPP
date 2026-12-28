@@ -7,12 +7,15 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.onboard_chat_service import (
+    ONBOARDING_SESSION_VERSION,
     OnboardSession,
     _analyze_turn,
     _build_opening_prompt,
+    _build_system_prompt,
     _merge_insights,
     onboard_chat_service,
 )
+from app.services.user_modeling import UserModelingService
 
 
 def test_build_opening_prompt_requires_identity_purpose_and_easy_entry() -> None:
@@ -39,7 +42,40 @@ async def test_generate_opening_fallback_uses_product_style_opening(monkeypatch)
 
     assert opening.startswith("你好，小雨，我是合拍语音助手")
     assert "更准确地了解你" in opening
-    assert "最近的状态开始聊" in opening
+    assert "你最近过得怎么样" in opening
+
+
+def test_rapport_prompt_keeps_stories_and_direct_questions() -> None:
+    session = OnboardSession(session_id="s", user_id=101, phase="rapport", message_count=1)
+    prompt = _build_system_prompt(session, None)
+
+    assert "两种问法都保留" in prompt
+    assert "人生经历" in prompt
+    assert "直接提问" in prompt
+    assert "不要问性格" not in prompt
+    assert "不要打匹配分" in prompt
+    assert "pending / mutual / heartbeat / closed" in prompt
+
+
+def test_later_prompt_keeps_stories_and_direct_questions() -> None:
+    session = OnboardSession(session_id="s", user_id=101, phase="rapport", message_count=4)
+    prompt = _build_system_prompt(session, None)
+
+    assert "人生经历" in prompt
+    assert "需要什么" in prompt
+    assert "怎么说话" in prompt
+    assert "直接提问" in prompt
+    assert "不要改回人格问卷" not in prompt
+    assert "不要打匹配分" in prompt
+
+
+def test_onboarding_extraction_prompt_keeps_traits_out_of_scoring() -> None:
+    prompt = UserModelingService._build_onboarding_prompt("用户：我最近过得还行，上周搬家那件事让我很累。")
+
+    assert "life experience" in prompt
+    assert "Extract traits and short explanations only" in prompt
+    assert "Do not output match scores" in prompt
+    assert "pending, mutual, heartbeat, closed" in prompt
 
 
 @pytest.mark.asyncio
@@ -330,6 +366,7 @@ async def test_get_or_create_session_restores_from_canonical_when_redis_missing(
         match_id=None,
         metadata_json={
             "source": "onboard_session",
+            "prompt_version": ONBOARDING_SESSION_VERSION,
             "phase": "deepening",
             "covered_topics": ["self_awareness", "relationship_vision"],
             "insights": [

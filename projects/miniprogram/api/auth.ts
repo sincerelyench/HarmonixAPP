@@ -13,10 +13,10 @@ export function login(loginName: string, password: string) {
   })
 }
 
-export function register(email: string, password: string) {
+export function register(email: string, password: string, city: string) {
   return apiRequest<AuthSessionResponse>('/auth/register', {
     method: 'POST',
-    data: { email, password },
+    data: { email, password, city },
   })
 }
 

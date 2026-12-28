@@ -1,15 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BottomNav, fetchHasMutualContact } from "@/components/bottom-nav";
+import { harmonyTabVisible } from "@/lib/harmony-rules";
+import { BackToHome } from "@/components/back-to-home";
+import { fetchHasMutualContact } from "@/components/bottom-nav";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
+import { offerFromRejectionReason } from "@/lib/plan-offer";
 import { cn } from "@/lib/utils";
 import { FEEDBACK_TAG_OPTIONS } from "@/lib/match-inbound";
 import { scoreKeyLabel, matchStatusLabel } from "@/lib/display-labels";
+import { getLocalBotDot, markBotReplied, markBotSeen } from "@/lib/bot-status";
 import { CreditCard, Lock, SlidersHorizontal } from "lucide-react";
+import { MatchEmptyGuide } from "@/components/match-empty-guide";
+import type { EmptyInsightApiPayload } from "@/lib/match-empty-insight";
 
 type SubTab = "candidates" | "expressed" | "received";
 
@@ -19,6 +25,7 @@ type MatchProfile = {
   occupation?: string | null;
   location?: string | null;
   photo_url?: string | null;
+  photo_presentation_label?: string | null;
   matched_preferences?: string[];
   risk_flags?: string[];
   verification_status?: string;
@@ -49,6 +56,7 @@ type ExpressedRow = {
   other_confirmed: boolean;
   other_declined: boolean;
   seen_by_other: boolean;
+  rejection_reason?: string | null;
   wait_deadline?: string | null;
   profile: MatchProfile & { nickname: string };
 };
@@ -138,6 +146,11 @@ export default function MatchPage() {
   const [feedbackText, setFeedbackText] = useState("");
   const [feedbackSelected, setFeedbackSelected] = useState<Set<string>>(new Set());
   const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
+  const [declineTarget, setDeclineTarget] = useState<{ matchId: string; name: string } | null>(
+    null,
+  );
+  const [declineReason, setDeclineReason] = useState("");
+  const savedRejectionRef = useRef<string | null>(null);
 
   // preferences sheet
   const [prefsLoading, setPrefsLoading] = useState(false);
@@ -149,6 +162,9 @@ export default function MatchPage() {
   const [prefLocations, setPrefLocations] = useState("");
   const [prefPriority, setPrefPriority] = useState("");
   const [prefDealbreakers, setPrefDealbreakers] = useState("");
+  const [emptyInsight, setEmptyInsight] = useState<EmptyInsightApiPayload | null>(
+    null,
+  );
 
   const price = billing?.perActionPriceYuan ?? 10;
 
@@ -178,6 +194,21 @@ export default function MatchPage() {
 
   const expressedCount = expressedApi.length + expressedFallback.length;
 
+  useEffect(() => {
+    for (const item of expressedApi) {
+      const offer = offerFromRejectionReason(item.rejection_reason || "");
+      if (!offer || savedRejectionRef.current === offer.focus) continue;
+      savedRejectionRef.current = offer.focus;
+      void fetch(apiPath("/api/profile"), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile: { plan_offer: offer } }),
+      }).catch(() => undefined);
+      break;
+    }
+  }, [expressedApi]);
+
   const showToast = (msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast(null), 2400);
@@ -185,9 +216,10 @@ export default function MatchPage() {
 
   const reload = useCallback(async () => {
     if (!user?.id) return;
-    const [candRes, billRes] = await Promise.all([
+    const [candRes, billRes, insightRes] = await Promise.all([
       fetch(apiPath("/api/match/candidates"), { credentials: "include" }),
       fetch(apiPath("/api/match/billing"), { credentials: "include" }),
+      fetch(apiPath("/api/match/empty-insight"), { credentials: "include" }),
     ]);
     if (!candRes.ok) {
       setLoadFailed(true);
@@ -195,6 +227,9 @@ export default function MatchPage() {
     }
     const candData = await candRes.json();
     const billData = await billRes.json().catch(() => ({}));
+    const insightData = insightRes.ok
+      ? await insightRes.json().catch(() => null)
+      : null;
     setMatches(candData.matches || []);
     setExpressedApi(Array.isArray(candData.expressed) ? candData.expressed : []);
     setReceived(Array.isArray(candData.received) ? candData.received : []);
@@ -203,18 +238,31 @@ export default function MatchPage() {
     }
     if (billData.status) setBilling(billData.status);
     if (Array.isArray(billData.plans)) setPlans(billData.plans);
+    if (insightData && typeof insightData === "object" && !insightData.error) {
+      setEmptyInsight(insightData as EmptyInsightApiPayload);
+    } else {
+      setEmptyInsight(null);
+    }
     setLoadFailed(false);
   }, [user?.id]);
+
+  const [matchAttention, setMatchAttention] = useState<"red" | "yellow" | null>(null);
 
   useEffect(() => {
     if (!user?.id) return;
     let cancelled = false;
     void (async () => {
-      // Dual-tab IA: stay on 合拍 even when mutual/crush exists.
-      await fetchHasMutualContact(user.id);
+      const inHeartbeat = await fetchHasMutualContact(user.id);
       if (cancelled) return;
+      if (!harmonyTabVisible(inHeartbeat)) {
+        router.replace("/crush");
+        return;
+      }
       try {
         await reload();
+        // Opening 合拍 clears red → yellow until reply/dismiss.
+        await markBotSeen("match");
+        if (!cancelled) setMatchAttention(getLocalBotDot("match"));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -223,6 +271,11 @@ export default function MatchPage() {
       cancelled = true;
     };
   }, [user?.id, reload]);
+
+  const clearMatchAttention = async (dismiss = false) => {
+    await markBotReplied("match", { dismiss });
+    setMatchAttention(null);
+  };
 
   const loadReceived = async () => {
     const res = await fetch(apiPath("/api/match/received"), { credentials: "include" });
@@ -253,6 +306,7 @@ export default function MatchPage() {
       });
       setLocalExpressed((s) => new Set(s).add(row.id));
       showToast("已确认感兴趣");
+      await clearMatchAttention();
       await reload();
       // iOS: stay on 合拍候选；卡片移出 fresh → 已表达计数上升
     } finally {
@@ -350,7 +404,7 @@ export default function MatchPage() {
     }
   };
 
-  const declineReceived = async (matchId: string) => {
+  const declineReceived = async (matchId: string, reason: string) => {
     if (pendingDecline.has(matchId)) return;
     setPendingDecline((s) => new Set(s).add(matchId));
     try {
@@ -358,12 +412,17 @@ export default function MatchPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ matchId, action: "decline" }),
+        body: JSON.stringify({
+          matchId,
+          action: "decline",
+          reason: reason.trim() || null,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setReceived(Array.isArray(data.received) ? data.received : []);
         showToast("已婉拒");
+        await clearMatchAttention();
       }
     } finally {
       setPendingDecline((s) => {
@@ -470,10 +529,23 @@ export default function MatchPage() {
   return (
     <div className="flex h-full flex-col bg-[--bg-deep]">
       <header className="px-6 pt-12 pb-3">
+        <BackToHome className="mb-3" />
         <h1 className="font-serif text-2xl text-[--text-main]">合拍</h1>
         <p className="mt-1 text-sm text-[--text-muted]">
           结构化画像 + 确定性匹配，不是随机刷卡。
         </p>
+        {matchAttention === "yellow" ? (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#E8C15D]/35 bg-[#E8C15D]/10 px-3 py-2 text-sm text-[--text-main]">
+            <span>已查看主动提醒；处理「收到的心动」或点知道了可清黄点。</span>
+            <button
+              type="button"
+              className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-xs"
+              onClick={() => void clearMatchAttention(true)}
+            >
+              知道了
+            </button>
+          </div>
+        ) : null}
       </header>
 
       <div className="px-6">
@@ -552,9 +624,13 @@ export default function MatchPage() {
                 onAction={() => void reload()}
               />
             ) : fresh.length === 0 ? (
-              <Empty
-                title="暂时没有新候选"
-                message="已表达兴趣的人会移到「已表达」标签。完成更多表达后会出现新的匹配候选。"
+              <MatchEmptyGuide
+                insight={emptyInsight}
+                onOpenPrefs={() => void openPrefs()}
+                onOpenPlans={() => {
+                  setPayError(null);
+                  setShowPlans(true);
+                }}
               />
             ) : (
               fresh.map((row, index) => (
@@ -569,6 +645,11 @@ export default function MatchPage() {
                   unlockBusy={paying}
                   onConfirm={() => void confirmInterest(row)}
                   onUnlock={() => void unlockPhoto(row)}
+                  onChat={() =>
+                    router.push(
+                      `/match/chat/${encodeURIComponent(String(row.candidate_id || row.candidate_user_id))}`,
+                    )
+                  }
                   onFeedback={() => openFeedback(row)}
                 />
               ))
@@ -592,6 +673,7 @@ export default function MatchPage() {
                     meta={metaLine(item.profile)}
                     score={item.score}
                     reason={item.ai_reason_text}
+                    rejectionReason={item.rejection_reason || null}
                     stateLabel={
                       item.other_declined
                         ? "已婉拒"
@@ -614,6 +696,7 @@ export default function MatchPage() {
                     meta={metaLine(row.profile)}
                     score={row.score}
                     reason={row.ai_reason_text || null}
+                    rejectionReason={null}
                     stateLabel="等待回应"
                     seen={false}
                     deadline={deadlineLine(row.wait_deadline)}
@@ -646,7 +729,13 @@ export default function MatchPage() {
                   onDecision={() =>
                     router.push(`/match/candidate/${item.requester_user_id}`)
                   }
-                  onDecline={() => void declineReceived(item.match_id)}
+                  onDecline={() => {
+                    setDeclineReason("");
+                    setDeclineTarget({
+                      matchId: item.match_id,
+                      name: item.profile.nickname,
+                    });
+                  }}
                 />
               ))
             )}
@@ -657,11 +746,49 @@ export default function MatchPage() {
       <div className="pointer-events-none fixed bottom-20 left-0 right-0 flex justify-center">
         <PrivacyBadge />
       </div>
-      <BottomNav />
 
       {toast ? (
         <div className="fixed bottom-28 left-1/2 z-[70] -translate-x-1/2 rounded-full bg-white/90 px-4 py-2 text-sm text-[--bg-deep] shadow-lg">
           {toast}
+        </div>
+      ) : null}
+
+      {declineTarget ? (
+        <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/55 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-t-3xl border-t border-white/10 bg-[--bg-deep] p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+            <h2 className="font-serif text-xl text-[--text-main]">婉拒 {declineTarget.name}</h2>
+            <p className="mt-2 text-xs text-[--text-muted]">
+              可以留一句原因。对方会看到这句话。只有理由里有可以练习的相处方式时，对方的提升计划才会出现。距离、年龄或单纯不合适不会出现。
+            </p>
+            <textarea
+              value={declineReason}
+              onChange={(e) => setDeclineReason(e.target.value)}
+              placeholder="例如：聊天时感觉不太会接话"
+              rows={3}
+              className="mt-4 w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-[--text-main] outline-none placeholder:text-[--text-muted]"
+            />
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                className="flex-1 rounded-xl border border-white/10 py-2 text-sm text-[--text-muted]"
+                onClick={() => setDeclineTarget(null)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="flex-1 rounded-xl bg-[--accent-warm] py-2 text-sm font-semibold text-[--bg-deep]"
+                onClick={() => {
+                  const id = declineTarget.matchId;
+                  const text = declineReason;
+                  setDeclineTarget(null);
+                  void declineReceived(id, text);
+                }}
+              >
+                确认婉拒
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
 
@@ -1009,6 +1136,7 @@ function CandidateCard({
   unlockBusy,
   onConfirm,
   onUnlock,
+  onChat,
   onFeedback,
 }: {
   row: MatchRow;
@@ -1020,6 +1148,7 @@ function CandidateCard({
   unlockBusy: boolean;
   onConfirm: () => void;
   onUnlock: () => void;
+  onChat: () => void;
   onFeedback: () => void;
 }) {
   const candId = String(row.candidate_id || row.candidate_user_id);
@@ -1027,7 +1156,7 @@ function CandidateCard({
     row.photo_unlocked || covered || unlockedIds.includes(candId),
   );
   const name = row.profile?.nickname || "候选人";
-  const photo = unlocked ? row.profile?.photo_url || row.photo_preview : row.photo_preview;
+  const photo = unlocked ? row.profile?.photo_url || null : null;
   const deadline = deadlineLine(row.wait_deadline);
   return (
     <div className="mb-4 rounded-2xl border border-white/5 bg-white/[0.03] p-5">
@@ -1060,6 +1189,9 @@ function CandidateCard({
           </div>
           {metaLine(row.profile) ? (
             <p className="mt-0.5 text-xs text-[--text-muted]">{metaLine(row.profile)}</p>
+          ) : null}
+          {row.profile?.photo_presentation_label ? (
+            <p className="mt-0.5 text-[10px] text-[#C4B5A0]">{row.profile.photo_presentation_label}</p>
           ) : null}
           <p className="mt-1 text-sm font-semibold text-[--accent-warm]">
             匹配 {scoreText(row.score)}
@@ -1104,6 +1236,13 @@ function CandidateCard({
         )}
         <button
           type="button"
+          onClick={onChat}
+          className="w-full rounded-xl border border-white/15 py-2.5 text-sm text-[--text-main]"
+        >
+          申请聊天
+        </button>
+        <button
+          type="button"
           disabled={confirming}
           onClick={onConfirm}
           className="w-full rounded-xl bg-gradient-to-r from-[--accent-warm] to-[--accent-warm]/80 py-2.5 text-sm font-medium text-[--bg-deep] disabled:opacity-60"
@@ -1127,6 +1266,7 @@ function ExpressedCard({
   meta,
   score,
   reason,
+  rejectionReason,
   stateLabel,
   seen,
   deadline,
@@ -1137,6 +1277,7 @@ function ExpressedCard({
   meta: string;
   score: number | null;
   reason: string | null;
+  rejectionReason: string | null;
   stateLabel: string;
   seen: boolean;
   deadline: { text: string; urgent: boolean } | null;
@@ -1156,6 +1297,9 @@ function ExpressedCard({
         {score != null ? `匹配 ${scoreText(score)} · ` : ""}
         {seen ? "对方已查看" : "等待对方查看"}
       </p>
+      {rejectionReason ? (
+        <p className="mt-2 text-sm text-[--text-main]">对方婉拒时说：{rejectionReason}</p>
+      ) : null}
       {reason ? <p className="mt-2 line-clamp-3 text-sm text-[--text-muted]">{reason}</p> : null}
       <PreferenceChips matched={prefs} />
       {deadline ? (

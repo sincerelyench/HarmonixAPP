@@ -84,7 +84,7 @@ class Store {
     this.set('token', null)
   }
 
-  /** Reset store to defaults and clear storage */
+  /** Reset the in-memory session. Does not wipe login identity or consent. */
   reset() {
     this.data = { ...DEFAULTS }
     const app = getApp<IAppOption>()
@@ -92,7 +92,7 @@ class Store {
       Object.assign(app.globalData as StoreData, this.data)
     }
     try {
-      wx.clearStorageSync()
+      wx.removeStorageSync(STORAGE_KEY)
     } catch {
       // Non-fatal
     }

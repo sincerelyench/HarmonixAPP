@@ -775,7 +775,7 @@ class IdealGirlfriendService:
                 top_p=0.9,
                 stream=True,
             )
-            async for chunk in stream_response:
+            async for chunk in stream_response:  # type: ignore[union-attr]
                 delta = chunk.choices[0].delta if chunk.choices else None
                 if delta and delta.content:
                     yield delta.content

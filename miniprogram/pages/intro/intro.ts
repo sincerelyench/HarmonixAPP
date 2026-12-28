@@ -5,6 +5,7 @@
 
 import { INTRO_STORAGE_KEY } from '../../utils/constants'
 import { setPrivacyAccepted } from '../../utils/legalContent'
+import { CITY_OPTIONS, CITY_OTHER, normalizeCityName, confirmCityThisLaunch } from '../../utils/city'
 
 const INFO_STEPS = [
   {
@@ -59,6 +60,11 @@ Page({
     // Step 4 form data
     nickname: '',
     age: '',
+    cities: CITY_OPTIONS,
+    cityIndex: 0,
+    cityPicked: false,
+    cityOther: false,
+    customCity: '',
     gender: '' as Gender | '',
     genderOptions: [
       { key: 'male', label: '男' },
@@ -95,7 +101,9 @@ Page({
   // Form step: CTA tap opens consent modal (only if nickname is filled)
   onStartStory() {
     const { nickname, saving } = this.data as typeof this.data & { saving?: boolean }
-    if (!nickname.trim() || saving) return
+    const picked = this.data.cities[this.data.cityIndex] || ''
+    const city = normalizeCityName(picked === CITY_OTHER ? this.data.customCity : picked)
+    if (!nickname.trim() || !city || saving) return
     this.setData({ showConsent: true })
   },
 
@@ -105,6 +113,16 @@ Page({
 
   onAgeInput(e: WechatMiniprogram.Input) {
     this.setData({ age: e.detail.value })
+  },
+
+  onCityPick(e: { detail: { value: string | number } }) {
+    const index = Number(e.detail.value)
+    const name = this.data.cities[index] || ''
+    this.setData({ cityIndex: index, cityPicked: true, cityOther: name === CITY_OTHER })
+  },
+
+  onCustomCity(e: { detail: { value: string } }) {
+    this.setData({ customCity: e.detail.value })
   },
 
   onGenderTap(e: WechatMiniprogram.TouchEvent) {
@@ -153,12 +171,16 @@ Page({
     try {
       const { patchUser, patchUserSettings } = require('../../api/user') as typeof import('../../api/user')
       const ageNum = age ? parseInt(age, 10) : undefined
+      const picked = this.data.cities[this.data.cityIndex] || ''
+      const city = normalizeCityName(picked === CITY_OTHER ? this.data.customCity : picked)
       await patchUser({
         nickname: nickname.trim(),
         ...(gender ? { gender } : {}),
         ...(ageNum && Number.isFinite(ageNum) ? { age: ageNum } : {}),
+        ...(city ? { location: city } : {}),
         onboarding_stage: 'intro_seen',
       })
+      if (city) confirmCityThisLaunch()
       // Consent modal currently has no photo/avatar toggles in miniprogram UI;
       // keep defaults false until UI ships those switches.
       await patchUserSettings({

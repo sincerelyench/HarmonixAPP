@@ -2,43 +2,131 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { VoiceInput } from "@/components/voice-input";
-import { TextInputDialog } from "@/components/text-input-dialog";
-import { BottomNav } from "@/components/bottom-nav";
+import { BotListHome, type BotListPreview } from "@/components/bot-list-home";
+import { DiaryComposer } from "@/components/diary-composer";
+import { ImmersiveVoice } from "@/components/immersive-voice";
+import { fetchHasMutualContact } from "@/components/bottom-nav";
+import { formatDiaryFieldsAsMessage } from "@/lib/diary-format";
 import { useAuth } from "@/lib/auth-context";
-import { apiPath } from "@/lib/base-path";
-import { playHa2Tts, stopAllPlayback } from "@/lib/browser-tts";
+import { apiPath, withBasePath } from "@/lib/base-path";
+import { createReplySpeaker, stopAllPlayback } from "@/lib/browser-tts";
+import { readSseJson, sseEventError, sseEventText } from "@/lib/read-sse";
 import { speakerForUserGender } from "@/lib/tts-speaker";
+import { hasCompletedOnboarding } from "@/lib/onboarding-status";
+import {
+  completeArchiveOnboard,
+  emptyArchiveOnboardState,
+  markHomeArrived,
+  migrateArchiveOnboardIfNeeded,
+  readArchiveOnboardState,
+  recordArchiveUserTurn,
+  resolveRevealTier,
+  shouldForceArchiveOnboard,
+  type ArchiveOnboardState,
+  type RevealTier,
+} from "@/lib/home-bot-unlock";
 import {
   AI_TAB_MODES,
-  HA2_IDEAL_GF_STORAGE_KEY,
   MODE_SYSTEM_PROMPTS,
   OPENING_MESSAGES,
   PLAN_PAGE_TITLE,
-  aiTabLabel,
+  aiBotSubtitle,
+  aiBotTitle,
+  ARCHIVE_FIRST_TOPIC_CHIPS,
+  archiveDepthFromMessages,
   archiveOpeningMessage,
-  archiveProgressPercent,
   archiveTopicLabel,
   buildArchiveSystemPrompt,
   buildCompanionSystemPrompt,
-  buildIdealGirlfriendSystemPrompt,
-  buildListeningReflectionPrompt,
+  shouldShowArchiveFirstTopicChips,
+  VOICE_TURN_SUFFIX,
   defaultAITabMode,
   derivePlanTasksFromLocalProfile,
   derivePlanIntroFromLocalProfile,
   deriveSuggestionsFromLocalProfile,
-  dimensionsFromCovered,
-  idealGfSummaryMeta,
-  idealPartnerCopy,
   inferCoveredFromMessages,
   isArchiveCompleteFromProfile,
-  isIdealGirlfriendProfileReady,
-  mergeIdealGfTagPool,
+  visibleAiBots,
   type AITabMode,
-  type DimensionView,
-  type LocalIdealGfProfile,
 } from "@/lib/ai-tab";
-import { Sparkles, Loader2, MessageCircle } from "lucide-react";
+import {
+  emptyHomeBotPrefs,
+  homeBotSubtitle,
+  homeBotTitle,
+  isCustomBotId,
+  isHomeAiBot,
+  mergeHomeBotPrefs,
+  readHomeBotPrefs,
+  writeHomeBotPrefs,
+  type CustomHomeBot,
+  type HomeBotId,
+  type HomeBotPrefs,
+} from "@/lib/home-bots";
+import {
+  dismissProgressiveTip,
+  emptyProgressiveTipState,
+  homePrefsHasProgressiveBot,
+  markProgressiveBotCreated,
+  readProgressiveTipState,
+  resolveProgressiveBotTip,
+  writeCachedArchiveProgress,
+  writeProgressiveTipState,
+  type ProgressiveBotTip,
+  type ProgressiveTipState,
+} from "@/lib/progressive-bot-tips";
+import { ProgressiveBotCreateTip } from "@/components/progressive-bot-create-tip";
+import { IdealPartnerPortraitPanel } from "@/components/ideal-partner-portrait-panel";
+import {
+  IDEAL_PORTRAIT_OPENING,
+  buildIdealPortraitGuideSystemPrompt,
+  emptyIdealPartnerPortraitPrefs,
+  normalizeIdealPartnerPortraitPrefs,
+  portraitPrefsToIdealProfile,
+  portraitReady,
+  readIdealPartnerPortraitPrefs,
+  writeIdealPartnerPortraitPrefs,
+  type IdealPartnerPortraitPrefs,
+} from "@/lib/ideal-partner-portrait";
+import {
+  applyFocusNudgeToCompanion,
+  ensureDemoMatchInterest,
+  fetchBotStatus,
+  pushBotProactive,
+  statusMapFromRows,
+  markBotReplied,
+  markBotSeen,
+  type BotStatusRow,
+} from "@/lib/bot-status";
+import {
+  ARCHIVE_SYNC_MESSAGE,
+  appendArchiveSyncMessages,
+  archiveMemoryToProfileFragment,
+  consumeDueArchiveSyncMessages,
+  depositArchiveMemory,
+  idealPortraitRoundFingerprint,
+  marriageChatFingerprint,
+  portraitPrefsToArchiveLines,
+  priorityLinesFromChat,
+  scheduleArchiveDeepenNudge,
+  storyLinesFromChat,
+} from "@/lib/archive-sync";
+import {
+  enrichAgentBrief,
+  markNudgeShown,
+  maybeBuildVisibilityNudge,
+  readPersonalAgentState,
+  writePersonalAgentState,
+} from "@/lib/personal-agent";
+import {
+  coachingFromFocus,
+  growthFocusFromMessages,
+  offerFromGrowthText,
+  offerFromRejectionReason,
+  readPlanOffer,
+  readRejectionNotices,
+  type PlanOffer,
+} from "@/lib/plan-offer";
+import { ChevronLeft, Sparkles, Loader2, Mic, Send } from "lucide-react";
 import {
   useVisualViewportLock,
   visualViewportShellStyle,
@@ -52,15 +140,6 @@ interface Message {
   streaming?: boolean;
 }
 
-/** Global interaction style under the composer — aligned with ha2 mini. */
-type VoiceKind = "companion" | "listening";
-
-function hintForKind(kind: VoiceKind): string {
-  return kind === "listening"
-    ? "倾听：文字或语音都行；说完点「我说完了」再总结反馈"
-    : "陪聊：文字或语音都行；说完一轮会立刻回复";
-}
-
 export default function AITabPage() {
   const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
@@ -69,85 +148,126 @@ export default function AITabPage() {
   const portraitSuggestion = deriveSuggestionsFromLocalProfile(
     (user?.profile as Record<string, unknown> | null | undefined) ?? null,
   );
-  const portraitLine = [
-    portraitSuggestion.ideal_partner_profile.length
-      ? `理想对象：${portraitSuggestion.ideal_partner_profile.slice(0, 4).join("、")}`
-      : "",
-    portraitSuggestion.relationship_priorities.length
-      ? `优先级：${portraitSuggestion.relationship_priorities.slice(0, 3).join("、")}`
-      : "",
-    portraitSuggestion.self_profile.length
-      ? `沟通画像：${portraitSuggestion.self_profile.slice(0, 3).join("、")}`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const [aiMode, setAiMode] = useState<AITabMode>("companion");
+  const [aiMode, setAiMode] = useState<string>("companion");
+  /** companion: riji structured questions first, then free chat */
+  const [diaryPhase, setDiaryPhase] = useState<"structured" | "free">("structured");
   const [didDefault, setDidDefault] = useState(false);
-  const [messagesByMode, setMessagesByMode] = useState<Record<AITabMode, Message[]>>({
+  const [historyReady, setHistoryReady] = useState(false);
+  const allowPersistRef = useRef(false);
+  const [messagesByMode, setMessagesByMode] = useState<Record<string, Message[]>>({
     archive: [{ role: "assistant", content: archiveOpeningMessage("") }],
     companion: [{ role: "assistant", content: OPENING_MESSAGES.companion }],
     plan: [{ role: "assistant", content: OPENING_MESSAGES.plan }],
-    ideal_girlfriend: [{ role: "assistant", content: OPENING_MESSAGES.ideal_girlfriend }],
+    ideal_girlfriend: [{ role: "assistant", content: IDEAL_PORTRAIT_OPENING }],
+    marriage_priority: [{ role: "assistant", content: OPENING_MESSAGES.marriage_priority }],
+    marriage_story: [{ role: "assistant", content: OPENING_MESSAGES.marriage_story }],
+    dating_steward: [{ role: "assistant", content: OPENING_MESSAGES.dating_steward }],
+    message_coach: [{ role: "assistant", content: OPENING_MESSAGES.message_coach }],
+    emotion_care: [{ role: "assistant", content: OPENING_MESSAGES.emotion_care }],
+    self_improve: [{ role: "assistant", content: OPENING_MESSAGES.self_improve }],
   });
+  const [planOffer, setPlanOffer] = useState<PlanOffer | null>(null);
+  const planOfferRef = useRef<PlanOffer | null>(null);
   const [planConfirmed, setPlanConfirmed] = useState(false);
   const [planTasks, setPlanTasks] = useState<LocalPlanTask[]>([]);
   const [planIntroCollapsed, setPlanIntroCollapsed] = useState(false);
-  const planIntro = derivePlanIntroFromLocalProfile(
-    (user?.profile as Record<string, unknown> | undefined) || null,
-    planTasks.length || 3,
+  const planIntro = planOffer
+    ? coachingFromFocus(planOffer.focus, planOffer.source)
+    : derivePlanIntroFromLocalProfile(
+        (user?.profile as Record<string, unknown> | undefined) || null,
+        planTasks.length || 3,
+      );
+  const [portraitPrefs, setPortraitPrefs] = useState<IdealPartnerPortraitPrefs>(() =>
+    emptyIdealPartnerPortraitPrefs(),
   );
-  const [idealEditing, setIdealEditing] = useState(true);
-  const [idealReady, setIdealReady] = useState(false);
-  const [idealDescription, setIdealDescription] = useState("");
-  const [idealPersonalityText, setIdealPersonalityText] = useState("");
-  const [idealTags, setIdealTags] = useState<string[]>([]);
-  const [idealTagPool, setIdealTagPool] = useState<string[]>(() =>
-    mergeIdealGfTagPool(portraitSuggestion.suggested_personality_tags),
-  );
-  const [idealPhotoDataUrl, setIdealPhotoDataUrl] = useState("");
-  const [idealSummaryMeta, setIdealSummaryMeta] = useState("无标签");
-  const [idealSaveHint, setIdealSaveHint] = useState<string | null>(null);
-  const photoInputRef = useRef<HTMLInputElement>(null);
+  const idealReady = portraitReady(portraitPrefs);
   const [loading, setLoading] = useState(false);
-  const [textDialogOpen, setTextDialogOpen] = useState(false);
-  const [voiceKind, setVoiceKind] = useState<VoiceKind>("companion");
-  const [pendingListenText, setPendingListenText] = useState("");
+  const [draft, setDraft] = useState("");
   const [liveCaption, setLiveCaption] = useState("");
   const [coverageTip, setCoverageTip] = useState<string | null>(null);
-  const [archiveDims, setArchiveDims] = useState<DimensionView[]>(() => dimensionsFromCovered([]));
   const [archiveProgress, setArchiveProgress] = useState(0);
-  const [voiceFinishSignal, setVoiceFinishSignal] = useState(0);
-  const [isRecording, setIsRecording] = useState(false);
-  const finishingUtteranceRef = useRef(false);
+  const [archiveDetailLabel, setArchiveDetailLabel] = useState("0/24");
+  const [progressiveTipState, setProgressiveTipState] = useState<ProgressiveTipState>(
+    () => emptyProgressiveTipState(),
+  );
+  const [progressiveTip, setProgressiveTip] = useState<ProgressiveBotTip | null>(null);
+  const [immersive, setImmersive] = useState(false);
+  /** false = Grok 列表主界面；true = 全屏对话。 */
+  const [chatActive, setChatActive] = useState(false);
+  const [heartbeatActive, setHeartbeatActive] = useState(false);
+  const [botStatusRows, setBotStatusRows] = useState<BotStatusRow[]>([]);
+  const [botPrefs, setBotPrefs] = useState<HomeBotPrefs>(() => emptyHomeBotPrefs());
+  const [onboardState, setOnboardState] = useState<ArchiveOnboardState>(() =>
+    emptyArchiveOnboardState(),
+  );
+  const [revealTier, setRevealTier] = useState<RevealTier>("core");
+  const [archiveOnboardGate, setArchiveOnboardGate] = useState(false);
+  const archiveOnboardBootedRef = useRef(false);
+  const botPrefsRef = useRef(botPrefs);
+  const prefsSyncedRef = useRef(false);
   const voiceBubbleIndexRef = useRef(-1);
   const coveredKeysRef = useRef<string[]>([]);
+  const probeIdsRef = useRef<string[]>([]);
   const coverageTipTimerRef = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const archiveOpeningAppliedRef = useRef(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const speechRef = useRef<{ cancel: () => void } | null>(null);
+  const chatAbortRef = useRef<AbortController | null>(null);
+  const turnRef = useRef(0);
   const aiModeRef = useRef(aiMode);
-  const voiceKindRef = useRef(voiceKind);
   const messagesByModeRef = useRef(messagesByMode);
 
   useEffect(() => {
     aiModeRef.current = aiMode;
   }, [aiMode]);
   useEffect(() => {
-    voiceKindRef.current = voiceKind;
-  }, [voiceKind]);
-  useEffect(() => {
     messagesByModeRef.current = messagesByMode;
   }, [messagesByMode]);
+  useEffect(() => {
+    botPrefsRef.current = botPrefs;
+  }, [botPrefs]);
 
   const refreshArchiveProgress = useCallback((msgs: Message[]) => {
+    const depth = archiveDepthFromMessages(msgs);
     const keys = inferCoveredFromMessages(msgs);
     coveredKeysRef.current = keys;
-    setArchiveDims(dimensionsFromCovered(keys));
-    setArchiveProgress(archiveProgressPercent(keys, msgs.length));
+    probeIdsRef.current = depth.probeIds;
+    setArchiveProgress(depth.percent);
+    setArchiveDetailLabel(`${depth.done}/${depth.total}`);
+    writeCachedArchiveProgress(depth.percent);
   }, []);
 
-  const dropEmptyVoiceBubble = useCallback((mode: AITabMode) => {
+  useEffect(() => {
+    setProgressiveTipState(readProgressiveTipState());
+  }, []);
+
+  useEffect(() => {
+    const tip = resolveProgressiveBotTip(archiveProgress, {
+      state: progressiveTipState,
+      hasBot: (botId) => homePrefsHasProgressiveBot(botId, botPrefs),
+    });
+    setProgressiveTip(tip);
+  }, [archiveProgress, progressiveTipState, botPrefs]);
+
+  function applyProgressiveTipState(next: ProgressiveTipState) {
+    writeProgressiveTipState(next);
+    setProgressiveTipState(next);
+  }
+
+  function createProgressiveCatalogBot(tip: ProgressiveBotTip) {
+    const nextPrefs: HomeBotPrefs = {
+      ...botPrefs,
+      addedIds: [...new Set([...botPrefs.addedIds, tip.botId as HomeBotId])],
+      removedIds: botPrefs.removedIds.filter((id) => id !== tip.botId),
+    };
+    writeHomeBotPrefs(nextPrefs);
+    setBotPrefs(nextPrefs);
+    applyProgressiveTipState(markProgressiveBotCreated(progressiveTipState, tip.botId));
+    switchMode(tip.botId);
+  }
+
+  const dropEmptyVoiceBubble = useCallback((mode: string) => {
     const idx = voiceBubbleIndexRef.current;
     if (idx < 0) return;
     const prev = messagesByModeRef.current;
@@ -167,21 +287,6 @@ export default function AITabPage() {
     setLiveCaption("");
   }, []);
 
-  const upsertVoiceBubble = useCallback((mode: AITabMode, text: string, streaming = true) => {
-    const prev = messagesByModeRef.current;
-    const list = [...prev[mode]];
-    const idx = voiceBubbleIndexRef.current;
-    if (idx >= 0 && idx < list.length && list[idx].role === "user") {
-      list[idx] = { role: "user", content: text, streaming };
-    } else {
-      list.push({ role: "user", content: text, streaming });
-      voiceBubbleIndexRef.current = list.length - 1;
-    }
-    const next = { ...prev, [mode]: list };
-    messagesByModeRef.current = next;
-    setMessagesByMode(next);
-  }, []);
-
   useEffect(() => {
     if (authLoading) return;
     if (!user) {
@@ -191,12 +296,335 @@ export default function AITabPage() {
   }, [authLoading, router, user]);
 
   useEffect(() => {
-    if (!user || didDefault) return;
+    if (!user?.id) return;
+    let cancelled = false;
+    void (async () => {
+      await ensureDemoMatchInterest();
+      const rows = await fetchBotStatus();
+      if (!cancelled) setBotStatusRows(rows);
+    })();
+
+    const onVis = () => {
+      if (document.visibilityState !== "visible") return;
+      const latest = readPersonalAgentState();
+      const nextNudge = maybeBuildVisibilityNudge(latest);
+      if (!nextNudge) return;
+      writePersonalAgentState(markNudgeShown(latest));
+      applyFocusNudgeToCompanion(nextNudge.text);
+      void fetchBotStatus().then((rows) => {
+        if (!cancelled) setBotStatusRows(rows);
+      });
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    prefsSyncedRef.current = false;
+    const local = readHomeBotPrefs();
+    const profile = (user.profile as Record<string, unknown> | null | undefined) ?? null;
+    const merged = mergeHomeBotPrefs(local, profile);
+    writeHomeBotPrefs(merged);
+    setBotPrefs(merged);
+    // Defer enabling persist so the merge itself does not POST immediately.
+    const t = window.setTimeout(() => {
+      prefsSyncedRef.current = true;
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || !prefsSyncedRef.current) return;
+    const timer = window.setTimeout(() => {
+      writeHomeBotPrefs(botPrefs);
+      void fetch(apiPath("/api/profile"), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          profile: {
+            home_bots: {
+              addedIds: botPrefs.addedIds,
+              removedIds: botPrefs.removedIds,
+              customBots: botPrefs.customBots,
+            },
+          },
+        }),
+      }).catch(() => undefined);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [botPrefs, user?.id]);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setHeartbeatActive(false);
+      return;
+    }
+    let cancel = false;
+    const load = () => {
+      void fetchHasMutualContact(user.id).then((active) => {
+        if (!cancel) setHeartbeatActive(active);
+      });
+    };
+    load();
+    window.addEventListener("ha2-heartbeat", load);
+    return () => {
+      cancel = true;
+      window.removeEventListener("ha2-heartbeat", load);
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    allowPersistRef.current = false;
+    setHistoryReady(false);
+    void (async () => {
+      try {
+        const res = await fetch(apiPath("/api/ai/history"), {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (cancelled) return;
+        if (!res.ok) {
+          setHistoryReady(true);
+          return;
+        }
+        const data = (await res.json()) as { threads?: Record<string, Message[]> };
+        const saved = data.threads ?? {};
+        setMessagesByMode((prev) => {
+          const next = { ...prev };
+          const modeKeys = new Set([
+            ...AI_TAB_MODES,
+            ...Object.keys(saved).filter((k) => isCustomBotId(k)),
+            ...botPrefsRef.current.customBots.map((b) => b.id),
+          ]);
+          for (const mode of modeKeys) {
+            const list = saved[mode];
+            if (!Array.isArray(list) || list.length === 0) continue;
+            next[mode] = list
+              .filter(
+                (m) =>
+                  (m.role === "user" || m.role === "assistant") &&
+                  typeof m.content === "string" &&
+                  m.content.trim().length > 0,
+              )
+              .map((m) => ({ role: m.role, content: m.content }));
+          }
+          messagesByModeRef.current = next;
+          return next;
+        });
+        const companionSaved = (saved.companion ?? []).filter(
+          (m) =>
+            (m.role === "user" || m.role === "assistant") &&
+            typeof m.content === "string" &&
+            m.content.trim().length > 0,
+        );
+        const companionHasUser = companionSaved.some((m) => m.role === "user");
+        if (!companionHasUser) {
+          setMessagesByMode((prev) => {
+            const next = {
+              ...prev,
+              companion: [{ role: "assistant" as const, content: OPENING_MESSAGES.companion }],
+            };
+            messagesByModeRef.current = next;
+            return next;
+          });
+        }
+        if (!cancelled) allowPersistRef.current = true;
+      } catch {
+        // 读不到历史时仍进入页面，但不要把空白开场白写回数据库
+      } finally {
+        if (!cancelled) setHistoryReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || !historyReady || didDefault) return;
     const mode = defaultAITabMode(archiveComplete);
     setAiMode(mode);
     setDidDefault(true);
     // 不默认开麦：仅用户点麦克风才开始聆听。
-  }, [user, archiveComplete, didDefault]);
+  }, [user, archiveComplete, didDefault, historyReady]);
+
+  // Register / first visit → 婚恋档案 chat; then gradual bot reveal on home.
+  useEffect(() => {
+    if (!user || !historyReady || !didDefault) return;
+    if (archiveOnboardBootedRef.current) return;
+    archiveOnboardBootedRef.current = true;
+
+    const durable = hasCompletedOnboarding(user);
+    const state = migrateArchiveOnboardIfNeeded(durable);
+    setOnboardState(state);
+    setRevealTier(resolveRevealTier(state));
+
+    const wantOnboard =
+      (typeof window !== "undefined" &&
+        new URLSearchParams(window.location.search).get("onboard") === "archive") ||
+      shouldForceArchiveOnboard(state);
+
+    if (wantOnboard && shouldForceArchiveOnboard(state)) {
+      setAiMode("archive");
+      setChatActive(true);
+      setArchiveOnboardGate(true);
+      void markBotSeen("archive").then((rows) => setBotStatusRows(rows));
+      if (typeof window !== "undefined") {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has("onboard")) {
+          url.searchParams.delete("onboard");
+          window.history.replaceState({}, "", url.pathname + url.search);
+        }
+      }
+      return;
+    }
+
+    const arrived = markHomeArrived();
+    setOnboardState(arrived);
+    setRevealTier(resolveRevealTier(arrived));
+  }, [user, historyReady, didDefault]);
+
+  const finishArchiveOnboardToHome = useCallback(() => {
+    const next = completeArchiveOnboard({
+      archiveUserTurns: readArchiveOnboardState().archiveUserTurns,
+    });
+    const arrived = markHomeArrived();
+    const merged = { ...next, homeAt: arrived.homeAt ?? next.homeAt };
+    setOnboardState(merged);
+    setRevealTier(resolveRevealTier(merged));
+    setArchiveOnboardGate(false);
+    setChatActive(false);
+    void ensureDemoMatchInterest().then((rows) => setBotStatusRows(rows));
+  }, []);
+
+  useEffect(() => {
+    if (!historyReady) return;
+    setMessagesByMode((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const bot of botPrefs.customBots) {
+        if ((next[bot.id] ?? []).length > 0) continue;
+        next[bot.id] = [{ role: "assistant", content: bot.opening }];
+        changed = true;
+      }
+      if (!changed) return prev;
+      messagesByModeRef.current = next;
+      return next;
+    });
+  }, [historyReady, botPrefs.customBots]);
+
+  useEffect(() => {
+    if (!user || !didDefault) return;
+    if (isCustomBotId(aiMode)) {
+      if (botPrefs.customBots.some((b) => b.id === aiMode)) return;
+      setChatActive(false);
+      setAiMode(defaultAITabMode(archiveComplete));
+      return;
+    }
+    if (!isHomeAiBot(aiMode as AITabMode)) return;
+    if (botPrefs.removedIds.includes(aiMode as HomeBotId)) {
+      setChatActive(false);
+      setAiMode(defaultAITabMode(archiveComplete));
+      return;
+    }
+    const showIdeal =
+      deriveSuggestionsFromLocalProfile(
+        (user.profile as Record<string, unknown> | null | undefined) ?? null,
+      ).has_portrait || idealReady;
+    const visible = visibleAiBots({
+      archiveComplete,
+      planVisible: Boolean(planOfferRef.current),
+      idealReady: showIdeal,
+    });
+    if (visible.some((bot) => bot.id === aiMode)) return;
+    // Gated bots (plan / ideal) may temporarily hide — leave chat if already open.
+    if (aiMode === "plan" || aiMode === "ideal_girlfriend") return;
+    const fallback = defaultAITabMode(archiveComplete);
+    setAiMode(visible.some((bot) => bot.id === fallback) ? fallback : "archive");
+  }, [
+    user,
+    archiveComplete,
+    didDefault,
+    aiMode,
+    idealReady,
+    planOffer,
+    botPrefs.customBots,
+    botPrefs.removedIds,
+  ]);
+
+  useEffect(() => {
+    if (!user || !historyReady || !allowPersistRef.current) return;
+    const timer = window.setTimeout(() => {
+      const threads: Record<string, { role: string; content: string }[]> = {};
+      const modeKeys = new Set([
+        ...AI_TAB_MODES,
+        ...Object.keys(messagesByModeRef.current).filter((k) => isCustomBotId(k)),
+        ...botPrefsRef.current.customBots.map((b) => b.id),
+      ]);
+      for (const mode of modeKeys) {
+        const list = messagesByModeRef.current[mode] ?? [];
+        threads[mode] = list
+          .filter((m) => !m.streaming && m.content.trim() && m.content !== "正在聆听…")
+          .map((m) => ({ role: m.role, content: m.content }));
+      }
+      void fetch(apiPath("/api/ai/history"), {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ threads }),
+      }).catch(() => {
+        // 下一轮输入会再保存
+      });
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [user, historyReady, messagesByMode]);
+
+  const rememberOffer = useCallback((offer: PlanOffer) => {
+    if (
+      planOfferRef.current?.focus === offer.focus &&
+      planOfferRef.current.source === offer.source
+    ) {
+      return;
+    }
+    planOfferRef.current = offer;
+    setPlanOffer(offer);
+    void fetch(apiPath("/api/profile"), {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ profile: { plan_offer: offer } }),
+    }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!user || !historyReady) return;
+    const profile = (user.profile as Record<string, unknown> | null) || null;
+    const fromChat = growthFocusFromMessages([
+      ...messagesByModeRef.current.archive,
+      ...messagesByModeRef.current.companion,
+      ...messagesByModeRef.current.ideal_girlfriend,
+      ...messagesByModeRef.current.marriage_priority,
+      ...messagesByModeRef.current.marriage_story,
+      ...messagesByModeRef.current.dating_steward,
+      ...messagesByModeRef.current.message_coach,
+      ...messagesByModeRef.current.emotion_care,
+      ...messagesByModeRef.current.self_improve,
+    ]);
+    const fromNotice = readRejectionNotices(profile)
+      .map((notice) => offerFromRejectionReason(notice.reason))
+      .find((offer): offer is PlanOffer => offer != null);
+    const next = fromChat
+      ? ({ visible: true, source: "chat", focus: fromChat } satisfies PlanOffer)
+      : fromNotice || readPlanOffer(profile);
+    if (next) rememberOffer(next);
+  }, [user, historyReady, rememberOffer]);
 
   useEffect(() => {
     if (!user || archiveOpeningAppliedRef.current) return;
@@ -214,64 +642,109 @@ export default function AITabPage() {
     });
   }, [user]);
 
-  const applyIdealTagState = useCallback(
-    (selected: string[], pool?: string[], hasPhoto = false, fromPortrait = false) => {
-      const sel = selected.slice(0, 12);
-      const all = mergeIdealGfTagPool([...(pool || selected), ...sel]);
-      setIdealTags(sel);
-      setIdealTagPool(all);
-      setIdealSummaryMeta(idealGfSummaryMeta(sel, hasPhoto, fromPortrait));
+  const deliverArchiveSyncToChat = useCallback((message: string) => {
+    const text = message.trim() || ARCHIVE_SYNC_MESSAGE;
+    setMessagesByMode((prev) => {
+      const archive = appendArchiveSyncMessages(prev.archive ?? [], [text]);
+      if (archive === prev.archive) return prev;
+      const next = { ...prev, archive };
+      messagesByModeRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const maybeInjectArchiveSync = useCallback(() => {
+    const due = consumeDueArchiveSyncMessages({ forceAll: true });
+    if (!due.length) return;
+    setMessagesByMode((prev) => {
+      const archive = appendArchiveSyncMessages(prev.archive ?? [], due);
+      if (archive === prev.archive) return prev;
+      const next = { ...prev, archive };
+      messagesByModeRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const persistPortraitPrefs = useCallback(
+    (next: IdealPartnerPortraitPrefs) => {
+      writeIdealPartnerPortraitPrefs(next);
+      setPortraitPrefs(next);
+      const ideal = portraitPrefsToIdealProfile(next);
+      const archiveLines = portraitPrefsToArchiveLines(next);
+      const memory = depositArchiveMemory({
+        source: "ideal_girlfriend",
+        ideal_partner_profile: archiveLines,
+      });
+      const memoryFragment = archiveMemoryToProfileFragment(memory);
+      void fetch(apiPath("/api/profile"), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          profile: {
+            ideal_partner_portrait: next,
+            ideal: {
+              description: ideal.description || String(
+                (memoryFragment.ideal as { description?: string })?.description || "",
+              ),
+              appearance: ideal.appearance,
+              personality: ideal.personality,
+              values: ideal.values,
+              preference_tags: ideal.preference_tags.length
+                ? ideal.preference_tags
+                : archiveLines.slice(0, 12),
+            },
+            archive_memory: memory,
+            priorities: memory.relationship_priorities.slice(0, 12),
+          },
+        }),
+      }).catch(() => {
+        /* local prefs already saved */
+      });
+
+      const fingerprint = idealPortraitRoundFingerprint(next);
+      if (fingerprint) {
+        scheduleArchiveDeepenNudge({
+          source: "ideal_girlfriend",
+          fingerprint,
+          pushProactive: (input) =>
+            pushBotProactive(input).then((rows) => setBotStatusRows(rows)),
+          onDeliver: (msg) => {
+            // Deliver into 婚恋档案 thread even if user is still on ideal bot.
+            deliverArchiveSyncToChat(msg);
+            void consumeDueArchiveSyncMessages({ forceAll: true });
+          },
+        });
+      }
     },
-    [],
+    [deliverArchiveSyncToChat],
   );
 
-  const loadLocalIdealGf = useCallback(() => {
-    const suggestion = deriveSuggestionsFromLocalProfile(
-      (user?.profile as Record<string, unknown> | null | undefined) ?? null,
-    );
-    try {
-      const raw = localStorage.getItem(HA2_IDEAL_GF_STORAGE_KEY);
-      const saved = raw ? (JSON.parse(raw) as LocalIdealGfProfile) : null;
-      if (!saved || typeof saved !== "object") {
-        const tags = suggestion.suggested_personality_tags;
-        setIdealDescription(suggestion.suggested_description || "");
-        setIdealPersonalityText(suggestion.suggested_personality_text || "");
-        setIdealPhotoDataUrl("");
-        setIdealReady(false);
-        setIdealEditing(true);
-        applyIdealTagState(tags, tags, false, suggestion.has_portrait);
-        return;
-      }
-      const tags =
-        saved.personality_tags?.length
-          ? saved.personality_tags
-          : suggestion.suggested_personality_tags;
-      const description = saved.description || suggestion.suggested_description || "";
-      const personalityText =
-        saved.personality_text || suggestion.suggested_personality_text || "";
-      const photo = saved.photo_path || "";
-      const ready =
-        isIdealGirlfriendProfileReady({
-          description,
-          personality_tags: tags,
-          personality_text: personalityText,
-        }) && suggestion.has_portrait;
-      setIdealDescription(description);
-      setIdealPersonalityText(personalityText);
-      setIdealPhotoDataUrl(photo);
-      setIdealReady(ready);
-      setIdealEditing(!ready);
-      applyIdealTagState(tags || [], tags || [], !!photo, suggestion.has_portrait);
-    } catch {
-      const tags = suggestion.suggested_personality_tags;
-      applyIdealTagState([], tags, false, false);
-    }
-  }, [applyIdealTagState, user?.profile]);
+  const loadPortraitPrefs = useCallback(() => {
+    const fromLocal = readIdealPartnerPortraitPrefs();
+    const fromDb = (user?.profile as { ideal_partner_portrait?: unknown } | null)
+      ?.ideal_partner_portrait;
+    const merged = fromDb
+      ? normalizeIdealPartnerPortraitPrefs(fromDb)
+      : fromLocal;
+    // Prefer whichever has more tags / newer stamp
+    const localScore =
+      fromLocal.preferenceTags.length + (fromLocal.freeText ? 1 : 0);
+    const mergedScore =
+      merged.preferenceTags.length + (merged.freeText ? 1 : 0);
+    const pick =
+      fromLocal.updatedAt > (merged.updatedAt || 0) && localScore >= mergedScore
+        ? fromLocal
+        : mergedScore > 0
+          ? merged
+          : fromLocal;
+    setPortraitPrefs(pick);
+  }, [user?.profile]);
 
   useEffect(() => {
     if (!user) return;
     if (aiMode !== "ideal_girlfriend") return;
-    loadLocalIdealGf();
+    loadPortraitPrefs();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional: mode + profile only
   }, [user, aiMode, user?.profile]);
 
@@ -294,20 +767,24 @@ export default function AITabPage() {
     };
   }, []);
 
-  const messages = messagesByMode[aiMode];
-  const archiveCoveredCount = archiveDims.filter((d) => d.covered).length;
-  const showComposer = !(aiMode === "ideal_girlfriend" && idealEditing);
+  const messages = messagesByMode[aiMode] ?? [];
+  const showComposer = true;
+  const activeCustom = isCustomBotId(aiMode)
+    ? botPrefs.customBots.find((b) => b.id === aiMode)
+    : undefined;
 
   const noteCoverage = useCallback(
-    (historyMsgs: Message[], mode: AITabMode) => {
+    (historyMsgs: Message[], mode: string) => {
       if (mode !== "archive" && mode !== "companion") return;
       const nextCovered = inferCoveredFromMessages(historyMsgs);
       const oldSet = new Set(coveredKeysRef.current);
       const newly = nextCovered.find((k) => !oldSet.has(k));
       coveredKeysRef.current = nextCovered;
       if (mode === "archive") {
-        setArchiveDims(dimensionsFromCovered(nextCovered));
-        setArchiveProgress(archiveProgressPercent(nextCovered, historyMsgs.length));
+        const depth = archiveDepthFromMessages(historyMsgs);
+        probeIdsRef.current = depth.probeIds;
+        setArchiveProgress(depth.percent);
+        setArchiveDetailLabel(`${depth.done}/${depth.total}`);
       }
       if (newly) {
         setCoverageTip(`对你的「${archiveTopicLabel(newly)}」了解增加了`);
@@ -322,9 +799,31 @@ export default function AITabPage() {
   );
 
   const sendMessage = useCallback(
-    async (text: string, mode: AITabMode = aiMode, opts?: { reuseVoiceBubble?: boolean }) => {
+    async (
+      text: string,
+      mode: string = aiMode,
+      opts?: { reuseVoiceBubble?: boolean; spoken?: boolean },
+    ) => {
       if (!text.trim() || loading) return;
-      const prevList = messagesByModeRef.current[mode];
+      // User reply clears yellow (and red if they skipped an explicit open).
+      void markBotReplied(mode).then((rows) => setBotStatusRows(rows));
+      if (
+        mode === "archive" ||
+        mode === "companion" ||
+        mode === "ideal_girlfriend" ||
+        mode === "marriage_priority" ||
+        mode === "marriage_story" ||
+        mode === "dating_steward" ||
+        mode === "message_coach" ||
+        mode === "emotion_care" ||
+        mode === "self_improve" ||
+        isCustomBotId(mode)
+      ) {
+        const offer = offerFromGrowthText(text);
+        if (offer) rememberOffer(offer);
+      }
+      const myTurn = ++turnRef.current;
+      const prevList = messagesByModeRef.current[mode] ?? [];
       const idx = voiceBubbleIndexRef.current;
       let history: Message[];
       if (
@@ -344,62 +843,80 @@ export default function AITabPage() {
       messagesByModeRef.current = { ...messagesByModeRef.current, [mode]: history };
       setMessagesByMode((prev) => ({ ...prev, [mode]: history }));
       noteCoverage(history, mode);
-
-      if (
-        mode === "ideal_girlfriend" &&
-        (!idealReady ||
-          !isIdealGirlfriendProfileReady({
-            description: idealDescription,
-            personality_tags: idealTags,
-            personality_text: idealPersonalityText,
-          }))
-      ) {
-        setMessagesByMode((prev) => ({
-          ...prev,
-          [mode]: [
-            ...prev[mode],
-            { role: "assistant", content: "请先完善理想对象档案（描述 + 性格）后再开始对话。" },
-          ],
-        }));
-        return;
+      if (mode === "archive") {
+        const nextOnboard = recordArchiveUserTurn();
+        setOnboardState(nextOnboard);
+        setRevealTier(resolveRevealTier(nextOnboard));
+        // After some understanding, drop the forced-gate chrome but stay in chat until they leave.
+        if (nextOnboard.done) setArchiveOnboardGate(false);
       }
 
       setLoading(true);
       setLiveCaption("");
+      let speaker: ReturnType<typeof createReplySpeaker> | null = null;
 
       try {
-        let system = MODE_SYSTEM_PROMPTS[mode];
+        const custom = isCustomBotId(mode)
+          ? botPrefsRef.current.customBots.find((b) => b.id === mode)
+          : undefined;
+        let system =
+          custom?.systemPrompt ||
+          (isHomeAiBot(mode as AITabMode) ? MODE_SYSTEM_PROMPTS[mode as AITabMode] : "");
         if (mode === "archive") {
-          system = buildArchiveSystemPrompt(user?.nickname || "", coveredKeysRef.current);
+          system = buildArchiveSystemPrompt(
+            user?.nickname || "",
+            coveredKeysRef.current,
+            probeIdsRef.current,
+            { voice: opts?.spoken, messages: history },
+          );
         } else if (mode === "companion") {
           system = buildCompanionSystemPrompt({
             archiveComplete,
             coveredKeys: coveredKeysRef.current,
           });
         } else if (mode === "ideal_girlfriend") {
-          system = buildIdealGirlfriendSystemPrompt({
-            description: idealDescription,
-            personalityTags: idealTags,
-            personalityText: idealPersonalityText,
-            hasPhoto: !!idealPhotoDataUrl,
+          system = buildIdealPortraitGuideSystemPrompt({
+            prefs: portraitPrefs,
             gender: user?.gender,
-            portrait: {
-              self_profile: portraitSuggestion.self_profile,
-              ideal_partner_profile: portraitSuggestion.ideal_partner_profile,
-              relationship_priorities: portraitSuggestion.relationship_priorities,
-            },
           });
-        } else if (mode === "plan" && planTasks.length) {
-          const done = planTasks.filter((t) => t.status === "done").length;
-          const lines = planTasks
-            .map((t) => `${t.status === "done" ? "✓" : "○"} ${t.title}`)
-            .join("\n");
-          system = `${MODE_SYSTEM_PROMPTS.plan}\n\n【任务进度 ${done}/${planTasks.length}】\n${lines}`;
+        } else if (mode === "plan") {
+          const offer = planOfferRef.current;
+          const hint = offer
+            ? `\n\n${coachingFromFocus(offer.focus, offer.source).coachHint}`
+            : "";
+          const progress = planTasks.length
+            ? `\n\n【任务进度 ${planTasks.filter((t) => t.status === "done").length}/${planTasks.length}】\n${planTasks
+                .map((t) => `${t.status === "done" ? "✓" : "○"} ${t.title}`)
+                .join("\n")}`
+            : "";
+          system = `${MODE_SYSTEM_PROMPTS.plan}${hint}${progress}`;
         }
+        if (!system) {
+          system =
+            "你是「合拍AI」助手。只做对话建议与解释，不要打匹配分或改匹配状态。回复简洁。";
+        }
+        // Personal Agent runtime: fixed prefix + Focus/alignment/Always-on tail (derivative only).
+        system = enrichAgentBrief(system, readPersonalAgentState(), {
+          nowIso: new Date().toISOString(),
+          newInput: text,
+        });
+        if (opts?.spoken && mode !== "archive") system = `${system}${VOICE_TURN_SUFFIX}`;
+
+        if (opts?.spoken) {
+          speaker = createReplySpeaker({
+            apiPath,
+            audioRef,
+            voice: speakerForUserGender(user?.gender),
+          });
+          speechRef.current = speaker;
+        }
+        const controller = new AbortController();
+        chatAbortRef.current = controller;
 
         const res = await fetch(apiPath("/api/llm/chat"), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             system,
             messages: history.map((m) => ({ role: m.role, content: m.content })),
@@ -408,294 +925,177 @@ export default function AITabPage() {
 
         if (!res.ok || !res.body) throw new Error("请求失败");
 
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
         let assistantText = "";
         setMessagesByMode((prev) => ({
           ...prev,
-          [mode]: [...prev[mode], { role: "assistant", content: "" }],
+          [mode]: [...(prev[mode] ?? []), { role: "assistant", content: "" }],
         }));
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const chunk = decoder.decode(value, { stream: true });
-          const lines = chunk.split("\n");
-          for (const line of lines) {
-            if (!line.startsWith("data: ")) continue;
-            const data = line.slice(6).trim();
-            if (data === "[DONE]") continue;
-            try {
-              const parsed = JSON.parse(data);
-              if (parsed.content) {
-                assistantText += parsed.content;
-                setMessagesByMode((prev) => {
-                  const copy = [...prev[mode]];
-                  copy[copy.length - 1] = { role: "assistant", content: assistantText };
-                  return { ...prev, [mode]: copy };
-                });
-              }
-            } catch {
-              /* skip */
+        await readSseJson(res.body, (parsed) => {
+          const err = sseEventError(parsed);
+          if (err) throw new Error(err);
+          const piece = sseEventText(parsed);
+          if (!piece) return;
+          assistantText += piece;
+          speaker?.push(piece);
+          setMessagesByMode((prev) => {
+            const copy = [...(prev[mode] ?? [])];
+            copy[copy.length - 1] = { role: "assistant", content: assistantText };
+            return { ...prev, [mode]: copy };
+          });
+        });
+        // Text chat: bubbles only. TTS only when spoken=true (immersive voice mode).
+        if (speaker) await speaker.finish();
+
+        // OCP-like specialty bots: after enough user turns, write back to archive + delay nudge.
+        if (mode === "marriage_priority" || mode === "marriage_story") {
+          const finalHistory = messagesByModeRef.current[mode] ?? history;
+          const fingerprint = marriageChatFingerprint(mode, finalHistory);
+          if (fingerprint) {
+            if (mode === "marriage_priority") {
+              const lines = priorityLinesFromChat(finalHistory);
+              const memory = depositArchiveMemory({
+                source: "marriage_priority",
+                relationship_priorities: lines,
+              });
+              void fetch(apiPath("/api/profile"), {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  profile: {
+                    archive_memory: memory,
+                    priorities: memory.relationship_priorities.slice(0, 12),
+                  },
+                }),
+              }).catch(() => {
+                /* local memory saved */
+              });
+            } else {
+              const lines = storyLinesFromChat(finalHistory);
+              const memory = depositArchiveMemory({
+                source: "marriage_story",
+                self_profile: lines,
+              });
+              void fetch(apiPath("/api/profile"), {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  profile: {
+                    archive_memory: memory,
+                    self: {
+                      ...(typeof user?.profile?.self === "object" && user.profile?.self
+                        ? (user.profile.self as Record<string, unknown>)
+                        : {}),
+                      relationship: lines[0] || undefined,
+                      growthPoints: lines.slice(0, 6),
+                    },
+                  },
+                }),
+              }).catch(() => {
+                /* local memory saved */
+              });
             }
+            scheduleArchiveDeepenNudge({
+              source: mode,
+              fingerprint,
+              pushProactive: (input) =>
+                pushBotProactive(input).then((rows) => setBotStatusRows(rows)),
+              onDeliver: (msg) => {
+                deliverArchiveSyncToChat(msg);
+                void consumeDueArchiveSyncMessages({ forceAll: true });
+              },
+            });
           }
         }
-        if (assistantText.trim()) {
-          void playHa2Tts(assistantText, {
-            apiPath,
-            audioRef,
-            voice: speakerForUserGender(user?.gender),
-          });
+      } catch (err) {
+        const aborted = err instanceof DOMException && err.name === "AbortError";
+        if (!aborted && turnRef.current === myTurn) {
+          setMessagesByMode((prev) => ({
+            ...prev,
+            [mode]: [
+              ...(prev[mode] ?? []),
+              { role: "assistant", content: "抱歉，我暂时无法回复，请稍后再试。" },
+            ],
+          }));
         }
-      } catch {
-        setMessagesByMode((prev) => ({
-          ...prev,
-          [mode]: [
-            ...prev[mode],
-            { role: "assistant", content: "抱歉，我暂时无法回复，请稍后再试。" },
-          ],
-        }));
       } finally {
-        setLoading(false);
+        if (speaker && speechRef.current === speaker) speechRef.current = null;
+        if (turnRef.current === myTurn) setLoading(false);
       }
     },
     [
       aiMode,
       loading,
       archiveComplete,
-      idealDescription,
-      idealTags,
-      idealPersonalityText,
-      idealPhotoDataUrl,
-      idealReady,
+      portraitPrefs,
       planTasks,
       user?.gender,
       user?.nickname,
-      portraitSuggestion,
+      user?.profile,
       noteCoverage,
+      rememberOffer,
+      deliverArchiveSyncToChat,
     ],
   );
 
-  /** 倾听模式：总结反馈，写入当前 AI Tab 主对话。 */
-  const sendListening = useCallback(
-    async (text: string) => {
-      if (voiceKindRef.current !== "listening" || !text.trim() || loading) return;
-      const mode = aiModeRef.current;
-      setPendingListenText("");
-      setLiveCaption("");
-
-      const prevList = messagesByModeRef.current[mode];
-      const idx = voiceBubbleIndexRef.current;
-      let historyMsgs: Message[];
-      if (idx >= 0 && idx < prevList.length && prevList[idx].role === "user") {
-        const list = [...prevList];
-        list[idx] = { role: "user", content: text };
-        historyMsgs = list.slice(0, idx + 1);
-        voiceBubbleIndexRef.current = -1;
-      } else {
-        historyMsgs = [...prevList, { role: "user", content: text }];
-        voiceBubbleIndexRef.current = -1;
-      }
-      messagesByModeRef.current = { ...messagesByModeRef.current, [mode]: historyMsgs };
-      setMessagesByMode((prev) => ({ ...prev, [mode]: historyMsgs }));
-      noteCoverage(historyMsgs, mode);
-      setLoading(true);
-
-      try {
-        const system = buildListeningReflectionPrompt({
-          archiveComplete,
-          coveredKeys:
-            mode === "archive" ? inferCoveredFromMessages(historyMsgs) : coveredKeysRef.current,
-        });
-        const res = await fetch(apiPath("/api/llm/chat"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            system,
-            messages: historyMsgs.map((m) => ({ role: m.role, content: m.content })),
-          }),
-        });
-        if (!res.ok || !res.body) throw new Error("fail");
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let assistantText = "";
-        setMessagesByMode((prev) => ({
-          ...prev,
-          [mode]: [...prev[mode], { role: "assistant", content: "" }],
-        }));
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const chunk = decoder.decode(value, { stream: true });
-          for (const line of chunk.split("\n")) {
-            if (!line.startsWith("data: ")) continue;
-            const data = line.slice(6).trim();
-            if (!data || data === "[DONE]") continue;
-            try {
-              const parsed = JSON.parse(data);
-              if (parsed.content) {
-                assistantText += parsed.content;
-                setMessagesByMode((prev) => {
-                  const copy = [...prev[mode]];
-                  copy[copy.length - 1] = { role: "assistant", content: assistantText };
-                  return { ...prev, [mode]: copy };
-                });
-              }
-            } catch {
-              /* skip */
-            }
-          }
-        }
-        if (!assistantText) {
-          setMessagesByMode((prev) => {
-            const copy = [...prev[mode]];
-            copy[copy.length - 1] = { role: "assistant", content: "我在。可以继续说。" };
-            return { ...prev, [mode]: copy };
-          });
-        } else {
-          void playHa2Tts(assistantText, {
-            apiPath,
-            audioRef,
-            voice: speakerForUserGender(user?.gender),
-          });
-        }
-        if (mode === "archive") refreshArchiveProgress(historyMsgs);
-      } catch {
-        setMessagesByMode((prev) => ({
-          ...prev,
-          [mode]: [
-            ...prev[mode],
-            { role: "assistant", content: "这一轮没听清，可以再说一次。" },
-          ],
-        }));
-      } finally {
-        setLoading(false);
-      }
-    },
-    [
-      loading,
-      archiveComplete,
-      noteCoverage,
-      refreshArchiveProgress,
-      user?.gender,
-    ],
-  );
-
-  const flushListeningUtterance = useCallback(() => {
-    const pending = pendingListenText.trim();
-    if (pending) {
-      void sendListening(pending);
-      return;
-    }
-    const caption = liveCaption.trim();
-    if (caption && caption !== "正在聆听…") {
-      void sendListening(caption);
-      return;
-    }
-  }, [pendingListenText, liveCaption, sendListening]);
-
-  const finishUtterance = useCallback(() => {
-    if (voiceKind !== "listening") return;
-    if (isRecording) {
-      finishingUtteranceRef.current = true;
-      setVoiceFinishSignal((n) => n + 1);
-      return;
-    }
-    flushListeningUtterance();
-  }, [voiceKind, isRecording, flushListeningUtterance]);
-
-  const handleVoiceTranscript = useCallback(
-    (text: string) => {
-      setIsRecording(false);
-      const mode = aiModeRef.current;
-      const kind = voiceKindRef.current;
-      if (kind === "listening") {
-        setPendingListenText((prev) => {
-          const merged = prev.trim() ? `${prev.trim()}${text}` : text;
-          setLiveCaption(merged);
-          upsertVoiceBubble(mode, merged, true);
-          if (finishingUtteranceRef.current) {
-            finishingUtteranceRef.current = false;
-            queueMicrotask(() => void sendListening(merged));
-          }
-          return merged;
-        });
-        return;
-      }
-      setPendingListenText("");
-      setLiveCaption(text);
-      upsertVoiceBubble(mode, text, false);
-      void sendMessage(text, mode, { reuseVoiceBubble: true });
-    },
-    [upsertVoiceBubble, sendListening, sendMessage],
-  );
-
-  const handleInterim = useCallback(
-    (text: string) => {
-      const mode = aiModeRef.current;
-      const kind = voiceKindRef.current;
-      let show = (text || "").trim() || "正在聆听…";
-      if (kind === "listening") {
-        const prev = pendingListenText.trim();
-        if (show !== "正在聆听…" && prev && !show.startsWith(prev)) {
-          show = `${prev}${show}`;
-        } else if (show === "正在聆听…" && prev) {
-          show = prev;
-        }
-      }
-      setLiveCaption(show);
-      upsertVoiceBubble(mode, show);
-    },
-    [pendingListenText, upsertVoiceBubble],
-  );
-
-  const switchVoiceKind = useCallback(
-    (kind: VoiceKind) => {
-      // 切 陪聊|倾听 只换模式，不自动开麦；需用户再点麦克风。
-      if (kind === voiceKind) return;
-      finishingUtteranceRef.current = false;
-      dropEmptyVoiceBubble(aiMode);
-      voiceBubbleIndexRef.current = -1;
-      setVoiceKind(kind);
-      setPendingListenText("");
-      setLiveCaption("");
-      setIsRecording(false);
-    },
-    [voiceKind, dropEmptyVoiceBubble, aiMode],
-  );
+  const interruptAssistant = useCallback(() => {
+    turnRef.current += 1;
+    speechRef.current?.cancel();
+    speechRef.current = null;
+    chatAbortRef.current?.abort();
+    chatAbortRef.current = null;
+    stopAllPlayback(audioRef);
+    setLoading(false);
+  }, []);
 
   const switchMode = useCallback(
-    (mode: AITabMode) => {
-      if (mode === aiMode) return;
-      finishingUtteranceRef.current = false;
-      dropEmptyVoiceBubble(aiMode);
-      voiceBubbleIndexRef.current = -1;
-      setPendingListenText("");
-      setLiveCaption("");
-      setIsRecording(false);
-      setAiMode(mode);
-    },
-    [aiMode, dropEmptyVoiceBubble],
-  );
-
-  const submitText = useCallback(
-    (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed) return;
-      if (voiceKind === "listening") {
-        const prev = pendingListenText.trim();
-        const merged = prev ? `${prev}\n${trimmed}` : trimmed;
-        setPendingListenText(merged);
-        setLiveCaption(merged);
-        void sendListening(merged);
-        return;
+    (mode: string) => {
+      if (chatActive && mode === aiMode) return;
+      if (chatActive && mode !== aiMode) {
+        dropEmptyVoiceBubble(aiMode);
+        voiceBubbleIndexRef.current = -1;
+        setLiveCaption("");
       }
-      void sendMessage(trimmed);
+      setAiMode(mode);
+      if (mode === "companion") setDiaryPhase("structured");
+      // 点选 bot 才进入全屏对话（列表 → 聊天）
+      setChatActive(true);
+      // Open/read: red → yellow when proactive pending.
+      void markBotSeen(mode).then((rows) => setBotStatusRows(rows));
+      if (mode === "archive") {
+        // Specialty-bot deposits land here as delayed proactive assistant lines.
+        maybeInjectArchiveSync();
+      }
     },
-    [voiceKind, pendingListenText, sendListening, sendMessage],
+    [aiMode, chatActive, dropEmptyVoiceBubble, maybeInjectArchiveSync],
   );
 
-  if (authLoading || !user) {
+  const openCustomBot = useCallback(
+    (bot: CustomHomeBot) => {
+      setMessagesByMode((prev) => {
+        if ((prev[bot.id] ?? []).length > 0) return prev;
+        const next = {
+          ...prev,
+          [bot.id]: [{ role: "assistant" as const, content: bot.opening }],
+        };
+        messagesByModeRef.current = next;
+        return next;
+      });
+      switchMode(bot.id);
+    },
+    [switchMode],
+  );
+
+  const submitDraft = useCallback(() => {
+    const trimmed = draft.trim();
+    if (!trimmed || loading) return;
+    setDraft("");
+    void sendMessage(trimmed);
+  }, [draft, loading, sendMessage]);
+
+  if (authLoading || !user || !historyReady) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#0E0B1A]">
         <Loader2 className="h-6 w-6 animate-spin text-[#F5C9A8]" />
@@ -709,24 +1109,61 @@ export default function AITabPage() {
       ? (user.profile!.growthPlan as string[])
       : [];
 
-  const idealCopy = idealPartnerCopy(user.gender);
+  const showIdealBot =
+    idealReady ||
+    portraitSuggestion.has_portrait ||
+    portraitPrefs.preferenceTags.length > 0;
+  const portraitUploadUrl = Object.values(portraitPrefs.picks)
+    .map((p) => p?.uploadDataUrl)
+    .find((u) => typeof u === "string" && u.startsWith("data:"));
+  const headerTitle = activeCustom
+    ? activeCustom.title
+    : isHomeAiBot(aiMode as AITabMode)
+      ? aiBotTitle(aiMode as AITabMode, user.gender)
+      : homeBotTitle(aiMode as HomeBotId, user.gender, botPrefs.customBots);
+  const headerSub = activeCustom
+    ? activeCustom.subtitle
+    : aiMode === "plan"
+      ? PLAN_PAGE_TITLE
+      : isHomeAiBot(aiMode as AITabMode)
+        ? aiBotSubtitle(aiMode as AITabMode, user.gender) ||
+          (aiMode === "archive" ? "先认识你 · 找人场景之一" : "专属助手")
+        : homeBotSubtitle(aiMode as HomeBotId, user.gender, botPrefs.customBots) ||
+          "自定义助手";
 
-  const headerTitle =
-    aiMode === "archive"
-      ? "完善档案"
-      : aiMode === "plan"
-        ? "提升计划"
-        : aiMode === "ideal_girlfriend"
-          ? idealCopy.pageTitle
-          : "助手陪伴";
-
-  const showLiveCaption = false; // interim text lives in the chat user bubble
-  const showFinishBtn =
-    showComposer &&
-    voiceKind === "listening" &&
-    (isRecording ||
-      !!pendingListenText.trim() ||
-      (!!liveCaption.trim() && liveCaption !== "正在聆听…"));
+  const statusByBot = statusMapFromRows(botStatusRows);
+  const listPreviews: BotListPreview[] = [
+    ...AI_TAB_MODES.map((mode) => {
+      const list = messagesByMode[mode] ?? [];
+      const last = [...list].reverse().find((m) => m.content.trim() && !m.streaming);
+      const status = statusByBot.get(mode);
+      return {
+        id: mode as HomeBotId,
+        preview: status?.preview || last?.content,
+        timeLabel: last ? "最近" : undefined,
+        statusDot: status?.dot ?? null,
+      };
+    }),
+    ...(["match", "crush"] as HomeBotId[]).map((id) => {
+      const status = statusByBot.get(id) || statusByBot.get(id === "match" ? "recommend" : id);
+      return {
+        id,
+        preview: status?.preview || undefined,
+        statusDot: status?.dot ?? null,
+      };
+    }),
+    ...botPrefs.customBots.map((bot) => {
+      const list = messagesByMode[bot.id] ?? [];
+      const last = [...list].reverse().find((m) => m.content.trim() && !m.streaming);
+      const status = statusByBot.get(bot.id);
+      return {
+        id: bot.id as HomeBotId,
+        preview: status?.preview || last?.content || bot.subtitle,
+        timeLabel: last ? "最近" : undefined,
+        statusDot: status?.dot ?? null,
+      };
+    }),
+  ];
 
   return (
     <div
@@ -738,51 +1175,74 @@ export default function AITabPage() {
         ["--ha2-keyboard-inset" as string]: `${viewport.keyboardInset}px`,
       }}
     >
+      <div className="flex min-h-0 flex-1">
+        {!chatActive ? (
+          <BotListHome
+            archiveComplete={archiveComplete}
+            planVisible={Boolean(planOffer)}
+            idealReady={showIdealBot}
+            heartbeatActive={heartbeatActive}
+            prefs={botPrefs}
+            onPrefsChange={setBotPrefs}
+            revealTier={revealTier}
+            previews={listPreviews}
+            onSelectAi={(mode) => switchMode(mode)}
+            onSelectCustom={(bot) => openCustomBot(bot)}
+            onSelectRoute={(href) => router.push(href)}
+          />
+        ) : (
+        <div className="relative mx-auto flex min-w-0 w-full max-w-md flex-1 flex-col overflow-x-hidden">
       <header
-        className="relative z-10 flex shrink-0 items-center justify-between gap-3 px-5 pb-3"
+        className="relative z-10 flex shrink-0 items-center justify-between gap-3 px-4 pb-3"
         style={{ paddingTop: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))" }}
       >
-        <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              interruptAssistant();
+              if (archiveOnboardGate || shouldForceArchiveOnboard(readArchiveOnboardState())) {
+                finishArchiveOnboardToHome();
+                return;
+              }
+              setChatActive(false);
+              const arrived = markHomeArrived();
+              setOnboardState(arrived);
+              setRevealTier(resolveRevealTier(arrived));
+            }}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#F5C9A8] hover:bg-white/5"
+            aria-label="返回助手列表"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
             <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
           </div>
-          <div>
-            <h1 className="text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
-            <p className="text-[11px] text-[#9C95A8]">
-              {aiMode === "plan"
-                ? PLAN_PAGE_TITLE
-                : aiMode === "archive"
-                  ? "围绕六个方面慢慢了解你"
-                  : "文字 + 语音随时聊"}
-            </p>
+          <div className="min-w-0">
+            <h1 className="truncate text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
+            <p className="truncate text-[11px] text-[#9C95A8]">{headerSub}</p>
           </div>
         </div>
+        {(archiveOnboardGate || (aiMode === "archive" && shouldForceArchiveOnboard(onboardState))) && (
+          <button
+            type="button"
+            onClick={() => {
+              interruptAssistant();
+              finishArchiveOnboardToHome();
+            }}
+            className="shrink-0 rounded-full border border-white/15 px-3 py-1.5 text-[11px] text-[#F5C9A8] hover:bg-white/5"
+          >
+            先去主页
+          </button>
+        )}
       </header>
-
-      {/* Mode switcher */}
-      <div className="shrink-0 px-5 pb-3">
-        <div className="flex flex-wrap rounded-full bg-white/5 p-1 gap-0.5">
-          {AI_TAB_MODES.map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => switchMode(mode)}
-              className={`min-w-[22%] flex-1 rounded-full py-2 text-xs font-medium transition ${
-                aiMode === mode ? "bg-[#F5C9A8] text-[#0E0B1A]" : "text-[#9C95A8]"
-              }`}
-            >
-              {aiTabLabel(mode, user.gender)}
-            </button>
-          ))}
-        </div>
-      </div>
 
       {aiMode === "archive" && (
         <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3">
           <div className="flex items-center justify-between text-[10px] text-[#9C95A8]">
             <span>对话进度</span>
             <span>
-              {archiveProgress}% · {archiveCoveredCount}/{archiveDims.length}
+              {archiveProgress}% · {archiveDetailLabel}
             </span>
           </div>
           <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/5">
@@ -791,19 +1251,17 @@ export default function AITabPage() {
               style={{ width: `${archiveProgress}%` }}
             />
           </div>
-          <div className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1">
-            {archiveDims.map((dim) => (
-              <span
-                key={dim.key}
-                className={`text-[10px] ${dim.covered ? "text-[#7DCEA0]" : "text-[#9C95A8]/55"}`}
-              >
-                {dim.covered ? `✓ ${dim.label}` : dim.label}
-              </span>
-            ))}
-          </div>
-          <p className="mt-2 text-[10px] text-[#6B6578]">
-            三支柱：自我画像 · 理想对象画像 · 婚恋优先级（六切面映射，不打匹配分）
-          </p>
+          {progressiveTip ? (
+            <ProgressiveBotCreateTip
+              tip={progressiveTip}
+              onCreate={() => createProgressiveCatalogBot(progressiveTip)}
+              onDismiss={() =>
+                applyProgressiveTipState(
+                  dismissProgressiveTip(progressiveTipState, progressiveTip.milestone),
+                )
+              }
+            />
+          ) : null}
         </div>
       )}
 
@@ -811,7 +1269,7 @@ export default function AITabPage() {
         <div className="mx-5 mb-2 max-h-[28vh] shrink-0 overflow-y-auto rounded-2xl bg-white/5 px-4 py-3">
           <p className="text-sm font-medium text-[#F2EDE5]">{PLAN_PAGE_TITLE}</p>
           <p className="mt-1 text-[11px] text-[#9C95A8]">
-            先了解为何给你这份计划、怎么执行、完成后有什么好处，再确认并打卡。初始任务来自自我短板与理想对象画像。不会改匹配状态。
+            先看这份计划为什么围绕这句话、怎么练、练完有什么变化。内容跟着你说的话，或对方告诉你的拒绝理由走。也可以让助手换成相近的帮助。不会改匹配状态。
           </p>
           <div className="mt-3 rounded-xl bg-white/5 px-3 py-2">
             <div className="flex items-center justify-between gap-2">
@@ -873,9 +1331,12 @@ export default function AITabPage() {
             <button
               type="button"
               onClick={() => {
-                const tasks = derivePlanTasksFromLocalProfile(
-                  (user?.profile as Record<string, unknown> | undefined) || null,
-                );
+                const tasks = planOffer
+                  ? coachingFromFocus(planOffer.focus, planOffer.source).tasks
+                  : derivePlanTasksFromLocalProfile(
+                      (user?.profile as Record<string, unknown> | undefined) || null,
+                    );
+                const quote = planOffer ? planOffer.focus.slice(0, 24) : "";
                 setPlanTasks(tasks);
                 setPlanConfirmed(true);
                 setMessagesByMode((prev) => ({
@@ -884,7 +1345,9 @@ export default function AITabPage() {
                     ...prev.plan,
                     {
                       role: "assistant",
-                      content: `好，计划已确认。我按你的自我短板与理想对象画像安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
+                      content: quote
+                        ? `好，就按「${quote}」来。这 ${tasks.length} 项是围绕这句话的练习，你也可以直接说想换成哪种帮助。`
+                        : `好，计划已确认。我按你的自我短板与理想对象画像安排了 ${tasks.length} 项练习任务。先从第一项开始打卡吧。`,
                     },
                   ],
                 }));
@@ -924,232 +1387,16 @@ export default function AITabPage() {
       )}
 
       {aiMode === "ideal_girlfriend" && (
-        <div
-          className={`mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3 ${
-            idealEditing ? "min-h-0 max-h-[min(50dvh,420px)] overflow-y-auto" : ""
-          }`}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-sm font-medium text-[#F2EDE5]">{idealCopy.pageTitle}</p>
-              <p className="mt-1 text-[11px] text-[#9C95A8]">
-                初始人设来自档案理想对象画像；照片仅本机参考。不做匹配打分。
-              </p>
-              {portraitLine ? (
-                <p className="mt-1 text-[11px] text-[#9C95A8]">{portraitLine}</p>
-              ) : idealEditing ? (
-                <p className="mt-1 text-[11px] text-[#f0b27a]">
-                  暂无足够画像来源，请先完成引导 总结。
-                </p>
-              ) : null}
-            </div>
-            {idealReady && !idealEditing && (
-              <button
-                type="button"
-                className="text-[11px] text-[#F5C9A8]"
-                onClick={() => {
-                  setIdealSaveHint(null);
-                  setIdealEditing(true);
-                }}
-              >
-                编辑
-              </button>
-            )}
-          </div>
-          {idealEditing ? (
-            <div className="mt-3 space-y-2">
-              <label className="block text-[11px] text-[#9C95A8]">理想对象描述</label>
-              <textarea
-                value={idealDescription}
-                onChange={(e) => setIdealDescription(e.target.value)}
-                rows={3}
-                placeholder="外貌、气质、价值观、相处方式…"
-                maxLength={800}
-                className="w-full rounded-xl bg-white/5 px-3 py-2 text-sm text-[#F2EDE5]"
-              />
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-[#9C95A8]">性格标签（画像建议优先）</span>
-                <button
-                  type="button"
-                  className="text-[11px] text-[#F5C9A8] disabled:opacity-40"
-                  disabled={!portraitSuggestion.has_portrait}
-                  onClick={() => {
-                    if (!portraitSuggestion.has_portrait) {
-                      setIdealSaveHint("画像不足：请先完成引导 总结中的理想对象/计划");
-                      return;
-                    }
-                    const tags = portraitSuggestion.suggested_personality_tags;
-                    setIdealPersonalityText(portraitSuggestion.suggested_personality_text);
-                    if (!idealDescription.trim()) {
-                      setIdealDescription(portraitSuggestion.suggested_description);
-                    }
-                    applyIdealTagState(tags, tags, !!idealPhotoDataUrl, true);
-                    setIdealSaveHint("已应用理想对象画像性格");
-                  }}
-                >
-                  应用画像性格
-                </button>
-              </div>
-              <p className="text-[10px] text-[#6B6578]">点选添加，再点或点 × 删除</p>
-              <div className="flex flex-wrap gap-1.5">
-                {idealTagPool.map((tag) => {
-                  const on = idealTags.includes(tag);
-                  return (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => {
-                        const next = on
-                          ? idealTags.filter((t) => t !== tag)
-                          : [...idealTags, tag].slice(0, 12);
-                        applyIdealTagState(next, idealTagPool, !!idealPhotoDataUrl, false);
-                      }}
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] ${
-                        on ? "bg-[#F5C9A8] text-[#0E0B1A]" : "bg-white/10 text-[#9C95A8]"
-                      }`}
-                      aria-pressed={on}
-                      title={on ? `移除「${tag}」` : `添加「${tag}」`}
-                    >
-                      <span>{tag}</span>
-                      {on ? (
-                        <span className="text-[13px] leading-none opacity-80" aria-hidden>
-                          ×
-                        </span>
-                      ) : null}
-                    </button>
-                  );
-                })}
-              </div>
-              <label className="block text-[11px] text-[#9C95A8]">性格补充</label>
-              <input
-                value={idealPersonalityText}
-                onChange={(e) => setIdealPersonalityText(e.target.value)}
-                placeholder="画像建议会自动填入，可微调…"
-                className="w-full rounded-xl bg-white/5 px-3 py-2 text-sm text-[#F2EDE5]"
-              />
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (!file) return;
-                  if (file.size > 1.5 * 1024 * 1024) {
-                    setIdealSaveHint("照片过大（请选小于约 1.5MB 的图片）");
-                    return;
-                  }
-                  const reader = new FileReader();
-                  reader.onload = () => {
-                    const dataUrl = typeof reader.result === "string" ? reader.result : "";
-                    setIdealPhotoDataUrl(dataUrl);
-                    setIdealSummaryMeta(
-                      idealGfSummaryMeta(idealTags, !!dataUrl, portraitSuggestion.has_portrait),
-                    );
-                    setIdealSaveHint(null);
-                  };
-                  reader.onerror = () => setIdealSaveHint("读取照片失败");
-                  reader.readAsDataURL(file);
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => photoInputRef.current?.click()}
-                className="flex w-full items-center gap-3 rounded-xl bg-white/5 px-3 py-2 text-left"
-              >
-                {idealPhotoDataUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={idealPhotoDataUrl}
-                    alt="理想形象参考"
-                    className="h-14 w-14 rounded-lg object-cover"
-                  />
-                ) : (
-                  <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-white/10 text-[10px] text-[#9C95A8]">
-                    无照片
-                  </div>
-                )}
-                <div>
-                  <p className="text-[11px] text-[#F5C9A8]">
-                    {idealPhotoDataUrl ? "已选照片 · 点此更换" : "选择形象参考照片"}
-                  </p>
-                  <p className="text-[10px] text-[#6B6578]">照片仅作虚拟伴侣形象参考 · 仅本机</p>
-                </div>
-              </button>
-              {idealSaveHint && (
-                <p className="text-[11px] text-[#f0b27a]">{idealSaveHint}</p>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  let description = idealDescription.trim();
-                  let personality_tags = idealTags;
-                  let personality_text = idealPersonalityText.trim();
-                  if (
-                    !personality_tags.length &&
-                    !personality_text &&
-                    portraitSuggestion.has_portrait
-                  ) {
-                    personality_tags = portraitSuggestion.suggested_personality_tags;
-                    personality_text = portraitSuggestion.suggested_personality_text;
-                    if (!description) description = portraitSuggestion.suggested_description;
-                    setIdealTags(personality_tags);
-                    setIdealPersonalityText(personality_text);
-                    setIdealDescription(description);
-                  }
-                  const profile: LocalIdealGfProfile = {
-                    description,
-                    personality_tags,
-                    personality_text,
-                    photo_path: idealPhotoDataUrl || "",
-                  };
-                  if (!portraitSuggestion.has_portrait) {
-                    setIdealSaveHint("画像不足：请先完成引导 中的理想对象偏好/提升计划");
-                    return;
-                  }
-                  if (!isIdealGirlfriendProfileReady(profile)) {
-                    setIdealSaveHint("请填写描述，并应用或选择性格");
-                    return;
-                  }
-                  try {
-                    localStorage.setItem(HA2_IDEAL_GF_STORAGE_KEY, JSON.stringify(profile));
-                  } catch {
-                    setIdealSaveHint("本地保存失败（照片可能过大）");
-                    return;
-                  }
-                  setIdealReady(true);
-                  setIdealEditing(false);
-                  setIdealSaveHint(null);
-                  applyIdealTagState(
-                    personality_tags,
-                    personality_tags,
-                    !!profile.photo_path,
-                    true,
-                  );
-                  setMessagesByMode((prev) => ({
-                    ...prev,
-                    ideal_girlfriend: [
-                      {
-                        role: "assistant",
-                        content:
-                          "我是按你的沟通画像、理想对象偏好与关系优先级塑造的理想伴侣。想先聊聊今天的心情，还是做一次沟通演练？",
-                      },
-                    ],
-                  }));
-                }}
-                className="w-full rounded-xl bg-[#F5C9A8] py-2 text-xs font-semibold text-[#0E0B1A]"
-              >
-                保存并开始互动
-              </button>
-            </div>
-          ) : idealReady ? (
-            <div className="mt-2 space-y-1">
-              <p className="line-clamp-3 text-xs text-[#F2EDE5]">{idealDescription}</p>
-              <p className="text-[11px] text-[#9C95A8]">{idealSummaryMeta}</p>
-            </div>
-          ) : null}
-        </div>
+        <IdealPartnerPortraitPanel
+          prefs={portraitPrefs}
+          onChange={setPortraitPrefs}
+          onPersist={persistPortraitPrefs}
+          viewerGender={user.gender}
+          withBasePath={withBasePath}
+          onSeedChat={(text) => {
+            void sendMessage(text, "ideal_girlfriend");
+          }}
+        />
       )}
 
       {showComposer && (
@@ -1163,10 +1410,10 @@ export default function AITabPage() {
                   className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
                 >
                   {msg.role === "assistant" && (
-                    aiMode === "ideal_girlfriend" && idealPhotoDataUrl ? (
+                    aiMode === "ideal_girlfriend" && portraitUploadUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={idealPhotoDataUrl}
+                        src={portraitUploadUrl}
                         alt=""
                         className="mr-2 mt-1 h-7 w-7 shrink-0 rounded-full object-cover"
                       />
@@ -1198,114 +1445,122 @@ export default function AITabPage() {
           </div>
 
           <div
-            className="relative z-10 shrink-0 px-5 pt-3"
+            className="relative z-10 w-full min-w-0 max-w-full shrink-0 overflow-x-hidden px-4 pt-3 sm:px-5"
             style={{
+              // Shrink safe-bottom smoothly with keyboardInset (avoids footer jump/flash).
               paddingBottom:
-                viewport.keyboardInset > 0
-                  ? "0.75rem"
-                  : "calc(5.5rem + var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)))",
+                "calc(0.75rem + max(0px, var(--ha2-safe-bottom, 0px) - var(--ha2-keyboard-inset, 0px)))",
             }}
           >
-            {showLiveCaption && (
-              <div className="mb-2 rounded-2xl border border-[#F5C9A8]/35 bg-[#F5C9A8]/10 px-4 py-3">
-                <p className="mb-1 text-[11px] font-semibold text-[#F5C9A8]">
-                  {isRecording ? "实时识别" : "你刚刚说"}
-                </p>
-                <p className="text-sm leading-relaxed text-[#F2EDE5]">
-                  {liveCaption || pendingListenText || "正在聆听…"}
-                </p>
-              </div>
-            )}
-
-            <div className="flex items-end gap-3">
-              <button
-                type="button"
-                onClick={() => setTextDialogOpen(true)}
-                className="flex h-10 flex-1 items-center gap-2 rounded-full bg-white/[0.06] px-4 text-sm text-[#9C95A8]"
-              >
-                <MessageCircle className="h-4 w-4" />
-                {aiMode === "archive"
-                  ? "说说真实想法…"
-                  : aiMode === "ideal_girlfriend"
-                    ? "和你的理想对象聊聊…"
-                    : "输入消息..."}
-              </button>
-              <VoiceInput
-                variant="compact"
-                className="shrink-0"
-                autoStart={false}
-                finishSignal={voiceFinishSignal}
+            {aiMode === "companion" && diaryPhase === "structured" ? (
+              <DiaryComposer
                 disabled={loading}
-                onTranscript={handleVoiceTranscript}
-                onInterimTranscript={handleInterim}
-                onBeforeStart={() => {
-                  setIsRecording(true);
-                  const seed =
-                    voiceKind === "listening"
-                      ? pendingListenText.trim() || "正在聆听…"
-                      : "正在聆听…";
-                  setLiveCaption(seed);
-                  upsertVoiceBubble(aiMode, seed);
-                }}
-                onStatusChange={(s) => {
-                  setIsRecording(s === "recording");
-                  if (s === "idle" || s === "error") {
-                    if (s === "error") dropEmptyVoiceBubble(aiMode);
-                  }
-                }}
-                onError={(err) => {
-                  console.error("Voice error:", err);
-                  setIsRecording(false);
-                  dropEmptyVoiceBubble(aiMode);
-                  if (finishingUtteranceRef.current) {
-                    finishingUtteranceRef.current = false;
-                    flushListeningUtterance();
-                  }
+                onSubmit={({ fields }) => {
+                  setDiaryPhase("free");
+                  void sendMessage(formatDiaryFieldsAsMessage(fields), "companion");
                 }}
               />
-            </div>
-
-            <div className="mt-2 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => switchVoiceKind("companion")}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                  voiceKind === "companion"
-                    ? "bg-[#F5C9A8] text-[#0E0B1A]"
-                    : "bg-white/10 text-[#9C95A8]"
-                }`}
-              >
-                陪聊
-              </button>
-              <button
-                type="button"
-                onClick={() => switchVoiceKind("listening")}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
-                  voiceKind === "listening"
-                    ? "bg-[#F5C9A8] text-[#0E0B1A]"
-                    : "bg-white/10 text-[#9C95A8]"
-                }`}
-              >
-                倾听
-              </button>
-            </div>
-            <p className="mt-1 text-[10px] text-[#6B6578]">{hintForKind(voiceKind)}</p>
-
-            {showFinishBtn && (
-              <button
-                type="button"
-                disabled={loading}
-                onClick={finishUtterance}
-                className="mt-3 w-full rounded-2xl bg-[#F5C9A8] py-3 text-sm font-semibold text-[#0E0B1A] disabled:opacity-40"
-              >
-                我说完了
-              </button>
+            ) : (
+              <>
+                {aiMode === "companion" ? (
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="text-[11px] text-[#9C95A8]">结构化已完成 · 可以自由聊</p>
+                    <button
+                      type="button"
+                      className="text-[11px] text-[#F5C9A8]"
+                      disabled={loading}
+                      onClick={() => setDiaryPhase("structured")}
+                    >
+                      再写一篇
+                    </button>
+                  </div>
+                ) : null}
+                {aiMode === "archive" &&
+                shouldShowArchiveFirstTopicChips(messages) ? (
+                  <div className="mb-3 flex flex-wrap gap-2">
+                    {ARCHIVE_FIRST_TOPIC_CHIPS.map((chip) => (
+                      <button
+                        key={chip.id}
+                        type="button"
+                        disabled={loading}
+                        onClick={() => {
+                          void sendMessage(chip.sendText, "archive");
+                        }}
+                        className={`rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
+                          chip.kind === "topic"
+                            ? "bg-[#F5C9A8]/15 text-[#F5C9A8] hover:bg-[#F5C9A8]/25"
+                            : "bg-white/[0.06] text-[#9C95A8] hover:bg-white/[0.1]"
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <div className="flex w-full min-w-0 max-w-full items-end gap-2">
+                  <input
+                    type="text"
+                    value={draft}
+                    enterKeyHint="send"
+                    maxLength={500}
+                    placeholder={
+                      aiMode === "archive"
+                        ? "说说真实想法…"
+                        : aiMode === "companion"
+                          ? "继续聊聊今天…"
+                          : aiMode === "ideal_girlfriend"
+                            ? "描述偏好，或问我怎么对比…"
+                            : aiMode === "marriage_priority"
+                              ? "说说你最看重的条件…"
+                              : aiMode === "marriage_story"
+                                ? "讲一段你的故事…"
+                                : aiMode === "self_improve"
+                                  ? "想提高哪一件小事…"
+                                  : isCustomBotId(aiMode)
+                                    ? "说说你的需求…"
+                                    : "输入消息..."
+                    }
+                    aria-label="输入消息"
+                    className="h-10 min-w-0 flex-1 rounded-full bg-white/[0.06] px-4 text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8] focus:ring-1 focus:ring-[#F5C9A8]/50"
+                    onChange={(e) => setDraft(e.target.value.slice(0, 500))}
+                    onFocus={() => {
+                      if (typeof window !== "undefined") window.scrollTo(0, 0);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.nativeEvent.isComposing) return;
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        submitDraft();
+                      }
+                    }}
+                  />
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => {
+                      interruptAssistant();
+                      setImmersive(true);
+                    }}
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5C9A8]/15 text-[#F5C9A8] disabled:opacity-40"
+                    aria-label="进入连续对话"
+                  >
+                    <Mic className="h-5 w-5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={loading || draft.trim().length === 0}
+                    onClick={submitDraft}
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5C9A8] text-[#0E0B1A] disabled:bg-white/[0.06] disabled:text-[#9C95A8]"
+                    aria-label="发送"
+                  >
+                    <Send className="h-4 w-4" />
+                  </button>
+                </div>
+              </>
             )}
           </div>
         </>
       )}
-
-      {aiMode === "ideal_girlfriend" && idealEditing && <div className="flex-1" />}
 
       {coverageTip && showComposer && (
         <div className="pointer-events-none absolute left-5 right-5 bottom-36 z-40">
@@ -1314,14 +1569,28 @@ export default function AITabPage() {
           </div>
         </div>
       )}
+        </div>
+        )}
+      </div>
 
-      <TextInputDialog
-        open={textDialogOpen}
-        onOpenChange={setTextDialogOpen}
-        onSubmit={submitText}
+      <ImmersiveVoice
+        open={immersive}
+        showProgress={aiMode === "archive"}
+        progress={archiveProgress}
+        progressLabel={aiMode === "archive" ? archiveDetailLabel : "陪聊"}
+        assistantText={
+          [...messages].reverse().find((m) => m.role === "assistant" && m.content.trim())?.content ||
+          ""
+        }
+        onBargeIn={interruptAssistant}
+        onClose={() => {
+          interruptAssistant();
+          setImmersive(false);
+        }}
+        onUtterance={async (text) => {
+          await sendMessage(text, aiModeRef.current, { spoken: true });
+        }}
       />
-
-      <BottomNav />
     </div>
   );
 }

@@ -17,6 +17,7 @@ from app.models.user import UserEmbedding, UserTrait
 from app.utils.profile_embedding import (
     EMBEDDING_SCHEMA_VERSION,
     build_profile_embedding_text,
+    profile_embedding_cache_key,
     profile_embedding_content_hash,
 )
 
@@ -96,7 +97,7 @@ async def rebuild_embeddings(
             )
             await db.commit()
             await cache_delete(
-                f"embedding:{current_user_id}",
+                profile_embedding_cache_key(current_user_id, settings.doubao_embedding_model),
                 f"matches:{current_user_id}",
             )
             rebuilt += 1

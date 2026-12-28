@@ -3,7 +3,6 @@
   "enablePullDownRefresh": true,
   "usingComponents": {
     "avatar-placeholder": "/components/avatar-placeholder/avatar-placeholder",
-    "trait-progress-bar": "/components/trait-progress-bar/trait-progress-bar",
     "skeleton-block": "/components/skeleton-block/skeleton-block"
   }
 }

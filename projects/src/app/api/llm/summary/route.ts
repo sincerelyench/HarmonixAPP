@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Config, LLMClient } from "coze-coding-dev-sdk";
-import { getDoubaoSdkConfig } from "@/lib/ha2-ai-config";
+import { getDoubaoChatModel, getDoubaoSdkConfig } from "@/lib/ha2-ai-config";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-const SUMMARY_SYSTEM = `你是"合拍实验室"中的 婚恋咨询师。你刚刚完成了一次深度倾听，现在需要把对话提炼为结构化的用户画像。
+const SUMMARY_SYSTEM = `你是"合拍AI"的 personal 社交 agent。你刚刚完成了一次深度倾听，现在需要把对话提炼为结构化的用户画像。不要扮演婚恋咨询师。
 
-档案必须覆盖三支柱：自我画像、理想对象画像、婚恋优先级排序。
+档案必须覆盖三支柱：自我画像、理想对象/合作对象画像、关系与协作优先级排序。
 提升计划（plan）初始项必须来自：self.growthPoints（自我短板）+ 吸引 ideal 所需补齐的特质；不要写无关通用模板。
 
 请严格按以下 JSON 输出，不要输出其它文字：
@@ -35,7 +35,8 @@ const SUMMARY_SYSTEM = `你是"合拍实验室"中的 婚恋咨询师。你刚�
 }
 
 要求：
-- 标签要具体、可感知，避免"积极向上"这类空话。
+- 只提炼画像、性格标签和解释。不要输出匹配分、排名或关系状态（pending、mutual、heartbeat）。评分和状态流转不在这次总结里。
+- 标签要具体、可感知，避免"积极向上"这类空话。从故事和直接回答里保守推断，两种都算有效信息。
 - 性格标签 3-5 个。
 - 理想对象的 appearance / education / region / income / personality / values 必须根据用户原话推断；如果用户没提到相应信息，写"未提及"或做合理保守的补充（如"与用户当下水平相当"），不要凭空编造数据。
 - priorities 3-5 项，按重要性降序。
@@ -145,7 +146,7 @@ export async function POST(req: NextRequest) {
           { role: "user", content: userPrompt },
         ],
         {
-          model: "doubao-seed-2-0-mini-260215",
+          model: getDoubaoChatModel(),
           temperature: 0.5,
         }
       );

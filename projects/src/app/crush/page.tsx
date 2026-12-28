@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BottomNav, fetchHasMutualContact } from "@/components/bottom-nav";
+import { BackToHome } from "@/components/back-to-home";
+import { fetchHasMutualContact } from "@/components/bottom-nav";
 import { PrivacyBadge } from "@/components/privacy-badge";
 import { useAuth } from "@/lib/auth-context";
 import { apiPath } from "@/lib/base-path";
@@ -59,6 +60,7 @@ export default function CrushPage() {
   const [editingVibe, setEditingVibe] = useState(false);
   const [vibeDraft, setVibeDraft] = useState("");
   const [sourceNote, setSourceNote] = useState("ha2_local_crush");
+  const [ending, setEnding] = useState<"success" | "exit" | null>(null);
 
   useEffect(() => {
     try {
@@ -91,6 +93,29 @@ export default function CrushPage() {
     };
   }, [user]);
 
+  const endHeartbeat = async (reason: "success" | "exit") => {
+    if (!user || ending) return;
+    setEnding(reason);
+    try {
+      const res = await fetch(apiPath("/api/crush"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: user.id, action: "end", reason }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        window.alert(data.error || "结束失败");
+        return;
+      }
+      window.dispatchEvent(new Event("ha2-heartbeat"));
+      const list = await fetch(apiPath(`/api/crush?userId=${user.id}`));
+      const next = await list.json();
+      setCrushes(next.crushes || []);
+    } finally {
+      setEnding(null);
+    }
+  };
+
   const mutuals = crushes.filter((c) => c.status === "mutual");
   /** Product: only one 心动对象 */
   const primary = mutuals[0] ?? null;
@@ -106,6 +131,7 @@ export default function CrushPage() {
   return (
     <div className="flex h-full flex-col bg-[--bg-deep]">
       <header className="px-6 pt-12 pb-4">
+        <BackToHome className="mb-3" />
         <div className="flex items-baseline gap-3">
           <h1 className="font-serif text-2xl font-medium text-[--text-main]">心动</h1>
           <span className="rounded-full bg-[#F5C9A8]/15 px-2 py-0.5 text-[10px] font-semibold text-[#F5C9A8]">
@@ -120,7 +146,7 @@ export default function CrushPage() {
         </p>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-6 pb-24">
+      <div className="flex-1 overflow-y-auto px-6 pb-8">
         {/* Status / vibe strip — PDF + L1 */}
         <div className="mb-6 rounded-2xl border border-white/5 bg-white/[0.02] p-4">
           <div className="flex items-center justify-between">
@@ -185,6 +211,27 @@ export default function CrushPage() {
           </div>
         ) : (
           <>
+            <div className="mb-4 flex gap-2">
+              <button
+                type="button"
+                disabled={ending !== null}
+                onClick={() => void endHeartbeat("success")}
+                className="flex-1 rounded-xl border border-white/10 py-2 text-xs text-[--text-main] disabled:opacity-60"
+              >
+                {ending === "success" ? "处理中..." : "成功结束"}
+              </button>
+              <button
+                type="button"
+                disabled={ending !== null}
+                onClick={() => void endHeartbeat("exit")}
+                className="flex-1 rounded-xl border border-white/10 py-2 text-xs text-[--text-muted] disabled:opacity-60"
+              >
+                {ending === "exit" ? "处理中..." : "我退出"}
+              </button>
+            </div>
+            <p className="mb-4 text-[11px] leading-relaxed text-[#6B6578]">
+              成功结束或一方退出后，心动关闭，合拍会重新出现。这不会改匹配分。
+            </p>
             <h2 className="mb-3 text-sm font-medium text-[--text-muted]">心动对象（仅一位）</h2>
             <div className="mb-6">
               <button
@@ -239,7 +286,6 @@ export default function CrushPage() {
       </div>
 
       <PrivacyBadge />
-      <BottomNav />
     </div>
   );
 }

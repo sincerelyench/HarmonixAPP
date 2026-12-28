@@ -35,6 +35,12 @@ export function getDoubaoSdkConfig() {
   };
 }
 
+/** Chat/summary/insight model. lite/mini endpoints can be closed while pro stays open. */
+export function getDoubaoChatModel() {
+  loadProjectEnv();
+  return process.env.DOUBAO_LLM_MODEL?.trim() || "doubao-seed-2-0-pro-260215";
+}
+
 export function getDoubaoSpeechAsrConfig() {
   loadProjectEnv();
   const apiKey = process.env.DOUBAO_SPEECH_API_KEY;

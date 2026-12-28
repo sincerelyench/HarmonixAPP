@@ -1,5 +1,5 @@
 from collections.abc import Awaitable, Callable
-from typing import Any, TypeVar
+from typing import Any, NoReturn, TypeVar
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -16,7 +16,7 @@ def _request_id() -> str:
 
 def raise_http_error(
     *, status_code: int, code: str, message: str, details: Any | None = None
-) -> None:
+) -> NoReturn:
     payload = ErrorResponse(
         code=code,
         message=message,

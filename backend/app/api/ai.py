@@ -1,11 +1,13 @@
 """
 AI auxiliary endpoints:
   POST /ai/speech-to-text          — transcribe uploaded audio file (mp3/wav/m4a)
+  POST /ai/text-to-speech          — Doubao unidirectional TTS (mp3 base64)
   GET  /ai/daily-question          — return today's question for the user (Redis cached)
   POST /ai/daily-question/answer   — submit user's answer + get LLM reflection
   GET  /ai/discover-topics         — return 3 curated conversation topics for the Discover tab
 """
 
+import base64
 import hashlib
 from datetime import datetime, timezone
 from typing import Annotated
@@ -25,8 +27,11 @@ from app.schemas.ai import (
     DiscoverTopic,
     DiscoverTopicsResponse,
     SpeechToTextResponse,
+    TextToSpeechRequest,
+    TextToSpeechResponse,
 )
 from app.services.asr_service import ASRServiceError, asr_service
+from app.services.tts_service import TTSServiceError, speaker_for_user_gender, tts_service
 from app.utils.logging import get_logger
 
 router = APIRouter(prefix="/ai", tags=["ai"])
@@ -136,6 +141,59 @@ async def speech_to_text(
                 "code": "ASR_FAILED",
                 "message": "语音识别失败，请重试或改用文字输入",
             },
+        ) from exc
+
+
+# ── Text-to-speech ─────────────────────────────────────────────────────────────
+
+
+@router.post("/text-to-speech", response_model=TextToSpeechResponse)
+async def text_to_speech(
+    body: TextToSpeechRequest,
+    current_user_id: Annotated[int, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> TextToSpeechResponse:
+    """
+    Synthesize speech via Doubao HTTP TTS (seed-tts-2.0).
+    Pass iOS VoiceToneOption jupiter ids in `voice`; server maps to uranus.
+    When `voice` is omitted, uses gender-opposite speaker from the user profile.
+    """
+    voice = (body.voice or "").strip() or None
+    if not voice:
+        result = await db.execute(select(User).where(User.id == current_user_id))
+        user = result.scalar_one_or_none()
+        voice = speaker_for_user_gender(getattr(user, "gender", None) if user else None)
+
+    logger.info(
+        "tts.request user_id=%s chars=%s voice=%s",
+        current_user_id,
+        len(body.text or ""),
+        voice,
+    )
+    try:
+        audio = await tts_service.synthesize(
+            text=body.text,
+            voice=voice,
+            user_id=current_user_id,
+            audio_format=body.format or "mp3",
+        )
+        logger.info("tts.success user_id=%s bytes=%s", current_user_id, len(audio))
+        return TextToSpeechResponse(
+            format="mp3" if (body.format or "mp3") == "mp3" else (body.format or "mp3"),
+            audio_base64=base64.b64encode(audio).decode("ascii"),
+            voice=voice,
+        )
+    except TTSServiceError as exc:
+        logger.error("tts.failed user_id=%s code=%s error=%s", current_user_id, exc.code, exc)
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
+    except Exception as exc:
+        logger.error("tts.failed user_id=%s error=%s", current_user_id, exc)
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "TTS_FAILED", "message": "语音合成失败，请稍后再试"},
         ) from exc
 
 

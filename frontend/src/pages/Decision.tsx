@@ -11,11 +11,7 @@ import { useAppStore } from "../store/app";
 import { useToastStore } from "../store/toast";
 
 // ── Name helpers ─────────────────────────────────────────────────────────────
-const DEMO_NAMES: Record<number, string> = {
-  101: "苏菲亚", 102: "詹姆斯", 103: "艾米丽", 104: "凯文", 105: "莉莉", 106: "埃里克",
-};
-function matchName(matchId: number, candidateId?: number) {
-  if (candidateId && DEMO_NAMES[candidateId]) return DEMO_NAMES[candidateId];
+function matchName(matchId: number) {
   const names = ["晓雨", "俊杰", "思琪", "浩然", "雨涵"];
   return names[matchId % names.length];
 }
@@ -46,7 +42,7 @@ function HeartbeatCelebration({
 }) {
   const [visible, setVisible] = useState(false);
   const pct = score != null ? Math.round(score * 100) : null;
-  const myName = DEMO_NAMES[userId] ?? `用户 ${userId}`;
+  const myName = userId > 0 ? `用户 ${userId}` : "我";
   const partnerName = matchName(matchId);
 
   useEffect(() => {

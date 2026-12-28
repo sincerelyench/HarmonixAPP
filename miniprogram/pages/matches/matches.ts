@@ -1,5 +1,6 @@
 // pages/matches/matches.ts — iOS-parity 合拍 (候选/已表达/收到的心动) + A/B/C billing
 import { store } from '../../store/store'
+import { offerFromRejectionReason } from '../../utils/planOffer'
 import {
   getMatches,
   getReceivedInterests,
@@ -15,6 +16,7 @@ import {
 } from '../../api/match'
 import type { MatchItem, ReceivedInterestItem } from '../../api/match'
 import { confirmHeartbeat } from '../../api/decision'
+import { listHeartbeatMatches } from '../../api/heartbeat'
 import { showError, showSuccess } from '../../utils/toast'
 import { getDisplayName, formatScore, daysRemaining } from '../../utils/format'
 import { logger } from '../../utils/logger'
@@ -125,13 +127,17 @@ Page({
     return getMatches()
       .then((resp) => {
         const matches = resp.matches
-        const hasHeartbeat = matches.some((m) => m.status === 'heartbeat')
-        store.set('hasHeartbeat', hasHeartbeat)
-        const tabBar = this.getTabBar() as unknown as {
-          setHeartbeat?: (v: boolean) => void
-          setData?: (d: object) => void
-        }
-        tabBar?.setHeartbeat?.(hasHeartbeat)
+        void listHeartbeatMatches()
+          .then((hb) => {
+            const hasHeartbeat = (hb.matches || []).length > 0
+            store.set('hasHeartbeat', hasHeartbeat)
+            const tabBar = this.getTabBar() as unknown as {
+              setHeartbeat?: (v: boolean) => void
+            } | null
+            tabBar?.setHeartbeat?.(hasHeartbeat)
+            if (hasHeartbeat) wx.switchTab({ url: '/pages/chat/chat' })
+          })
+          .catch(() => undefined)
 
         const currentOrder = this.data.priorityOrder
         const ids = matches.map((m) => m.id)
@@ -166,6 +172,9 @@ Page({
             computingMatches: false,
           })
         }
+        const tabBar = this.getTabBar() as unknown as {
+          setData?: (d: object) => void
+        } | null
         tabBar?.setData?.({ matchCount: matches.length })
         void this._loadExpressed()
       })
@@ -197,7 +206,18 @@ Page({
               ? '也感兴趣'
               : '等待回应',
           aiReasonText: e.ai_reason_text || '',
+          rejectionReason: e.rejection_reason || '',
         }))
+        for (const e of resp.expressed) {
+          const offer = offerFromRejectionReason(e.rejection_reason || '')
+          if (!offer) continue
+          try {
+            wx.setStorageSync('hx_plan_offer_v1', offer)
+          } catch {
+            /* ignore */
+          }
+          break
+        }
         this.setData({ expressedItems: items, expressedCount: items.length })
       })
       .catch(() => {
@@ -262,6 +282,12 @@ Page({
       .catch((err) => showError((err as Error).message))
   },
 
+  onChatTap(e: WechatMiniprogram.CustomEvent) {
+    const matchId = (e.detail as { matchId?: number }).matchId
+    if (!matchId) return
+    wx.navigateTo({ url: `/pages/harmony-chat/harmony-chat?matchId=${matchId}` })
+  },
+
   onUnlockTap(e: WechatMiniprogram.CustomEvent) {
     const candidateUserId = (e.detail as { candidateUserId: number }).candidateUserId
     purchaseBillingAction('unlock_photo', candidateUserId)
@@ -321,12 +347,23 @@ Page({
   onDeclineReceived(e: WechatMiniprogram.TouchEvent) {
     const matchId = Number(e.currentTarget.dataset['matchId'] || 0)
     if (!matchId) return
-    declineMatch(matchId)
-      .then(() => {
-        showSuccess('已婉拒')
-        return this._loadReceived()
-      })
-      .catch((err) => showError((err as Error).message))
+    wx.showModal({
+      title: '婉拒',
+      content: '可以留一句原因，对方会看到。只有能练习的相处方式才会出现提升计划。',
+      editable: true,
+      placeholderText: '例如：聊天时感觉不太会接话',
+      confirmText: '确认婉拒',
+      success: (res) => {
+        if (!res.confirm) return
+        const reason = (res.content || '').trim()
+        declineMatch(matchId, reason || null)
+          .then(() => {
+            showSuccess('已婉拒')
+            return this._loadReceived()
+          })
+          .catch((err) => showError((err as Error).message))
+      },
+    })
   },
 
   onSelectExpressed(e: WechatMiniprogram.TouchEvent) {

@@ -19,6 +19,7 @@ type MatchProfile = {
   occupation?: string | null;
   location?: string | null;
   photo_url?: string | null;
+  photo_presentation_label?: string | null;
   matched_preferences?: string[];
   risk_flags?: string[];
 };
@@ -162,9 +163,7 @@ export default function CandidateDecisionPage() {
   const eligibleForHeartbeat = (row?.score ?? 0) > HEARTBEAT_THRESHOLD;
   const price = billing?.perActionPriceYuan ?? 10;
   const name = row?.profile?.nickname || "候选人";
-  const photo = unlocked
-    ? row?.profile?.photo_url || row?.photo_preview
-    : row?.photo_preview;
+  const photo = unlocked ? row?.profile?.photo_url || null : null;
   const breakdown = row?.score_breakdown
     ? Object.entries(row.score_breakdown).sort((a, b) => b[1] - a[1])
     : [];
@@ -320,11 +319,23 @@ export default function CandidateDecisionPage() {
               {metaLine(row.profile) ? (
                 <p className="mt-0.5 text-xs text-[--text-muted]">{metaLine(row.profile)}</p>
               ) : null}
+              {row.profile?.photo_presentation_label ? (
+                <p className="mt-0.5 text-[10px] text-[#C4B5A0]">
+                  {row.profile.photo_presentation_label}
+                </p>
+              ) : null}
               <p className="mt-2 text-xs leading-relaxed text-[--text-muted]">
                 查看当前关系是否已经进入心动推进阶段。进入心动后可在心动工作台与对方真实双向聊天。
               </p>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => router.push(`/match/chat/${encodeURIComponent(String(params.id))}`)}
+            className="mt-4 w-full rounded-xl border border-white/15 py-2.5 text-sm text-[--text-main]"
+          >
+            申请聊天
+          </button>
           {!unlocked && (
             <button
               type="button"

@@ -30,14 +30,11 @@ If instructions conflict, update docs first or explicitly document the exception
   - `pending -> mutual -> heartbeat -> closed`
 - Do not silently add fake/demo fallbacks for critical product behavior.
 
-## 2) Demo Consistency Rules
+## 2) No seeded demo personas (HX-19)
 
-- Canonical quick demo users in UI: `101~105`.
-- If demo users change, update as one unit:
-  - `frontend/src/App.tsx`
-  - `backend/scripts/seed_demo.py`
-  - `backend/scripts/demo_three_users_flow.py`
-  - `docs/onboarding-demo.md`
+- Do **not** reintroduce quick-switch users `101~105`, ha2 `111@111`, or fake match fixtures.
+- `backend/scripts/seed_demo.py` only **purges** leftover 101–115 rows (see `docs/purge-demo-users.md`).
+- Onboarding / verification docs must not claim demo personas still exist.
 
 ## 3) Change Hygiene
 
@@ -50,7 +47,7 @@ If instructions conflict, update docs first or explicitly document the exception
 
 **Run before claiming verification:** `make verify` (or `bash scripts/verify_smoke.sh`)
 
-Covers shared-backend smoke (`@pytest.mark.smoke`): auth/JWT, onboard session + explicit AI unavailable, ranked matches, `pending → mutual → heartbeat`, scoring boundary, verify ownership, listening_record voice contract, demo users `101~105`. Details: `docs/verification.md`.
+Covers shared-backend smoke (`@pytest.mark.smoke`): auth/JWT, onboard session + explicit AI unavailable, ranked matches, `pending → mutual → heartbeat`, scoring boundary, verify ownership, listening_record voice contract, and asserts demo quick users are gone. Details: `docs/verification.md`.
 
 Manual checklist (still required for product claims):
 

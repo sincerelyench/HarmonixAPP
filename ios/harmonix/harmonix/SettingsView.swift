@@ -22,9 +22,6 @@ struct SettingsView: View {
     var body: some View {
         Form {
             accountSection
-            #if DEBUG
-            demoPersonaSection
-            #endif
             notificationSection
             privacySection
             aboutSection
@@ -71,42 +68,6 @@ struct SettingsView: View {
         }
     }
 
-    #if DEBUG
-    private var demoPersonaSection: some View {
-        Section {
-            ForEach([101, 102, 103, 104, 105], id: \.self) { id in
-                Button {
-                    Task { await store.switchDemoUser(id) }
-                } label: {
-                    HStack {
-                        Text(demoPersonaLabel(id))
-                            .foregroundStyle(HXColor.textPrimary)
-                        Spacer()
-                        if store.currentUserID == id {
-                            Image(systemName: "checkmark")
-                                .foregroundStyle(HXColor.accent)
-                        }
-                    }
-                }
-            }
-        } header: {
-            Text("演示快速切换")
-        } footer: {
-            Text("仅调试环境：切换到演示用户 101–105，用于测试合拍候选 / 收到的心动 / 双向确认 / 心动页。103 或 104 已预置心动关系。")
-        }
-    }
-
-    private func demoPersonaLabel(_ id: Int) -> String {
-        switch id {
-        case 101: return "101 苏菲亚（候选+收到的心动）"
-        case 102: return "102 詹姆斯"
-        case 103: return "103 艾米丽（心动页）"
-        case 104: return "104 凯文（心动页）"
-        case 105: return "105 莉莉"
-        default: return "\(id)"
-        }
-    }
-    #endif
 
     private var notificationSection: some View {
         Section {
@@ -149,7 +110,7 @@ struct SettingsView: View {
                 SettingsInfoView(
                     title: "用户协议",
                     paragraphs: [
-                        "欢迎使用合拍实验室（Harmonix）。合拍是一款以真实表达为核心的婚恋陪伴产品，提供档案完善、特质匹配建议、AI 陪伴与心动互动等服务。",
+                        "欢迎使用合拍AI（Harmonix）。合拍是一款以真实表达为核心的婚恋陪伴产品，提供档案完善、特质匹配建议、AI 陪伴与心动互动等服务。",
                         "账号可通过设备登录标识创建。你应保证提交资料真实有效，文明使用平台并尊重其他用户。",
                         "匹配评分与关系状态流转采用确定性规则；助手仅用于表达提炼、解释与建议，不参与评分决策或状态变更。",
                         "违反平台规范或法律法规的账号可能被限制使用。协议可能适时更新，继续使用视为接受更新内容。",

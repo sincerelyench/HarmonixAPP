@@ -469,6 +469,7 @@ struct IdealGirlfriendView: View {
     private func send() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !isStreaming else { return }
+        PlanOfferStore.noteUserText(text)
         draft = ""
         let userID = UUID().uuidString
         let aiID = UUID().uuidString

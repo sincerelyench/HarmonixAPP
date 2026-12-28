@@ -101,10 +101,7 @@ export function MatchesPage() {
     onError: (error) => pushToast("error", (error as Error).message),
   });
 
-  const rawMatches = useMemo(
-    () => result.data?.matches ?? [],
-    [result.data?.matches],
-  );
+  const rawMatches = useMemo(() => result.data?.matches ?? [], [result.data?.matches]);
   const fresh = useMemo(
     () => rawMatches.filter((m) => !m.confirmed_by_me && !m.declined_by_me),
     [rawMatches],

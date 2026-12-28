@@ -53,6 +53,7 @@
           bind:select="onSelectTap"
           bind:feedback="onFeedbackTap"
           bind:unlock="onUnlockTap"
+          bind:chat="onChatTap"
         />
         <view wx:if="{{!hasCoverage}}" class="btn-add-slot" bindtap="onAddSlot">增加合拍对象 · ¥{{perActionPrice}}（演示支付）</view>
       </block>
@@ -71,6 +72,7 @@
       >
         <text class="expressed-name">{{item.name}}</text>
         <text class="expressed-state">{{item.stateLabel}}</text>
+        <text wx:if="{{item.rejectionReason}}" class="expressed-reason">对方婉拒时说：{{item.rejectionReason}}</text>
         <text wx:if="{{item.aiReasonText}}" class="expressed-reason">{{item.aiReasonText}}</text>
       </view>
     </view>

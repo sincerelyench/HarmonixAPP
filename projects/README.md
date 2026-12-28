@@ -1,12 +1,12 @@
-# 合拍实验室 Onboarding Demo
+# 合拍AI Onboarding Demo
 
-> AI 婚恋咨询师 Onboarding 流程演示。基于 PRD「合拍实验室需求文档」中 Onboarding 模块的完整实现：AI 欢迎 → 基础信息 → 语音倾听 → 总结画像。包含 LLM 总结、ASR/TTS 语音能力、Supabase 持久化、实时认知增长。
+> 合拍 AI · personal 社交 agent 的 Onboarding 流程演示。基于 PRD「合拍AI需求文档」中 Onboarding 模块的完整实现：AI 欢迎 → 基础信息 → 语音倾听 → 总结画像。包含 LLM 总结、ASR/TTS 语音能力、Supabase 持久化、实时认知增长。不是婚恋咨询师人设。
 
 ## 产品定位
 
-- **目标用户**：25-40 岁，希望通过深度自我探索解决婚恋问题的人群
+- **目标用户**：希望先被理解、再按需求找人的人群（兴趣 / 搭子 / 共事 / 恋爱等）
 - **本次交付范围**：Onboarding 流程（不包含合拍推荐、心动撮合、合拍 Tab、我的 Tab）
-- **核心价值主张**：在决定找谁之前，先认识自己；让 AI 陪你梳理需求 → 提炼画像 → 给出提升路径
+- **核心价值主张**：在决定找谁之前，先认识自己；让 personal 社交 agent 陪你梳理需求 → 提炼画像 → 给出提升路径
 
 ## 技术栈
 
@@ -16,7 +16,7 @@
 | UI 库 | React 19 + TypeScript 5 | 组件化、类型安全 |
 | 样式 | Tailwind CSS 4 + 自定义 design tokens | 主题化、暗色优先 |
 | 组件 | shadcn/ui（Radix UI 内核） | Button、Card、Dialog 等基础组件 |
-| LLM | `coze-coding-dev-sdk` / `DOUBAO_LLM_MODEL`（默认 `doubao-seed-2-0-pro-260215`） | 对话流、洞察提取、结构化总结 |
+| LLM | `coze-coding-dev-sdk` / `DOUBAO_LLM_MODEL` | 对话流、洞察提取、结构化总结 |
 | 语音 | 同上 SDK（TTS / ASR） | 文字→语音、语音→文字 |
 | 数据库 | Supabase + Drizzle ORM | 持久化会话、消息、画像 |
 | 包管理 | pnpm（必须） | 沙箱强制 |
@@ -74,7 +74,6 @@ pnpm start   # 或 coze start
 │   │   ├── voice-input.tsx                         # 麦克风录制 + ASR + 波形
 │   │   ├── message-list.tsx                        # 聊天气泡
 │   │   ├── privacy-badge.tsx                       # 隐私浮签（带眼睛图标）
-│   │   ├── text-input-dialog.tsx                   # 文字输入兜底
 │   │   ├── steps/
 │   │   │   ├── welcome-step.tsx                    # 步骤 1：AI 欢迎
 │   │   │   ├── basic-info-step.tsx                 # 步骤 2：基础信息
@@ -119,7 +118,7 @@ pnpm start   # 或 coze start
 ### 1. `POST /api/llm/chat` — 流式对话
 - 请求：`{ system?: string, messages: ChatMessage[] }`
 - 响应：`text/event-stream` (SSE)，逐步吐出 LLM 输出
-- 模型：`DOUBAO_LLM_MODEL`（默认 `doubao-seed-2-0-pro-260215`）
+- 模型：`DOUBAO_LLM_MODEL`（缺省 `doubao-seed-2-0-pro-260215`）
 - 用途：Chat 步骤中 AI 回应用户的追问
 
 ### 2. `POST /api/llm/insight` — 实时认知标签提取
@@ -218,7 +217,7 @@ Supabase 表 `onboarding_sessions`（定义见 `src/storage/database/shared/sche
 
 ### 4. LLM 总结 Prompt
 `src/app/api/llm/summary/route.ts` 的 `SUMMARY_SYSTEM`：
-- 角色：合拍实验室 AI 婚恋咨询师
+- 角色：合拍AI personal 社交 agent
 - 输出要求：严格 JSON；`ideal` 必须是结构化对象（appearance / income / personality / values），用户未提及的字段填 `"未提及"`
 - 失败兜底：返回固定 `FALLBACK` profile，附加 `_fallback: true`，前端可降级渲染
 

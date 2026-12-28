@@ -24,6 +24,12 @@
     </view>
   </view>
 
+  <view wx:if="{{crushes.length > 0}}" class="card" style="margin-bottom: 24rpx;">
+    <text class="muted">成功结束或一方退出后，合拍会重新显示。</text>
+    <view class="link" data-reason="success" bindtap="endHeartbeat">成功结束</view>
+    <view class="link" data-reason="exit" bindtap="endHeartbeat">我退出</view>
+  </view>
+
   <view class="tools" wx:if="{{crushes.length > 0}}">
     <text class="section">助手工具箱</text>
     <view

@@ -446,7 +446,7 @@ actor RealtimeEngineController {
         if let systemRole, !systemRole.isEmpty {
             finalSystemRole = systemRole
         } else {
-            finalSystemRole = "你是合拍实验室的AI陪伴助手，名叫小合。你的对话风格：温暖、简洁、鼓励性。\(memorySummary)"
+            finalSystemRole = "你是合拍AI的陪伴助手，名叫小合。你的对话风格：温暖、简洁、鼓励性。\(memorySummary)"
         }
         let smoothMs = max(400, min(endSmoothWindowMs, 3000))
 

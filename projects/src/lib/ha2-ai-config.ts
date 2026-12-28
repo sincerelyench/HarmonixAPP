@@ -35,10 +35,10 @@ export function getDoubaoSdkConfig() {
   };
 }
 
-/** Same chat model as the Harmonix backend (`DOUBAO_LLM_MODEL`). */
+/** Chat/summary/insight model. lite/mini endpoints can be closed while pro stays open. */
 export function getDoubaoChatModel() {
   loadProjectEnv();
-  return (process.env.DOUBAO_LLM_MODEL || "doubao-seed-2-0-pro-260215").trim();
+  return process.env.DOUBAO_LLM_MODEL?.trim() || "doubao-seed-2-0-pro-260215";
 }
 
 export function getDoubaoSpeechAsrConfig() {

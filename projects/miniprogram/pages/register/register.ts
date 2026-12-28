@@ -2,11 +2,22 @@ import { register } from '../../api/auth'
 import { store } from '../../store/store'
 import { toast } from '../../utils/toast'
 import { setPrivacyAccepted } from '../../utils/legalContent'
+import {
+  PROVINCE_NAMES,
+  cascadeColumns,
+  citiesForProvince,
+  normalizeCityName,
+} from '../../utils/city'
 
 Page({
   data: {
     email: '',
     password: '',
+    provinceIndex: 0,
+    cityIndex: 0,
+    cascadeRange: cascadeColumns(0) as string[][],
+    city: '',
+    cityLabel: '请选择省 / 市',
     loading: false,
     error: '',
     agreed: false,
@@ -17,6 +28,37 @@ Page({
   },
   onPwd(e: { detail: { value: string } }) {
     this.setData({ password: e.detail.value })
+  },
+
+  onCityColumnChange(e: { detail: { column: number; value: number } }) {
+    const { column, value } = e.detail
+    if (column === 0) {
+      this.setData({
+        provinceIndex: value,
+        cityIndex: 0,
+        cascadeRange: cascadeColumns(value),
+      })
+    } else {
+      this.setData({ cityIndex: value })
+    }
+  },
+
+  onCityPick(e: { detail: { value: number[] } }) {
+    const [pIdx, cIdx] = e.detail.value
+    const province = PROVINCE_NAMES[pIdx] || ''
+    const cities = citiesForProvince(province)
+    const city = normalizeCityName(cities[cIdx] || '')
+    this.setData({
+      provinceIndex: pIdx,
+      cityIndex: cIdx,
+      cascadeRange: cascadeColumns(pIdx),
+      city,
+      cityLabel: city ? `${province} · ${city}` : '请选择省 / 市',
+    })
+  },
+
+  _cityName() {
+    return normalizeCityName(this.data.city)
   },
 
   onToggleAgree() {
@@ -39,8 +81,13 @@ Page({
     }
     const email = this.data.email.trim().toLowerCase()
     const password = this.data.password
+    const city = this._cityName()
     if (!email || !password) {
       this.setData({ error: '请填写邮箱和密码' })
+      return
+    }
+    if (!city) {
+      this.setData({ error: '请选择常住城市' })
       return
     }
     if (password.length < 6) {
@@ -49,7 +96,7 @@ Page({
     }
     this.setData({ loading: true, error: '' })
     try {
-      const res = await register(email, password)
+      const res = await register(email, password, city)
       if (!res.session?.user || !res.token) {
         this.setData({ error: '注册成功但未返回令牌，请升级后端 auth' })
         return

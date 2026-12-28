@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { apiPath } from "@/lib/base-path";
 
 interface Session {
   id: string;
@@ -16,18 +17,46 @@ export default function HistoryPage() {
   const [sessions, setSessions] = useState<Session[]>([]);
 
   useEffect(() => {
-    const stored = localStorage.getItem("onboarding-sessions");
-    if (stored) {
-      const data = JSON.parse(stored);
-      setSessions(
-        data.map((s: { id: string; createdAt: string; messages: unknown[] }) => ({
-          id: s.id,
-          date: new Date(s.createdAt).toLocaleDateString("zh-CN"),
-          duration: `${Math.max(1, Math.floor(s.messages.length / 2))} 分钟`,
-          summary: `对话 ${s.messages.length} 条消息`,
-        }))
-      );
-    }
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch(apiPath("/api/onboarding/save"), {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          sessions?: Array<{
+            id: string;
+            created_at?: string;
+            message_count?: number;
+            status?: string;
+          }>;
+        };
+        const rows = Array.isArray(data.sessions) ? data.sessions : [];
+        setSessions(
+          rows.map((s) => {
+            const count = Number(s.message_count) || 0;
+            return {
+              id: s.id,
+              date: s.created_at
+                ? new Date(s.created_at).toLocaleDateString("zh-CN")
+                : "未知日期",
+              duration: count > 0 ? `${count} 条` : "无对话原文",
+              summary:
+                s.status === "completed"
+                  ? `已生成画像 · ${count} 条对话`
+                  : `进行中 · ${count} 条对话`,
+            };
+          }),
+        );
+      } catch {
+        if (!cancelled) setSessions([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (

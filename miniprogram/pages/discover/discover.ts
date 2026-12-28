@@ -1,16 +1,18 @@
-// pages/discover/discover.ts — AI Tab
-// Modes: 完善档案 | 陪伴 | 提升计划 | 理想对象
-// Input: 文字, or 对话 (one spoken turn + Doubao voice reply). No voice-to-text composer.
+// pages/discover/discover.ts — AI Tab aligned with ha2 web
+// Top chips: 完善档案 | 陪伴 | 提升计划(gated). Virtual partner lives inside 陪伴.
+// Voice is companion only: pause, then reply and ask. Speech can interrupt.
 
 import { store } from '../../store/store'
-import { getDiscoverTopics, speechToTextFromFile } from '../../api/ai'
+import { getDiscoverTopics } from '../../api/ai'
 import { listCompanionSessions, getCompanionSession, streamCompanionChat } from '../../api/companion'
 import {
   getOnboardSession,
   streamOnboardChat,
   getUser,
   getRelationshipProfile,
+  patchUser,
 } from '../../api/user'
+import { CITY_OPTIONS, CITY_OTHER, normalizeCityName, isCityConfirmedThisLaunch, confirmCityThisLaunch } from '../../utils/city'
 import {
   getImprovementSession,
   streamImprovementChat,
@@ -35,25 +37,75 @@ import { showError, showSuccess } from '../../utils/toast'
 import { getLlmHealth } from '../../api/system'
 import { INTRO_STORAGE_KEY } from '../../utils/constants'
 import { isPrivacyAccepted } from '../../utils/legalContent'
-import { normalizeAsrTranscript } from '../../utils/asrText'
-import { recordOneTake } from '../../utils/talkRecorder'
-import { playReply, stopSpeaking } from '../../utils/speak'
+import { createVoiceRecorder, type VoiceRecorder } from '../../utils/voice'
+import { createBargeInMonitor, type BargeInMonitor } from '../../utils/bargeIn'
+import { createReplySpeaker, stopAllTtsPlayback } from '../../utils/tts'
 import { speakerForUserGender } from '../../utils/ttsSpeaker'
 import {
-  AI_TAB_MODES,
   ARCHIVE_ALL_TOPICS,
   ARCHIVE_TOPIC_LABELS,
   IDEAL_GF_PERSONALITY_TAGS,
   PLAN_PAGE_TITLE,
   aiTabLabel,
-  archiveDimensionsFromCovered,
+  archiveCanExtract,
+  archiveDepthFromMessages,
+  archiveExtractButtonLabel,
+  countUserArchiveMessages,
   defaultAITabMode,
   idealPartnerCopy,
+  inferCoveredFromMessages,
   isArchiveComplete,
   isIdealGirlfriendProfileReady,
+  visibleAiTopTabs,
+  COMPANION_OPENING,
+  LAND_COMPANION_KEY,
   type AITabMode,
 } from '../../utils/aiTab'
+import { offerFromGrowthText, type PlanOffer } from '../../utils/planOffer'
 import type { DiscoverTopic } from '../../api/ai'
+
+const PLAN_OFFER_KEY = 'hx_plan_offer_v1'
+
+function readStoredPlanOffer(): PlanOffer | null {
+  try {
+    const raw = wx.getStorageSync(PLAN_OFFER_KEY) as PlanOffer | ''
+    if (raw && typeof raw === 'object' && raw.visible === true && raw.focus) return raw
+  } catch {
+    /* ignore */
+  }
+  return null
+}
+
+function rememberPlanOffer(offer: PlanOffer) {
+  const prev = readStoredPlanOffer()
+  if (prev && prev.focus === offer.focus && prev.source === offer.source) return
+  try {
+    wx.setStorageSync(PLAN_OFFER_KEY, offer)
+  } catch {
+    /* ignore */
+  }
+}
+
+function modeChipsFor(gender: string | null) {
+  return visibleAiTopTabs(Boolean(readStoredPlanOffer())).map((mode) => ({
+    mode,
+    label: aiTabLabel(mode, gender),
+  }))
+}
+
+function archiveBarFromMessages(messages: Array<{ from?: string; text?: string; streaming?: boolean }>) {
+  const depth = archiveDepthFromMessages(messages)
+  const covered = inferCoveredFromMessages(messages)
+  const users = countUserArchiveMessages(messages)
+  const canExtract = archiveCanExtract(covered, users)
+  return {
+    coveredCount: depth.done,
+    coveredPercent: depth.percent,
+    archiveTotal: depth.total,
+    archiveCanExtract: canExtract,
+    extractLabel: archiveExtractButtonLabel(canExtract, depth),
+  }
+}
 import type { SessionSummary, SessionHistory } from '../../api/companion'
 
 type ChatMessage = { id: number; from: 'ai' | 'user'; text: string; streaming: boolean }
@@ -144,6 +196,12 @@ function timeGreeting(): string {
 Page({
   data: {
     userId: 0,
+    showCityGate: false,
+    cities: CITY_OPTIONS,
+    cityIndex: 0,
+    cityPicked: false,
+    cityOther: false,
+    customCity: '',
     greeting: '',
     statusBarHeight: 44,
     navBarHeight: 88,
@@ -152,15 +210,18 @@ Page({
 
     aiMode: 'companion' as AITabMode,
     viewerGender: null as string | null,
-    modeChips: AI_TAB_MODES.map((m) => ({ mode: m, label: aiTabLabel(m, null) })),
+    modeChips: modeChipsFor(null),
     planPageTitle: PLAN_PAGE_TITLE,
     archiveComplete: false,
     coveredCount: 0,
     coveredPercent: 0,
-    archiveTotal: ARCHIVE_ALL_TOPICS.length,
+    archiveTotal: 24,
     archiveCanExtract: false,
-    archiveDimensions: archiveDimensionsFromCovered([]),
+    extractLabel: archiveExtractButtonLabel(false, { done: 0, total: 24 }),
+    partnerLabel: '虚拟对象陪伴',
+    assistantLine: '',
     coverageTip: '',
+    voiceLiveCaption: '',
     planPhase: 'discover',
     planItems: [] as string[],
     proposedFocus: [] as ImprovementFocus[],
@@ -208,18 +269,25 @@ Page({
     chatScrollAnchor: '',
     composerPlaceholder: '把你现在最真实的想法发给我…',
     headerTitle: '合拍助手',
-    inputKind: 'text' as 'text' | 'talk',
-    talkPhase: 'idle' as 'idle' | 'listening' | 'thinking' | 'speaking',
 
     historyOpen: false,
     sessions: [] as SessionSummary[],
     sessionsLoaded: false,
+
+    // Immersive companion voice. Not a listen/companion switch.
+    voiceOpen: false,
+    voicePhase: 'idle' as 'idle' | 'listening' | 'replying',
+    /** True while energy barge-in monitor is armed (开口可打断). */
+    voiceBargeArmed: false,
   },
 
   _streamAbortId: 0,
   _chatCancel: null as null | (() => void),
-  _talkTake: null as ReturnType<typeof recordOneTake> | null,
-  _speakReply: false,
+  _voiceRecorder: null as VoiceRecorder | null,
+  _voiceImmersive: false,
+  _pauseTimer: null as ReturnType<typeof setTimeout> | null,
+  _replySpeaker: null as null | ReturnType<typeof createReplySpeaker>,
+  _bargeMonitor: null as BargeInMonitor | null,
   _didApplyDefault: false,
   _skipCoverageTip: true,
   _coveredTopics: [] as string[],
@@ -239,24 +307,106 @@ Page({
 
   onShow() {
     this.setData({ userId: store.get('currentUserId') })
+    void this.ensureCityThisLaunch()
     const tabBar = this.getTabBar() as unknown as {
       init: (i: number) => void
       setHeartbeat?: (v: boolean) => void
     }
     tabBar?.init?.(0)
     tabBar?.setHeartbeat?.(store.get('hasHeartbeat'))
+    const chips = modeChipsFor(this.data.viewerGender)
+    if (chips.length !== (this.data.modeChips || []).length) {
+      this.setData({ modeChips: chips })
+    }
+    if (this._pullLandFlag()) {
+      this._didApplyDefault = true
+      this.setData({ aiMode: 'companion' })
+      void this._loadModeSurface('companion')
+      return
+    }
     // Refresh archive completeness after extract / review return
-    if (this._didApplyDefault) {
+    if (this._didApplyDefault && !this.data.voiceOpen) {
       void this._refreshArchiveGate()
     }
   },
 
+  _openedCompanion: false,
+
+  /** One-shot. Later reads stay true so bootstrap does not send the user back to 完善档案. */
+  _pullLandFlag(): boolean {
+    try {
+      if (wx.getStorageSync(LAND_COMPANION_KEY) !== '1') return false
+      wx.removeStorageSync(LAND_COMPANION_KEY)
+      this._openedCompanion = true
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  async ensureCityThisLaunch() {
+    if (isCityConfirmedThisLaunch() || this.data.showCityGate) return
+    if (!isPrivacyAccepted() || !wx.getStorageSync(INTRO_STORAGE_KEY)) return
+    const app = getApp<IAppOption>()
+    if (typeof app.waitForLogin === 'function') {
+      try { await app.waitForLogin() } catch { /* still try below */ }
+    }
+    const userId = store.get('currentUserId')
+    if (!userId) return
+    try {
+      const profile = await getUser(userId)
+      const saved = (profile.location || '').trim()
+      // Align with ha2: only gate when city is missing (not every launch).
+      if (saved) {
+        confirmCityThisLaunch()
+        return
+      }
+      this.setData({
+        showCityGate: true,
+        cityIndex: 0,
+        cityPicked: false,
+        cityOther: false,
+        customCity: '',
+      })
+    } catch {
+      this.setData({ showCityGate: true })
+    }
+  },
+
+  onCityGatePick(e: { detail: { value: string | number } }) {
+    const index = Number(e.detail.value)
+    const name = CITY_OPTIONS[index] || ''
+    this.setData({ cityIndex: index, cityPicked: true, cityOther: name === CITY_OTHER })
+  },
+
+  onCityGateInput(e: { detail: { value: string } }) {
+    this.setData({ customCity: e.detail.value })
+  },
+
+  onCityGateSave() {
+    const picked = CITY_OPTIONS[this.data.cityIndex] || ''
+    const city = normalizeCityName(picked === CITY_OTHER ? this.data.customCity : picked)
+    if (!city) {
+      wx.showToast({ title: '请选择常住城市', icon: 'none' })
+      return
+    }
+    patchUser({ location: city })
+      .then(() => {
+        confirmCityThisLaunch()
+        this.setData({ showCityGate: false })
+      })
+      .catch(() => wx.showToast({ title: '城市没有保存', icon: 'none' }))
+  },
+
   onUnload() {
+    this._voiceImmersive = false
+    this._clearPauseTimer()
+    this._stopReplyAudio()
+    this._stopBargeMonitor()
     this._streamAbortId++
     this._chatCancel?.()
     this._chatCancel = null
-    try { this._talkTake?.cancel() } catch { /* ignore */ }
-    stopSpeaking()
+    try { this._voiceRecorder?.cancel() } catch { /* ignore */ }
   },
 
   _presentCoverageTip(topicKey: string) {
@@ -277,13 +427,6 @@ Page({
     }
     this._skipCoverageTip = false
     this._coveredTopics = next
-    this.setData({
-      coveredCount: ARCHIVE_ALL_TOPICS.filter((t) => next.includes(t)).length,
-      coveredPercent: Math.round(
-        (ARCHIVE_ALL_TOPICS.filter((t) => next.includes(t)).length / ARCHIVE_ALL_TOPICS.length) * 100,
-      ),
-      archiveDimensions: archiveDimensionsFromCovered(next),
-    })
   },
 
   _checkOnboardingGate() {
@@ -327,16 +470,20 @@ Page({
       const complete = isArchiveComplete(user.onboarding_stage)
       const gender = user.gender ?? null
       const copy = idealPartnerCopy(gender)
-      const mode = this._didApplyDefault
-        ? (this.data.aiMode as AITabMode)
-        : defaultAITabMode(complete)
+      let mode = this._openedCompanion || this._pullLandFlag()
+        ? 'companion'
+        : this._didApplyDefault
+          ? (this.data.aiMode as AITabMode)
+          : defaultAITabMode(complete)
+      if (mode === 'plan' && !readStoredPlanOffer()) mode = defaultAITabMode(complete)
       this._didApplyDefault = true
       this.setData({
         archiveComplete: complete,
         aiMode: mode,
         viewerGender: gender,
-        modeChips: AI_TAB_MODES.map((m) => ({ mode: m, label: aiTabLabel(m, gender) })),
+        modeChips: modeChipsFor(gender),
         idealGfPageTitle: copy.pageTitle,
+        partnerLabel: `${copy.companionLabel}陪伴`,
       })
       await this._loadModeSurface(mode)
     } catch (err) {
@@ -370,6 +517,42 @@ Page({
       })
   },
 
+  async _loadCompanionThread() {
+    const opening: ChatMessage = { id: 0, from: 'ai', text: COMPANION_OPENING, streaming: false }
+    try {
+      const list = await listCompanionSessions()
+      const latest = list[0]
+      if (!latest) {
+        this.setData({
+          sessions: [],
+          sessionsLoaded: true,
+          chatSessionId: null,
+          chatMessages: [opening],
+        })
+        return
+      }
+      const data = await getCompanionSession(latest.session_id)
+      const msgs: ChatMessage[] = (data.history || []).map((h, i) => ({
+        id: i,
+        from: h.role === 'assistant' ? 'ai' : 'user',
+        text: h.content,
+        streaming: false,
+      }))
+      this.setData({
+        sessions: list,
+        sessionsLoaded: true,
+        chatSessionId: latest.session_id,
+        chatMessages: msgs.length > 0 ? msgs : [opening],
+      })
+      this._scrollToBottom()
+    } catch {
+      this.setData({
+        sessionsLoaded: true,
+        chatMessages: [opening],
+      })
+    }
+  },
+
   async _loadModeSurface(mode: AITabMode) {
     this._streamAbortId++
     this._chatCancel?.()
@@ -380,17 +563,15 @@ Page({
       chatDraft: '',
       planConfirming: false,
       headerTitle:
-        mode === 'archive'
-          ? '完善档案'
-          : mode === 'plan'
-            ? '提升计划'
-            : mode === 'ideal_girlfriend'
-              ? idealPartnerCopy(this.data.viewerGender).pageTitle
-              : '合拍助手',
+        mode === 'archive' ? '完善档案' : mode === 'plan' ? '提升计划' : '助手陪伴',
       greeting:
-        mode === 'archive'
-          ? '围绕六个方面慢慢了解你'
-          : timeGreeting(),
+        mode === 'plan'
+          ? PLAN_PAGE_TITLE
+          : mode === 'ideal_girlfriend'
+            ? `${idealPartnerCopy(this.data.viewerGender).companionLabel}陪伴`
+            : mode === 'archive'
+              ? '围绕六个方面慢慢了解你'
+              : 'AI 陪伴',
       composerPlaceholder:
         mode === 'archive'
           ? '说说和婚恋相关的真实想法…'
@@ -403,12 +584,7 @@ Page({
 
     if (mode === 'companion') {
       this._loadTopics()
-      try {
-        const list = await listCompanionSessions()
-        this.setData({ sessions: list, sessionsLoaded: true })
-      } catch {
-        this.setData({ sessionsLoaded: true })
-      }
+      await this._loadCompanionThread()
       return
     }
 
@@ -416,7 +592,6 @@ Page({
       try {
         const session = await getOnboardSession()
         const covered = session.covered_topics ?? []
-        const coveredCount = ARCHIVE_ALL_TOPICS.filter((t) => covered.includes(t)).length
         const history = session.history ?? []
         const msgs: ChatMessage[] =
           history.length > 0
@@ -433,11 +608,8 @@ Page({
         this._coveredTopics = covered
         this.setData({
           archiveSessionId: session.session_id,
-          coveredCount,
-          coveredPercent: Math.round((coveredCount / ARCHIVE_ALL_TOPICS.length) * 100),
-          archiveCanExtract: session.can_extract,
-          archiveDimensions: archiveDimensionsFromCovered(covered),
           chatMessages: msgs,
+          ...archiveBarFromMessages(msgs),
         })
         this._scrollToBottom()
       } catch (err) {
@@ -593,7 +765,10 @@ Page({
 
   onModeTap(e: WechatMiniprogram.TouchEvent) {
     const mode = e.currentTarget.dataset['mode'] as AITabMode
-    if (!mode || mode === this.data.aiMode) return
+    if (!mode) return
+    const inCompanion = this.data.aiMode === 'companion' || this.data.aiMode === 'ideal_girlfriend'
+    if (mode === 'companion' && inCompanion && e.currentTarget.dataset['sub'] !== '1') return
+    if (mode === this.data.aiMode) return
     this.setData({ aiMode: mode })
     void this._loadModeSurface(mode)
   },
@@ -610,70 +785,7 @@ Page({
   onChatSend() {
     const text = this.data.chatDraft.trim()
     if (!text || this.data.chatStreaming) return
-    this._speakReply = false
-    stopSpeaking()
     this._sendMessage(text)
-  },
-
-  onEnterTalk() {
-    if (this.data.chatStreaming) return
-    stopSpeaking()
-    this.setData({ inputKind: 'talk', talkPhase: 'idle', chatDraft: '' })
-  },
-
-  onLeaveTalk() {
-    try { this._talkTake?.cancel() } catch { /* ignore */ }
-    this._talkTake = null
-    stopSpeaking()
-    this._speakReply = false
-    this.setData({ inputKind: 'text', talkPhase: 'idle' })
-  },
-
-  onTalkStart() {
-    if (this.data.chatStreaming || this.data.talkPhase === 'thinking' || this.data.talkPhase === 'speaking') return
-    stopSpeaking()
-    this._speakReply = false
-    const take = recordOneTake()
-    this._talkTake = take
-    this.setData({ talkPhase: 'listening' })
-    try {
-      take.start()
-    } catch {
-      this._talkTake = null
-      this.setData({ talkPhase: 'idle' })
-      showError('需要麦克风才能对话')
-    }
-  },
-
-  onTalkEnd() {
-    const take = this._talkTake
-    if (!take || this.data.talkPhase !== 'listening') return
-    this._talkTake = null
-    this.setData({ talkPhase: 'thinking' })
-    void take.stop().then(async (path) => {
-      try {
-        const heard = normalizeAsrTranscript(await speechToTextFromFile(path))
-        if (!heard) {
-          showError('没有听清，再按住说一次')
-          this.setData({ talkPhase: 'idle' })
-          return
-        }
-        this._speakReply = true
-        this._sendMessage(heard)
-      } catch (err) {
-        showError(err instanceof Error ? err.message : '没有听清，再按住说一次')
-        this.setData({ talkPhase: 'idle' })
-      }
-    }).catch((err: Error) => {
-      showError(err.message || '没有录到声音')
-      this.setData({ talkPhase: 'idle' })
-    })
-  },
-
-  onTalkCancel() {
-    try { this._talkTake?.cancel() } catch { /* ignore */ }
-    this._talkTake = null
-    if (this.data.talkPhase === 'listening') this.setData({ talkPhase: 'idle' })
   },
 
   onTopicTap(e: WechatMiniprogram.TouchEvent) {
@@ -689,6 +801,23 @@ Page({
     const aiMsgId = userMsgId + 1
     const myAbortId = ++this._streamAbortId
     const mode = this.data.aiMode as AITabMode
+    if (mode === 'archive' || mode === 'companion' || mode === 'ideal_girlfriend') {
+      const offer = offerFromGrowthText(text)
+      if (offer) {
+        rememberPlanOffer(offer)
+        this.setData({ modeChips: modeChipsFor(this.data.viewerGender) })
+      }
+    }
+
+    this._stopReplyAudio()
+    const speakVoice =
+      this._voiceImmersive &&
+      (mode === 'archive' || mode === 'companion' || mode === 'ideal_girlfriend')
+    const speaker = speakVoice
+      ? createReplySpeaker({ voice: speakerForUserGender(this.data.viewerGender) })
+      : null
+    this._replySpeaker = speaker
+    if (speakVoice) this._startBargeMonitor()
 
     this.setData({
       chatMessages: [
@@ -698,6 +827,9 @@ Page({
       ],
       chatDraft: '',
       chatStreaming: true,
+      ...(this._voiceImmersive
+        ? { voicePhase: 'replying' as const, voiceBargeArmed: true }
+        : {}),
     })
     this._scrollToBottom()
 
@@ -706,7 +838,12 @@ Page({
       const msgs = this.data.chatMessages.map((m) =>
         m.id === aiMsgId ? { ...m, text: m.text + chunk } : m,
       )
-      this.setData({ chatMessages: msgs })
+      const ai = msgs.find((m) => m.id === aiMsgId)
+      this.setData({
+        chatMessages: msgs,
+        ...(this.data.voiceOpen ? { assistantLine: ai?.text || '', voicePhase: 'replying' as const } : {}),
+      })
+      if (speaker && this._streamAbortId === myAbortId) speaker.push(chunk)
       this._scrollToBottom()
     }
     const onDone = () => {
@@ -714,22 +851,36 @@ Page({
       const msgs = this.data.chatMessages.map((m) =>
         m.id === aiMsgId ? { ...m, streaming: false } : m,
       )
-      this.setData({ chatStreaming: false, chatMessages: msgs })
-      if (this._speakReply && this.data.inputKind === 'talk') {
-        const reply = msgs.find((m) => m.id === aiMsgId)?.text || ''
-        void this._playAssistant(reply)
+      const patch: Record<string, unknown> = { chatStreaming: false, chatMessages: msgs }
+      if (mode === 'archive') Object.assign(patch, archiveBarFromMessages(msgs))
+      this.setData(patch)
+      const finishAndListen = async () => {
+        if (speaker && this._replySpeaker === speaker) {
+          try {
+            await speaker.finish()
+          } catch {
+            /* ignore */
+          }
+          if (this._replySpeaker === speaker) this._replySpeaker = null
+        }
+        this._stopBargeMonitor()
+        if (this._streamAbortId !== myAbortId) return
+        if (this._voiceImmersive) this._resumeImmersiveListen()
       }
+      void finishAndListen()
     }
     const onError = (errMsg: string) => {
       if (this._streamAbortId !== myAbortId) return
+      if (speaker && this._replySpeaker === speaker) {
+        speaker.cancel()
+        this._replySpeaker = null
+      }
+      this._stopBargeMonitor()
       const msgs = this.data.chatMessages.map((m) =>
         m.id === aiMsgId ? { ...m, text: errMsg, streaming: false } : m,
       )
-      this.setData({
-        chatStreaming: false,
-        chatMessages: msgs,
-        talkPhase: this.data.inputKind === 'talk' ? 'idle' : this.data.talkPhase,
-      })
+      this.setData({ chatStreaming: false, chatMessages: msgs })
+      if (this._voiceImmersive) this._resumeImmersiveListen()
     }
 
     this._chatCancel?.()
@@ -744,9 +895,6 @@ Page({
           if (this._streamAbortId !== myAbortId) return
           const covered = meta.covered_topics ?? []
           this._applyCoveredTopics(covered)
-          this.setData({
-            archiveCanExtract: meta.can_extract,
-          })
         },
         onDone,
         onError,
@@ -828,7 +976,12 @@ Page({
     this.setData({ planDrafting: true })
     try {
       const keys = (focus || []).map((f) => f.key)
-      const drafted = await draftImprovementPlan(sessionId, keys.length ? keys : null, force)
+      const drafted = await draftImprovementPlan(
+        sessionId,
+        keys.length ? keys : null,
+        force,
+        readStoredPlanOffer()?.focus || null,
+      )
       this.setData({
         planPhase: drafted.phase,
         planItems: drafted.plan_items ?? [],
@@ -1216,20 +1369,167 @@ Page({
     })
   },
 
-  async _playAssistant(text: string) {
-    if (!text.trim()) {
-      this.setData({ talkPhase: 'idle' })
+  // ── Immersive companion voice ─────────────────────────────────────────────
+
+  _clearPauseTimer() {
+    if (this._pauseTimer) {
+      clearTimeout(this._pauseTimer)
+      this._pauseTimer = null
+    }
+  },
+
+  _stopReplyAudio() {
+    try {
+      this._replySpeaker?.cancel()
+    } catch {
+      /* ignore */
+    }
+    this._replySpeaker = null
+    stopAllTtsPlayback()
+  },
+
+  _stopBargeMonitor() {
+    try {
+      this._bargeMonitor?.stop()
+    } catch {
+      /* ignore */
+    }
+    if (this.data.voiceBargeArmed) this.setData({ voiceBargeArmed: false })
+  },
+
+  _startBargeMonitor() {
+    this._stopBargeMonitor()
+    if (!this._voiceImmersive) return
+    if (!this._bargeMonitor) {
+      this._bargeMonitor = createBargeInMonitor(() => {
+        if (!this._voiceImmersive) return
+        if (!this.data.chatStreaming && !this._replySpeaker) return
+        this._interruptReply()
+        this._resumeImmersiveListen()
+      })
+    }
+    this._bargeMonitor.start()
+    this.setData({ voiceBargeArmed: true })
+  },
+
+  _armPauseSend(text: string) {
+    this._clearPauseTimer()
+    if (!this._voiceImmersive) return
+    const spoken = (text || '').trim()
+    if (!spoken || spoken === '正在聆听…') return
+    this._pauseTimer = setTimeout(() => {
+      this._pauseTimer = null
+      if (!this._voiceImmersive || !this._voiceRecorder?.isRecording()) return
+      this.setData({ voicePhase: 'replying' })
+      this._voiceRecorder?.stop()
+    }, 450)
+  },
+
+  _ensureVoiceRecorder() {
+    if (this._voiceRecorder) return this._voiceRecorder
+    this._voiceRecorder = createVoiceRecorder({
+      onStart: () => {
+        this.setData({ voicePhase: 'listening', voiceLiveCaption: '正在聆听…', voiceBargeArmed: false })
+      },
+      onInterim: (text) => {
+        if (!this._voiceImmersive) return
+        const show = (text || '').trim() || '正在聆听…'
+        this.setData({ voicePhase: 'listening', voiceLiveCaption: show })
+        this._armPauseSend(show)
+      },
+      onTranscript: (text) => {
+        if (!this._voiceImmersive) return
+        this._clearPauseTimer()
+        const spoken = (text || '').trim()
+        this.setData({ voiceLiveCaption: spoken, voicePhase: 'replying' })
+        if (!spoken || spoken === '正在聆听…') {
+          this._resumeImmersiveListen()
+          return
+        }
+        this._sendMessage(spoken)
+      },
+      onError: (msg) => {
+        this._clearPauseTimer()
+        this.setData({ voiceLiveCaption: '', voicePhase: 'listening' })
+        if (msg) showError(msg)
+        if (this._voiceImmersive) this._resumeImmersiveListen()
+      },
+    })
+    return this._voiceRecorder
+  },
+
+  _resumeImmersiveListen() {
+    if (!this._voiceImmersive || this.data.chatStreaming) return
+    this._stopBargeMonitor()
+    const recorder = this._ensureVoiceRecorder()
+    if (recorder.isRecording()) return
+    this.setData({
+      voicePhase: 'listening',
+      voiceLiveCaption: '正在聆听…',
+      voiceBargeArmed: false,
+    })
+    recorder.start()
+  },
+
+  _interruptReply() {
+    this._streamAbortId++
+    this._chatCancel?.()
+    this._chatCancel = null
+    this._stopReplyAudio()
+    this._stopBargeMonitor()
+    this.data.chatStreaming = false
+    this.setData({ chatStreaming: false, voicePhase: 'listening', voiceBargeArmed: false })
+  },
+
+  enterImmersive() {
+    if (this.data.aiMode === 'plan') return
+    if (this.data.chatStreaming && !this._voiceImmersive) return
+    if (this._voiceImmersive && (this.data.chatStreaming || this._replySpeaker)) {
+      this._interruptReply()
+      this._resumeImmersiveListen()
       return
     }
-    this.setData({ talkPhase: 'speaking' })
-    try {
-      await playReply(text, speakerForUserGender(this.data.viewerGender))
-    } catch (err) {
-      showError(err instanceof Error ? err.message : '这次没能发出声音，文字已经在上面')
-    } finally {
-      if (this.data.inputKind === 'talk' && this.data.talkPhase === 'speaking') {
-        this.setData({ talkPhase: 'idle' })
+    if (this._voiceImmersive) {
+      const recorder = this._ensureVoiceRecorder()
+      if (recorder.isRecording()) {
+        this._clearPauseTimer()
+        this.setData({ voicePhase: 'replying' })
+        recorder.stop()
+        return
       }
+      this._resumeImmersiveListen()
+      return
     }
+    this._voiceImmersive = true
+    this.setData({
+      voiceOpen: true,
+      voicePhase: 'listening',
+      voiceLiveCaption: '正在聆听…',
+      assistantLine: '',
+      voiceBargeArmed: false,
+    })
+    this._ensureVoiceRecorder().start()
+  },
+
+  onOpenVoiceCall() {
+    this.enterImmersive()
+  },
+
+  onComposerMic() {
+    this.enterImmersive()
+  },
+
+  closeImmersive() {
+    this._voiceImmersive = false
+    this._clearPauseTimer()
+    this._interruptReply()
+    try { this._voiceRecorder?.cancel() } catch { /* ignore */ }
+    this.setData({
+      voiceOpen: false,
+      voicePhase: 'idle',
+      voiceLiveCaption: '',
+      assistantLine: '',
+      voiceBargeArmed: false,
+    })
   },
 })

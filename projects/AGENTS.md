@@ -1,8 +1,8 @@
 # AGENTS.md
 
 ## 项目概览
-合拍实验室 Onboarding Demo（Next.js 16 + React 19 + TS 5）。
-- 产品定位：25-40 岁婚恋场景的 AI 咨询 + 匹配产品。
+合拍AI Onboarding Demo（Next.js 16 + React 19 + TS 5）。
+- 产品定位：**合拍 AI · personal 社交 agent**。通用社交找人（兴趣 / 搭子 / 招聘 / 生意 / 共事 / 恋爱等均可），不是婚恋咨询师人设。
 - 本次交付：**Onboarding Demo**（AI 欢迎 → 基础信息 → 语音对话 → 总结），含 LLM 总结、ASR/TTS 语音能力、Supabase 持久化。
 
 ## 目录结构（关键）
@@ -12,7 +12,7 @@ src/
 │   ├── page.tsx                       # 入口：渲染 OnboardingFlow
 │   ├── globals.css                    # 设计 token、动画、aurora 背景
 │   ├── layout.tsx                     # 字体（思源黑体）+ 主题
-│   ├── ai/page.tsx                    # AI 日常陪伴对话页
+│   ├── ai/page.tsx                    # Grok 式 bot 列表主页 + 全屏对话（含自定义助手）
 │   ├── match/
 │   │   ├── page.tsx                   # 合拍 Tab（匹配列表）
 │   │   └── candidate/[id]/page.tsx    # 候选人详情页
@@ -38,9 +38,9 @@ src/
 │   ├── voice-input.tsx                # 麦克风录制 + ASR + 波形
 │   ├── message-list.tsx               # 聊天气泡
 │   ├── privacy-badge.tsx              # 隐私提示
-│   ├── bottom-nav.tsx                 # 底部导航栏（专属AI | 合拍 | 心动 | 我的）
+│   ├── bot-list-home.tsx              # Grok 式主列表（合拍/心动/AI bots；无底栏）
+│   ├── bottom-nav.tsx                 # deprecated no-op；heartbeat helper 仍导出
 │   ├── onboarding-flow.tsx            # 4 步状态机
-│   ├── text-input-dialog.tsx          # 文字输入兜底
 │   └── steps/
 │       ├── welcome-step.tsx
 │       ├── basic-info-step.tsx
@@ -63,11 +63,12 @@ src/
 - **Hydration**：所有 `window`/`Date.now()`/随机数据必须在 `useEffect` 内。
 - **head 标签**：禁止，用 metadata。
 - **样式**：使用 `globals.css` 中定义的 CSS 变量（`--bg-deep`/`--accent-warm` 等），通过 `tailwindcss`/`@layer` 暴露的工具类。
+- **人设**：用户可见表面与 system prompt 用 **personal 社交 agent**；禁止「婚恋咨询师」framing。LLM 不打匹配分、不改 `pending → mutual → heartbeat → closed`。
 
 ## 设计语言（参考 DESIGN.md）
 - 深紫黑底 + 烛光橙主色 + 紫罗兰辅助 + 雾青点缀
 - 字体：思源黑体 Noto Sans SC
-- 核心意象：临窗烛光下的耐心倾听者；Aura 呼吸光晕、慢节奏 ease-out、有节奏的 eureka
+- 核心意象：耐心倾听的 personal 社交 agent；Aura 呼吸光晕、慢节奏 ease-out、有节奏的 eureka
 - 重要：避免科技蓝渐变 + 圆角卡片这种"安全但无聊"组合
 
 ## 数据模型
@@ -82,7 +83,7 @@ src/
 RLS 已启用，service_role_key 绕过。无需在代码里写 RLS policy。
 
 ## LLM 调用约定
-- 模型：`DOUBAO_LLM_MODEL`（默认 `doubao-seed-2-0-pro-260215`）。不要写死已关闭的 lite / mini 接入点
+- 模型：`doubao-seed-2-0-mini-260215`（稳）；流式用 lite
 - 超时/失败：路由用 try/catch 兜底，summary 失败时返回固定 FALLBACK profile + `_fallback: true`
 - 流式：chat 路由用 `ReadableStream` + `text/event-stream`
 - 总结 prompt：见 `src/app/api/llm/summary/route.ts` 的 `SUMMARY_SYSTEM`

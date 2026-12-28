@@ -105,8 +105,9 @@ export async function playHa2Tts(
     allowBrowserFallback?: boolean;
     onEnd?: () => void;
     onError?: () => void;
-    /** Return false to drop playback (the user already left this turn). */
-    shouldContinue?: () => boolean;
+    /** Resolve when playback ends, not when play() starts. */
+    untilEnded?: boolean;
+    isCancelled?: () => boolean;
   },
 ): Promise<void> {
   const content = text.trim();
@@ -141,50 +142,151 @@ export async function playHa2Tts(
       failOrBrowser();
       return;
     }
-    if (opts.shouldContinue && !opts.shouldContinue()) return;
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const el = opts.audioRef?.current ?? new Audio();
     if (opts.audioRef) opts.audioRef.current = el;
+    el.onended = () => {
+      URL.revokeObjectURL(url);
+      opts.onEnd?.();
+    };
+    el.onerror = () => {
+      URL.revokeObjectURL(url);
+      failOrBrowser();
+    };
     el.src = url;
+    if (!opts.untilEnded) {
+      await el.play().catch(() => {
+        URL.revokeObjectURL(url);
+        failOrBrowser();
+      });
+      return;
+    }
     await new Promise<void>((resolve) => {
       let settled = false;
-      let heard = false;
-      let timer = 0;
-      const finish = () => {
+      const done = () => {
         if (settled) return;
         settled = true;
-        window.clearTimeout(timer);
-        URL.revokeObjectURL(url);
         resolve();
       };
-      timer = window.setTimeout(finish, Math.min(120_000, 4_000 + content.length * 200));
       el.onended = () => {
+        URL.revokeObjectURL(url);
         opts.onEnd?.();
-        finish();
+        done();
       };
       el.onerror = () => {
+        URL.revokeObjectURL(url);
         failOrBrowser();
-        finish();
+        done();
       };
-      el.onplaying = () => {
-        heard = true;
-      };
-      // Ignore a pause that fires before audible playback. A later pause is the user
-      // leaving, or playback ending.
       el.onpause = () => {
-        if (heard) finish();
+        if (opts.isCancelled?.()) done();
       };
-      void el.play()
-        .then(() => {
-          if (el.paused) finish();
-        })
-        .catch(() => {
-          failOrBrowser();
-          finish();
-        });
+      void el.play().catch(() => {
+        URL.revokeObjectURL(url);
+        failOrBrowser();
+        done();
+      });
     });
   } catch {
     failOrBrowser();
   }
+}
+
+function playBlobUntilEnded(
+  blob: Blob,
+  audioRef: { current: HTMLAudioElement | null } | undefined,
+  isCancelled: () => boolean,
+): Promise<void> {
+  stopAllPlayback(audioRef);
+  const url = URL.createObjectURL(blob);
+  const el = audioRef?.current ?? new Audio();
+  if (audioRef) audioRef.current = el;
+  el.src = url;
+  return new Promise<void>((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      URL.revokeObjectURL(url);
+      resolve();
+    };
+    el.onended = () => done();
+    el.onerror = () => done();
+    el.onpause = () => {
+      if (isCancelled()) done();
+    };
+    void el.play().catch(() => done());
+  });
+}
+
+/**
+ * Start speaking as soon as the first clause arrives, then queue the rest.
+ * The full reply is no longer synthesized before the first sound.
+ */
+export function createReplySpeaker(opts: {
+  apiPath: (path: string) => string;
+  audioRef?: { current: HTMLAudioElement | null };
+  voice?: string;
+}): { push: (chunk: string) => void; finish: () => Promise<void>; cancel: () => void } {
+  let buf = "";
+  let chain = Promise.resolve();
+  let cancelled = false;
+
+  const enqueue = (sentence: string) => {
+    const text = sentence.trim();
+    if (!text || cancelled) return;
+    const voice = (opts.voice ?? "").trim() || IOS_DEFAULT_TTS_SPEAKER;
+    // Fetch the next clause while the previous one is still playing.
+    const ready = fetch(opts.apiPath("/api/tts"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, voice }),
+    })
+      .then((res) => (res.ok ? res.blob() : null))
+      .catch(() => null);
+    chain = chain.then(async () => {
+      if (cancelled) return;
+      const blob = await ready;
+      if (!blob || cancelled) return;
+      await playBlobUntilEnded(blob, opts.audioRef, () => cancelled);
+    });
+  };
+
+  const drain = (force: boolean) => {
+    while (buf.trim()) {
+      const end = /[。！？!?]/.exec(buf);
+      if (end) {
+        enqueue(buf.slice(0, end.index + 1));
+        buf = buf.slice(end.index + 1);
+        continue;
+      }
+      const comma = /[，、；;]/.exec(buf);
+      if (comma && comma.index >= 6) {
+        enqueue(buf.slice(0, comma.index + 1));
+        buf = buf.slice(comma.index + 1);
+        continue;
+      }
+      if (!force && buf.length < 28) return;
+      enqueue(buf);
+      buf = "";
+    }
+  };
+
+  return {
+    push(chunk: string) {
+      if (cancelled || !chunk) return;
+      buf += chunk;
+      drain(false);
+    },
+    async finish() {
+      drain(true);
+      await chain;
+    },
+    cancel() {
+      cancelled = true;
+      buf = "";
+      stopAllPlayback(opts.audioRef);
+    },
+  };
 }

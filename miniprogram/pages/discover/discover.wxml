@@ -1,7 +1,19 @@
 <view class="page-root">
+  <view wx:if="{{showCityGate}}" class="city-gate" catchtap="">
+    <view class="city-gate-card">
+      <text class="city-gate-title">确认常住城市</text>
+      <text class="city-gate-sub">每次登录都要确认。这个城市写入你的地点，合拍时按地点计算。不会因此改关系状态。</text>
+      <picker mode="selector" range="{{cities}}" value="{{cityIndex}}" bindchange="onCityGatePick">
+        <view class="city-gate-pick">{{cityPicked ? cities[cityIndex] : '请选择常住城市'}}</view>
+      </picker>
+      <input wx:if="{{cityOther}}" class="city-gate-pick" placeholder="填写常住城市" value="{{customCity}}" bindinput="onCityGateInput" />
+      <view class="city-gate-btn" bindtap="onCityGateSave">确认</view>
+    </view>
+  </view>
+
 
   <!-- Main AI Tab surface -->
-  <view class="main-bg">
+  <view class="main-bg" wx:if="{{!voiceOpen}}">
 
     <view class="top-nav" style="padding-top: {{statusBarHeight}}px">
       <view class="top-nav-inner">
@@ -10,6 +22,18 @@
           <text class="top-nav-subtitle">{{greeting}} · {{llmStatus}}</text>
         </view>
         <view class="top-nav-actions">
+          <view
+            wx:if="{{aiMode !== 'plan'}}"
+            class="call-btn"
+            bindtap="onOpenVoiceCall"
+            aria-role="button"
+            aria-label="通话"
+          >
+            <view class="icon-phone call-btn-icon">
+              <view class="icon-phone-body"></view>
+              <view class="icon-phone-ear"></view>
+            </view>
+          </view>
           <view wx:if="{{aiMode === 'companion'}}" class="top-icon-btn" bindtap="onHistoryOpen" aria-role="button" aria-label="历史对话">
             <text class="top-icon-label">历史</text>
           </view>
@@ -22,7 +46,7 @@
       <view
         wx:for="{{modeChips}}"
         wx:key="mode"
-        class="mode-chip {{aiMode === item.mode ? 'mode-chip--active' : ''}}"
+        class="mode-chip {{(item.mode === 'companion' ? (aiMode === 'companion' || aiMode === 'ideal_girlfriend') : aiMode === item.mode) ? 'mode-chip--active' : ''}}"
         data-mode="{{item.mode}}"
         bindtap="onModeTap"
       >
@@ -30,7 +54,12 @@
       </view>
     </view>
 
-    <!-- Archive: six facets + covered state (backend TOPIC_LABELS_ZH); extract CTA when ready -->
+    <view wx:if="{{aiMode === 'companion' || aiMode === 'ideal_girlfriend'}}" class="companion-fns">
+      <view class="companion-fn {{aiMode === 'companion' ? 'on' : ''}}" data-mode="companion" data-sub="1" bindtap="onModeTap">AI 陪伴</view>
+      <view class="companion-fn {{aiMode === 'ideal_girlfriend' ? 'on' : ''}}" data-mode="ideal_girlfriend" data-sub="1" bindtap="onModeTap">{{partnerLabel}}</view>
+    </view>
+
+    <!-- Archive progress: bar and n/24 only. Facet names and pillar intro stay off this strip. -->
     <view wx:if="{{aiMode === 'archive'}}" class="archive-strip">
       <view class="archive-strip-row">
         <text class="archive-label">对话进度</text>
@@ -39,18 +68,10 @@
         </view>
         <text class="archive-label">{{coveredPercent}}% · {{coveredCount}}/{{archiveTotal}}</text>
       </view>
-      <view class="dim-row">
-        <text
-          wx:for="{{archiveDimensions}}"
-          wx:key="key"
-          class="dim-chip {{item.covered ? 'covered' : ''}}"
-        >{{item.covered ? '✓ ' : ''}}{{item.label}}</text>
-      </view>
-      <text class="archive-pillars">三支柱：自我画像 · 理想对象画像 · 婚恋优先级（六切面映射）</text>
-      <view wx:if="{{archiveCanExtract}}" class="archive-strip-row">
-        <text class="archive-label">档案已够提炼</text>
-        <view class="extract-link" bindtap="onGoExtract">
-          <text>去提炼 →</text>
+      <view class="archive-strip-row">
+        <text wx:if="{{!archiveCanExtract}}" class="archive-label">{{extractLabel}}</text>
+        <view wx:else class="extract-link" bindtap="onGoExtract">
+          <text>我说完了 · 生成画像</text>
         </view>
       </view>
     </view>
@@ -281,8 +302,8 @@
       </block>
     </view>
 
-    <!-- 建档编辑时隐藏对话与输入，避免表单与 composer 抢高度 -->
-    <block wx:if="{{aiMode !== 'ideal_girlfriend' || !idealGfEditing}}">
+    <!-- 虚拟对象编辑卡限高，对话和输入留在卡片下面 -->
+    <block>
       <scroll-view
         class="page-scroll"
         scroll-y
@@ -292,7 +313,7 @@
         <!-- Companion empty topics -->
         <view wx:if="{{aiMode === 'companion' && chatMessages.length === 0}}" class="empty-block">
           <text class="empty-title">把今天真实的状态说出来</text>
-          <text class="empty-sub">可以直接打字，或切到「对话」，按住跟我说，我会用声音回答。</text>
+          <text class="empty-sub">可以直接打字，或点麦克风进入陪聊。停一下我会接话，也可以打断我。</text>
           <view wx:if="{{topicsLoading}}" class="topics-skeleton">
             <view class="skeleton-row"></view>
             <view class="skeleton-row"></view>
@@ -342,8 +363,8 @@
         <view id="chat-bottom" style="height: 1rpx;"></view>
       </scroll-view>
 
-      <!-- Composer: text, or a spoken turn that the assistant answers aloud -->
-      <view class="composer" wx:if="{{inputKind === 'text'}}">
+      <!-- Composer -->
+      <view class="composer">
         <input
           class="composer-input"
           type="text"
@@ -354,32 +375,19 @@
           confirm-type="send"
           disabled="{{chatStreaming}}"
         />
-        <view
-          class="composer-icon-btn"
-          bindtap="onEnterTalk"
-          aria-role="button"
-          aria-label="对话"
-        >
-          <text class="composer-kind">对话</text>
+        <view class="composer-icon-btn" bindtap="onComposerMic" aria-role="button" aria-label="语音陪聊">
+          <view class="icon-mic">
+            <view class="icon-mic-capsule"></view>
+            <view class="icon-mic-arc"></view>
+            <view class="icon-mic-stem"></view>
+            <view class="icon-mic-base"></view>
+          </view>
         </view>
         <view
           class="composer-send {{(!chatDraft || chatStreaming) ? 'composer-send--disabled' : ''}}"
           bindtap="onChatSend"
         >
           <text>➤</text>
-        </view>
-      </view>
-      <view class="composer" wx:else>
-        <view class="composer-icon-btn" bindtap="onLeaveTalk" aria-role="button" aria-label="改用文字">
-          <text class="composer-kind">文字</text>
-        </view>
-        <view
-          class="talk-hold {{talkPhase === 'listening' ? 'talk-hold--live' : ''}}"
-          bindtouchstart="onTalkStart"
-          bindtouchend="onTalkEnd"
-          bindtouchcancel="onTalkCancel"
-        >
-          <text>{{talkPhase === 'listening' ? '松开，我来回答' : talkPhase === 'thinking' ? '我在听你说完…' : talkPhase === 'speaking' ? '我在说…' : '按住，直接跟我说'}}</text>
         </view>
       </view>
     </block>
@@ -407,6 +415,32 @@
       </scroll-view>
       <view class="new-session-btn" bindtap="onNewSession">
         <text>+ 开始新对话</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- Immersive companion voice -->
+  <view wx:if="{{voiceOpen}}" class="voice-overlay-page">
+    <view class="voice-top" style="padding-top: {{statusBarHeight}}px">
+      <view class="voice-close" bindtap="closeImmersive"><text>结束</text></view>
+      <view class="voice-titles">
+        <text class="voice-title">陪聊</text>
+        <text class="voice-hint">{{voicePhase === 'replying' ? (voiceBargeArmed ? '回应中，开口就能打断' : '回应中，点麦克风可以打断') : '陪聊中，停一下我会接话，也会问你'}}</text>
+      </view>
+      <view style="width: 96rpx;"></view>
+    </view>
+    <view class="voice-messages">
+      <text wx:if="{{voiceLiveCaption && voiceLiveCaption !== '正在聆听…'}}" class="voice-hint">{{voiceLiveCaption}}</text>
+      <text wx:if="{{voicePhase === 'replying' && assistantLine}}" class="voice-hint">{{assistantLine}}</text>
+    </view>
+    <view class="voice-controls">
+      <view class="voice-orb" bindtap="onComposerMic" aria-role="button" aria-label="语音陪聊">
+        <view class="icon-mic voice-orb-mic">
+          <view class="icon-mic-capsule"></view>
+          <view class="icon-mic-arc"></view>
+          <view class="icon-mic-stem"></view>
+          <view class="icon-mic-base"></view>
+        </view>
       </view>
     </view>
   </view>

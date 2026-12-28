@@ -8,6 +8,7 @@
     "pages/register/register",
     "pages/onboarding/onboarding",
     "pages/match-detail/match-detail",
+    "pages/harmony-chat/harmony-chat",
     "pages/crush-chat/crush-chat",
     "pages/settings/settings",
     "pages/legal/legal"
@@ -16,7 +17,7 @@
     "backgroundTextStyle": "light",
     "navigationStyle": "custom",
     "navigationBarBackgroundColor": "#0E0B1A",
-    "navigationBarTitleText": "合拍实验室",
+    "navigationBarTitleText": "合拍AI",
     "navigationBarTextStyle": "white",
     "backgroundColor": "#0E0B1A"
   },
@@ -47,7 +48,7 @@
   },
   "permission": {
     "scope.record": {
-      "desc": "用于倾听模式与陪聊语音输入"
+      "desc": "用于陪聊语音输入"
     }
   },
   "plugins": {

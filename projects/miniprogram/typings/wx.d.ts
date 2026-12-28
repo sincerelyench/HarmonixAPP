@@ -73,6 +73,7 @@ declare const wx: {
     onStart: (cb: () => void) => void
     onStop: (cb: (res: { tempFilePath: string; duration: number }) => void) => void
     onError: (cb: (err: { errMsg: string }) => void) => void
+    onFrameRecorded?: (cb: (res: { frameBuffer: ArrayBuffer; isLastFrame?: boolean }) => void) => void
   }
   getFileSystemManager: () => {
     readFile: (opts: {
@@ -81,7 +82,29 @@ declare const wx: {
       success?: (res: { data: string | ArrayBuffer }) => void
       fail?: (err: { errMsg: string }) => void
     }) => void
+    writeFile: (opts: {
+      filePath: string
+      data: string | ArrayBuffer
+      encoding?: string
+      success?: () => void
+      fail?: (err: { errMsg: string }) => void
+    }) => void
+    unlink: (opts: {
+      filePath: string
+      success?: () => void
+      fail?: (err: { errMsg: string }) => void
+    }) => void
   }
+  createInnerAudioContext: () => {
+    src: string
+    autoplay: boolean
+    stop: () => void
+    destroy: () => void
+    onEnded: (cb: () => void) => void
+    onError: (cb: (err: { errMsg?: string }) => void) => void
+    onStop: (cb: () => void) => void
+  }
+  env?: { USER_DATA_PATH?: string }
   authorize: (opts: { scope: string; success?: () => void; fail?: () => void }) => void
   getSetting: (opts: { success?: (res: { authSetting: Record<string, boolean> }) => void }) => void
   openSetting: (opts?: object) => void

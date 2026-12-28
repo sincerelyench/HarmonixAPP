@@ -54,9 +54,7 @@ async def purchase_plan(
         code = str(exc)
         if code == "CONFIRM_REQUIRED":
             raise_http_error(
-                status_code=400,
-                code="CONFIRM_REQUIRED",
-                message="请确认演示支付后再购买",
+                status_code=400, code="CONFIRM_REQUIRED", message="请确认演示支付后再购买"
             )
         raise_http_error(status_code=400, code="INVALID_PLAN", message="无效的套餐")
     meta_notice = {
@@ -80,8 +78,7 @@ async def purchase_action(
 ) -> PerActionPurchaseResponse:
     try:
         if payload.action == "unlock_photo":
-            candidate_id = payload.candidate_user_id
-            if candidate_id is None:
+            if not payload.candidate_user_id:
                 raise_http_error(
                     status_code=400,
                     code="CANDIDATE_REQUIRED",
@@ -90,7 +87,7 @@ async def purchase_action(
             status, already, unlocked = await match_billing_service.unlock_photo(
                 db,
                 current_user_id,
-                candidate_id,
+                payload.candidate_user_id,
                 confirm=payload.confirm,
             )
             return PerActionPurchaseResponse(
@@ -131,8 +128,6 @@ async def purchase_action(
     except ValueError as exc:
         if str(exc) == "CONFIRM_REQUIRED":
             raise_http_error(
-                status_code=400,
-                code="CONFIRM_REQUIRED",
-                message="请确认演示支付后再继续",
+                status_code=400, code="CONFIRM_REQUIRED", message="请确认演示支付后再继续"
             )
         raise_http_error(status_code=400, code="BILLING_ERROR", message=str(exc))

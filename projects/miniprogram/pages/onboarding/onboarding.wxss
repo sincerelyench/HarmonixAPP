@@ -98,9 +98,6 @@ page { height: 100%; }
 .progress-label, .progress-pct { font-size: 20rpx; color: #9C95A8; }
 .progress-track { height: 6rpx; border-radius: 999rpx; background: rgba(255,255,255,0.08); overflow: hidden; }
 .progress-fill { height: 100%; border-radius: 999rpx; background: linear-gradient(90deg, #F5C9A8, #A78BFA); }
-.dim-row { display: flex; flex-wrap: wrap; gap: 10rpx; margin-top: 14rpx; }
-.dim-chip { font-size: 20rpx; color: rgba(156,149,168,0.55); }
-.dim-chip.covered { color: #7DCEA0; }
 .msgs { flex: 1; height: 0; min-height: 0; }
 .row { display: flex; margin-bottom: 20rpx; }
 .row.user { justify-content: flex-end; }
@@ -115,6 +112,69 @@ page { height: 100%; }
 }
 .live-label { display: block; font-size: 20rpx; color: #F5C9A8; margin-bottom: 8rpx; }
 .live-text { display: block; font-size: 28rpx; color: #F2EDE5; line-height: 1.45; }
+.immersive {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  background: #0E0B1A;
+  padding: 32rpx 40rpx calc(48rpx + env(safe-area-inset-bottom));
+}
+.immersive-top { display: flex; align-items: center; gap: 24rpx; }
+.immersive-progress { flex: 1; min-width: 0; }
+.immersive-close {
+  flex-shrink: 0;
+  color: #F2EDE5;
+  font-size: 26rpx;
+  padding: 12rpx 8rpx;
+}
+.immersive-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24rpx;
+  padding: 40rpx 12rpx;
+}
+.immersive-status { color: #F5C9A8; font-size: 28rpx; text-align: center; }
+.immersive-user { color: #F2EDE5; font-size: 32rpx; line-height: 1.5; text-align: center; }
+.immersive-ai { color: #9C95A8; font-size: 26rpx; line-height: 1.5; text-align: center; }
+.immersive-mic {
+  align-self: center;
+  min-width: 220rpx;
+  text-align: center;
+  padding: 22rpx 36rpx;
+  border-radius: 999rpx;
+  background: rgba(245, 201, 168, 0.16);
+  color: #F5C9A8;
+  font-size: 28rpx;
+}
+.immersive-mic.rec { background: #F5C9A8; color: #0E0B1A; }
+.topic-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  padding: 0 24rpx 16rpx;
+}
+.topic-chip {
+  padding: 12rpx 22rpx;
+  border-radius: 999rpx;
+  font-size: 24rpx;
+  line-height: 1.3;
+}
+.topic-chip.topic {
+  background: rgba(245, 201, 168, 0.15);
+  color: #F5C9A8;
+}
+.topic-chip.action {
+  background: rgba(255, 255, 255, 0.06);
+  color: #9C95A8;
+}
 .composer {
   display: flex;
   gap: 12rpx;

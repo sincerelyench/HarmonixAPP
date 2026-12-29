@@ -55,10 +55,13 @@ import {
   type AITabMode,
 } from "@/lib/ai-tab";
 import {
+  DIRECT_ARCHIVE_OPENING_MESSAGE,
   directAssistantPrompt,
   directGroupAt,
   firstDirectIndexForGroup,
   isDirectArchiveAssistantText,
+  isDirectArchiveOpening,
+  withDirectArchiveOpening,
   nextDirectQuestionIndex,
   resolveArchiveChatStyle,
   writeStoredArchiveChatStyle,
@@ -1039,9 +1042,13 @@ export default function AITabPage() {
     archiveOpeningAppliedRef.current = true;
     setMessagesByMode((prev) => {
       if (prev.archive.length === 1 && prev.archive[0].role === "assistant") {
+        const opening =
+          archiveChatStyleRef.current === "direct"
+            ? DIRECT_ARCHIVE_OPENING_MESSAGE
+            : archiveOpeningMessage(nick);
         return {
           ...prev,
-          archive: [{ role: "assistant", content: archiveOpeningMessage(nick) }],
+          archive: [{ role: "assistant", content: opening }],
         };
       }
       return prev;
@@ -1177,7 +1184,9 @@ export default function AITabPage() {
 
   useEffect(() => {
     if (!historyReady || archiveChatStyle !== "direct") return;
-    const history = messagesByModeRef.current.archive ?? [];
+    const history = withDirectArchiveOpening(
+      messagesByModeRef.current.archive ?? [],
+    ) as Array<{ role: "assistant" | "user"; content: string }>;
     const nextIndex = nextDirectQuestionIndex(
       history,
       user?.id ? readStoredArchiveDirectIndex(user.id) : archiveDirectIndex,
@@ -1185,6 +1194,8 @@ export default function AITabPage() {
     const prompt = directAssistantPrompt(nextIndex);
     const last = history[history.length - 1];
     if (last?.role === "assistant" && last.content === prompt) {
+      messagesByModeRef.current = { ...messagesByModeRef.current, archive: history };
+      setMessagesByMode((prev) => ({ ...prev, archive: history }));
       setArchiveDirectIndex(nextIndex);
       return;
     }
@@ -1192,10 +1203,16 @@ export default function AITabPage() {
       const askedIndex = DIRECT_ONBOARD_QUESTIONS.findIndex((item) =>
         last.content.includes(item.question),
       );
+      messagesByModeRef.current = { ...messagesByModeRef.current, archive: history };
+      setMessagesByMode((prev) => ({ ...prev, archive: history }));
       setArchiveDirectIndex(askedIndex >= 0 ? askedIndex : nextIndex);
       return;
     }
-    if (last?.role === "user") return;
+    if (last?.role === "user") {
+      messagesByModeRef.current = { ...messagesByModeRef.current, archive: history };
+      setMessagesByMode((prev) => ({ ...prev, archive: history }));
+      return;
+    }
     const withPrompt = [...history, { role: "assistant" as const, content: prompt }];
     messagesByModeRef.current = { ...messagesByModeRef.current, archive: withPrompt };
     setMessagesByMode((prev) => ({ ...prev, archive: withPrompt }));
@@ -1799,8 +1816,42 @@ export default function AITabPage() {
                         profile: { onboarding_v11_style: option.id },
                       }),
                     }).catch(() => undefined);
-                    if (option.id !== "direct") return;
-                    const history = messagesByModeRef.current.archive ?? [];
+                    if (option.id !== "direct") {
+                      const history = messagesByModeRef.current.archive ?? [];
+                      const first = history[0];
+                      const hasUser = history.some((item) => item.role === "user");
+                      if (
+                        first?.role === "assistant" &&
+                        isDirectArchiveOpening(first.content)
+                      ) {
+                        const nick = (user?.nickname || "").trim();
+                        const rest = hasUser
+                          ? history.slice(1)
+                          : history.slice(1).filter(
+                              (item) =>
+                                !(
+                                  item.role === "assistant" &&
+                                  isDirectArchiveAssistantText(item.content)
+                                ),
+                            );
+                        const restored = [
+                          {
+                            role: "assistant" as const,
+                            content: archiveOpeningMessage(nick),
+                          },
+                          ...rest,
+                        ];
+                        messagesByModeRef.current = {
+                          ...messagesByModeRef.current,
+                          archive: restored,
+                        };
+                        setMessagesByMode((prev) => ({ ...prev, archive: restored }));
+                      }
+                      return;
+                    }
+                    const history = withDirectArchiveOpening(
+                      messagesByModeRef.current.archive ?? [],
+                    ) as Array<{ role: "assistant" | "user"; content: string }>;
                     const nextIndex = nextDirectQuestionIndex(
                       history,
                       user?.id ? readStoredArchiveDirectIndex(user.id) : archiveDirectIndex,
@@ -1808,6 +1859,11 @@ export default function AITabPage() {
                     const prompt = directAssistantPrompt(nextIndex);
                     const last = history[history.length - 1];
                     if (last?.role === "assistant" && last.content === prompt) {
+                      messagesByModeRef.current = {
+                        ...messagesByModeRef.current,
+                        archive: history,
+                      };
+                      setMessagesByMode((prev) => ({ ...prev, archive: history }));
                       setArchiveDirectIndex(nextIndex);
                       return;
                     }
@@ -1815,6 +1871,11 @@ export default function AITabPage() {
                       const askedIndex = DIRECT_ONBOARD_QUESTIONS.findIndex((item) =>
                         last.content.includes(item.question),
                       );
+                      messagesByModeRef.current = {
+                        ...messagesByModeRef.current,
+                        archive: history,
+                      };
+                      setMessagesByMode((prev) => ({ ...prev, archive: history }));
                       setArchiveDirectIndex(askedIndex >= 0 ? askedIndex : nextIndex);
                       return;
                     }
@@ -1930,13 +1991,22 @@ export default function AITabPage() {
                     aria-pressed={active}
                     onClick={() => {
                       interruptAssistant();
-                      const history = messagesByModeRef.current.archive ?? [];
+                      const history = withDirectArchiveOpening(
+                        messagesByModeRef.current.archive ?? [],
+                      ) as Array<{ role: "assistant" | "user"; content: string }>;
                       const nextIndex = firstDirectIndexForGroup(dimension, history);
                       const prompt = directAssistantPrompt(nextIndex);
                       const last = history[history.length - 1];
                       setArchiveDirectIndex(nextIndex);
                       if (user?.id) writeStoredArchiveDirectIndex(user.id, nextIndex);
-                      if (last?.role === "assistant" && last.content === prompt) return;
+                      if (last?.role === "assistant" && last.content === prompt) {
+                        messagesByModeRef.current = {
+                          ...messagesByModeRef.current,
+                          archive: history,
+                        };
+                        setMessagesByMode((prev) => ({ ...prev, archive: history }));
+                        return;
+                      }
                       const withPrompt = [
                         ...history,
                         { role: "assistant" as const, content: prompt },

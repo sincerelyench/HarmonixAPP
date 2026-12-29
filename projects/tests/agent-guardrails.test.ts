@@ -98,6 +98,8 @@ test("mobile web hides archive topic chips and keeps transcript readable with ke
   assert.match(mainBot, /DIRECT_ONBOARD_DIMENSIONS/);
   assert.match(mainBot, /firstDirectIndexForGroup/);
   assert.match(mainBot, /ARCHIVE_FIRST_TOPIC_CHIPS/);
+  assert.match(mainBot, /withDirectArchiveOpening/);
+  assert.match(mainBot, /DIRECT_ARCHIVE_OPENING_MESSAGE/);
 
   const hook = readProject("src/hooks/use-visual-viewport-lock.ts");
   assert.match(hook, /keyboardOpen/);

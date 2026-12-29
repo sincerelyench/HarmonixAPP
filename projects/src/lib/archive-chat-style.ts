@@ -1,4 +1,5 @@
 import {
+  DIRECT_ONBOARD_DIMENSIONS,
   DIRECT_ONBOARD_QUESTIONS,
   type DirectOnboardDimension,
   type DirectOnboardQuestion,
@@ -11,6 +12,35 @@ export const ARCHIVE_DIRECT_INDEX_KEY_PREFIX = "ha2_archive_direct_index_v1:";
 
 export const DIRECT_ARCHIVE_COMPLETE_MESSAGE =
   "这 8 个方面已经聊完了。有想补充或修改的随时告诉我。";
+
+export const DIRECT_ARCHIVE_OPENING_MESSAGE = `我们按这 8 个方面直接了解你：${DIRECT_ONBOARD_DIMENSIONS.join("、")}。你可以点上面的主题切换，或直接回答下面的问题。`;
+
+export function isGentleArchiveOpening(text: string): boolean {
+  return (
+    text.includes("心动与审美") ||
+    text.includes("比起你的条件，我们更想知道你是谁")
+  );
+}
+
+export function isDirectArchiveOpening(text: string): boolean {
+  return text === DIRECT_ARCHIVE_OPENING_MESSAGE;
+}
+
+export function withDirectArchiveOpening(
+  messages: Array<{ role: string; content: string }>,
+): Array<{ role: string; content: string }> {
+  if (messages.length === 0) {
+    return [{ role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE }];
+  }
+  const first = messages[0];
+  if (first?.role === "assistant" && isGentleArchiveOpening(first.content)) {
+    return [
+      { role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE },
+      ...messages.slice(1),
+    ];
+  }
+  return messages;
+}
 
 export function archiveChatStyleStorageKey(userId: string): string {
   return `${ARCHIVE_CHAT_STYLE_KEY_PREFIX}${userId}`;

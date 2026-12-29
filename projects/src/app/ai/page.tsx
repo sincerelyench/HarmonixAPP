@@ -55,7 +55,13 @@ import {
   type AITabMode,
 } from "@/lib/ai-tab";
 import {
+  DIRECT_ARCHIVE_OPENING_MESSAGE,
   directAssistantPrompt,
+  directGroupAt,
+  firstDirectIndexForGroup,
+  isDirectArchiveAssistantText,
+  isDirectArchiveOpening,
+  withDirectArchiveOpening,
   nextDirectQuestionIndex,
   resolveArchiveChatStyle,
   writeStoredArchiveChatStyle,
@@ -63,7 +69,10 @@ import {
   readStoredArchiveDirectIndex,
   type ArchiveChatStyle,
 } from "@/lib/archive-chat-style";
-import { DIRECT_ONBOARD_QUESTIONS } from "@/lib/direct-onboard-questions";
+import {
+  DIRECT_ONBOARD_DIMENSIONS,
+  DIRECT_ONBOARD_QUESTIONS,
+} from "@/lib/direct-onboard-questions";
 import {
   emptyHomeBotPrefs,
   homeBotSubtitle,
@@ -1033,9 +1042,13 @@ export default function AITabPage() {
     archiveOpeningAppliedRef.current = true;
     setMessagesByMode((prev) => {
       if (prev.archive.length === 1 && prev.archive[0].role === "assistant") {
+        const opening =
+          archiveChatStyleRef.current === "direct"
+            ? DIRECT_ARCHIVE_OPENING_MESSAGE
+            : archiveOpeningMessage(nick);
         return {
           ...prev,
-          archive: [{ role: "assistant", content: archiveOpeningMessage(nick) }],
+          archive: [{ role: "assistant", content: opening }],
         };
       }
       return prev;
@@ -1171,7 +1184,9 @@ export default function AITabPage() {
 
   useEffect(() => {
     if (!historyReady || archiveChatStyle !== "direct") return;
-    const history = messagesByModeRef.current.archive ?? [];
+    const history = withDirectArchiveOpening(
+      messagesByModeRef.current.archive ?? [],
+    ) as Array<{ role: "assistant" | "user"; content: string }>;
     const nextIndex = nextDirectQuestionIndex(
       history,
       user?.id ? readStoredArchiveDirectIndex(user.id) : archiveDirectIndex,
@@ -1179,10 +1194,25 @@ export default function AITabPage() {
     const prompt = directAssistantPrompt(nextIndex);
     const last = history[history.length - 1];
     if (last?.role === "assistant" && last.content === prompt) {
+      messagesByModeRef.current = { ...messagesByModeRef.current, archive: history };
+      setMessagesByMode((prev) => ({ ...prev, archive: history }));
       setArchiveDirectIndex(nextIndex);
       return;
     }
-    if (last?.role === "user") return;
+    if (last?.role === "assistant" && isDirectArchiveAssistantText(last.content)) {
+      const askedIndex = DIRECT_ONBOARD_QUESTIONS.findIndex((item) =>
+        last.content.includes(item.question),
+      );
+      messagesByModeRef.current = { ...messagesByModeRef.current, archive: history };
+      setMessagesByMode((prev) => ({ ...prev, archive: history }));
+      setArchiveDirectIndex(askedIndex >= 0 ? askedIndex : nextIndex);
+      return;
+    }
+    if (last?.role === "user") {
+      messagesByModeRef.current = { ...messagesByModeRef.current, archive: history };
+      setMessagesByMode((prev) => ({ ...prev, archive: history }));
+      return;
+    }
     const withPrompt = [...history, { role: "assistant" as const, content: prompt }];
     messagesByModeRef.current = { ...messagesByModeRef.current, archive: withPrompt };
     setMessagesByMode((prev) => ({ ...prev, archive: withPrompt }));
@@ -1786,8 +1816,42 @@ export default function AITabPage() {
                         profile: { onboarding_v11_style: option.id },
                       }),
                     }).catch(() => undefined);
-                    if (option.id !== "direct") return;
-                    const history = messagesByModeRef.current.archive ?? [];
+                    if (option.id !== "direct") {
+                      const history = messagesByModeRef.current.archive ?? [];
+                      const first = history[0];
+                      const hasUser = history.some((item) => item.role === "user");
+                      if (
+                        first?.role === "assistant" &&
+                        isDirectArchiveOpening(first.content)
+                      ) {
+                        const nick = (user?.nickname || "").trim();
+                        const rest = hasUser
+                          ? history.slice(1)
+                          : history.slice(1).filter(
+                              (item) =>
+                                !(
+                                  item.role === "assistant" &&
+                                  isDirectArchiveAssistantText(item.content)
+                                ),
+                            );
+                        const restored = [
+                          {
+                            role: "assistant" as const,
+                            content: archiveOpeningMessage(nick),
+                          },
+                          ...rest,
+                        ];
+                        messagesByModeRef.current = {
+                          ...messagesByModeRef.current,
+                          archive: restored,
+                        };
+                        setMessagesByMode((prev) => ({ ...prev, archive: restored }));
+                      }
+                      return;
+                    }
+                    const history = withDirectArchiveOpening(
+                      messagesByModeRef.current.archive ?? [],
+                    ) as Array<{ role: "assistant" | "user"; content: string }>;
                     const nextIndex = nextDirectQuestionIndex(
                       history,
                       user?.id ? readStoredArchiveDirectIndex(user.id) : archiveDirectIndex,
@@ -1795,7 +1859,24 @@ export default function AITabPage() {
                     const prompt = directAssistantPrompt(nextIndex);
                     const last = history[history.length - 1];
                     if (last?.role === "assistant" && last.content === prompt) {
+                      messagesByModeRef.current = {
+                        ...messagesByModeRef.current,
+                        archive: history,
+                      };
+                      setMessagesByMode((prev) => ({ ...prev, archive: history }));
                       setArchiveDirectIndex(nextIndex);
+                      return;
+                    }
+                    if (last?.role === "assistant" && isDirectArchiveAssistantText(last.content)) {
+                      const askedIndex = DIRECT_ONBOARD_QUESTIONS.findIndex((item) =>
+                        last.content.includes(item.question),
+                      );
+                      messagesByModeRef.current = {
+                        ...messagesByModeRef.current,
+                        archive: history,
+                      };
+                      setMessagesByMode((prev) => ({ ...prev, archive: history }));
+                      setArchiveDirectIndex(askedIndex >= 0 ? askedIndex : nextIndex);
                       return;
                     }
                     const withPrompt = [
@@ -1896,6 +1977,75 @@ export default function AITabPage() {
           ) : null}
         </div>
       )}
+
+      {aiMode === "archive" ? (
+        <div className="ha2-archive-topic-chips ha2-archive-topic-chips-main mx-5 mb-2 flex shrink-0 gap-2 overflow-x-auto pb-0.5 hp-no-scrollbar">
+          {archiveChatStyle === "direct"
+            ? DIRECT_ONBOARD_DIMENSIONS.map((dimension) => {
+                const active = directGroupAt(archiveDirectIndex) === dimension;
+                return (
+                  <button
+                    key={dimension}
+                    type="button"
+                    disabled={loading}
+                    aria-pressed={active}
+                    onClick={() => {
+                      interruptAssistant();
+                      const history = withDirectArchiveOpening(
+                        messagesByModeRef.current.archive ?? [],
+                      ) as Array<{ role: "assistant" | "user"; content: string }>;
+                      const nextIndex = firstDirectIndexForGroup(dimension, history);
+                      const prompt = directAssistantPrompt(nextIndex);
+                      const last = history[history.length - 1];
+                      setArchiveDirectIndex(nextIndex);
+                      if (user?.id) writeStoredArchiveDirectIndex(user.id, nextIndex);
+                      if (last?.role === "assistant" && last.content === prompt) {
+                        messagesByModeRef.current = {
+                          ...messagesByModeRef.current,
+                          archive: history,
+                        };
+                        setMessagesByMode((prev) => ({ ...prev, archive: history }));
+                        return;
+                      }
+                      const withPrompt = [
+                        ...history,
+                        { role: "assistant" as const, content: prompt },
+                      ];
+                      messagesByModeRef.current = {
+                        ...messagesByModeRef.current,
+                        archive: withPrompt,
+                      };
+                      setMessagesByMode((prev) => ({ ...prev, archive: withPrompt }));
+                    }}
+                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
+                      active
+                        ? "bg-[#F5C9A8] text-[#0E0B1A]"
+                        : "bg-[#F5C9A8]/15 text-[#F5C9A8] hover:bg-[#F5C9A8]/25"
+                    }`}
+                  >
+                    {dimension}
+                  </button>
+                );
+              })
+            : ARCHIVE_FIRST_TOPIC_CHIPS.map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    void sendMessage(chip.sendText, "archive");
+                  }}
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
+                    chip.kind === "topic"
+                      ? "bg-[#F5C9A8]/15 text-[#F5C9A8] hover:bg-[#F5C9A8]/25"
+                      : "bg-white/[0.06] text-[#9C95A8] hover:bg-white/[0.1]"
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              ))}
+        </div>
+      ) : null}
 
       {aiMode === "plan" && (
         <div className="ha2-keyboard-collapse mx-5 mb-2 max-h-[28vh] shrink-0 overflow-y-auto rounded-2xl bg-white/5 px-4 py-3">
@@ -2185,27 +2335,6 @@ export default function AITabPage() {
                     >
                       再记一笔
                     </button>
-                  </div>
-                ) : null}
-                {aiMode === "archive" && archiveChatStyle !== "direct" ? (
-                  <div className="ha2-archive-topic-chips mb-3 flex gap-2 overflow-x-auto pb-0.5 hp-no-scrollbar">
-                    {ARCHIVE_FIRST_TOPIC_CHIPS.map((chip) => (
-                      <button
-                        key={chip.id}
-                        type="button"
-                        disabled={loading}
-                        onClick={() => {
-                          void sendMessage(chip.sendText, "archive");
-                        }}
-                        className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
-                          chip.kind === "topic"
-                            ? "bg-[#F5C9A8]/15 text-[#F5C9A8] hover:bg-[#F5C9A8]/25"
-                            : "bg-white/[0.06] text-[#9C95A8] hover:bg-white/[0.1]"
-                        }`}
-                      >
-                        {chip.label}
-                      </button>
-                    ))}
                   </div>
                 ) : null}
                 <div className="flex w-full min-w-0 max-w-full items-end gap-2">

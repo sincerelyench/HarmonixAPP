@@ -18,8 +18,13 @@ import {
 } from "../src/lib/direct-onboard-questions";
 import {
   directAssistantPrompt,
+  DIRECT_ARCHIVE_OPENING_MESSAGE,
+  firstDirectIndexForGroup,
+  isDirectArchiveAssistantText,
+  isGentleArchiveOpening,
   nextDirectQuestionIndex,
   parseArchiveChatStyle,
+  withDirectArchiveOpening,
 } from "../src/lib/archive-chat-style";
 
 const baseUser = {
@@ -155,4 +160,52 @@ test("archive chat style helpers resume the next unanswered direct question", ()
   );
   assert.equal(directAssistantPrompt(0), DIRECT_ONBOARD_QUESTIONS[0].question);
   assert.match(directAssistantPrompt(32), /8 个方面已经聊完了/);
+  assert.equal(firstDirectIndexForGroup("家庭环境", []), 4);
+  assert.equal(
+    firstDirectIndexForGroup("家庭环境", [
+      { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[4].question },
+    ]),
+    5,
+  );
+  assert.equal(
+    firstDirectIndexForGroup("个人背景", [
+      { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[0].question },
+      { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[1].question },
+      { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[2].question },
+      { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[3].question },
+    ]),
+    0,
+  );
+  assert.equal(isDirectArchiveAssistantText(DIRECT_ONBOARD_QUESTIONS[0].question), true);
+  assert.equal(isDirectArchiveAssistantText("欢迎你，我是你的合拍 AI"), false);
+});
+
+test("efficient archive opening introduces the 8 themes and drops story-topic copy", () => {
+  for (const dimension of DIRECT_ONBOARD_DIMENSIONS) {
+    assert.equal(
+      DIRECT_ARCHIVE_OPENING_MESSAGE.includes(dimension),
+      true,
+      `efficient opening must introduce ${dimension}`,
+    );
+  }
+  for (const banned of [
+    "心动与审美",
+    "过去与遗憾",
+    "未来生活",
+    "被理解的瞬间",
+    "我想聊别的",
+    "暂时跳过",
+  ]) {
+    assert.equal(
+      DIRECT_ARCHIVE_OPENING_MESSAGE.includes(banned),
+      false,
+      `efficient opening must not recommend ${banned}`,
+    );
+  }
+  const gentle =
+    "你好 阿宁。比起你的条件，我们更想知道你是谁。不如从一个你愿意聊的话题开始。很多人会从「心动与审美」聊起，你也可以选更想聊的话题，或说「我想聊别的」「暂时跳过」。";
+  assert.equal(isGentleArchiveOpening(gentle), true);
+  assert.deepEqual(withDirectArchiveOpening([{ role: "assistant", content: gentle }]), [
+    { role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE },
+  ]);
 });

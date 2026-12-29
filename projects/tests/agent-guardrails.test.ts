@@ -84,7 +84,6 @@ test("mobile web hides archive topic chips and keeps transcript readable with ke
   assert.match(css, /max-height:\s*2rem/);
 
   for (const file of [
-    "src/components/immersive-first-login.tsx",
     "src/app/ai/page.tsx",
     "src/components/steps/chat-step.tsx",
   ]) {
@@ -92,6 +91,24 @@ test("mobile web hides archive topic chips and keeps transcript readable with ke
     assert.match(source, /ha2-archive-topic-chips/, `${file} must mark archive topic chips`);
     assert.match(source, /ha2-chat-transcript/, `${file} must mark the chat transcript`);
   }
+
+  const onboarding = readProject("src/components/immersive-first-login.tsx");
+  assert.match(onboarding, /ha2-chat-transcript/, "onboarding must mark the chat transcript");
+  assert.doesNotMatch(onboarding, /选个话题开始/);
+  assert.match(onboarding, /开始柔和/);
+  assert.match(onboarding, /startingDirect \? "正在准备…" : "开始"/);
+  assert.doesNotMatch(onboarding, /开始高效/);
+  assert.match(onboarding, /label: "柔和"/);
+  assert.match(onboarding, /label: "高效"/);
+  assert.match(onboarding, /选择你的性别/);
+  assert.match(onboarding, /value: "male", label: "男"/);
+  assert.match(onboarding, /value: "female", label: "女"/);
+  assert.match(onboarding, /value: "other", label: "其他"/);
+  assert.match(onboarding, /JSON.stringify\(\{ gender \}\)/);
+  assert.match(onboarding, /对话进度/);
+  assert.match(onboarding, /style === "direct"/);
+  assert.match(onboarding, /DIRECT_ONBOARD_DIMENSIONS/);
+  assert.match(onboarding, /ha2-archive-topic-chips-main/);
 
   const mainBot = readProject("src/app/ai/page.tsx");
   assert.match(mainBot, /ha2-archive-topic-chips-main/);
@@ -118,10 +135,16 @@ test("companion Today card stays around half a screen and keeps details reachabl
   assert.match(css, /max-height:\s*50dvh/);
 });
 
-test("efficient onboarding hides topic chips and does not jump by crush/past/future framing", () => {
+test("onboarding hides intro topic chips and shows efficient theme chips in chat", () => {
   const source = readProject("src/components/immersive-first-login.tsx");
-  assert.match(source, /style !== "direct"/);
+  assert.doesNotMatch(source, /选个话题开始/);
+  assert.doesNotMatch(source, /我想聊别的/);
   assert.match(source, /DIRECT_ONBOARD_QUESTIONS/);
+  assert.match(source, /DIRECT_ONBOARD_DIMENSIONS/);
+  assert.match(source, /firstDirectIndexForGroup/);
+  assert.match(source, /对话进度/);
+  assert.match(source, /请选择性别/);
+  assert.match(source, /disabled=\{finishing \|\| savingGender \|\| !gender\}/);
   assert.doesNotMatch(source, /TOPIC_DIRECT_QUESTION_ID/);
   assert.doesNotMatch(source, /32 题/);
 });

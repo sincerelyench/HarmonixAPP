@@ -406,27 +406,16 @@ export async function processProfileTurn(
     turnId,
     structuredCall: opts.structuredCall,
   });
-  if (!output) {
-    const matrix = buildCoverageMatrix(storedBefore);
-    return {
-      user_id: userId,
-      session_id: sessionId,
-      turn_id: turnId,
-      assistant_message: fallbackMessage(),
-      next_action: "ask",
-      candidate_signals: [],
-      coverage_updates: [],
-      confirmation_items: [],
-      safety_flag: false,
-      next_question: selectNextQuestion(storedBefore, { entryKey }),
-      coverage_counts: matrix.counts,
-      applied: false,
-      validation_error: error,
-      discarded_reason: "validation_failed_no_profile_write",
-    };
-  }
+  const extracted: ProfileTurnOutput = output ?? {
+    assistant_message: fallbackMessage(),
+    next_action: "ask",
+    candidate_signals: [],
+    coverage_updates: [],
+    confirmation_items: [],
+    safety_flag: false,
+  };
 
-  const ruled = applyConversationalRules(output, {
+  const ruled = applyConversationalRules(extracted, {
     message: request.message,
     states: storedBefore,
     currentFieldKey,
@@ -505,7 +494,11 @@ export async function processProfileTurn(
     next_question: nextQuestion,
     coverage_counts: matrix.counts,
     applied: Boolean(applyResult.applied),
-    validation_error: null,
-    discarded_reason: applyResult.discarded_reason,
+    validation_error: output ? null : error,
+    discarded_reason: applyResult.applied
+      ? null
+      : output
+        ? applyResult.discarded_reason
+        : "validation_failed_fallback_write",
   };
 }

@@ -47,6 +47,7 @@ export default function ProfilePage() {
   // Auth user is already loaded on the AI tab. Paint it immediately; refresh from the DB after.
   const [profile, setProfile] = useState<UserProfile | null>(() => cardFromAccount(user));
   const [portrait, setPortrait] = useState("");
+  const [understanding, setUnderstanding] = useState("");
   const [cityChoice, setCityChoice] = useState("");
   const [cityMessage, setCityMessage] = useState("");
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
@@ -72,8 +73,13 @@ export default function ProfilePage() {
         const extra = data.user?.profile;
         const savedCity = extra && typeof extra.city === "string" ? extra.city : "";
         const savedPortrait = extra && typeof extra.personalityPortrait === "string" ? extra.personalityPortrait : "";
+        const savedUnderstanding =
+          extra && typeof extra.understandingParagraph === "string"
+            ? extra.understandingParagraph
+            : "";
         if (!cancelled) {
           setPortrait(savedPortrait);
+          setUnderstanding(savedUnderstanding);
           const known = normalizeCityName(savedCity);
           if (known) setCityChoice(known);
         }
@@ -233,6 +239,17 @@ export default function ProfilePage() {
             保存城市
           </button>
           {cityMessage && <p className="mt-2 text-xs text-[#9C95A8]">{cityMessage}</p>}
+        </div>
+
+        <div className="mb-6 overflow-hidden rounded-2xl border border-white/5 bg-white/[0.03]">
+          <div className="p-4">
+            <h3 className="text-sm font-medium text-[#F2EDE5]">目前对你的了解</h3>
+          </div>
+          <div className="border-t border-white/5 px-4 py-3">
+            <p className="text-sm leading-relaxed text-[#F2EDE5]">
+              {understanding || "目前了解还不多。你再说一些自己的情况后，这里会写成一段对你的理解。"}
+            </p>
+          </div>
         </div>
 
         <div className="mb-6 overflow-hidden rounded-2xl border border-white/5 bg-white/[0.03]">

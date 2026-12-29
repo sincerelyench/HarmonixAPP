@@ -3,8 +3,8 @@
  *
  * When the user's 婚恋档案 is still insufficient (self-discovery probes < 24
  * and V1.1 profile fields not fully settled), the 自我发现 main bot proactively
- * summarizes archive progress, opens with a short themed story/thought, and
- * asks one next interesting question daily. No news / SMS / Today brief / Focus
+ * sends a short note with self-discovery progress, archive progress,
+ * remaining topics, and the next question. No news / SMS / Today brief / Focus
  * content. Deduplicated per (user, date). Deterministic assembly; never scores /
  * ranks / changes match state.
  */
@@ -38,54 +38,6 @@ function asStoredMessages(value: unknown): Array<{ role: string; content: string
   return out;
 }
 
-function zhDateLabel(dateKey: string): string {
-  const parts = dateKey.split("-");
-  if (parts.length !== 3) return dateKey;
-  const month = Number(parts[1]);
-  const day = Number(parts[2]);
-  if (!Number.isFinite(month) || !Number.isFinite(day)) return dateKey;
-  return `${month}月${day}日`;
-}
-
-/** Short themed story/thought openers — rotate by progress, never user data. */
-const ARCHIVE_STORY_OPENERS: Record<string, string[]> = {
-  relationship_vision: [
-    "想起一句话：我们爱上的，常常不是条件表上的人，而是某个瞬间让心里「咯噔」一下的人。",
-    "有时候心动讲不出道理，但回头看，它总藏在某个很小的画面里。",
-  ],
-  self_awareness: [
-    "认识自己这件事，往往不是从优点开始，而是从一个小小的反问开始。",
-    "每个人身上都有一些自己没察觉的模式，只有被轻轻问一句时才会浮上来。",
-  ],
-  conflict_approach: [
-    "两个人之间最难的，常常不是吵架，而是吵完以后怎么走回来。",
-    "关系里真正拉开距离的，往往不是那件小事，而是小事之后各自的沉默。",
-  ],
-  lifestyle_values: [
-    "日子怎么过，比去哪儿过更能看出两个人合不合拍。",
-    "普通的一天怎么安排，其实藏着一个人最真实的生活底色。",
-  ],
-  family_timeline: [
-    "原生家庭像一间住过很久的房子：有人想搬出去，有人想留一盏灯。",
-    "我们对婚姻的想象，常常一半来自见过的样子，一半来自不想重复的样子。",
-  ],
-  work_identity: [
-    "工作不只是名片上的一行字，它也悄悄塑造着我们怎么看自己。",
-    "一天里待得最久的地方，多少会留下一点它在你身上的影子。",
-  ],
-};
-
-const GENERIC_STORY_OPENERS = [
-  "有些答案不用急着想清楚，讲一个真实的片段就好。",
-  "今天不讲道理，只想听你讲一个属于你的小故事。",
-];
-
-function pickStoryOpener(facet: string, probesDone: number): string {
-  const list = ARCHIVE_STORY_OPENERS[facet] ?? GENERIC_STORY_OPENERS;
-  if (!list.length) return "";
-  return list[Math.abs(probesDone) % list.length];
-}
-
 export function composeArchiveProactiveMessage(info: {
   dateKey: string;
   probeAsk: string;
@@ -95,20 +47,22 @@ export function composeArchiveProactiveMessage(info: {
   probesTotal: number;
   settledFields: number;
   totalFields: number;
+  remainingTopics?: string[];
 }): string {
-  const lines: string[] = [`早上好，我是「自我发现」。今天是 ${zhDateLabel(info.dateKey)}。`];
-  const opener = pickStoryOpener(info.facet ?? "", info.probesDone);
-  if (opener) lines.push(opener);
   const fieldBit =
     info.totalFields > 0
-      ? `，已确认档案字段 ${info.settledFields}/${info.totalFields}`
-      : "";
-  lines.push(
-    `档案进展：自我发现细节 ${info.probesDone}/${info.probesTotal}${fieldBit}。`,
-  );
-  lines.push(`今天想听你讲个故事（${info.topicLabel}）：`);
-  lines.push(`「${info.probeAsk}」`);
-  lines.push("不用写很多，一两句真实的就好；不想聊这个，回「换一个」我换一题。");
+      ? `${info.settledFields}/${info.totalFields}`
+      : "还在收集";
+  const remaining =
+    info.remainingTopics && info.remainingTopics.length > 0
+      ? info.remainingTopics.slice(0, 4).join("、")
+      : info.topicLabel;
+  const lines = [
+    `自我发现 ${info.probesDone}/${info.probesTotal}`,
+    `档案 ${fieldBit}`,
+    `还可以聊：${remaining}`,
+    info.probeAsk,
+  ];
   return lines.join("\n").slice(0, 1200);
 }
 
@@ -137,6 +91,14 @@ async function buildArchiveProactiveForUser(
   const nextProbe = ARCHIVE_PROBES.find((probe) => !covered.has(probe.id));
   if (!nextProbe) return { sufficient: true };
 
+  const remainingTopics = [
+    ...new Set(
+      ARCHIVE_PROBES.filter((probe) => !covered.has(probe.id)).map((probe) =>
+        archiveTopicLabel(probe.facet),
+      ),
+    ),
+  ];
+
   const content = composeArchiveProactiveMessage({
     dateKey,
     probeAsk: nextProbe.ask,
@@ -146,6 +108,7 @@ async function buildArchiveProactiveForUser(
     probesTotal: depth.total,
     settledFields,
     totalFields: matrix.total_fields,
+    remainingTopics,
   });
   return { sufficient: false, content };
 }

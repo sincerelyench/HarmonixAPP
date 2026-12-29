@@ -179,7 +179,21 @@ export const ARCHIVE_PROBES: ArchiveProbe[] = [
   { id: 'self_fear', facet: 'self_awareness', keywords: ['害怕', '恐惧', '被抛弃', '被忽视'] },
 ]
 
-export const ARCHIVE_PROBE_MIN_CHARS = 8
+export const ARCHIVE_PROBE_MIN_CHARS = 2
+const ARCHIVE_ACK_REPLIES = new Set([
+  '嗯',
+  '哦',
+  '啊',
+  '好',
+  '好的',
+  '是',
+  '是的',
+  '对',
+  '对的',
+  '行',
+  '嗯嗯',
+  '哈哈',
+])
 export const ARCHIVE_CAN_EXTRACT_TOPICS = 4
 export const ARCHIVE_CAN_EXTRACT_USER_MESSAGES = 8
 export const ARCHIVE_CAN_EXTRACT_MIN_TURNS = 4
@@ -219,6 +233,7 @@ export function inferCoveredProbes(messages: Array<ArchiveMessageLike>): string[
     if (!isUserArchiveUtterance(message)) continue
     const text = utteranceText(message)
     if (text.length < ARCHIVE_PROBE_MIN_CHARS) continue
+    if (ARCHIVE_ACK_REPLIES.has(text)) continue
     const keywordHit = ARCHIVE_PROBES.find(
       (probe) => !seen.has(probe.id) && probe.keywords.some((word) => text.includes(word)),
     )

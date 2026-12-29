@@ -19,7 +19,6 @@ import { cn } from "@/lib/utils";
 import { captureGlobalFocus } from "@/lib/global-focus";
 import {
   ARCHIVE_FIRST_ENTRIES,
-  ARCHIVE_FIRST_OTHER_SEND,
   ARCHIVE_OPENING_FRAME,
   type ArchiveFirstEntryId,
 } from "@/lib/ai-tab";
@@ -479,36 +478,9 @@ export function ImmersiveFirstLogin() {
     }
   };
 
-  const switchTopic = (topic: OnboardTopic | null) => {
-    if (sending) return;
-    setError("");
-    setActiveTopicId(topic?.id ?? null);
-    if (topic) {
-      if (style === "direct") {
-        // 高效模式按 8 个维度的清单顺序推进，不接受心动/审美等话题芯片跳转。
-        return;
-      }
-      setEntryKey(null);
-      appendAssistantMessage(topic.opening_question);
-      setNextQuestion(buildTopicNextQuestion(topic));
-    } else {
-      setEntryKey(null);
-      if (style === "direct") {
-        const nextIndex =
-          (directIndexRef.current + 1) % DIRECT_ONBOARD_QUESTIONS.length;
-        const next = buildDirectQuestion(nextIndex);
-        if (next) {
-          setDirectIndex(nextIndex);
-          appendAssistantMessage(next.question);
-          setNextQuestion(next);
-        }
-      } else {
-        appendAssistantMessage(
-          "当然，你想从哪里聊都可以。我先听你说，不会急着追问条件。",
-        );
-        setNextQuestion(null);
-      }
-    }
+  const startFlexibleChat = () => {
+    const defaultTopic = topics.find((topic) => topic.is_default) ?? topics[0] ?? null;
+    startChat(defaultTopic);
   };
 
   const changeStyle = async (next: OnboardingStyle) => {
@@ -539,7 +511,7 @@ export function ImmersiveFirstLogin() {
     if (sending || finishing || startingDirect) return;
     if (!user) return;
     const confirmed = window.confirm(
-      "重新开始会清空这轮对话，重新选择话题或方式。要继续吗？",
+      "重新开始会清空这轮对话，重新选择交流方式。要继续吗？",
     );
     if (!confirmed) return;
     const keys = storageKeys(user.id);
@@ -859,40 +831,16 @@ export function ImmersiveFirstLogin() {
               </div>
 
               {style === "flexible" ? (
-                <>
-                  <p className="mb-2 mt-4 text-center text-xs text-[#a5adc2]">
-                    选个话题开始
-                  </p>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {topics.map((topic) => (
-                      <button
-                        key={topic.id}
-                        type="button"
-                        onClick={() => startChat(topic)}
-                        className={cn(
-                          "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs transition",
-                          topic.is_default
-                            ? "border-[#B5A8F7]/60 bg-[#B5A8F7]/10 text-[#B5A8F7] hover:border-[#B5A8F7]/80"
-                            : "border-white/10 bg-white/5 text-[#F5F7FF] hover:border-[#B5A8F7]/40 hover:bg-[#B5A8F7]/10",
-                        )}
-                      >
-                        {topic.label}
-                        {topic.is_default && (
-                          <span className="rounded-full bg-[#B5A8F7]/20 px-1.5 py-0.5 text-[10px] text-[#B5A8F7]">
-                            推荐
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => startChat(null)}
-                      className="rounded-full border border-dashed border-white/15 px-3.5 py-2 text-xs text-[#a5adc2] transition hover:border-white/30 hover:text-[#F5F7FF]"
-                    >
-                      {ARCHIVE_FIRST_OTHER_SEND}
-                    </button>
-                  </div>
-                </>
+                <div className="mt-4 text-center">
+                  <button
+                    type="button"
+                    onClick={() => startFlexibleChat()}
+                    disabled={finishing}
+                    className="w-full rounded-full bg-[#B5A8F7] py-3 text-sm font-medium text-[#080b16] transition hover:shadow-[0_4px_20px_rgba(181,168,247,0.35)] disabled:opacity-50"
+                  >
+                    开始柔和
+                  </button>
+                </div>
               ) : (
                 <div className="mt-4 text-center">
                   <button
@@ -901,7 +849,7 @@ export function ImmersiveFirstLogin() {
                     disabled={startingDirect || finishing}
                     className="w-full rounded-full bg-[#B5A8F7] py-3 text-sm font-medium text-[#080b16] transition hover:shadow-[0_4px_20px_rgba(181,168,247,0.35)] disabled:opacity-50"
                   >
-                    {startingDirect ? "正在准备…" : "开始高效"}
+                    {startingDirect ? "正在准备…" : "开始"}
                   </button>
                 </div>
               )}
@@ -933,42 +881,6 @@ export function ImmersiveFirstLogin() {
                 </span>
               </div>
             )}
-
-            {style !== "direct" ? (
-            <div className="ha2-archive-topic-chips flex shrink-0 gap-2 overflow-x-auto px-5 pb-2 hp-no-scrollbar">
-              {topics.map((topic) => (
-                <button
-                  key={topic.id}
-                  type="button"
-                  onClick={() => switchTopic(topic)}
-                  disabled={sending}
-                  aria-pressed={activeTopicId === topic.id}
-                  className={cn(
-                    "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[11px] transition disabled:opacity-40",
-                    activeTopicId === topic.id
-                      ? "border-[#B5A8F7]/60 bg-[#B5A8F7]/15 text-[#B5A8F7]"
-                      : "border-white/10 bg-white/5 text-[#a5adc2] hover:border-white/20 hover:text-[#F5F7FF]",
-                  )}
-                >
-                  {topic.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => switchTopic(null)}
-                disabled={sending}
-                aria-pressed={activeTopicId === null}
-                className={cn(
-                  "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[11px] transition disabled:opacity-40",
-                  activeTopicId === null
-                    ? "border-[#B5A8F7]/60 bg-[#B5A8F7]/15 text-[#B5A8F7]"
-                    : "border-dashed border-white/15 text-[#a5adc2] hover:border-white/30 hover:text-[#F5F7FF]",
-                )}
-              >
-                {ARCHIVE_FIRST_OTHER_SEND}
-              </button>
-            </div>
-            ) : null}
 
             <div
               ref={scrollRef}

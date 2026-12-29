@@ -20,10 +20,18 @@ import { captureGlobalFocus } from "@/lib/global-focus";
 import {
   ARCHIVE_FIRST_ENTRIES,
   ARCHIVE_OPENING_FRAME,
+  archiveDepthFromMessages,
   type ArchiveFirstEntryId,
 } from "@/lib/ai-tab";
-import { DIRECT_ONBOARD_QUESTIONS } from "@/lib/direct-onboard-questions";
-import { writeStoredArchiveChatStyle } from "@/lib/archive-chat-style";
+import {
+  DIRECT_ONBOARD_DIMENSIONS,
+  DIRECT_ONBOARD_QUESTIONS,
+} from "@/lib/direct-onboard-questions";
+import {
+  directGroupAt,
+  firstDirectIndexForGroup,
+  writeStoredArchiveChatStyle,
+} from "@/lib/archive-chat-style";
 
 interface OnboardTopic {
   id: ArchiveFirstEntryId;
@@ -269,12 +277,10 @@ export function ImmersiveFirstLogin() {
   directIndexRef.current = directIndex;
   messagesRef.current = messages;
 
-  const learnedCount = useMemo(() => {
-    if (!counts) return 0;
-    return (counts.confirmed ?? 0) + (counts.candidate ?? 0);
-  }, [counts]);
-
-  const progress = Math.min(100, Math.max(learnedCount > 0 ? 8 : 0, learnedCount * 10));
+  const archiveDepth = useMemo(
+    () => archiveDepthFromMessages(messages),
+    [messages],
+  );
 
   const persist = useCallback(
     (next: Partial<SavedState> & { userId: string }) => {
@@ -481,6 +487,22 @@ export function ImmersiveFirstLogin() {
   const startFlexibleChat = () => {
     const defaultTopic = topics.find((topic) => topic.is_default) ?? topics[0] ?? null;
     startChat(defaultTopic);
+  };
+
+  const jumpToDirectGroup = (group: string) => {
+    if (sending || startingDirect || style !== "direct") return;
+    setError("");
+    const nextIndex = firstDirectIndexForGroup(group, messagesRef.current);
+    const next = buildDirectQuestion(nextIndex);
+    setDirectIndex(nextIndex);
+    setActiveTopicId(null);
+    if (next) {
+      setNextQuestion(next);
+      appendAssistantMessage(next.question);
+      return;
+    }
+    setNextQuestion(null);
+    appendAssistantMessage(DIRECT_COMPLETE_MESSAGE);
   };
 
   const changeStyle = async (next: OnboardingStyle) => {
@@ -868,19 +890,45 @@ export function ImmersiveFirstLogin() {
           </div>
         ) : (
           <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-            {learnedCount > 0 && (
-              <div className="ha2-keyboard-collapse mx-5 mb-2 flex shrink-0 items-center gap-3">
-                <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
-                  <div
-                    className="h-full rounded-full bg-[#B5A8F7] transition-all duration-700"
-                    style={{ width: `${progress}%` }}
-                  />
-                </div>
-                <span className="shrink-0 text-[10px] text-[#a5adc2]">
-                  已记录 {learnedCount} 个片段
+            <div className="ha2-keyboard-collapse mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3">
+              <div className="flex items-center justify-between text-[10px] text-[#a5adc2]">
+                <span>对话进度</span>
+                <span>
+                  {archiveDepth.percent}% · {archiveDepth.done}/{archiveDepth.total}
                 </span>
               </div>
-            )}
+              <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/[0.06]">
+                <div
+                  className="h-full rounded-full bg-[#B5A8F7] transition-all duration-700"
+                  style={{ width: `${archiveDepth.percent}%` }}
+                />
+              </div>
+            </div>
+
+            {style === "direct" ? (
+              <div className="ha2-archive-topic-chips ha2-archive-topic-chips-main mx-5 mb-2 flex shrink-0 gap-2 overflow-x-auto pb-0.5 hp-no-scrollbar">
+                {DIRECT_ONBOARD_DIMENSIONS.map((dimension) => {
+                  const active = directGroupAt(directIndex) === dimension;
+                  return (
+                    <button
+                      key={dimension}
+                      type="button"
+                      disabled={sending || startingDirect}
+                      aria-pressed={active}
+                      onClick={() => jumpToDirectGroup(dimension)}
+                      className={cn(
+                        "shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40",
+                        active
+                          ? "bg-[#B5A8F7] text-[#080b16]"
+                          : "bg-[#B5A8F7]/15 text-[#B5A8F7] hover:bg-[#B5A8F7]/25",
+                      )}
+                    >
+                      {dimension}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
 
             <div
               ref={scrollRef}

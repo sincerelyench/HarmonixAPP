@@ -95,12 +95,15 @@ test("mobile web hides archive topic chips and keeps transcript readable with ke
   const onboarding = readProject("src/components/immersive-first-login.tsx");
   assert.match(onboarding, /ha2-chat-transcript/, "onboarding must mark the chat transcript");
   assert.doesNotMatch(onboarding, /选个话题开始/);
-  assert.doesNotMatch(onboarding, /ha2-archive-topic-chips/);
   assert.match(onboarding, /开始柔和/);
   assert.match(onboarding, /startingDirect \? "正在准备…" : "开始"/);
   assert.doesNotMatch(onboarding, /开始高效/);
   assert.match(onboarding, /label: "柔和"/);
   assert.match(onboarding, /label: "高效"/);
+  assert.match(onboarding, /对话进度/);
+  assert.match(onboarding, /style === "direct"/);
+  assert.match(onboarding, /DIRECT_ONBOARD_DIMENSIONS/);
+  assert.match(onboarding, /ha2-archive-topic-chips-main/);
 
   const mainBot = readProject("src/app/ai/page.tsx");
   assert.match(mainBot, /ha2-archive-topic-chips-main/);
@@ -127,11 +130,14 @@ test("companion Today card stays around half a screen and keeps details reachabl
   assert.match(css, /max-height:\s*50dvh/);
 });
 
-test("onboarding hides topic chips and does not jump by crush/past/future framing", () => {
+test("onboarding hides intro topic chips and shows efficient theme chips in chat", () => {
   const source = readProject("src/components/immersive-first-login.tsx");
   assert.doesNotMatch(source, /选个话题开始/);
-  assert.doesNotMatch(source, /ha2-archive-topic-chips/);
+  assert.doesNotMatch(source, /我想聊别的/);
   assert.match(source, /DIRECT_ONBOARD_QUESTIONS/);
+  assert.match(source, /DIRECT_ONBOARD_DIMENSIONS/);
+  assert.match(source, /firstDirectIndexForGroup/);
+  assert.match(source, /对话进度/);
   assert.doesNotMatch(source, /TOPIC_DIRECT_QUESTION_ID/);
   assert.doesNotMatch(source, /32 题/);
 });

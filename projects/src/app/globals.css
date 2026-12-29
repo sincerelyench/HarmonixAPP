@@ -255,6 +255,13 @@ body {
   }
 }
 
+/* Companion Today card: keep the default brief around half the viewport. */
+.ha2-today-brief {
+  max-height: 50dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
 .ha2-chat-transcript {
   min-height: 0;
 }

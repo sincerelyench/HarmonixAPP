@@ -56,6 +56,9 @@ import {
 } from "@/lib/ai-tab";
 import {
   directAssistantPrompt,
+  directGroupAt,
+  firstDirectIndexForGroup,
+  isDirectArchiveAssistantText,
   nextDirectQuestionIndex,
   resolveArchiveChatStyle,
   writeStoredArchiveChatStyle,
@@ -63,7 +66,10 @@ import {
   readStoredArchiveDirectIndex,
   type ArchiveChatStyle,
 } from "@/lib/archive-chat-style";
-import { DIRECT_ONBOARD_QUESTIONS } from "@/lib/direct-onboard-questions";
+import {
+  DIRECT_ONBOARD_DIMENSIONS,
+  DIRECT_ONBOARD_QUESTIONS,
+} from "@/lib/direct-onboard-questions";
 import {
   emptyHomeBotPrefs,
   homeBotSubtitle,
@@ -1182,6 +1188,13 @@ export default function AITabPage() {
       setArchiveDirectIndex(nextIndex);
       return;
     }
+    if (last?.role === "assistant" && isDirectArchiveAssistantText(last.content)) {
+      const askedIndex = DIRECT_ONBOARD_QUESTIONS.findIndex((item) =>
+        last.content.includes(item.question),
+      );
+      setArchiveDirectIndex(askedIndex >= 0 ? askedIndex : nextIndex);
+      return;
+    }
     if (last?.role === "user") return;
     const withPrompt = [...history, { role: "assistant" as const, content: prompt }];
     messagesByModeRef.current = { ...messagesByModeRef.current, archive: withPrompt };
@@ -1798,6 +1811,13 @@ export default function AITabPage() {
                       setArchiveDirectIndex(nextIndex);
                       return;
                     }
+                    if (last?.role === "assistant" && isDirectArchiveAssistantText(last.content)) {
+                      const askedIndex = DIRECT_ONBOARD_QUESTIONS.findIndex((item) =>
+                        last.content.includes(item.question),
+                      );
+                      setArchiveDirectIndex(askedIndex >= 0 ? askedIndex : nextIndex);
+                      return;
+                    }
                     const withPrompt = [
                       ...history,
                       { role: "assistant" as const, content: prompt },
@@ -1896,6 +1916,66 @@ export default function AITabPage() {
           ) : null}
         </div>
       )}
+
+      {aiMode === "archive" ? (
+        <div className="ha2-archive-topic-chips ha2-archive-topic-chips-main mx-5 mb-2 flex shrink-0 gap-2 overflow-x-auto pb-0.5 hp-no-scrollbar">
+          {archiveChatStyle === "direct"
+            ? DIRECT_ONBOARD_DIMENSIONS.map((dimension) => {
+                const active = directGroupAt(archiveDirectIndex) === dimension;
+                return (
+                  <button
+                    key={dimension}
+                    type="button"
+                    disabled={loading}
+                    aria-pressed={active}
+                    onClick={() => {
+                      interruptAssistant();
+                      const history = messagesByModeRef.current.archive ?? [];
+                      const nextIndex = firstDirectIndexForGroup(dimension, history);
+                      const prompt = directAssistantPrompt(nextIndex);
+                      const last = history[history.length - 1];
+                      setArchiveDirectIndex(nextIndex);
+                      if (user?.id) writeStoredArchiveDirectIndex(user.id, nextIndex);
+                      if (last?.role === "assistant" && last.content === prompt) return;
+                      const withPrompt = [
+                        ...history,
+                        { role: "assistant" as const, content: prompt },
+                      ];
+                      messagesByModeRef.current = {
+                        ...messagesByModeRef.current,
+                        archive: withPrompt,
+                      };
+                      setMessagesByMode((prev) => ({ ...prev, archive: withPrompt }));
+                    }}
+                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
+                      active
+                        ? "bg-[#F5C9A8] text-[#0E0B1A]"
+                        : "bg-[#F5C9A8]/15 text-[#F5C9A8] hover:bg-[#F5C9A8]/25"
+                    }`}
+                  >
+                    {dimension}
+                  </button>
+                );
+              })
+            : ARCHIVE_FIRST_TOPIC_CHIPS.map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => {
+                    void sendMessage(chip.sendText, "archive");
+                  }}
+                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
+                    chip.kind === "topic"
+                      ? "bg-[#F5C9A8]/15 text-[#F5C9A8] hover:bg-[#F5C9A8]/25"
+                      : "bg-white/[0.06] text-[#9C95A8] hover:bg-white/[0.1]"
+                  }`}
+                >
+                  {chip.label}
+                </button>
+              ))}
+        </div>
+      ) : null}
 
       {aiMode === "plan" && (
         <div className="ha2-keyboard-collapse mx-5 mb-2 max-h-[28vh] shrink-0 overflow-y-auto rounded-2xl bg-white/5 px-4 py-3">
@@ -2185,27 +2265,6 @@ export default function AITabPage() {
                     >
                       再记一笔
                     </button>
-                  </div>
-                ) : null}
-                {aiMode === "archive" && archiveChatStyle !== "direct" ? (
-                  <div className="ha2-archive-topic-chips mb-3 flex gap-2 overflow-x-auto pb-0.5 hp-no-scrollbar">
-                    {ARCHIVE_FIRST_TOPIC_CHIPS.map((chip) => (
-                      <button
-                        key={chip.id}
-                        type="button"
-                        disabled={loading}
-                        onClick={() => {
-                          void sendMessage(chip.sendText, "archive");
-                        }}
-                        className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
-                          chip.kind === "topic"
-                            ? "bg-[#F5C9A8]/15 text-[#F5C9A8] hover:bg-[#F5C9A8]/25"
-                            : "bg-white/[0.06] text-[#9C95A8] hover:bg-white/[0.1]"
-                        }`}
-                      >
-                        {chip.label}
-                      </button>
-                    ))}
                   </div>
                 ) : null}
                 <div className="flex w-full min-w-0 max-w-full items-end gap-2">

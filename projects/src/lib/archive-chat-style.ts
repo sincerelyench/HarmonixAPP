@@ -1,5 +1,6 @@
 import {
   DIRECT_ONBOARD_QUESTIONS,
+  type DirectOnboardDimension,
   type DirectOnboardQuestion,
 } from "@/lib/direct-onboard-questions";
 
@@ -105,4 +106,35 @@ export function directQuestionAt(index: number): DirectOnboardQuestion | null {
 
 export function directAssistantPrompt(index: number): string {
   return directQuestionAt(index)?.question ?? DIRECT_ARCHIVE_COMPLETE_MESSAGE;
+}
+
+export function isDirectArchiveAssistantText(text: string): boolean {
+  if (text === DIRECT_ARCHIVE_COMPLETE_MESSAGE) return true;
+  return DIRECT_ONBOARD_QUESTIONS.some((item) => text.includes(item.question));
+}
+
+/** First question of a theme that has not been asked yet; otherwise the theme's first question. */
+export function firstDirectIndexForGroup(
+  group: string,
+  messages: Array<{ role: string; content: string }>,
+): number {
+  const indexes = DIRECT_ONBOARD_QUESTIONS.flatMap((item, index) =>
+    item.group === group ? [index] : [],
+  );
+  if (indexes.length === 0) return 0;
+  const unanswered = indexes.find((index) => {
+    const question = DIRECT_ONBOARD_QUESTIONS[index]?.question;
+    if (!question) return false;
+    return !messages.some(
+      (message) =>
+        message.role === "assistant" && message.content.includes(question),
+    );
+  });
+  return unanswered ?? indexes[0];
+}
+
+export function directGroupAt(index: number): DirectOnboardDimension | null {
+  return directQuestionAt(index)?.group
+    ? (directQuestionAt(index)!.group as DirectOnboardDimension)
+    : null;
 }

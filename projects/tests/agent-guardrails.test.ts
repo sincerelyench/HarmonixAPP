@@ -79,6 +79,9 @@ test("mobile web hides archive topic chips and keeps transcript readable with ke
   assert.match(css, /data-ha2-keyboard="open"/);
   assert.match(css, /\.ha2-chat-transcript/);
   assert.match(css, /min-height:\s*8rem/);
+  assert.match(css, /\.ha2-archive-topic-chips:not\(\.ha2-archive-topic-chips-main\)/);
+  assert.match(css, /\.ha2-archive-topic-chips-main/);
+  assert.match(css, /max-height:\s*2rem/);
 
   for (const file of [
     "src/components/immersive-first-login.tsx",
@@ -89,6 +92,12 @@ test("mobile web hides archive topic chips and keeps transcript readable with ke
     assert.match(source, /ha2-archive-topic-chips/, `${file} must mark archive topic chips`);
     assert.match(source, /ha2-chat-transcript/, `${file} must mark the chat transcript`);
   }
+
+  const mainBot = readProject("src/app/ai/page.tsx");
+  assert.match(mainBot, /ha2-archive-topic-chips-main/);
+  assert.match(mainBot, /DIRECT_ONBOARD_DIMENSIONS/);
+  assert.match(mainBot, /firstDirectIndexForGroup/);
+  assert.match(mainBot, /ARCHIVE_FIRST_TOPIC_CHIPS/);
 
   const hook = readProject("src/hooks/use-visual-viewport-lock.ts");
   assert.match(hook, /keyboardOpen/);
@@ -121,7 +130,8 @@ test("main archive bot can switch 柔和/高效 anytime and persist the choice",
   assert.match(source, /label: "高效"/);
   assert.match(source, /writeStoredArchiveChatStyle/);
   assert.match(source, /onboarding_v11_style/);
-  assert.match(source, /archiveChatStyle !== "direct"/);
+  assert.match(source, /archiveChatStyle === "direct"/);
+  assert.match(source, /DIRECT_ONBOARD_DIMENSIONS\.map/);
 });
 
 test("ha2 miniprogram has a valid appid and all tab pages exist", () => {

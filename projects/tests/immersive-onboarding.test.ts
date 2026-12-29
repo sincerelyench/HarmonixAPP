@@ -18,6 +18,8 @@ import {
 } from "../src/lib/direct-onboard-questions";
 import {
   directAssistantPrompt,
+  firstDirectIndexForGroup,
+  isDirectArchiveAssistantText,
   nextDirectQuestionIndex,
   parseArchiveChatStyle,
 } from "../src/lib/archive-chat-style";
@@ -155,4 +157,22 @@ test("archive chat style helpers resume the next unanswered direct question", ()
   );
   assert.equal(directAssistantPrompt(0), DIRECT_ONBOARD_QUESTIONS[0].question);
   assert.match(directAssistantPrompt(32), /8 个方面已经聊完了/);
+  assert.equal(firstDirectIndexForGroup("家庭环境", []), 4);
+  assert.equal(
+    firstDirectIndexForGroup("家庭环境", [
+      { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[4].question },
+    ]),
+    5,
+  );
+  assert.equal(
+    firstDirectIndexForGroup("个人背景", [
+      { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[0].question },
+      { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[1].question },
+      { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[2].question },
+      { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[3].question },
+    ]),
+    0,
+  );
+  assert.equal(isDirectArchiveAssistantText(DIRECT_ONBOARD_QUESTIONS[0].question), true);
+  assert.equal(isDirectArchiveAssistantText("欢迎你，我是你的合拍 AI"), false);
 });

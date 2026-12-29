@@ -85,6 +85,17 @@ interface ChatMessage {
 }
 
 type OnboardingStyle = "flexible" | "direct";
+type OnboardingGender = "male" | "female" | "other";
+
+const ONBOARDING_GENDERS: { value: OnboardingGender; label: string }[] = [
+  { value: "male", label: "男" },
+  { value: "female", label: "女" },
+  { value: "other", label: "其他" },
+];
+
+function parseOnboardingGender(value: unknown): OnboardingGender | null {
+  return value === "male" || value === "female" || value === "other" ? value : null;
+}
 
 interface SavedState {
   phase: "intro" | "chat";
@@ -251,6 +262,8 @@ export function ImmersiveFirstLogin() {
   const viewport = useVisualViewportLock();
   const [phase, setPhase] = useState<"boot" | "intro" | "chat">("boot");
   const [style, setStyle] = useState<OnboardingStyle>("flexible");
+  const [gender, setGender] = useState<OnboardingGender | null>(null);
+  const [savingGender, setSavingGender] = useState(false);
   const [startingDirect, setStartingDirect] = useState(false);
   const [entryKey, setEntryKey] = useState<string | null>(null);
   const [activeTopicId, setActiveTopicId] = useState<ArchiveFirstEntryId | null>(
@@ -346,6 +359,8 @@ export function ImmersiveFirstLogin() {
       sid = `onboard-${user.id}-${Date.now()}`;
     }
     sessionIdRef.current = sid;
+
+    setGender(parseOnboardingGender(user.gender));
 
     const saved = readSavedState(user.id);
     if (saved) {
@@ -484,7 +499,38 @@ export function ImmersiveFirstLogin() {
     }
   };
 
-  const startFlexibleChat = () => {
+  const saveGenderChoice = async () => {
+    if (!gender) {
+      setError("请选择性别");
+      return false;
+    }
+    setSavingGender(true);
+    setError("");
+    try {
+      const res = await fetch(apiPath("/api/profile"), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gender }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as { error?: string } | null;
+        setError(data?.error || "性别没有保存成功，请再试一次");
+        return false;
+      }
+      await refreshSession();
+      return true;
+    } catch {
+      setError("性别没有保存成功，请再试一次");
+      return false;
+    } finally {
+      setSavingGender(false);
+    }
+  };
+
+  const startFlexibleChat = async () => {
+    if (savingGender || finishing) return;
+    if (!(await saveGenderChoice())) return;
     const defaultTopic = topics.find((topic) => topic.is_default) ?? topics[0] ?? null;
     startChat(defaultTopic);
   };
@@ -558,7 +604,8 @@ export function ImmersiveFirstLogin() {
   };
 
   const startDirectChat = async () => {
-    if (startingDirect) return;
+    if (startingDirect || savingGender) return;
+    if (!(await saveGenderChoice())) return;
     setError("");
     setStyle("direct");
     if (user?.id) writeStoredArchiveChatStyle(user.id, "direct");
@@ -821,6 +868,33 @@ export function ImmersiveFirstLogin() {
 
             <div className="mt-7 shrink-0">
               <p className="mb-2 text-center text-xs text-[#a5adc2]">
+                选择你的性别
+              </p>
+              <div className="mb-4 grid grid-cols-3 gap-2">
+                {ONBOARDING_GENDERS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => {
+                      setGender(option.value);
+                      setError("");
+                    }}
+                    aria-pressed={gender === option.value}
+                    className={cn(
+                      "rounded-xl border px-3 py-2.5 text-center text-xs font-medium transition",
+                      gender === option.value
+                        ? "border-[#B5A8F7]/60 bg-[#B5A8F7]/10 text-[#B5A8F7]"
+                        : "border-white/10 bg-white/5 text-[#F5F7FF] hover:border-white/20",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              {error ? (
+                <p className="mb-3 text-center text-[11px] text-[#f0a8a8]">{error}</p>
+              ) : null}
+              <p className="mb-2 text-center text-xs text-[#a5adc2]">
                 选择 AI 的交流方式
               </p>
               <div className="grid grid-cols-2 gap-2">
@@ -856,8 +930,8 @@ export function ImmersiveFirstLogin() {
                 <div className="mt-4 text-center">
                   <button
                     type="button"
-                    onClick={() => startFlexibleChat()}
-                    disabled={finishing}
+                    onClick={() => void startFlexibleChat()}
+                    disabled={finishing || savingGender || !gender}
                     className="w-full rounded-full bg-[#B5A8F7] py-3 text-sm font-medium text-[#080b16] transition hover:shadow-[0_4px_20px_rgba(181,168,247,0.35)] disabled:opacity-50"
                   >
                     开始柔和
@@ -868,10 +942,10 @@ export function ImmersiveFirstLogin() {
                   <button
                     type="button"
                     onClick={() => void startDirectChat()}
-                    disabled={startingDirect || finishing}
+                    disabled={startingDirect || finishing || savingGender || !gender}
                     className="w-full rounded-full bg-[#B5A8F7] py-3 text-sm font-medium text-[#080b16] transition hover:shadow-[0_4px_20px_rgba(181,168,247,0.35)] disabled:opacity-50"
                   >
-                    {startingDirect ? "正在准备…" : "开始"}
+                    {savingGender ? "正在保存…" : startingDirect ? "正在准备…" : "开始"}
                   </button>
                 </div>
               )}

@@ -100,6 +100,11 @@ test("mobile web hides archive topic chips and keeps transcript readable with ke
   assert.doesNotMatch(onboarding, /开始高效/);
   assert.match(onboarding, /label: "柔和"/);
   assert.match(onboarding, /label: "高效"/);
+  assert.match(onboarding, /选择你的性别/);
+  assert.match(onboarding, /value: "male", label: "男"/);
+  assert.match(onboarding, /value: "female", label: "女"/);
+  assert.match(onboarding, /value: "other", label: "其他"/);
+  assert.match(onboarding, /JSON.stringify\(\{ gender \}\)/);
   assert.match(onboarding, /对话进度/);
   assert.match(onboarding, /style === "direct"/);
   assert.match(onboarding, /DIRECT_ONBOARD_DIMENSIONS/);
@@ -138,6 +143,8 @@ test("onboarding hides intro topic chips and shows efficient theme chips in chat
   assert.match(source, /DIRECT_ONBOARD_DIMENSIONS/);
   assert.match(source, /firstDirectIndexForGroup/);
   assert.match(source, /对话进度/);
+  assert.match(source, /请选择性别/);
+  assert.match(source, /disabled=\{finishing \|\| savingGender \|\| !gender\}/);
   assert.doesNotMatch(source, /TOPIC_DIRECT_QUESTION_ID/);
   assert.doesNotMatch(source, /32 题/);
 });

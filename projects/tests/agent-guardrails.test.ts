@@ -95,6 +95,18 @@ test("mobile web hides archive topic chips and keeps transcript readable with ke
   assert.match(hook, /isChatKeyboardOpen/);
 });
 
+test("companion Today card stays around half a screen and keeps details reachable", () => {
+  const card = readProject("src/components/today-brief-card.tsx");
+  const css = readProject("src/app/globals.css");
+  assert.match(card, /ha2-today-brief/);
+  assert.match(card, /max-h-\[50dvh\]/);
+  assert.match(card, /detailsOpen/);
+  assert.match(card, /详情：建议说明、新闻和最近消息/);
+  assert.match(card, /onChat\(/);
+  assert.match(css, /\.ha2-today-brief/);
+  assert.match(css, /max-height:\s*50dvh/);
+});
+
 test("efficient onboarding hides topic chips and does not jump by crush/past/future framing", () => {
   const source = readProject("src/components/immersive-first-login.tsx");
   assert.match(source, /style !== "direct"/);

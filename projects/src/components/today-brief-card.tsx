@@ -76,14 +76,24 @@ export function TodayBriefCard({
   onTogglePermission,
 }: Props) {
   const [collapsed, setCollapsed] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [editingCity, setEditingCity] = useState(false);
   const [pendingCity, setPendingCity] = useState(city);
   const [showPermissions, setShowPermissions] = useState(false);
   const activeFocus = brief?.focus ?? focus ?? null;
   const activeCity = city || brief?.city || "";
+  const hasSecondary =
+    Boolean(brief?.summary) ||
+    Boolean(brief?.suggestions.some((s) => s.body)) ||
+    Boolean(brief?.task?.reason) ||
+    Boolean(brief && brief.recentSignals.length > 0) ||
+    Boolean(brief && brief.news.length > 0);
 
   return (
-    <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/[0.05] px-4 py-3 backdrop-blur-md">
+    <div
+      className="ha2-today-brief mx-4 mb-1.5 max-h-[50dvh] shrink-0 overflow-y-auto overscroll-contain rounded-xl bg-white/[0.05] px-3 py-2 backdrop-blur-md"
+      data-ha2-today-brief=""
+    >
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
@@ -92,7 +102,7 @@ export function TodayBriefCard({
           aria-expanded={!collapsed}
         >
           <CloudSun className="h-3.5 w-3.5 shrink-0 text-[#F5C9A8]" />
-          <span className="text-[11px] font-semibold text-[#F2EDE5]">Today</span>
+          <span className="text-[11px] font-semibold text-[#F2EDE5]">今日</span>
           {brief ? (
             <span className="truncate text-[10px] text-[#9C95A8]">
               {brief.date}
@@ -102,7 +112,7 @@ export function TodayBriefCard({
             <span className="text-[10px] text-[#9C95A8]">今日简报</span>
           )}
         </button>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5">
           <button
             type="button"
             onClick={() => setShowPermissions((v) => !v)}
@@ -141,7 +151,7 @@ export function TodayBriefCard({
       </div>
 
       {!collapsed && showPermissions ? (
-        <div className="mt-2 max-h-[46vh] space-y-1.5 overflow-y-auto rounded-xl bg-white/[0.04] px-3 py-2.5">
+        <div className="mt-1.5 max-h-[28dvh] space-y-1 overflow-y-auto rounded-lg bg-white/[0.04] px-2.5 py-2">
           <p className="text-[10px] text-[#9C95A8]">
             像小程序一样，由你决定 Today 能获取哪些信息；随时可以关掉。
           </p>
@@ -213,23 +223,23 @@ export function TodayBriefCard({
               </div>
             );
           })}
-          <p className="text-[9px] leading-relaxed text-[#7E7889]">
+          <p className="text-[9px] leading-snug text-[#7E7889]">
             日历 / 联系人 / 通话记录 / 闹钟 / 短信 / 运动健康 / 相册 / 本地文件 / 应用使用时长：网页端只会记录你的授权，实际读取需在小程序或原生端授权后生效。
           </p>
         </div>
       ) : null}
 
       {collapsed ? null : loading && !brief ? (
-        <p className="mt-2 flex items-center gap-2 text-[11px] text-[#9C95A8]">
+        <p className="mt-1.5 flex items-center gap-2 text-[11px] text-[#9C95A8]">
           <Loader2 className="h-3.5 w-3.5 animate-spin text-[#F5C9A8]" />
           正在看天气、本地新闻和你的最近消息…
         </p>
       ) : !brief ? (
-        <p className="mt-2 text-[11px] text-[#9C95A8]">
+        <p className="mt-1.5 text-[11px] text-[#9C95A8]">
           {error ? "今天的简报暂时没生成出来，稍后点右上角刷新试试。" : "正在准备今天的简报…"}
         </p>
       ) : (
-        <div className="mt-2 space-y-2.5">
+        <div className="mt-1.5 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-[#C9C3D4]">
               <MapPin className="h-3 w-3 shrink-0 text-[#9C95A8]" />
@@ -263,13 +273,13 @@ export function TodayBriefCard({
           </div>
 
           {editingCity ? (
-            <div className="space-y-2 rounded-xl bg-white/[0.04] px-3 py-2">
+            <div className="space-y-1.5 rounded-lg bg-white/[0.04] px-2.5 py-1.5">
               <CityField
                 value={pendingCity}
                 onChange={setPendingCity}
                 label="你常住/所在的城市"
                 hint={null}
-                selectClassName="!rounded-lg !px-2.5 !py-2 !text-xs"
+                selectClassName="!rounded-lg !px-2.5 !py-1.5 !text-xs"
               />
               <button
                 type="button"
@@ -278,7 +288,7 @@ export function TodayBriefCard({
                   onSaveCity(pendingCity);
                   setEditingCity(false);
                 }}
-                className="w-full rounded-lg bg-[#F5C9A8] py-1.5 text-[11px] font-semibold text-[#0E0B1A] disabled:opacity-40"
+                className="w-full rounded-lg bg-[#F5C9A8] py-1 text-[11px] font-semibold text-[#0E0B1A] disabled:opacity-40"
               >
                 保存并刷新 Today
               </button>
@@ -286,18 +296,18 @@ export function TodayBriefCard({
           ) : null}
 
           {!activeCity ? (
-            <div className="rounded-xl border border-[#F5C9A8]/25 px-3 py-2">
+            <div className="rounded-lg border border-[#F5C9A8]/25 px-2.5 py-1.5">
               <p className="text-[11px] text-[#F2EDE5]">
                 还没选择城市。选好城市才能看当地天气和新闻。
               </p>
-              <div className="mt-1.5 flex gap-2">
+              <div className="mt-1 flex gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     setPendingCity(activeCity);
                     setEditingCity(true);
                   }}
-                  className="rounded-full bg-[#F5C9A8] px-2.5 py-1 text-[10px] font-semibold text-[#0E0B1A]"
+                  className="rounded-full bg-[#F5C9A8] px-2.5 py-0.5 text-[10px] font-semibold text-[#0E0B1A]"
                 >
                   选择城市
                 </button>
@@ -305,7 +315,7 @@ export function TodayBriefCard({
                   type="button"
                   disabled={locationLoading}
                   onClick={onGrantLocation}
-                  className="rounded-full bg-[#F5C9A8]/15 px-2.5 py-1 text-[10px] font-semibold text-[#F5C9A8] disabled:opacity-40"
+                  className="rounded-full bg-[#F5C9A8]/15 px-2.5 py-0.5 text-[10px] font-semibold text-[#F5C9A8] disabled:opacity-40"
                 >
                   {locationLoading ? "定位中…" : "授权定位"}
                 </button>
@@ -314,24 +324,28 @@ export function TodayBriefCard({
           ) : null}
 
           {brief.summary ? (
-            <p className="whitespace-pre-wrap text-xs leading-relaxed text-[#F2EDE5]">
+            <p
+              className={`whitespace-pre-wrap text-[11px] leading-snug text-[#F2EDE5] ${
+                detailsOpen ? "" : "line-clamp-2"
+              }`}
+            >
               {brief.summary}
             </p>
           ) : null}
 
           {activeFocus?.title ? (
-            <div className="flex items-start gap-2 rounded-xl bg-[#F5C9A8]/10 px-3 py-2">
-              <Target className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#F5C9A8]" />
-              <div className="min-w-0">
-                <p className="text-[10px] text-[#F5C9A8]">全局 Focus</p>
-                <p className="text-[11px] leading-relaxed text-[#F2EDE5]">{activeFocus.title}</p>
-              </div>
+            <div className="flex items-center gap-1.5 rounded-lg bg-[#F5C9A8]/10 px-2 py-1">
+              <Target className="h-3 w-3 shrink-0 text-[#F5C9A8]" />
+              <p className="min-w-0 truncate text-[11px] text-[#F2EDE5]">
+                <span className="text-[#F5C9A8]">Focus · </span>
+                {activeFocus.title}
+              </p>
             </div>
           ) : null}
 
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             {brief.suggestions.map((s) => (
-              <div key={s.category} className="rounded-xl bg-white/[0.04] px-3 py-2">
+              <div key={s.category} className="rounded-lg bg-white/[0.04] px-2 py-1">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <span
@@ -352,15 +366,20 @@ export function TodayBriefCard({
                     聊聊
                   </button>
                 </div>
-                <p className="mt-1 text-[11px] leading-relaxed text-[#9C95A8]">{s.body}</p>
+                {detailsOpen && s.body ? (
+                  <p className="mt-0.5 text-[10px] leading-snug text-[#9C95A8]">{s.body}</p>
+                ) : null}
               </div>
             ))}
           </div>
 
           {brief.task ? (
-            <div className="rounded-xl border border-[#F5C9A8]/20 px-3 py-2">
+            <div className="rounded-lg border border-[#F5C9A8]/20 px-2 py-1">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-[10px] font-semibold text-[#F5C9A8]">今天推荐做的一件事</p>
+                <p className="min-w-0 truncate text-[11px] text-[#F2EDE5]">
+                  <span className="font-semibold text-[#F5C9A8]">今天 · </span>
+                  {brief.task.title}
+                </p>
                 <button
                   type="button"
                   disabled={loading}
@@ -370,17 +389,27 @@ export function TodayBriefCard({
                   开始
                 </button>
               </div>
-              <p className="mt-1 text-[11px] font-medium text-[#F2EDE5]">{brief.task.title}</p>
-              {brief.task.reason ? (
-                <p className="mt-0.5 text-[10px] leading-relaxed text-[#9C95A8]">{brief.task.reason}</p>
+              {detailsOpen && brief.task.reason ? (
+                <p className="mt-0.5 text-[10px] leading-snug text-[#9C95A8]">{brief.task.reason}</p>
               ) : null}
             </div>
           ) : null}
 
-          {brief.recentSignals.length > 0 ? (
+          {hasSecondary ? (
+            <button
+              type="button"
+              onClick={() => setDetailsOpen((v) => !v)}
+              className="text-[10px] font-semibold text-[#F5C9A8]"
+              aria-expanded={detailsOpen}
+            >
+              {detailsOpen ? "收起详情" : "详情：建议说明、新闻和最近消息"}
+            </button>
+          ) : null}
+
+          {detailsOpen && brief.recentSignals.length > 0 ? (
             <div>
               <p className="text-[10px] text-[#9C95A8]">结合你最近的消息</p>
-              <div className="mt-1 space-y-0.5">
+              <div className="mt-0.5 space-y-0.5">
                 {brief.recentSignals.slice(0, 3).map((sig, i) => (
                   <p key={i} className="truncate text-[10px] text-[#7E7889]">
                     · {sig}
@@ -390,7 +419,7 @@ export function TodayBriefCard({
             </div>
           ) : null}
 
-          {brief.news.length > 0 ? (
+          {detailsOpen && brief.news.length > 0 ? (
             <div>
               <p className="text-[10px] text-[#9C95A8]">
                 本地新闻
@@ -398,9 +427,9 @@ export function TodayBriefCard({
                   ? ` · 按你的喜好（${brief.preferenceKeywords.slice(0, 3).join("、")}）优先`
                   : ""}
               </p>
-              <div className="mt-1 space-y-1">
+              <div className="mt-0.5 space-y-0.5">
                 {brief.news.slice(0, 3).map((n, i) => (
-                  <p key={i} className="text-[10px] leading-relaxed text-[#C9C3D4]">
+                  <p key={i} className="text-[10px] leading-snug text-[#C9C3D4]">
                     {n.matchedPreference ? (
                       <span className="mr-1 rounded bg-[#9B7FE8]/20 px-1 py-0.5 text-[9px] text-[#C7B8FF]">
                         喜好

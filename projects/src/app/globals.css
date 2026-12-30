@@ -20,6 +20,12 @@
   --color-ha2-ink: var(--ha2-ink);
   --color-ha2-text: var(--ha2-text);
   --color-ha2-muted: var(--ha2-muted);
+  --color-ha2-surface: var(--ha2-surface);
+  --color-ha2-line: var(--ha2-line);
+  --color-ha2-line-mid: var(--ha2-line-mid);
+  --color-ha2-line-hover: var(--ha2-line-hover);
+  --color-ha2-line-strong: var(--ha2-line-strong);
+  --color-ha2-error: var(--ha2-error);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -138,13 +144,19 @@
   --sidebar-ring: rgba(245, 201, 168, 0.4);
 }
 
-/* 首页（/onboarding）性别主题：女生/默认 = 现有紫色；男生 = Spotify 绿 #1DB954 */
+/* 首页（/onboarding）性别主题：女生/默认 = 现有紫色；男生 = 白底 + Spotify 绿（参考 WhatsApp 浅色） */
 .ha2-theme-violet {
   --ha2-bg: #080b16;
   --ha2-accent: #B5A8F7;
   --ha2-ink: #080b16;
   --ha2-text: #F5F7FF;
   --ha2-muted: #a5adc2;
+  --ha2-error: #f0a8a8;
+  --ha2-surface: rgba(255, 255, 255, 0.05);
+  --ha2-line: rgba(255, 255, 255, 0.1);
+  --ha2-line-mid: rgba(255, 255, 255, 0.15);
+  --ha2-line-hover: rgba(255, 255, 255, 0.2);
+  --ha2-line-strong: rgba(255, 255, 255, 0.3);
   --ha2-accent-glow: rgba(181, 168, 247, 0.35);
   --ha2-brand: #3DDC97;
   --ha2-brand-ink: #062218;
@@ -152,15 +164,21 @@
 }
 
 .ha2-theme-spotify {
-  --ha2-bg: #121212;
+  --ha2-bg: #ffffff;
   --ha2-accent: #1DB954;
   --ha2-ink: #000000;
-  --ha2-text: #FFFFFF;
-  --ha2-muted: #B3B3B3;
-  --ha2-accent-glow: rgba(29, 185, 84, 0.35);
+  --ha2-text: #111b21;
+  --ha2-muted: #667781;
+  --ha2-error: #c62828;
+  --ha2-surface: #f0f2f5;
+  --ha2-line: #e9edef;
+  --ha2-line-mid: #dde3e7;
+  --ha2-line-hover: #cbd3d8;
+  --ha2-line-strong: #b7c1c8;
+  --ha2-accent-glow: rgba(29, 185, 84, 0.3);
   --ha2-brand: #1DB954;
   --ha2-brand-ink: #000000;
-  --ha2-brand-glow: rgba(29, 185, 84, 0.35);
+  --ha2-brand-glow: rgba(29, 185, 84, 0.25);
 }
 
 @layer base {

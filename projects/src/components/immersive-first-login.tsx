@@ -805,7 +805,7 @@ export function ImmersiveFirstLogin() {
             </div>
           </div>
           {phase === "chat" ? (
-            <div className="flex shrink-0 rounded-full border border-white/10 bg-white/5 p-0.5">
+            <div className="flex shrink-0 rounded-full border border-ha2-line bg-ha2-surface p-0.5">
               {ONBOARDING_STYLES.map((option) => (
                 <button
                   key={option.id}
@@ -855,7 +855,7 @@ export function ImmersiveFirstLogin() {
                       "rounded-xl border px-3 py-2.5 text-center transition",
                       style === option.id
                         ? "border-ha2-accent/60 bg-ha2-accent/10"
-                        : "border-white/10 bg-white/5 hover:border-white/20",
+                        : "border-ha2-line bg-ha2-surface hover:border-ha2-line-hover",
                     )}
                   >
                     <span
@@ -888,7 +888,7 @@ export function ImmersiveFirstLogin() {
                           "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs transition",
                           topic.is_default
                             ? "border-ha2-accent/60 bg-ha2-accent/10 text-ha2-accent hover:border-ha2-accent/80"
-                            : "border-white/10 bg-white/5 text-ha2-text hover:border-ha2-accent/40 hover:bg-ha2-accent/10",
+                            : "border-ha2-line bg-ha2-surface text-ha2-text hover:border-ha2-accent/40 hover:bg-ha2-accent/10",
                         )}
                       >
                         {topic.label}
@@ -902,7 +902,7 @@ export function ImmersiveFirstLogin() {
                     <button
                       type="button"
                       onClick={() => startChat(null)}
-                      className="rounded-full border border-dashed border-white/15 px-3.5 py-2 text-xs text-ha2-muted transition hover:border-white/30 hover:text-ha2-text"
+                      className="rounded-full border border-dashed border-ha2-line-mid px-3.5 py-2 text-xs text-ha2-muted transition hover:border-ha2-line-strong hover:text-ha2-text"
                     >
                       {ARCHIVE_FIRST_OTHER_SEND}
                     </button>
@@ -937,7 +937,7 @@ export function ImmersiveFirstLogin() {
           <div className="relative z-10 flex min-h-0 flex-1 flex-col">
             {learnedCount > 0 && (
               <div className="ha2-keyboard-collapse mx-5 mb-2 flex shrink-0 items-center gap-3">
-                <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.06]">
+                <div className="h-1 flex-1 overflow-hidden rounded-full bg-ha2-surface">
                   <div
                     className="h-full rounded-full bg-ha2-accent transition-all duration-700"
                     style={{ width: `${progress}%` }}
@@ -962,7 +962,7 @@ export function ImmersiveFirstLogin() {
                     "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[11px] transition disabled:opacity-40",
                     activeTopicId === topic.id
                       ? "border-ha2-accent/60 bg-ha2-accent/15 text-ha2-accent"
-                      : "border-white/10 bg-white/5 text-ha2-muted hover:border-white/20 hover:text-ha2-text",
+                      : "border-ha2-line bg-ha2-surface text-ha2-muted hover:border-ha2-line-hover hover:text-ha2-text",
                   )}
                 >
                   {topic.label}
@@ -977,7 +977,7 @@ export function ImmersiveFirstLogin() {
                   "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[11px] transition disabled:opacity-40",
                   activeTopicId === null
                     ? "border-ha2-accent/60 bg-ha2-accent/15 text-ha2-accent"
-                    : "border-dashed border-white/15 text-ha2-muted hover:border-white/30 hover:text-ha2-text",
+                    : "border-dashed border-ha2-line-mid text-ha2-muted hover:border-ha2-line-strong hover:text-ha2-text",
                 )}
               >
                 {ARCHIVE_FIRST_OTHER_SEND}
@@ -1007,7 +1007,7 @@ export function ImmersiveFirstLogin() {
                       "hp-rise-in max-w-[82%] whitespace-pre-wrap text-[13px] leading-6",
                       message.role === "user"
                         ? "rounded-2xl rounded-br-md bg-ha2-accent px-4 py-2.5 text-ha2-ink"
-                        : "rounded-2xl rounded-tl-md border border-white/10 bg-white/5 px-4 py-3 text-ha2-text",
+                        : "rounded-2xl rounded-tl-md border border-ha2-line bg-ha2-surface px-4 py-3 text-ha2-text",
                     )}
                   >
                     {message.content}
@@ -1020,7 +1020,7 @@ export function ImmersiveFirstLogin() {
                   <span className="mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ha2-accent/15 text-ha2-accent ring-1 ring-ha2-accent/25">
                     <Sparkles className="h-3.5 w-3.5" />
                   </span>
-                  <div className="flex items-center gap-1.5 rounded-2xl rounded-tl-md border border-white/10 bg-white/5 px-4 py-3">
+                  <div className="flex items-center gap-1.5 rounded-2xl rounded-tl-md border border-ha2-line bg-ha2-surface px-4 py-3">
                     {[0, 1, 2].map((i) => (
                       <span
                         key={i}
@@ -1037,7 +1037,7 @@ export function ImmersiveFirstLogin() {
             </div>
 
             {error && (
-              <p className="mx-5 mb-1 shrink-0 text-[11px] text-[#f0a8a8]">{error}</p>
+              <p className="mx-5 mb-1 shrink-0 text-[11px] text-ha2-error">{error}</p>
             )}
 
             <div
@@ -1047,7 +1047,7 @@ export function ImmersiveFirstLogin() {
                   "calc(0.75rem + max(0px, var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)) - var(--ha2-keyboard-inset, 0px)))",
               }}
             >
-              <div className="flex items-end gap-2 rounded-2xl border border-white/10 bg-white/5 p-2">
+              <div className="flex items-end gap-2 rounded-2xl border border-ha2-line bg-ha2-surface p-2">
                 <textarea
                   value={input}
                   onChange={(e) => setInput(e.target.value)}

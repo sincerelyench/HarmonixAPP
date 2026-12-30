@@ -873,53 +873,29 @@ export function ImmersiveFirstLogin() {
                 ))}
               </div>
 
-              {style === "flexible" ? (
-                <>
-                  <p className="mb-2 mt-4 text-center text-xs text-ha2-muted">
-                    选个话题开始
-                  </p>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    {topics.map((topic) => (
-                      <button
-                        key={topic.id}
-                        type="button"
-                        onClick={() => startChat(topic)}
-                        className={cn(
-                          "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs transition",
-                          topic.is_default
-                            ? "border-ha2-accent/60 bg-ha2-accent/10 text-ha2-accent hover:border-ha2-accent/80"
-                            : "border-ha2-line bg-ha2-surface text-ha2-text hover:border-ha2-accent/40 hover:bg-ha2-accent/10",
-                        )}
-                      >
-                        {topic.label}
-                        {topic.is_default && (
-                          <span className="rounded-full bg-ha2-accent/20 px-1.5 py-0.5 text-[10px] text-ha2-accent">
-                            推荐
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() => startChat(null)}
-                      className="rounded-full border border-dashed border-ha2-line-mid px-3.5 py-2 text-xs text-ha2-muted transition hover:border-ha2-line-strong hover:text-ha2-text"
-                    >
-                      {ARCHIVE_FIRST_OTHER_SEND}
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="mt-4 text-center">
-                  <button
-                    type="button"
-                    onClick={() => void startDirectChat()}
-                    disabled={startingDirect || finishing}
-                    className="w-full rounded-full bg-ha2-accent py-3 text-sm font-medium text-ha2-ink transition hover:shadow-[0_4px_20px_var(--ha2-accent-glow)] disabled:opacity-50"
-                  >
-                    {startingDirect ? "正在准备…" : "开始高效"}
-                  </button>
-                </div>
-              )}
+              <div className="mt-4 text-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (style === "flexible") {
+                      // 柔和对话从推荐话题自然聊起，不再在首页展示话题选择。
+                      const defaultTopic =
+                        topics.find((topic) => topic.is_default) ?? topics[0] ?? null;
+                      startChat(defaultTopic);
+                      return;
+                    }
+                    void startDirectChat();
+                  }}
+                  disabled={startingDirect || finishing}
+                  className="w-full rounded-full bg-ha2-accent py-3 text-sm font-medium text-ha2-ink transition hover:shadow-[0_4px_20px_var(--ha2-accent-glow)] disabled:opacity-50"
+                >
+                  {startingDirect
+                    ? "正在准备…"
+                    : style === "flexible"
+                      ? "开始柔和"
+                      : "开始高效"}
+                </button>
+              </div>
               <p className="mt-4 text-center text-[11px] text-ha2-muted/70">
                 仅你可见
               </p>

@@ -13,12 +13,12 @@ export function BrandMark({ className = "", size = "md" }: Props) {
   return (
     <div className={`flex items-center gap-2.5 ${className}`}>
       <span
-        className={`inline-flex ${box} items-center justify-center rounded-[7px] bg-[#3DDC97] font-semibold leading-none text-[#062218] shadow-[0_0_18px_rgba(61,220,151,0.35)]`}
+        className={`inline-flex ${box} items-center justify-center rounded-[7px] bg-[var(--ha2-brand)] font-semibold leading-none text-[var(--ha2-brand-ink)] shadow-[0_0_18px_var(--ha2-brand-glow)]`}
         aria-hidden
       >
         ∗
       </span>
-      <span className={`${text} font-medium tracking-wide text-[#F5F7FF]`}>
+      <span className={`${text} font-medium tracking-wide text-[var(--ha2-text,#F5F7FF)]`}>
         {BRAND_NAME}
       </span>
     </div>

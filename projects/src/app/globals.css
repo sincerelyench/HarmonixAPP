@@ -14,6 +14,12 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  /* 首页（/onboarding）性别主题色，随 .ha2-theme-* 切换 */
+  --color-ha2-bg: var(--ha2-bg);
+  --color-ha2-accent: var(--ha2-accent);
+  --color-ha2-ink: var(--ha2-ink);
+  --color-ha2-text: var(--ha2-text);
+  --color-ha2-muted: var(--ha2-muted);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -74,6 +80,10 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
+  /* BrandMark 默认色（未套用首页性别主题的页面保持原样） */
+  --ha2-brand: #3DDC97;
+  --ha2-brand-ink: #062218;
+  --ha2-brand-glow: rgba(61, 220, 151, 0.35);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -126,6 +136,31 @@
   --sidebar-accent-foreground: #E8DFF5;
   --sidebar-border: rgba(255, 255, 255, 0.08);
   --sidebar-ring: rgba(245, 201, 168, 0.4);
+}
+
+/* 首页（/onboarding）性别主题：女生/默认 = 现有紫色；男生 = Spotify 绿 #1DB954 */
+.ha2-theme-violet {
+  --ha2-bg: #080b16;
+  --ha2-accent: #B5A8F7;
+  --ha2-ink: #080b16;
+  --ha2-text: #F5F7FF;
+  --ha2-muted: #a5adc2;
+  --ha2-accent-glow: rgba(181, 168, 247, 0.35);
+  --ha2-brand: #3DDC97;
+  --ha2-brand-ink: #062218;
+  --ha2-brand-glow: rgba(61, 220, 151, 0.35);
+}
+
+.ha2-theme-spotify {
+  --ha2-bg: #121212;
+  --ha2-accent: #1DB954;
+  --ha2-ink: #000000;
+  --ha2-text: #FFFFFF;
+  --ha2-muted: #B3B3B3;
+  --ha2-accent-glow: rgba(29, 185, 84, 0.35);
+  --ha2-brand: #1DB954;
+  --ha2-brand-ink: #000000;
+  --ha2-brand-glow: rgba(29, 185, 84, 0.35);
 }
 
 @layer base {

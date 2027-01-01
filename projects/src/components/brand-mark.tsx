@@ -1,4 +1,5 @@
 import { BRAND_NAME } from "@/lib/brand";
+import { withBasePath } from "@/lib/base-path";
 
 type Props = {
   className?: string;
@@ -6,18 +7,19 @@ type Props = {
   size?: "md" | "sm";
 };
 
-/** Top-left brand: green square + asterisk + 合拍 AI */
+/** Top-left brand: VIA butterfly mark + VIA */
 export function BrandMark({ className = "", size = "md" }: Props) {
-  const box = size === "sm" ? "h-7 w-7 text-sm" : "h-8 w-8 text-base";
+  const logo = size === "sm" ? "h-6" : "h-7";
   const text = size === "sm" ? "text-sm" : "text-[15px]";
   return (
     <div className={`flex items-center gap-2.5 ${className}`}>
-      <span
-        className={`inline-flex ${box} items-center justify-center rounded-[7px] bg-[var(--ha2-brand)] font-semibold leading-none text-[var(--ha2-brand-ink)] shadow-[0_0_18px_var(--ha2-brand-glow)]`}
+      <img
+        src={withBasePath("/via/via-dark-small.png")}
+        alt=""
         aria-hidden
-      >
-        ∗
-      </span>
+        className={`${logo} w-auto shrink-0 select-none`}
+        style={{ mixBlendMode: "lighten" }}
+      />
       <span className={`${text} font-medium tracking-wide text-[var(--ha2-text,#F5F7FF)]`}>
         {BRAND_NAME}
       </span>

@@ -957,7 +957,7 @@ export default function AITabPage() {
     const date = todayProactive?.date ?? todayBrief?.date;
     if (!date) return;
     const key = `ha2_today_notified:${user.id}:companion`;
-    const title = todayProactive ? "合拍 Today 来消息了" : "合拍 Today 已更新";
+    const title = todayProactive ? "VIA Today 来消息了" : "VIA Today 已更新";
     const body = (
       todayProactive?.content ||
       todayBrief?.summary ||

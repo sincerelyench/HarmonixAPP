@@ -169,7 +169,7 @@ const DIRECT_SETTLED_STATUSES = new Set([
 ]);
 
 const DIRECT_COMPLETE_MESSAGE =
-  "这 8 个方面已经聊完了。有想补充或修改的随时告诉我，或者先到这里进入合拍。";
+  "这 8 个方面已经聊完了。有想补充或修改的随时告诉我，或者先到这里进入 VIA。";
 
 function firstOpenDirectIndex(
   fields: Array<{ field_key?: string; status?: string }> | undefined,
@@ -1332,7 +1332,7 @@ export function ImmersiveFirstLogin() {
                     disabled={finishing}
                     className="text-[11px] text-ha2-accent transition hover:opacity-80 disabled:opacity-50"
                   >
-                    先到这里，进入合拍 →
+                    先到这里，进入 VIA →
                   </button>
                   <button
                     type="button"

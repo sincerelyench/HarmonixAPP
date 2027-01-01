@@ -18,7 +18,7 @@ function HomeInner() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#0E0B1A]">
         <Loader2 className="h-6 w-6 animate-spin text-[#F5C9A8]" />
-        <p className="text-sm text-[#9C95A8]">正在进入合拍…</p>
+        <p className="text-sm text-[#9C95A8]">正在进入 VIA…</p>
       </div>
     );
   }
@@ -27,10 +27,10 @@ function HomeInner() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-[#0E0B1A] px-6">
         <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#F5C9A8]/20 to-[#9B7FE8]/20">
-          <span className="text-2xl font-serif text-[#F5C9A8]">合</span>
+          <img src={withBasePath("/via/via-dark-small.png")} alt="" aria-hidden className="h-9 w-auto select-none" style={{ mixBlendMode: "lighten" }} />
         </div>
         <div className="text-center">
-          <h1 className="mb-2 font-serif text-2xl font-medium text-[#F2EDE5]">合拍AI</h1>
+          <h1 className="mb-2 font-serif text-2xl font-medium text-[#F2EDE5]">VIA</h1>
           <p className="text-sm text-[#9C95A8]">登录状态未同步，请重试或重新登录</p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3">

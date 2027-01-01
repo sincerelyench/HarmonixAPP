@@ -11,16 +11,16 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: {
-    default: '合拍AI · personal 社交 agent',
-    template: '%s | 合拍AI',
+    default: 'VIA · personal 社交 agent',
+    template: '%s | VIA',
   },
   description: '先理解你，再帮你找到合适的人。',
-  keywords: ['合拍AI', 'personal 社交 agent', '找人', '自我探索', '社交匹配'],
-  authors: [{ name: '合拍AI Team' }],
-  generator: '合拍AI',
+  keywords: ['VIA', 'personal 社交 agent', '找人', '自我探索', '社交匹配'],
+  authors: [{ name: 'VIA Team' }],
+  generator: 'VIA',
   openGraph: {
-    title: '合拍AI · personal 社交 agent',
-    description: '在合拍AI，先被理解，再遇见合适的人。',
+    title: 'VIA · personal 社交 agent',
+    description: '在 VIA，先被理解，再遇见合适的人。',
     locale: 'zh_CN',
     type: 'website',
   },

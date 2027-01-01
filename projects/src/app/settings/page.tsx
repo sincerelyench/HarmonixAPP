@@ -184,7 +184,7 @@ export default function SettingsPage() {
 
         {/* Version */}
         <div className="text-center">
-          <p className="text-xs text-[#9C95A8]">合拍AI v1.0.0</p>
+          <p className="text-xs text-[#9C95A8]">VIA v1.0.0</p>
         </div>
       </main>
 

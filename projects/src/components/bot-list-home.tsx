@@ -490,7 +490,7 @@ export function BotListHome({
             </div>
           ) : (
             <div>
-              <p className="truncate text-base font-medium text-[#F2EDE5]">合拍AI</p>
+              <p className="truncate text-base font-medium text-[#F2EDE5]">VIA</p>
             </div>
           )}
         </div>

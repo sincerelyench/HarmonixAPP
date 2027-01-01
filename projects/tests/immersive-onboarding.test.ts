@@ -24,6 +24,7 @@ import {
   isGentleArchiveOpening,
   nextDirectQuestionIndex,
   parseArchiveChatStyle,
+  parseArchiveProactiveDisplay,
   refreshLegacyArchiveDisplayText,
   withDirectArchiveOpening,
 } from "../src/lib/archive-chat-style";
@@ -230,4 +231,68 @@ test("legacy persisted archive copy is normalized for display only", () => {
     refreshLegacyArchiveDisplayText("欢迎你，我是你的 VIA——陪你做自我发现的 personal 社交 agent。"),
     "欢迎你，我是你的 VIA——陪你慢慢认识自己的 personal 社交 agent。",
   );
+});
+
+test("archive proactive message is parsed into progress + question for display", () => {
+  const current = [
+    "早上好，我是 VIA。今天是 1月1日。",
+    "想起一句话：我们爱上的，常常不是条件表上的人，而是某个瞬间让心里「咯噔」一下的人。",
+    "了解进展：已聊 0/24，已确认档案字段 0/102。",
+    "今天想听你讲个故事（理想关系）：",
+    "「有没有一个电影、小说或剧集里的人物，让你觉得如果现实中遇到这样的人，你可能会爱上 TA？也可以是真实生活中的人。」",
+    "不用写很多，一两句真实的就好；不想聊这个，回「换一个」我换一题。",
+  ].join("\n");
+  assert.deepEqual(parseArchiveProactiveDisplay(current), {
+    probesDone: 0,
+    probesTotal: 24,
+    settledFields: 0,
+    totalFields: 102,
+    topicLabel: "理想关系",
+    question:
+      "有没有一个电影、小说或剧集里的人物，让你觉得如果现实中遇到这样的人，你可能会爱上 TA？也可以是真实生活中的人。",
+    canSwitch: true,
+  });
+
+  const legacy = [
+    "早上好，我是「自我发现」。今天是 1月1日。",
+    "档案进展：自我发现细节 3/24，已确认档案字段 8/102。",
+    "今天想听你讲个故事（心动与审美）：",
+    "「你最近一次心动是因为什么？」",
+    "不用写很多，一两句真实的就好；不想聊这个，回「换一个」我换一题。",
+  ].join("\n");
+  const parsedLegacy = parseArchiveProactiveDisplay(legacy);
+  assert.equal(parsedLegacy?.probesDone, 3);
+  assert.equal(parsedLegacy?.probesTotal, 24);
+  assert.equal(parsedLegacy?.settledFields, 8);
+  assert.equal(parsedLegacy?.totalFields, 102);
+  assert.equal(parsedLegacy?.topicLabel, "心动与审美");
+  assert.equal(parsedLegacy?.question, "你最近一次心动是因为什么？");
+
+  const withoutFields = [
+    "了解进展：已聊 5/24。",
+    "今天想听你讲个故事（生活价值观）：",
+    "「你理想中的周末怎么过？」",
+  ].join("\n");
+  assert.deepEqual(parseArchiveProactiveDisplay(withoutFields), {
+    probesDone: 5,
+    probesTotal: 24,
+    settledFields: null,
+    totalFields: null,
+    topicLabel: "生活价值观",
+    question: "你理想中的周末怎么过？",
+    canSwitch: false,
+  });
+
+  const truncated = [
+    "了解进展：已聊 1/24。",
+    "今天想听你讲个故事（自我觉察）：",
+    "「如果没有人知道，你最想改变自己的哪一点",
+  ].join("\n");
+  assert.equal(
+    parseArchiveProactiveDisplay(truncated)?.question,
+    "如果没有人知道，你最想改变自己的哪一点",
+  );
+
+  assert.equal(parseArchiveProactiveDisplay("今天天气不错"), null);
+  assert.equal(parseArchiveProactiveDisplay("了解进展：已聊 0/24。"), null);
 });

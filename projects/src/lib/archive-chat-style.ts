@@ -38,6 +38,77 @@ export function refreshLegacyArchiveDisplayText(text: string): string {
     .replace(/你可以点上面的主题切换，或直接回答下面的问题。/g, "直接回答下面的问题就好。");
 }
 
+export interface ArchiveProactiveDisplay {
+  probesDone: number;
+  probesTotal: number;
+  settledFields: number | null;
+  totalFields: number | null;
+  topicLabel: string | null;
+  question: string;
+  canSwitch: boolean;
+}
+
+/**
+ * Display-only parser for the daily archive proactive message. The stored
+ * copy is untouched; the chat UI renders its progress as bars and the
+ * question as plain text instead of one long bubble.
+ */
+export function parseArchiveProactiveDisplay(
+  raw: string,
+): ArchiveProactiveDisplay | null {
+  if (!raw) return null;
+  const text = refreshLegacyArchiveDisplayText(raw).replace(/\r\n/g, "\n");
+  const progress =
+    /了解进展：已聊\s*(\d+)\s*\/\s*(\d+)(?:[，,]\s*已确认档案字段\s*(\d+)\s*\/\s*(\d+))?/.exec(
+      text,
+    );
+  if (!progress) return null;
+  const probesDone = Number(progress[1]);
+  const probesTotal = Number(progress[2]);
+  if (
+    !Number.isFinite(probesDone) ||
+    !Number.isFinite(probesTotal) ||
+    probesTotal <= 0
+  ) {
+    return null;
+  }
+  const settledFields = progress[3] != null ? Number(progress[3]) : null;
+  const totalFields = progress[4] != null ? Number(progress[4]) : null;
+
+  const lines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  let topicLabel: string | null = null;
+  let question = "";
+  const topicIdx = lines.findIndex((line) =>
+    line.startsWith("今天想听你讲个故事"),
+  );
+  if (topicIdx >= 0) {
+    const header = lines[topicIdx];
+    const topic = /（([^）]+)）/.exec(header);
+    if (topic) topicLabel = topic[1].trim() || null;
+    const next = lines[topicIdx + 1];
+    if (next) question = next;
+  }
+  if (!question) {
+    const rest = text.slice((progress.index ?? 0) + progress[0].length);
+    const quoted = /「([^」\n]+)」?/.exec(rest);
+    if (quoted) question = quoted[1];
+  }
+  question = question.replace(/^「/, "").replace(/」$/, "").trim();
+  if (!question) return null;
+  return {
+    probesDone,
+    probesTotal,
+    settledFields,
+    totalFields,
+    topicLabel,
+    question,
+    canSwitch: text.includes("换一个"),
+  };
+}
+
 export function withDirectArchiveOpening(
   messages: Array<{ role: string; content: string }>,
 ): Array<{ role: string; content: string }> {

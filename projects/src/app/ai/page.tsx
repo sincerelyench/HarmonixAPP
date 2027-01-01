@@ -60,11 +60,13 @@ import {
   isDirectArchiveOpening,
   withDirectArchiveOpening,
   nextDirectQuestionIndex,
+  parseArchiveProactiveDisplay,
   resolveArchiveChatStyle,
   writeStoredArchiveChatStyle,
   writeStoredArchiveDirectIndex,
   readStoredArchiveDirectIndex,
   type ArchiveChatStyle,
+  type ArchiveProactiveDisplay,
 } from "@/lib/archive-chat-style";
 import { DIRECT_ONBOARD_QUESTIONS } from "@/lib/direct-onboard-questions";
 import {
@@ -178,6 +180,71 @@ interface Message {
   role: "user" | "assistant";
   content: string;
   streaming?: boolean;
+}
+
+function ArchiveProactiveMeter({
+  label,
+  done,
+  total,
+}: {
+  label: string;
+  done: number;
+  total: number;
+}) {
+  const percent =
+    total > 0 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3 text-[11px] leading-none">
+        <span className="text-[#a5adc2]">{label}</span>
+        <span className="tabular-nums text-[#F5F7FF]">
+          {done}
+          <span className="text-[#a5adc2]">/{total}</span>
+        </span>
+      </div>
+      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
+        <div
+          className="h-full rounded-full bg-[#B5A8F7] transition-all duration-500"
+          style={{ width: `${percent}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function ArchiveProactiveCard({ data }: { data: ArchiveProactiveDisplay }) {
+  return (
+    <div className="min-w-0 max-w-[78%] rounded-2xl bg-white/[0.06] px-4 py-3 text-sm leading-relaxed text-[#F5F7FF] backdrop-blur-md">
+      <div className="space-y-2.5">
+        <ArchiveProactiveMeter
+          label="了解进展"
+          done={data.probesDone}
+          total={data.probesTotal}
+        />
+        {data.totalFields != null &&
+        data.totalFields > 0 &&
+        data.settledFields != null ? (
+          <ArchiveProactiveMeter
+            label="已确认档案字段"
+            done={data.settledFields}
+            total={data.totalFields}
+          />
+        ) : null}
+      </div>
+      <div className="my-3 h-px bg-white/10" />
+      {data.topicLabel ? (
+        <p className="text-[11px] text-[#a5adc2]">今天想聊 · {data.topicLabel}</p>
+      ) : null}
+      <p className={`text-sm leading-relaxed text-[#F5F7FF] ${data.topicLabel ? "mt-1" : ""}`}>
+        {data.question}
+      </p>
+      {data.canSwitch ? (
+        <p className="mt-2 text-[11px] leading-relaxed text-[#a5adc2]">
+          不想聊这个，回「换一个」换一题
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 export default function AITabPage() {
@@ -781,7 +848,11 @@ export default function AITabPage() {
             }
             void pushBotProactive({
               bot_id: botId,
-              preview: msg.content.slice(0, 80),
+              preview:
+                botId === "archive"
+                  ? (parseArchiveProactiveDisplay(msg.content)?.question ??
+                    msg.content).slice(0, 80)
+                  : msg.content.slice(0, 80),
               event_kind: botId === "archive" ? "archive_question" : "today",
               event_id: msg.date,
             }).then((rows) => setBotStatusRows(rows));
@@ -1688,9 +1759,13 @@ export default function AITabPage() {
       const list = messagesByMode[mode] ?? [];
       const last = [...list].reverse().find((m) => m.content.trim() && !m.streaming);
       const status = statusByBot.get(mode);
+      const lastProactive =
+        mode === "archive" && last
+          ? parseArchiveProactiveDisplay(last.content)
+          : null;
       return {
         id: mode as HomeBotId,
-        preview: status?.preview || last?.content,
+        preview: lastProactive?.question || status?.preview || last?.content,
         timeLabel: last ? "最近" : undefined,
         statusDot: status?.dot ?? null,
       };
@@ -2119,7 +2194,14 @@ export default function AITabPage() {
           {/* min-h-0: let messages scroll instead of pushing composer off-screen */}
           <div ref={scrollRef} className="ha2-chat-transcript min-h-0 flex-1 overflow-y-auto overscroll-contain hp-scroll-touch px-5 pb-4">
             <div className="flex flex-col gap-4">
-              {messages.map((msg, idx) => (
+              {messages.map((msg, idx) => {
+                const proactiveCard =
+                  msg.role === "assistant" &&
+                  aiMode === "archive" &&
+                  !msg.streaming
+                    ? parseArchiveProactiveDisplay(msg.content)
+                    : null;
+                return (
                 <div
                   key={idx}
                   className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
@@ -2138,17 +2220,22 @@ export default function AITabPage() {
                       </div>
                     )
                   )}
-                  <div
-                    className={`max-w-[75%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                      msg.role === "user"
-                        ? "bg-[#B5A8F7] text-[#080b16]"
-                        : "bg-white/[0.06] text-[#F5F7FF] backdrop-blur-md"
-                    } ${msg.streaming ? "opacity-80" : ""}`}
-                  >
-                    {msg.content || (msg.streaming ? "…" : "")}
-                  </div>
+                  {proactiveCard ? (
+                    <ArchiveProactiveCard data={proactiveCard} />
+                  ) : (
+                    <div
+                      className={`max-w-[75%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                        msg.role === "user"
+                          ? "bg-[#B5A8F7] text-[#080b16]"
+                          : "bg-white/[0.06] text-[#F5F7FF] backdrop-blur-md"
+                      } ${msg.streaming ? "opacity-80" : ""}`}
+                    >
+                      {msg.content || (msg.streaming ? "…" : "")}
+                    </div>
+                  )}
                 </div>
-              ))}
+                );
+              })}
               {loading && (
                 <div className="flex justify-start">
                   <div className="rounded-2xl bg-white/[0.06] px-4 py-3">

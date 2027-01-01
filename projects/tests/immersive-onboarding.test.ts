@@ -28,6 +28,7 @@ import {
   refreshLegacyArchiveDisplayText,
   withDirectArchiveOpening,
 } from "../src/lib/archive-chat-style";
+import { sanitizeAssistantDisplayText } from "../src/lib/chat-display";
 
 const baseUser = {
   id: "u1",
@@ -295,4 +296,22 @@ test("archive proactive message is parsed into progress + question for display",
 
   assert.equal(parseArchiveProactiveDisplay("今天天气不错"), null);
   assert.equal(parseArchiveProactiveDisplay("了解进展：已聊 0/24。"), null);
+});
+
+test("leaked seed tool-call markup is stripped from assistant display text", () => {
+  const leaked =
+    '<seed:tool_call><function name="event"><parameter name="event" string="parameter" string="true">{"type":"user_message"}</parameter></function></seed:tool_call>';
+  assert.equal(sanitizeAssistantDisplayText(leaked), "");
+  assert.equal(
+    sanitizeAssistantDisplayText(`前文\n${leaked}\n后文`),
+    "前文\n\n后文",
+  );
+  assert.equal(
+    sanitizeAssistantDisplayText('正在想<seed:tool_call><function name="x">'),
+    "正在想",
+  );
+  assert.equal(
+    sanitizeAssistantDisplayText("正常的中文回复，没有标记。"),
+    "正常的中文回复，没有标记。",
+  );
 });

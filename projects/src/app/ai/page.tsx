@@ -68,6 +68,7 @@ import {
   type ArchiveChatStyle,
   type ArchiveProactiveDisplay,
 } from "@/lib/archive-chat-style";
+import { sanitizeAssistantDisplayText } from "@/lib/chat-display";
 import { DIRECT_ONBOARD_QUESTIONS } from "@/lib/direct-onboard-questions";
 import {
   emptyHomeBotPrefs,
@@ -519,7 +520,16 @@ export default function AITabPage() {
                   typeof m.content === "string" &&
                   m.content.trim().length > 0,
               )
-              .map((m) => ({ role: m.role, content: m.content }));
+              .map((m) =>
+                m.role === "assistant"
+                  ? {
+                      role: m.role,
+                      content:
+                        sanitizeAssistantDisplayText(m.content) ||
+                        "抱歉，我暂时无法回复，请稍后再试。",
+                    }
+                  : { role: m.role, content: m.content },
+              );
           }
           messagesByModeRef.current = next;
           return next;
@@ -1463,6 +1473,7 @@ export default function AITabPage() {
         if (!res.ok || !res.body) throw new Error("请求失败");
 
         let assistantText = "";
+        let visibleAssistantText = "";
         setMessagesByMode((prev) => ({
           ...prev,
           [mode]: [...(prev[mode] ?? []), { role: "assistant", content: "" }],
@@ -1474,14 +1485,25 @@ export default function AITabPage() {
           const piece = sseEventText(parsed);
           if (!piece) return;
           assistantText += piece;
-          speaker?.push(piece);
+          const nextVisible = sanitizeAssistantDisplayText(assistantText);
+          if (
+            speaker &&
+            nextVisible.length > visibleAssistantText.length &&
+            nextVisible.startsWith(visibleAssistantText)
+          ) {
+            speaker.push(nextVisible.slice(visibleAssistantText.length));
+          }
+          visibleAssistantText = nextVisible;
           setMessagesByMode((prev) => {
             const copy = [...(prev[mode] ?? [])];
-            copy[copy.length - 1] = { role: "assistant", content: assistantText };
+            copy[copy.length - 1] = {
+              role: "assistant",
+              content: visibleAssistantText,
+            };
             return { ...prev, [mode]: copy };
           });
         });
-        if (!assistantText.trim()) throw new Error("empty_reply");
+        if (!visibleAssistantText.trim()) throw new Error("empty_reply");
         // Text chat: bubbles only. TTS only when spoken=true (immersive voice mode).
         if (speaker) await speaker.finish();
 
@@ -2148,11 +2170,15 @@ export default function AITabPage() {
           <div ref={scrollRef} className="ha2-chat-transcript min-h-0 flex-1 overflow-y-auto overscroll-contain hp-scroll-touch px-5 pb-4">
             <div className="flex flex-col gap-4">
               {messages.map((msg, idx) => {
+                const displayContent =
+                  msg.role === "assistant"
+                    ? sanitizeAssistantDisplayText(msg.content)
+                    : msg.content;
                 const proactiveCard =
                   msg.role === "assistant" &&
                   aiMode === "archive" &&
                   !msg.streaming
-                    ? parseArchiveProactiveDisplay(msg.content)
+                    ? parseArchiveProactiveDisplay(displayContent)
                     : null;
                 // Display-only dedupe: the same daily proactive message can be
                 // persisted twice; never show identical copies in the chat.
@@ -2196,7 +2222,7 @@ export default function AITabPage() {
                           : "bg-white/[0.06] text-[#F5F7FF] backdrop-blur-md"
                       } ${msg.streaming ? "opacity-80" : ""}`}
                     >
-                      {msg.content || (msg.streaming ? "…" : "")}
+                      {displayContent || (msg.streaming ? "…" : "")}
                     </div>
                   )}
                 </div>

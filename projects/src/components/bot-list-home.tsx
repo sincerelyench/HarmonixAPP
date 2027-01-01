@@ -361,7 +361,7 @@ export function BotListHome({
             type="button"
             onClick={() => {
               const name = window.prompt(
-                "给 VIA 起个名字（留空则显示「VIA」）",
+                "给这个小机器人起个名字（留空则显示「VIA」）",
                 prefs.primaryBotName || "",
               );
               if (name == null) return;
@@ -491,7 +491,9 @@ export function BotListHome({
             </div>
           ) : (
             <div>
-              <p className="truncate text-base font-medium text-[#F5F7FF]">VIA</p>
+              <p className="truncate text-base font-medium text-[#F5F7FF]">
+                {prefs.primaryBotName.trim() || "VIA"}
+              </p>
             </div>
           )}
         </div>

@@ -859,13 +859,17 @@ export const ARCHIVE_OPENER_ASK =
   ARCHIVE_PROBES[0]?.ask ||
   "有没有一个电影、小说或剧集里的人物，让你觉得如果现实中遇到这样的人，你可能会爱上 TA？也可以是真实生活中的人。";
 
-export function archiveOpeningMessage(nickname: string): string {
+export function archiveOpeningMessage(
+  nickname: string,
+  botName: string = "VIA",
+): string {
   const name = nickname.trim();
+  const bot = botName.trim().slice(0, 24) || "VIA";
   if (name) {
     // Basic info already known → invite topic choice; default nudge = 心动与审美.
     return `你好 ${name}。${ARCHIVE_OPENING_FRAME}很多人会从「心动与审美」聊起，你也可以选更想聊的话题，或说「我想聊别的」「暂时跳过」。`;
   }
-  return `欢迎你，我是你的 VIA——陪你慢慢认识自己的 personal 社交 agent。
+  return `欢迎你，我是你的 ${bot}——陪你慢慢认识自己的 personal 社交 agent。
 
 在这里我们可以慢慢聊：你是谁、最近的生活、以及你想遇见怎样的人（恋爱只是找人场景之一）。不着急匹配，也不扮演咨询师。
 

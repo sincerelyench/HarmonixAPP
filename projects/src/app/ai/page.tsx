@@ -54,9 +54,13 @@ import {
   type AITabMode,
 } from "@/lib/ai-tab";
 import {
+  ARCHIVE_BOT_NAME_QUESTION,
   DIRECT_ARCHIVE_OPENING_MESSAGE,
+  buildArchiveNameContinuation,
   directAssistantPrompt,
   ensureDirectArchiveOpening,
+  extractArchiveBotName,
+  isArchiveThreadAwaitingBotName,
   isDirectArchiveAssistantText,
   mergeArchiveStyleThreads,
   readStoredArchiveStyleThread,
@@ -204,6 +208,27 @@ function ArchiveProactiveCard({ data }: { data: ArchiveProactiveDisplay }) {
       ) : null}
     </div>
   );
+}
+
+/** First line of a brand-new 柔和 / 高效 thread: ask for the bot's name first. */
+function freshArchiveThreadForStyle(args: {
+  style: ArchiveChatStyle;
+  nickname: string;
+  botName: string;
+}): Message[] {
+  const botName = args.botName.trim();
+  if (!botName) {
+    return [{ role: "assistant", content: ARCHIVE_BOT_NAME_QUESTION }];
+  }
+  if (args.style === "direct") {
+    return [{ role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE }];
+  }
+  return [
+    {
+      role: "assistant",
+      content: archiveOpeningMessage(args.nickname, botName),
+    },
+  ];
 }
 
 export default function AITabPage() {
@@ -463,6 +488,7 @@ export default function AITabPage() {
               addedIds: botPrefs.addedIds,
               removedIds: botPrefs.removedIds,
               customBots: botPrefs.customBots,
+              primaryBotName: botPrefs.primaryBotName,
             },
           },
         }),
@@ -535,21 +561,45 @@ export default function AITabPage() {
         const mergedThreads = mergeArchiveStyleThreads({
           serverThread: cleanLoadedMessages(saved.archive),
           stored: readStoredArchiveStyleThreads(user.id),
+          activeStyle,
         });
+        const namePrefs = mergeHomeBotPrefs(
+          readHomeBotPrefs(),
+          (user.profile as Record<string, unknown> | null | undefined) ?? null,
+        );
+        const savedBotName = namePrefs.primaryBotName.trim();
+        const nickname = (user.nickname || "").trim();
         let flexibleThread = mergedThreads.flexible;
         let directThread = mergedThreads.direct;
+        if (savedBotName) {
+          if (isArchiveThreadAwaitingBotName(flexibleThread)) {
+            flexibleThread = freshArchiveThreadForStyle({
+              style: "flexible",
+              nickname,
+              botName: savedBotName,
+            });
+          }
+          if (isArchiveThreadAwaitingBotName(directThread)) {
+            directThread = freshArchiveThreadForStyle({
+              style: "direct",
+              nickname,
+              botName: savedBotName,
+            });
+          }
+        }
         if (activeStyle === "flexible" && flexibleThread.length === 0) {
-          flexibleThread = [
-            {
-              role: "assistant",
-              content: archiveOpeningMessage((user.nickname || "").trim()),
-            },
-          ];
+          flexibleThread = freshArchiveThreadForStyle({
+            style: "flexible",
+            nickname,
+            botName: savedBotName,
+          });
         }
         if (activeStyle === "direct" && directThread.length === 0) {
-          directThread = [
-            { role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE },
-          ];
+          directThread = freshArchiveThreadForStyle({
+            style: "direct",
+            nickname,
+            botName: savedBotName,
+          });
         }
         writeStoredArchiveStyleThreads(user.id, {
           flexible: flexibleThread,
@@ -820,14 +870,14 @@ export default function AITabPage() {
       const trimmed = texts.map((t) => t.trim()).filter(Boolean);
       if (!trimmed.length) return;
       const prev = readStoredArchiveStyleThread(uid, "flexible");
+      const botName = botPrefsRef.current.primaryBotName.trim();
       const base: Message[] = prev.length
         ? [...prev]
-        : [
-            {
-              role: "assistant",
-              content: archiveOpeningMessage((user?.nickname || "").trim()),
-            },
-          ];
+        : freshArchiveThreadForStyle({
+            style: "flexible",
+            nickname: (user?.nickname || "").trim(),
+            botName,
+          });
       const next = appendArchiveSyncMessages(base, trimmed);
       if (next === base) return;
       writeStoredArchiveStyleThread(uid, "flexible", next);
@@ -1064,7 +1114,10 @@ export default function AITabPage() {
     const date = todayProactive?.date ?? todayBrief?.date;
     if (!date) return;
     const key = `ha2_today_notified:${user.id}:companion`;
-    const title = todayProactive ? "VIA Today 来消息了" : "VIA Today 已更新";
+    const botLabel = botPrefs.primaryBotName.trim() || "VIA";
+    const title = todayProactive
+      ? `${botLabel} Today 来消息了`
+      : `${botLabel} Today 已更新`;
     const body = (
       todayProactive?.content ||
       todayBrief?.summary ||
@@ -1093,9 +1146,12 @@ export default function AITabPage() {
     const key = `ha2_today_notified:${user.id}:archive`;
     try {
       if (window.localStorage.getItem(key) === date) return;
-      new window.Notification("VIA 来消息了", {
-        body: archiveProactive.content.slice(0, 120),
-      });
+      new window.Notification(
+        `${botPrefs.primaryBotName.trim() || "VIA"} 来消息了`,
+        {
+          body: archiveProactive.content.slice(0, 120),
+        },
+      );
       window.localStorage.setItem(key, date);
     } catch {
       /* notification is best-effort */
@@ -1148,11 +1204,16 @@ export default function AITabPage() {
     if (!nick) return;
     archiveOpeningAppliedRef.current = true;
     setMessagesByMode((prev) => {
-      if (prev.archive.length === 1 && prev.archive[0].role === "assistant") {
+      if (
+        prev.archive.length === 1 &&
+        prev.archive[0].role === "assistant" &&
+        !isArchiveThreadAwaitingBotName(prev.archive)
+      ) {
+        const botName = botPrefsRef.current.primaryBotName.trim() || "VIA";
         const opening =
           archiveChatStyleRef.current === "direct"
             ? DIRECT_ARCHIVE_OPENING_MESSAGE
-            : archiveOpeningMessage(nick);
+            : archiveOpeningMessage(nick, botName);
         return {
           ...prev,
           archive: [{ role: "assistant", content: opening }],
@@ -1299,8 +1360,26 @@ export default function AITabPage() {
 
   useEffect(() => {
     if (!historyReady || archiveChatStyle !== "direct") return;
+    const currentArchive = messagesByModeRef.current.archive ?? [];
+    if (isArchiveThreadAwaitingBotName(currentArchive)) return;
+    if (
+      currentArchive.length === 0 &&
+      !botPrefsRef.current.primaryBotName.trim()
+    ) {
+      const next = freshArchiveThreadForStyle({
+        style: "direct",
+        nickname: (user?.nickname || "").trim(),
+        botName: "",
+      });
+      messagesByModeRef.current = {
+        ...messagesByModeRef.current,
+        archive: next,
+      };
+      setMessagesByMode((prev) => ({ ...prev, archive: next }));
+      return;
+    }
     const history = withDirectArchiveOpening(
-      messagesByModeRef.current.archive ?? [],
+      currentArchive,
     ) as Array<{ role: "assistant" | "user"; content: string }>;
     const nextIndex = nextDirectQuestionIndex(
       history,
@@ -1398,6 +1477,87 @@ export default function AITabPage() {
       if (!text.trim() || loading) return;
       // User reply clears yellow (and red if they skipped an explicit open).
       void markBotReplied(mode).then((rows) => setBotStatusRows(rows));
+      // First archive turn: answer to 「你希望我叫什么名字？」 — save the name
+      // locally + profile, then continue with the same style's normal opening.
+      if (
+        mode === "archive" &&
+        isArchiveThreadAwaitingBotName(messagesByModeRef.current.archive ?? [])
+      ) {
+        const prevArchive = messagesByModeRef.current.archive ?? [];
+        ++turnRef.current;
+        const replyHistory: Message[] = [
+          ...prevArchive,
+          { role: "user", content: text },
+        ];
+        messagesByModeRef.current = {
+          ...messagesByModeRef.current,
+          archive: replyHistory,
+        };
+        setMessagesByMode((prev) => ({ ...prev, archive: replyHistory }));
+        const botName = extractArchiveBotName(text);
+        const nextPrefs: HomeBotPrefs = {
+          ...botPrefsRef.current,
+          primaryBotName: botName,
+        };
+        botPrefsRef.current = nextPrefs;
+        writeHomeBotPrefs(nextPrefs);
+        setBotPrefs(nextPrefs);
+        if (user?.id) {
+          void fetch(apiPath("/api/profile"), {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              profile: {
+                home_bots: {
+                  addedIds: nextPrefs.addedIds,
+                  removedIds: nextPrefs.removedIds,
+                  customBots: nextPrefs.customBots,
+                  primaryBotName: botName,
+                },
+              },
+            }),
+          }).catch(() => undefined);
+        }
+        const style = archiveChatStyleRef.current;
+        const continuation = buildArchiveNameContinuation({
+          style,
+          name: botName,
+          flexibleOpening: archiveOpeningMessage(
+            (user?.nickname || "").trim(),
+            botName,
+          ),
+        });
+        const nextThread: Message[] = [...replyHistory, ...continuation];
+        messagesByModeRef.current = {
+          ...messagesByModeRef.current,
+          archive: nextThread,
+        };
+        setMessagesByMode((prev) => ({ ...prev, archive: nextThread }));
+        if (user?.id) {
+          writeStoredArchiveStyleThread(user.id, style, nextThread);
+          const otherStyle: ArchiveChatStyle =
+            style === "direct" ? "flexible" : "direct";
+          if (
+            isArchiveThreadAwaitingBotName(
+              readStoredArchiveStyleThread(user.id, otherStyle),
+            )
+          ) {
+            writeStoredArchiveStyleThread(user.id, otherStyle, []);
+          }
+          if (style === "direct") {
+            setArchiveDirectIndex(0);
+            writeStoredArchiveDirectIndex(user.id, 0);
+          }
+        }
+        noteCoverage(replyHistory, mode);
+        const nextOnboard = recordArchiveUserTurn();
+        setOnboardState(nextOnboard);
+        setRevealTier(resolveRevealTier(nextOnboard));
+        if (nextOnboard.done) setArchiveOnboardGate(false);
+        setLoading(false);
+        return;
+      }
       if (
         mode === "archive" ||
         mode === "companion" ||
@@ -1971,34 +2131,38 @@ export default function AITabPage() {
                     }
                     // 柔和 / 高效 are two separate threads: show only the target
                     // style's own transcript so direct questions never leak into 柔和.
+                    const botName = botPrefsRef.current.primaryBotName.trim();
+                    const nickname = (user?.nickname || "").trim();
                     let nextArchive: Message[];
                     if (nextStyle === "direct") {
-                      const cached = uid
+                      let cached = uid
                         ? readStoredArchiveStyleThread(uid, "direct")
                         : [];
+                      if (botName && isArchiveThreadAwaitingBotName(cached)) {
+                        cached = [];
+                      }
                       nextArchive = ensureDirectArchiveOpening(cached);
                       if (nextArchive.length === 0) {
-                        nextArchive = [
-                          {
-                            role: "assistant",
-                            content: DIRECT_ARCHIVE_OPENING_MESSAGE,
-                          },
-                        ];
+                        nextArchive = freshArchiveThreadForStyle({
+                          style: "direct",
+                          nickname,
+                          botName,
+                        });
                       }
                     } else {
-                      const cached = uid
+                      let cached = uid
                         ? readStoredArchiveStyleThread(uid, "flexible")
                         : [];
+                      if (botName && isArchiveThreadAwaitingBotName(cached)) {
+                        cached = [];
+                      }
                       nextArchive = cached.length
                         ? cached
-                        : [
-                            {
-                              role: "assistant",
-                              content: archiveOpeningMessage(
-                                (user?.nickname || "").trim(),
-                              ),
-                            },
-                          ];
+                        : freshArchiveThreadForStyle({
+                            style: "flexible",
+                            nickname,
+                            botName,
+                          });
                     }
                     messagesByModeRef.current = {
                       ...messagesByModeRef.current,

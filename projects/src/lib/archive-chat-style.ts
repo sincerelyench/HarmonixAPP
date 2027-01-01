@@ -26,6 +26,181 @@ export const DIRECT_ARCHIVE_COMPLETE_MESSAGE =
 
 export const DIRECT_ARCHIVE_OPENING_MESSAGE = `我们按这 8 个方面直接了解你：${DIRECT_ONBOARD_DIMENSIONS.join("、")}。直接回答下面的问题就好。`;
 
+export const DEFAULT_ARCHIVE_BOT_NAME = "VIA";
+
+/** First chat line for both 柔和 / 高效 when the user has not named the bot yet. */
+export const ARCHIVE_BOT_NAME_QUESTION = "你希望我叫什么名字？";
+
+export function isArchiveBotNameQuestion(text: string): boolean {
+  const value = text.trim();
+  return (
+    value === ARCHIVE_BOT_NAME_QUESTION ||
+    value === "你希望我叫什么名字" ||
+    value === "你希望我叫什么名字?"
+  );
+}
+
+export function archiveBotNameConfirmation(name: string): string {
+  const safe = name.trim().slice(0, 24) || DEFAULT_ARCHIVE_BOT_NAME;
+  return `好的，以后你可以叫我「${safe}」。`;
+}
+
+export function isArchiveBotNameConfirmation(text: string): boolean {
+  return /^好的，以后你可以叫我「[^」]+」。?$/.test(text.trim());
+}
+
+function isArchiveBotNameNeutralText(text: string): boolean {
+  return isArchiveBotNameQuestion(text) || isArchiveBotNameConfirmation(text);
+}
+
+/**
+ * Deterministic, local-only parsing of the user's answer to the bot-name
+ * question. No model call is made; unclear / "随便" answers fall back to VIA.
+ */
+export function extractArchiveBotName(raw: string): string {
+  let text = raw.trim();
+  if (!text) return DEFAULT_ARCHIVE_BOT_NAME;
+  const wrapChars = /^[\s"'“”‘’「」『』《》【】]+|[\s"'“”‘’「」『』《》【】。.!！?？~～,，、]+$/g;
+  text = text.replace(wrapChars, "");
+  if (
+    /^(随便|都行|都可以|你定|你来定|你决定|不知道|没想好|没有|无所谓|不用|随你|看你|任你|什么都行|怎么都行)/.test(
+      text,
+    )
+  ) {
+    return DEFAULT_ARCHIVE_BOT_NAME;
+  }
+  const prefixes = [
+    "我希望你叫做",
+    "我希望你叫",
+    "我想让你叫",
+    "以后就叫你",
+    "以后你就叫",
+    "以后叫你",
+    "我想叫你",
+    "你可以叫",
+    "你就叫",
+    "那你叫",
+    "我给你起名叫",
+    "就叫",
+    "你叫",
+    "叫做",
+    "名字叫",
+    "名字是",
+    "叫你",
+    "叫",
+  ].sort((a, b) => b.length - a.length);
+  for (const prefix of prefixes) {
+    if (text.startsWith(prefix)) {
+      text = text.slice(prefix.length).trim();
+      break;
+    }
+  }
+  text = text.split(/[，。,.!?！？；;\n]/)[0].trim();
+  const suffixes = [
+    "这个名字",
+    "怎么样",
+    "可以吗",
+    "好吗",
+    "行吗",
+    "好不好",
+    "好了",
+    "就行",
+    "就可以",
+    "吧",
+    "呀",
+    "啊",
+    "哦",
+    "哈",
+  ].sort((a, b) => b.length - a.length);
+  let changed = true;
+  while (changed && text) {
+    changed = false;
+    for (const suffix of suffixes) {
+      if (text.endsWith(suffix) && text.length > suffix.length) {
+        text = text.slice(0, -suffix.length).trim();
+        changed = true;
+        break;
+      }
+    }
+  }
+  text = text.replace(wrapChars, "").trim();
+  if (!text) return DEFAULT_ARCHIVE_BOT_NAME;
+  return text.slice(0, 24);
+}
+
+/** True while the thread still holds the pending "你希望我叫什么名字？" line. */
+export function isArchiveThreadAwaitingBotName(
+  messages: ReadonlyArray<{ role: string; content: string }>,
+): boolean {
+  if (messages.length === 0) return false;
+  const first = messages[0];
+  if (
+    !first ||
+    first.role !== "assistant" ||
+    !isArchiveBotNameQuestion(first.content)
+  ) {
+    return false;
+  }
+  // Once the confirmation is appended the naming step is complete.
+  return !messages
+    .slice(1)
+    .some(
+      (message) =>
+        message.role === "assistant" &&
+        isArchiveBotNameConfirmation(message.content),
+    );
+}
+
+/**
+ * Assistant lines appended right after the user answers the bot-name question:
+ * confirm the name, then continue with the style's normal opening / first ask.
+ */
+export function buildArchiveNameContinuation(args: {
+  style: ArchiveChatStyle;
+  name: string;
+  flexibleOpening: string;
+}): ArchiveStyleMessage[] {
+  const name = args.name.trim().slice(0, 24) || DEFAULT_ARCHIVE_BOT_NAME;
+  const out: ArchiveStyleMessage[] = [
+    { role: "assistant", content: archiveBotNameConfirmation(name) },
+  ];
+  if (args.style === "direct") {
+    out.push({ role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE });
+    out.push({ role: "assistant", content: directAssistantPrompt(0) });
+  } else {
+    out.push({
+      role: "assistant",
+      content: args.flexibleOpening.trim() || `欢迎你，我是你的 ${name}。`,
+    });
+  }
+  return out;
+}
+
+/** Message count occupied by the naming Q/A + confirmation prefix, if any. */
+function archiveBotNamingPrefixLength(
+  messages: ReadonlyArray<{ role: string; content: string }>,
+): number {
+  if (messages.length === 0) return 0;
+  const first = messages[0];
+  if (
+    !first ||
+    first.role !== "assistant" ||
+    !isArchiveBotNameQuestion(first.content)
+  ) {
+    return 0;
+  }
+  let i = 1;
+  if (i < messages.length && messages[i]?.role === "user") i += 1;
+  if (
+    i < messages.length &&
+    messages[i]?.role === "assistant" &&
+    isArchiveBotNameConfirmation(messages[i].content)
+  ) {
+    i += 1;
+  }
+  return i;
+}
+
 export function isGentleArchiveOpening(text: string): boolean {
   return (
     text.includes("心动与审美") ||
@@ -126,11 +301,30 @@ export function withDirectArchiveOpening(
   if (messages.length === 0) {
     return [{ role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE }];
   }
+  // Naming question stays the very first line until the user answers it.
+  if (isArchiveThreadAwaitingBotName(messages)) return messages;
   const first = messages[0];
   if (first?.role === "assistant" && isGentleArchiveOpening(first.content)) {
     return [
       { role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE },
       ...messages.slice(1),
+    ];
+  }
+  if (
+    messages.some(
+      (message) =>
+        message.role === "assistant" &&
+        message.content === DIRECT_ARCHIVE_OPENING_MESSAGE,
+    )
+  ) {
+    return messages;
+  }
+  const prefix = archiveBotNamingPrefixLength(messages);
+  if (prefix > 0) {
+    return [
+      ...messages.slice(0, prefix),
+      { role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE },
+      ...messages.slice(prefix),
     ];
   }
   return messages;
@@ -247,9 +441,24 @@ export function ensureDirectArchiveOpening(
   messages: ArchiveStyleMessage[],
 ): ArchiveStyleMessage[] {
   if (messages.length === 0) return [];
-  const first = messages[0];
-  if (first.role === "assistant" && isDirectArchiveOpening(first.content)) {
+  // Still waiting for the user to name the bot: keep only the question.
+  if (isArchiveThreadAwaitingBotName(messages)) return messages;
+  if (
+    messages.some(
+      (message) =>
+        message.role === "assistant" &&
+        isDirectArchiveOpening(message.content),
+    )
+  ) {
     return messages;
+  }
+  const prefix = archiveBotNamingPrefixLength(messages);
+  if (prefix > 0) {
+    return [
+      ...messages.slice(0, prefix),
+      { role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE },
+      ...messages.slice(prefix),
+    ];
   }
   return [
     { role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE },
@@ -264,6 +473,7 @@ export function ensureDirectArchiveOpening(
  */
 export function splitArchiveThreadByStyle(
   messages: ReadonlyArray<{ role: string; content: string }>,
+  defaultStyle: ArchiveChatStyle = "flexible",
 ): ArchiveStyleThreads {
   const cleaned: ArchiveStyleMessage[] = [];
   for (const message of messages) {
@@ -274,15 +484,36 @@ export function splitArchiveThreadByStyle(
     if (!content) continue;
     cleaned.push({ role: message.role, content });
   }
-  const styleOfAssistant = (content: string): ArchiveChatStyle =>
-    isDirectArchiveStyleAssistantText(content) ? "direct" : "flexible";
+  // Naming question / confirmation are style-neutral; attach each to the next
+  // styled assistant turn (or the previous one) so 柔和 / 高效 split stays clean.
+  const rawStyles: Array<ArchiveChatStyle | null> = cleaned.map((message) => {
+    if (message.role !== "assistant") return null;
+    if (isDirectArchiveStyleAssistantText(message.content)) return "direct";
+    if (isArchiveBotNameNeutralText(message.content)) return null;
+    return "flexible";
+  });
+  const resolvedStyles: ArchiveChatStyle[] = rawStyles.map((style, index) => {
+    if (style) return style;
+    if (cleaned[index]?.role !== "assistant") return defaultStyle;
+    for (let j = index + 1; j < cleaned.length; j += 1) {
+      if (cleaned[j]?.role === "assistant" && rawStyles[j]) {
+        return rawStyles[j]!;
+      }
+    }
+    for (let j = index - 1; j >= 0; j -= 1) {
+      if (cleaned[j]?.role === "assistant" && rawStyles[j]) {
+        return rawStyles[j]!;
+      }
+    }
+    return defaultStyle;
+  });
   const flexible: ArchiveStyleMessage[] = [];
   const direct: ArchiveStyleMessage[] = [];
-  let lastAssistantStyle: ArchiveChatStyle = "flexible";
+  let lastAssistantStyle: ArchiveChatStyle = defaultStyle;
   for (let i = 0; i < cleaned.length; i += 1) {
     const message = cleaned[i];
     if (message.role === "assistant") {
-      lastAssistantStyle = styleOfAssistant(message.content);
+      lastAssistantStyle = resolvedStyles[i] ?? defaultStyle;
       (lastAssistantStyle === "direct" ? direct : flexible).push(message);
       continue;
     }
@@ -292,7 +523,7 @@ export function splitArchiveThreadByStyle(
     for (let j = i + 1; j < cleaned.length; j += 1) {
       const next = cleaned[j];
       if (next.role === "assistant") {
-        nextStyle = styleOfAssistant(next.content);
+        nextStyle = resolvedStyles[j] ?? null;
         break;
       }
     }
@@ -326,8 +557,12 @@ function appendMissingStyleMessages(
 export function mergeArchiveStyleThreads(args: {
   serverThread: ReadonlyArray<{ role: string; content: string }>;
   stored?: Partial<ArchiveStyleThreads> | null;
+  activeStyle?: ArchiveChatStyle;
 }): ArchiveStyleThreads {
-  const split = splitArchiveThreadByStyle(args.serverThread);
+  const split = splitArchiveThreadByStyle(
+    args.serverThread,
+    args.activeStyle ?? "flexible",
+  );
   const storedFlexible = args.stored?.flexible ?? [];
   const storedDirect = args.stored?.direct ?? [];
   const serverIsDirect = split.direct.some((m) => m.role === "assistant");

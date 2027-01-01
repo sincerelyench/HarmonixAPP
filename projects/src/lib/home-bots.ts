@@ -449,11 +449,20 @@ export function mergeHomeBotPrefs(
   local: HomeBotPrefs,
   profile: Record<string, unknown> | null | undefined,
 ): HomeBotPrefs {
+  const rawHomeBots =
+    profile?.home_bots && typeof profile.home_bots === "object"
+      ? (profile.home_bots as Record<string, unknown>)
+      : null;
+  const profileHasName = Boolean(
+    rawHomeBots &&
+      Object.prototype.hasOwnProperty.call(rawHomeBots, "primaryBotName"),
+  );
   const fromProfile = normalizeHomeBotPrefs(profile?.home_bots ?? null);
   const hasProfile =
     fromProfile.customBots.length > 0 ||
     fromProfile.removedIds.length > 0 ||
-    fromProfile.addedIds.length > 0;
+    fromProfile.addedIds.length > 0 ||
+    profileHasName;
   if (!hasProfile) return local;
   // Prefer profile for durability; keep any local-only customs not yet synced.
   const profileIds = new Set(fromProfile.customBots.map((b) => b.id));
@@ -468,7 +477,9 @@ export function mergeHomeBotPrefs(
       ),
     ],
     customBots: [...fromProfile.customBots, ...localOnly],
-    primaryBotName: fromProfile.primaryBotName || local.primaryBotName,
+    primaryBotName: profileHasName
+      ? fromProfile.primaryBotName
+      : local.primaryBotName,
   };
 }
 

@@ -11,16 +11,22 @@ import {
   ARCHIVE_FIRST_OTHER_SEND,
   ARCHIVE_FIRST_SKIP_SEND,
   ARCHIVE_OPENING_FRAME,
+  archiveOpeningMessage,
 } from "../src/lib/ai-tab";
 import {
   DIRECT_ONBOARD_DIMENSIONS,
   DIRECT_ONBOARD_QUESTIONS,
 } from "../src/lib/direct-onboard-questions";
 import {
+  ARCHIVE_BOT_NAME_QUESTION,
+  buildArchiveNameContinuation,
   directAssistantPrompt,
   DIRECT_ARCHIVE_OPENING_MESSAGE,
   ensureDirectArchiveOpening,
+  extractArchiveBotName,
   firstDirectIndexForGroup,
+  isArchiveBotNameQuestion,
+  isArchiveThreadAwaitingBotName,
   isDirectArchiveAssistantText,
   isGentleArchiveOpening,
   mergeArchiveStyleThreads,
@@ -34,6 +40,11 @@ import {
   writeStoredArchiveStyleThread,
 } from "../src/lib/archive-chat-style";
 import { sanitizeAssistantDisplayText } from "../src/lib/chat-display";
+import {
+  emptyHomeBotPrefs,
+  mergeHomeBotPrefs,
+  normalizeHomeBotPrefs,
+} from "../src/lib/home-bots";
 
 const baseUser = {
   id: "u1",
@@ -476,4 +487,96 @@ test("browser cache stores 柔和 and 高效 threads under separate style slots"
       globalWithWindow.window = previousWindow;
     }
   }
+});
+
+
+test("bot naming question leads both 柔和 and 高效 before normal chat", () => {
+  assert.equal(ARCHIVE_BOT_NAME_QUESTION, "你希望我叫什么名字？");
+  assert.equal(isArchiveBotNameQuestion("你希望我叫什么名字？"), true);
+  assert.equal(isArchiveBotNameQuestion("你好"), false);
+
+  assert.equal(extractArchiveBotName("小七"), "小七");
+  assert.equal(extractArchiveBotName("叫你小七吧"), "小七");
+  assert.equal(extractArchiveBotName("我希望你叫小七"), "小七");
+  assert.equal(extractArchiveBotName("以后你就叫阿澈吧"), "阿澈");
+  assert.equal(extractArchiveBotName("随便"), "VIA");
+  assert.equal(extractArchiveBotName(" "), "VIA");
+
+  const pending = [
+    { role: "assistant" as const, content: ARCHIVE_BOT_NAME_QUESTION },
+  ];
+  assert.equal(isArchiveThreadAwaitingBotName(pending), true);
+
+  const gentle = buildArchiveNameContinuation({
+    style: "flexible",
+    name: "小七",
+    flexibleOpening: archiveOpeningMessage("", "小七"),
+  });
+  assert.equal(gentle[0].content, "好的，以后你可以叫我「小七」。");
+  assert.match(gentle[1].content, /我是你的 小七/);
+  assert.equal(isArchiveThreadAwaitingBotName([...pending, ...gentle]), false);
+  assert.equal(archiveOpeningMessage("", "小七").includes("VIA"), false);
+
+  const direct = buildArchiveNameContinuation({
+    style: "direct",
+    name: "小七",
+    flexibleOpening: archiveOpeningMessage("", "小七"),
+  });
+  assert.equal(direct[0].content, "好的，以后你可以叫我「小七」。");
+  assert.equal(direct[1].content, DIRECT_ARCHIVE_OPENING_MESSAGE);
+  assert.equal(direct[2].content, DIRECT_ONBOARD_QUESTIONS[0].question);
+
+  // Pending naming keeps the question first and never prepends direct opening.
+  assert.deepEqual(ensureDirectArchiveOpening(pending), pending);
+  assert.deepEqual(withDirectArchiveOpening(pending), pending);
+});
+
+test("naming exchange stays in its own style thread when splitting and merging", () => {
+  const namingDirect = [
+    { role: "assistant", content: ARCHIVE_BOT_NAME_QUESTION },
+    { role: "user", content: "小七" },
+    { role: "assistant", content: "好的，以后你可以叫我「小七」。" },
+    { role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE },
+    { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[0].question },
+  ];
+  const split = splitArchiveThreadByStyle(namingDirect);
+  assert.deepEqual(split.direct, namingDirect);
+  assert.deepEqual(split.flexible, []);
+
+  const pendingDirect = [
+    { role: "assistant" as const, content: ARCHIVE_BOT_NAME_QUESTION },
+  ];
+  const pendingSplit = splitArchiveThreadByStyle(pendingDirect, "direct");
+  assert.deepEqual(pendingSplit.direct, pendingDirect);
+  assert.deepEqual(pendingSplit.flexible, []);
+  const mergedPending = mergeArchiveStyleThreads({
+    serverThread: pendingDirect,
+    stored: { flexible: [], direct: [] },
+    activeStyle: "direct",
+  });
+  assert.deepEqual(mergedPending.direct, pendingDirect);
+  assert.deepEqual(mergedPending.flexible, []);
+
+  const merged = mergeArchiveStyleThreads({
+    serverThread: namingDirect,
+    stored: { flexible: [], direct: [] },
+    activeStyle: "direct",
+  });
+  assert.deepEqual(merged.direct, namingDirect);
+});
+
+test("primary bot name survives profile merge even without other bot prefs", () => {
+  const local = emptyHomeBotPrefs();
+  const merged = mergeHomeBotPrefs(local, {
+    home_bots: { primaryBotName: "小七" },
+  });
+  assert.equal(merged.primaryBotName, "小七");
+  assert.deepEqual(normalizeHomeBotPrefs({ primaryBotName: " 小七 " }).primaryBotName, "小七");
+
+  // Clearing the name persists when the profile explicitly carries an empty name.
+  const withName = { ...emptyHomeBotPrefs(), primaryBotName: "小七" };
+  const cleared = mergeHomeBotPrefs(withName, {
+    home_bots: { primaryBotName: "" },
+  });
+  assert.equal(cleared.primaryBotName, "");
 });

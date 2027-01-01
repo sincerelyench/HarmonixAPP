@@ -510,10 +510,8 @@ export function ImmersiveFirstLogin() {
 
     const redo = new URLSearchParams(window.location.search).get("redo") === "1";
     redoRef.current = redo;
-    if (!redo && hasCompletedImmersiveOnboarding(user)) {
-      window.location.replace(withBasePath("/ai"));
-      return;
-    }
+    // 首页对所有人开放：已完成引导的用户也先看到 VIA 首页，再进入自我发现对话。
+    const completed = hasCompletedImmersiveOnboarding(user);
 
     const keys = storageKeys(user.id);
     let sid = "";
@@ -528,7 +526,7 @@ export function ImmersiveFirstLogin() {
     }
     sessionIdRef.current = sid;
 
-    const saved = readSavedState(user.id);
+    const saved = completed ? null : readSavedState(user.id);
     if (saved) {
       setPhase("chat");
       setStyle(saved.style);
@@ -776,6 +774,23 @@ export function ImmersiveFirstLogin() {
       setNextQuestion(null);
       setMessages([{ role: "assistant", content: DIRECT_COMPLETE_MESSAGE }]);
     }
+  };
+
+  const enterArchiveChat = async () => {
+    if (finishing) return;
+    setFinishing(true);
+    if (user?.id) writeStoredArchiveChatStyle(user.id, style);
+    try {
+      await fetch(apiPath("/api/profile"), {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile: { onboarding_v11_style: style } }),
+      });
+    } catch {
+      /* 本地已记住交流方式，不阻塞进入 */
+    }
+    window.location.replace(withBasePath("/ai?mode=archive"));
   };
 
   const sendMessage = async (
@@ -1083,6 +1098,11 @@ export function ImmersiveFirstLogin() {
                 <button
                   type="button"
                   onClick={() => {
+                    if (user && !redoRef.current && hasCompletedImmersiveOnboarding(user)) {
+                      // 已完成引导的用户：从 VIA 首页选择方式后直接进入自我发现对话。
+                      void enterArchiveChat();
+                      return;
+                    }
                     if (style === "flexible") {
                       // 柔和对话从推荐话题自然聊起，不再在首页展示话题选择。
                       const defaultTopic =

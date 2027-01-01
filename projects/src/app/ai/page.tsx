@@ -58,10 +58,13 @@ import {
   DIRECT_ARCHIVE_OPENING_MESSAGE,
   buildArchiveNameContinuation,
   directAssistantPrompt,
+  ensureArchiveBotNamePrompt,
   ensureDirectArchiveOpening,
   extractArchiveBotName,
   isArchiveThreadAwaitingBotName,
+  isArchiveThreadOnlyBotNamePrompt,
   isDirectArchiveAssistantText,
+  stripArchiveBotNamePrompt,
   mergeArchiveStyleThreads,
   readStoredArchiveStyleThread,
   readStoredArchiveStyleThreads,
@@ -572,20 +575,8 @@ export default function AITabPage() {
         let flexibleThread = mergedThreads.flexible;
         let directThread = mergedThreads.direct;
         if (savedBotName) {
-          if (isArchiveThreadAwaitingBotName(flexibleThread)) {
-            flexibleThread = freshArchiveThreadForStyle({
-              style: "flexible",
-              nickname,
-              botName: savedBotName,
-            });
-          }
-          if (isArchiveThreadAwaitingBotName(directThread)) {
-            directThread = freshArchiveThreadForStyle({
-              style: "direct",
-              nickname,
-              botName: savedBotName,
-            });
-          }
+          flexibleThread = stripArchiveBotNamePrompt(flexibleThread);
+          directThread = stripArchiveBotNamePrompt(directThread);
         }
         if (activeStyle === "flexible" && flexibleThread.length === 0) {
           flexibleThread = freshArchiveThreadForStyle({
@@ -600,6 +591,21 @@ export default function AITabPage() {
             nickname,
             botName: savedBotName,
           });
+        }
+        // Existing users who never named the bot get the naming question as
+        // the next chat line; brand-new threads already start with it.
+        if (!savedBotName) {
+          if (activeStyle === "flexible") {
+            flexibleThread = ensureArchiveBotNamePrompt(
+              flexibleThread,
+              savedBotName,
+            );
+          } else {
+            directThread = ensureArchiveBotNamePrompt(
+              directThread,
+              savedBotName,
+            );
+          }
         }
         writeStoredArchiveStyleThreads(user.id, {
           flexible: flexibleThread,
@@ -1520,6 +1526,30 @@ export default function AITabPage() {
           }).catch(() => undefined);
         }
         const style = archiveChatStyleRef.current;
+        const existingThread = !isArchiveThreadOnlyBotNamePrompt(prevArchive);
+        const baseHistory = stripArchiveBotNamePrompt(prevArchive);
+        let directResumePrompt: string | null = null;
+        let directResumeIndex: number | null = null;
+        if (existingThread && style === "direct") {
+          const lastBase = baseHistory[baseHistory.length - 1];
+          if (
+            lastBase?.role === "assistant" &&
+            isDirectArchiveAssistantText(lastBase.content)
+          ) {
+            directResumePrompt = lastBase.content;
+            const idx = DIRECT_ONBOARD_QUESTIONS.findIndex((item) =>
+              lastBase.content.includes(item.question),
+            );
+            directResumeIndex = idx >= 0 ? idx : null;
+          } else {
+            const storedIdx = user?.id
+              ? readStoredArchiveDirectIndex(user.id)
+              : archiveDirectIndexRef.current;
+            const idx = nextDirectQuestionIndex(baseHistory, storedIdx);
+            directResumePrompt = directAssistantPrompt(idx);
+            directResumeIndex = idx;
+          }
+        }
         const continuation = buildArchiveNameContinuation({
           style,
           name: botName,
@@ -1527,6 +1557,8 @@ export default function AITabPage() {
             (user?.nickname || "").trim(),
             botName,
           ),
+          existingThread,
+          directResumePrompt,
         });
         const nextThread: Message[] = [...replyHistory, ...continuation];
         messagesByModeRef.current = {
@@ -1538,16 +1570,21 @@ export default function AITabPage() {
           writeStoredArchiveStyleThread(user.id, style, nextThread);
           const otherStyle: ArchiveChatStyle =
             style === "direct" ? "flexible" : "direct";
-          if (
-            isArchiveThreadAwaitingBotName(
-              readStoredArchiveStyleThread(user.id, otherStyle),
-            )
-          ) {
-            writeStoredArchiveStyleThread(user.id, otherStyle, []);
+          const otherThread = readStoredArchiveStyleThread(user.id, otherStyle);
+          if (isArchiveThreadAwaitingBotName(otherThread)) {
+            writeStoredArchiveStyleThread(
+              user.id,
+              otherStyle,
+              stripArchiveBotNamePrompt(otherThread),
+            );
           }
           if (style === "direct") {
-            setArchiveDirectIndex(0);
-            writeStoredArchiveDirectIndex(user.id, 0);
+            const nextIndex =
+              existingThread && directResumeIndex != null
+                ? directResumeIndex
+                : 0;
+            setArchiveDirectIndex(nextIndex);
+            writeStoredArchiveDirectIndex(user.id, nextIndex);
           }
         }
         noteCoverage(replyHistory, mode);
@@ -2138,8 +2175,8 @@ export default function AITabPage() {
                       let cached = uid
                         ? readStoredArchiveStyleThread(uid, "direct")
                         : [];
-                      if (botName && isArchiveThreadAwaitingBotName(cached)) {
-                        cached = [];
+                      if (botName) {
+                        cached = stripArchiveBotNamePrompt(cached);
                       }
                       nextArchive = ensureDirectArchiveOpening(cached);
                       if (nextArchive.length === 0) {
@@ -2149,12 +2186,18 @@ export default function AITabPage() {
                           botName,
                         });
                       }
+                      if (!botName) {
+                        nextArchive = ensureArchiveBotNamePrompt(
+                          nextArchive,
+                          botName,
+                        );
+                      }
                     } else {
                       let cached = uid
                         ? readStoredArchiveStyleThread(uid, "flexible")
                         : [];
-                      if (botName && isArchiveThreadAwaitingBotName(cached)) {
-                        cached = [];
+                      if (botName) {
+                        cached = stripArchiveBotNamePrompt(cached);
                       }
                       nextArchive = cached.length
                         ? cached
@@ -2163,6 +2206,12 @@ export default function AITabPage() {
                             nickname,
                             botName,
                           });
+                      if (!botName) {
+                        nextArchive = ensureArchiveBotNamePrompt(
+                          nextArchive,
+                          botName,
+                        );
+                      }
                     }
                     messagesByModeRef.current = {
                       ...messagesByModeRef.current,

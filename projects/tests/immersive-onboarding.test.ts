@@ -22,11 +22,13 @@ import {
   buildArchiveNameContinuation,
   directAssistantPrompt,
   DIRECT_ARCHIVE_OPENING_MESSAGE,
+  ensureArchiveBotNamePrompt,
   ensureDirectArchiveOpening,
   extractArchiveBotName,
   firstDirectIndexForGroup,
   isArchiveBotNameQuestion,
   isArchiveThreadAwaitingBotName,
+  isArchiveThreadOnlyBotNamePrompt,
   isDirectArchiveAssistantText,
   isGentleArchiveOpening,
   mergeArchiveStyleThreads,
@@ -36,6 +38,7 @@ import {
   readStoredArchiveStyleThread,
   refreshLegacyArchiveDisplayText,
   splitArchiveThreadByStyle,
+  stripArchiveBotNamePrompt,
   withDirectArchiveOpening,
   writeStoredArchiveStyleThread,
 } from "../src/lib/archive-chat-style";
@@ -529,6 +532,42 @@ test("bot naming question leads both 柔和 and 高效 before normal chat", () =
   // Pending naming keeps the question first and never prepends direct opening.
   assert.deepEqual(ensureDirectArchiveOpening(pending), pending);
   assert.deepEqual(withDirectArchiveOpening(pending), pending);
+
+  // Existing unnamed threads receive the naming question as the next line.
+  const existing = [
+    { role: "assistant" as const, content: "我听到一个很清晰的画面：你希望那个人成熟而温和。" },
+    { role: "user" as const, content: "嗯，是的。" },
+  ];
+  const prompted = ensureArchiveBotNamePrompt(existing, "");
+  assert.equal(prompted.length, existing.length + 1);
+  assert.equal(prompted[prompted.length - 1].content, ARCHIVE_BOT_NAME_QUESTION);
+  assert.equal(isArchiveThreadAwaitingBotName(prompted), true);
+  assert.equal(isArchiveThreadOnlyBotNamePrompt(prompted), false);
+  assert.equal(ensureArchiveBotNamePrompt(prompted, "").length, prompted.length);
+  assert.deepEqual(stripArchiveBotNamePrompt(prompted), existing);
+  assert.deepEqual(ensureArchiveBotNamePrompt(existing, "小七"), existing);
+  assert.equal(isArchiveThreadOnlyBotNamePrompt(pending), true);
+
+  const existingFlex = buildArchiveNameContinuation({
+    style: "flexible",
+    name: "小七",
+    flexibleOpening: archiveOpeningMessage("", "小七"),
+    existingThread: true,
+  });
+  assert.deepEqual(existingFlex, [
+    { role: "assistant", content: "好的，以后你可以叫我「小七」。" },
+  ]);
+  const existingDirect = buildArchiveNameContinuation({
+    style: "direct",
+    name: "小七",
+    flexibleOpening: archiveOpeningMessage("", "小七"),
+    existingThread: true,
+    directResumePrompt: DIRECT_ONBOARD_QUESTIONS[1].question,
+  });
+  assert.deepEqual(existingDirect, [
+    { role: "assistant", content: "好的，以后你可以叫我「小七」。" },
+    { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[1].question },
+  ]);
 });
 
 test("naming exchange stays in its own style thread when splitting and merging", () => {

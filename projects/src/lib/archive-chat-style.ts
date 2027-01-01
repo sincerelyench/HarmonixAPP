@@ -132,23 +132,92 @@ export function extractArchiveBotName(raw: string): string {
 export function isArchiveThreadAwaitingBotName(
   messages: ReadonlyArray<{ role: string; content: string }>,
 ): boolean {
-  if (messages.length === 0) return false;
-  const first = messages[0];
-  if (
-    !first ||
-    first.role !== "assistant" ||
-    !isArchiveBotNameQuestion(first.content)
-  ) {
-    return false;
-  }
+  const askedIndex = messages.findIndex(
+    (message) =>
+      message.role === "assistant" &&
+      isArchiveBotNameQuestion(message.content),
+  );
+  if (askedIndex < 0) return false;
   // Once the confirmation is appended the naming step is complete.
   return !messages
-    .slice(1)
+    .slice(askedIndex + 1)
     .some(
       (message) =>
         message.role === "assistant" &&
         isArchiveBotNameConfirmation(message.content),
     );
+}
+
+/** A brand-new thread whose only message is the pending naming question. */
+export function isArchiveThreadOnlyBotNamePrompt(
+  messages: ReadonlyArray<{ role: string; content: string }>,
+): boolean {
+  return (
+    messages.length === 1 &&
+    messages[0]?.role === "assistant" &&
+    isArchiveBotNameQuestion(messages[0].content)
+  );
+}
+
+/**
+ * Ask for the bot name on any unnamed thread. Brand-new threads open with the
+ * question; existing unnamed threads get it appended as the next chat line.
+ */
+export function ensureArchiveBotNamePrompt(
+  messages: ReadonlyArray<{ role: string; content: string }>,
+  botName: string,
+): ArchiveStyleMessage[] {
+  const base = messages
+    .filter(
+      (message) =>
+        (message.role === "user" || message.role === "assistant") &&
+        typeof message.content === "string" &&
+        message.content.trim().length > 0,
+    )
+    .map((message) => ({
+      role: message.role as "user" | "assistant",
+      content: message.content,
+    }));
+  if (botName.trim()) return base;
+  if (base.length === 0) {
+    return [{ role: "assistant", content: ARCHIVE_BOT_NAME_QUESTION }];
+  }
+  if (isArchiveThreadAwaitingBotName(base)) return base;
+  if (
+    base.some(
+      (message) =>
+        message.role === "assistant" &&
+        (isArchiveBotNameQuestion(message.content) ||
+          isArchiveBotNameConfirmation(message.content)),
+    )
+  ) {
+    return base;
+  }
+  return [...base, { role: "assistant", content: ARCHIVE_BOT_NAME_QUESTION }];
+}
+
+/** Remove a still-pending naming question while keeping earlier history. */
+export function stripArchiveBotNamePrompt(
+  messages: ReadonlyArray<{ role: string; content: string }>,
+): ArchiveStyleMessage[] {
+  if (!isArchiveThreadAwaitingBotName(messages)) {
+    return messages.map((message) => ({
+      role: message.role as "user" | "assistant",
+      content: message.content,
+    }));
+  }
+  return messages
+    .filter(
+      (message) =>
+        !(
+          message.role === "assistant" &&
+          isArchiveBotNameQuestion(message.content)
+        ),
+    )
+    .map((message) => ({
+      role: message.role as "user" | "assistant",
+      content: message.content,
+    }));
 }
 
 /**
@@ -159,11 +228,24 @@ export function buildArchiveNameContinuation(args: {
   style: ArchiveChatStyle;
   name: string;
   flexibleOpening: string;
+  /** True when the thread already had chat history before the naming prompt. */
+  existingThread?: boolean;
+  /** Direct style: question to resume in an already-running thread. */
+  directResumePrompt?: string | null;
 }): ArchiveStyleMessage[] {
   const name = args.name.trim().slice(0, 24) || DEFAULT_ARCHIVE_BOT_NAME;
   const out: ArchiveStyleMessage[] = [
     { role: "assistant", content: archiveBotNameConfirmation(name) },
   ];
+  if (args.existingThread) {
+    if (args.style === "direct" && args.directResumePrompt?.trim()) {
+      out.push({
+        role: "assistant",
+        content: args.directResumePrompt.trim(),
+      });
+    }
+    return out;
+  }
   if (args.style === "direct") {
     out.push({ role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE });
     out.push({ role: "assistant", content: directAssistantPrompt(0) });

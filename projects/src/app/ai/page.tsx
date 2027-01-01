@@ -2154,6 +2154,19 @@ export default function AITabPage() {
                   !msg.streaming
                     ? parseArchiveProactiveDisplay(msg.content)
                     : null;
+                // Display-only dedupe: the same daily proactive message can be
+                // persisted twice; never show identical copies in the chat.
+                if (
+                  proactiveCard &&
+                  messages.some(
+                    (prev, i) =>
+                      i < idx &&
+                      prev.role === "assistant" &&
+                      prev.content === msg.content,
+                  )
+                ) {
+                  return null;
+                }
                 return (
                 <div
                   key={idx}

@@ -315,3 +315,33 @@ test("leaked seed tool-call markup is stripped from assistant display text", () 
     "正常的中文回复，没有标记。",
   );
 });
+
+test("leaked profile block and markdown emphasis are stripped for friendly text", () => {
+  const leaked = [
+    "<profile>",
+    "# 自我发现档案",
+    "- **昵称**：朋友",
+    "- **心动与审美**：会被电影里沉稳睿智、年长、事业更成功、且对自己温和的男性角色吸引；现实中也容易对这类男性心动",
+    "</profile>",
+    "",
+    "我听到一个很清晰的画面：**比你成熟、走在前面，但不居高临下，反而把温和留给你**。那种心动可能不只是\"他厉害\"，而是\"他那么稳，却愿意对我柔软\"——被这样的人看见和善待，会让人觉得自己是特别的。",
+    "",
+    "想多问一句：你记得最早让你有这种感觉的，是哪个角色或哪个人吗？是他做了什么、说了什么，让你心里\"咯噔\"一下？",
+  ].join("\n");
+  const cleaned = sanitizeAssistantDisplayText(leaked);
+  assert.equal(cleaned.includes("<profile>"), false);
+  assert.equal(cleaned.includes("</profile>"), false);
+  assert.equal(cleaned.includes("自我发现档案"), false);
+  assert.equal(cleaned.includes("**"), false);
+  assert.equal(cleaned.startsWith("我听到一个很清晰的画面：比你成熟"), true);
+  assert.equal(cleaned.includes("想多问一句：你记得最早让你有这种感觉的"), true);
+
+  assert.equal(
+    sanitizeAssistantDisplayText("正在记录<profile>\n# 档案\n内容"),
+    "正在记录",
+  );
+  assert.equal(
+    sanitizeAssistantDisplayText("## 标题\n**加粗**正文"),
+    "标题\n加粗正文",
+  );
+});

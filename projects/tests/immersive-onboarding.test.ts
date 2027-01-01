@@ -24,6 +24,7 @@ import {
   isGentleArchiveOpening,
   nextDirectQuestionIndex,
   parseArchiveChatStyle,
+  refreshLegacyArchiveDisplayText,
   withDirectArchiveOpening,
 } from "../src/lib/archive-chat-style";
 
@@ -208,4 +209,25 @@ test("efficient archive opening introduces the 8 themes and drops story-topic co
   assert.deepEqual(withDirectArchiveOpening([{ role: "assistant", content: gentle }]), [
     { role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE },
   ]);
+});
+
+test("legacy persisted archive copy is normalized for display only", () => {
+  const oldProactive = [
+    "早上好，我是「自我发现」。今天是 1月1日。",
+    "档案进展：自我发现细节 3/24，已确认档案字段 8/102。",
+  ].join("\n");
+  const refreshed = refreshLegacyArchiveDisplayText(oldProactive);
+  assert.equal(refreshed.includes("自我发现"), false);
+  assert.match(refreshed, /早上好，我是 VIA。今天是 1月1日。/);
+  assert.match(refreshed, /了解进展：已聊 3\/24，已确认档案字段 8\/102。/);
+
+  const oldDirectOpening = `我们按这 8 个方面直接了解你：${DIRECT_ONBOARD_DIMENSIONS.join("、")}。你可以点上面的主题切换，或直接回答下面的问题。`;
+  assert.equal(
+    refreshLegacyArchiveDisplayText(oldDirectOpening),
+    DIRECT_ARCHIVE_OPENING_MESSAGE,
+  );
+  assert.equal(
+    refreshLegacyArchiveDisplayText("欢迎你，我是你的 VIA——陪你做自我发现的 personal 社交 agent。"),
+    "欢迎你，我是你的 VIA——陪你慢慢认识自己的 personal 社交 agent。",
+  );
 });

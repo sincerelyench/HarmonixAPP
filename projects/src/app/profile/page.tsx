@@ -223,6 +223,31 @@ export default function ProfilePage() {
           </div>
         </div>
 
+        <button
+          type="button"
+          onClick={() => router.push("/me")}
+          className="mb-6 flex w-full items-center justify-between gap-3 rounded-2xl border border-[#F5C9A8]/25 bg-gradient-to-br from-[#F5C9A8]/10 to-[#9B7FE8]/10 p-4 text-left transition-all hover:border-[#F5C9A8]/40"
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5C9A8]/15 text-[#F5C9A8]">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
+                <path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <h3 className="text-sm font-medium text-[#F2EDE5]">我的画像</h3>
+              <p className="mt-0.5 text-xs text-[#9C95A8]">
+                查看、补充或修改 VIA 了解到的你
+              </p>
+            </div>
+          </div>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0 text-[#9C95A8]">
+            <path d="M9 18l6-6-6-6" />
+          </svg>
+        </button>
+
         <div className="mb-6 rounded-2xl border border-white/5 bg-white/[0.03] p-4">
           <CityField value={cityChoice} onChange={setCityChoice} />
           <button

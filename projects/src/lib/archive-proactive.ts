@@ -96,7 +96,7 @@ export function composeArchiveProactiveMessage(info: {
   settledFields: number;
   totalFields: number;
 }): string {
-  const lines: string[] = [`早上好，我是「自我发现」。今天是 ${zhDateLabel(info.dateKey)}。`];
+  const lines: string[] = [`早上好，我是 VIA。今天是 ${zhDateLabel(info.dateKey)}。`];
   const opener = pickStoryOpener(info.facet ?? "", info.probesDone);
   if (opener) lines.push(opener);
   const fieldBit =
@@ -104,7 +104,7 @@ export function composeArchiveProactiveMessage(info: {
       ? `，已确认档案字段 ${info.settledFields}/${info.totalFields}`
       : "";
   lines.push(
-    `档案进展：自我发现细节 ${info.probesDone}/${info.probesTotal}${fieldBit}。`,
+    `了解进展：已聊 ${info.probesDone}/${info.probesTotal}${fieldBit}。`,
   );
   lines.push(`今天想听你讲个故事（${info.topicLabel}）：`);
   lines.push(`「${info.probeAsk}」`);

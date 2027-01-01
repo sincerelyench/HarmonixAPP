@@ -19,7 +19,7 @@ import {
 } from "@/lib/today";
 
 const MODE_LABELS: Record<string, string> = {
-  archive: "自我发现",
+  archive: "VIA",
   companion: "日常生活记录",
   plan: "提升计划",
   ideal_girlfriend: "理想对象",

@@ -38,7 +38,6 @@ import {
   PLAN_PAGE_TITLE,
   aiBotSubtitle,
   aiBotTitle,
-  ARCHIVE_FIRST_TOPIC_CHIPS,
   archiveDepthFromMessages,
   archiveOpeningMessage,
   archiveTopicLabel,
@@ -57,8 +56,6 @@ import {
 import {
   DIRECT_ARCHIVE_OPENING_MESSAGE,
   directAssistantPrompt,
-  directGroupAt,
-  firstDirectIndexForGroup,
   isDirectArchiveAssistantText,
   isDirectArchiveOpening,
   withDirectArchiveOpening,
@@ -69,10 +66,7 @@ import {
   readStoredArchiveDirectIndex,
   type ArchiveChatStyle,
 } from "@/lib/archive-chat-style";
-import {
-  DIRECT_ONBOARD_DIMENSIONS,
-  DIRECT_ONBOARD_QUESTIONS,
-} from "@/lib/direct-onboard-questions";
+import { DIRECT_ONBOARD_QUESTIONS } from "@/lib/direct-onboard-questions";
 import {
   emptyHomeBotPrefs,
   homeBotSubtitle,
@@ -1674,7 +1668,7 @@ export default function AITabPage() {
   const headerTitle = activeCustom
     ? activeCustom.title
     : aiMode === "archive"
-      ? primaryBotName || "自我发现"
+      ? primaryBotName || "VIA"
       : isHomeAiBot(aiMode as AITabMode)
         ? aiBotTitle(aiMode as AITabMode, user.gender)
         : homeBotTitle(aiMode as HomeBotId, user.gender, botPrefs.customBots);
@@ -1788,22 +1782,16 @@ export default function AITabPage() {
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <Link
-            href="/"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/5 hover:text-[#F2EDE5]"
-            aria-label="返回首页"
-            title="返回首页"
-          >
-            <Home className="h-5 w-5" />
-          </Link>
-          <Link
-            href="/me"
-            className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 px-3 text-[11px] text-[#E4DFD6] hover:bg-white/10"
-            aria-label="我的画像"
-            title="我的画像"
-          >
-            我的画像
-          </Link>
+          {aiMode !== "archive" ? (
+            <Link
+              href="/"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/5 hover:text-[#F2EDE5]"
+              aria-label="返回首页"
+              title="返回首页"
+            >
+              <Home className="h-5 w-5" />
+            </Link>
+          ) : null}
           {aiMode === "archive" ? (
             <div className="flex shrink-0 rounded-full border border-white/10 bg-white/5 p-0.5">
               {(
@@ -1991,75 +1979,6 @@ export default function AITabPage() {
           ) : null}
         </div>
       )}
-
-      {aiMode === "archive" ? (
-        <div className="ha2-archive-topic-chips ha2-archive-topic-chips-main mx-5 mb-2 flex shrink-0 gap-2 overflow-x-auto pb-0.5 hp-no-scrollbar">
-          {archiveChatStyle === "direct"
-            ? DIRECT_ONBOARD_DIMENSIONS.map((dimension) => {
-                const active = directGroupAt(archiveDirectIndex) === dimension;
-                return (
-                  <button
-                    key={dimension}
-                    type="button"
-                    disabled={loading}
-                    aria-pressed={active}
-                    onClick={() => {
-                      interruptAssistant();
-                      const history = withDirectArchiveOpening(
-                        messagesByModeRef.current.archive ?? [],
-                      ) as Array<{ role: "assistant" | "user"; content: string }>;
-                      const nextIndex = firstDirectIndexForGroup(dimension, history);
-                      const prompt = directAssistantPrompt(nextIndex);
-                      const last = history[history.length - 1];
-                      setArchiveDirectIndex(nextIndex);
-                      if (user?.id) writeStoredArchiveDirectIndex(user.id, nextIndex);
-                      if (last?.role === "assistant" && last.content === prompt) {
-                        messagesByModeRef.current = {
-                          ...messagesByModeRef.current,
-                          archive: history,
-                        };
-                        setMessagesByMode((prev) => ({ ...prev, archive: history }));
-                        return;
-                      }
-                      const withPrompt = [
-                        ...history,
-                        { role: "assistant" as const, content: prompt },
-                      ];
-                      messagesByModeRef.current = {
-                        ...messagesByModeRef.current,
-                        archive: withPrompt,
-                      };
-                      setMessagesByMode((prev) => ({ ...prev, archive: withPrompt }));
-                    }}
-                    className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
-                      active
-                        ? "bg-[#F5C9A8] text-[#0E0B1A]"
-                        : "bg-[#F5C9A8]/15 text-[#F5C9A8] hover:bg-[#F5C9A8]/25"
-                    }`}
-                  >
-                    {dimension}
-                  </button>
-                );
-              })
-            : ARCHIVE_FIRST_TOPIC_CHIPS.map((chip) => (
-                <button
-                  key={chip.id}
-                  type="button"
-                  disabled={loading}
-                  onClick={() => {
-                    void sendMessage(chip.sendText, "archive");
-                  }}
-                  className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
-                    chip.kind === "topic"
-                      ? "bg-[#F5C9A8]/15 text-[#F5C9A8] hover:bg-[#F5C9A8]/25"
-                      : "bg-white/[0.06] text-[#9C95A8] hover:bg-white/[0.1]"
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              ))}
-        </div>
-      ) : null}
 
       {aiMode === "plan" && (
         <div className="ha2-keyboard-collapse mx-5 mb-2 max-h-[28vh] shrink-0 overflow-y-auto rounded-2xl bg-white/5 px-4 py-3">

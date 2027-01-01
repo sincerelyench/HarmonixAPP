@@ -72,16 +72,12 @@ test("next.config keeps Coze SDK server-external for page-data collection", () =
   }
 });
 
-test("mobile web hides archive topic chips and keeps transcript readable with keyboard", () => {
+test("mobile web keeps transcript readable with keyboard and renders no topic chips", () => {
   const css = readProject("src/app/globals.css");
-  assert.match(css, /\.ha2-archive-topic-chips/);
-  assert.match(css, /max-width:\s*767px/);
   assert.match(css, /data-ha2-keyboard="open"/);
   assert.match(css, /\.ha2-chat-transcript/);
   assert.match(css, /min-height:\s*8rem/);
-  assert.match(css, /\.ha2-archive-topic-chips:not\(\.ha2-archive-topic-chips-main\)/);
-  assert.match(css, /\.ha2-archive-topic-chips-main/);
-  assert.match(css, /max-height:\s*2rem/);
+  assert.doesNotMatch(css, /\.ha2-archive-topic-chips/);
 
   for (const file of [
     "src/components/immersive-first-login.tsx",
@@ -89,15 +85,13 @@ test("mobile web hides archive topic chips and keeps transcript readable with ke
     "src/components/steps/chat-step.tsx",
   ]) {
     const source = readProject(file);
-    assert.match(source, /ha2-archive-topic-chips/, `${file} must mark archive topic chips`);
     assert.match(source, /ha2-chat-transcript/, `${file} must mark the chat transcript`);
+    assert.doesNotMatch(source, /ha2-archive-topic-chips/, `${file} must not render topic chips`);
   }
 
   const mainBot = readProject("src/app/ai/page.tsx");
-  assert.match(mainBot, /ha2-archive-topic-chips-main/);
-  assert.match(mainBot, /DIRECT_ONBOARD_DIMENSIONS/);
-  assert.match(mainBot, /firstDirectIndexForGroup/);
-  assert.match(mainBot, /ARCHIVE_FIRST_TOPIC_CHIPS/);
+  assert.doesNotMatch(mainBot, /ARCHIVE_FIRST_TOPIC_CHIPS/);
+  assert.doesNotMatch(mainBot, /DIRECT_ONBOARD_DIMENSIONS/);
   assert.match(mainBot, /withDirectArchiveOpening/);
   assert.match(mainBot, /DIRECT_ARCHIVE_OPENING_MESSAGE/);
 
@@ -133,7 +127,6 @@ test("main archive bot can switch 柔和/高效 anytime and persist the choice",
   assert.match(source, /writeStoredArchiveChatStyle/);
   assert.match(source, /onboarding_v11_style/);
   assert.match(source, /archiveChatStyle === "direct"/);
-  assert.match(source, /DIRECT_ONBOARD_DIMENSIONS\.map/);
 });
 
 test("ha2 miniprogram has a valid appid and all tab pages exist", () => {

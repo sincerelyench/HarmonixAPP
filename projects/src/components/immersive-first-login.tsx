@@ -19,7 +19,6 @@ import { cn } from "@/lib/utils";
 import { captureGlobalFocus } from "@/lib/global-focus";
 import {
   ARCHIVE_FIRST_ENTRIES,
-  ARCHIVE_FIRST_OTHER_SEND,
   type ArchiveFirstEntryId,
 } from "@/lib/ai-tab";
 import { DIRECT_ONBOARD_QUESTIONS } from "@/lib/direct-onboard-questions";
@@ -670,38 +669,6 @@ export function ImmersiveFirstLogin() {
     }
   };
 
-  const switchTopic = (topic: OnboardTopic | null) => {
-    if (sending) return;
-    setError("");
-    setActiveTopicId(topic?.id ?? null);
-    if (topic) {
-      if (style === "direct") {
-        // 高效模式按 8 个维度的清单顺序推进，不接受心动/审美等话题芯片跳转。
-        return;
-      }
-      setEntryKey(null);
-      appendAssistantMessage(topic.opening_question);
-      setNextQuestion(buildTopicNextQuestion(topic));
-    } else {
-      setEntryKey(null);
-      if (style === "direct") {
-        const nextIndex =
-          (directIndexRef.current + 1) % DIRECT_ONBOARD_QUESTIONS.length;
-        const next = buildDirectQuestion(nextIndex);
-        if (next) {
-          setDirectIndex(nextIndex);
-          appendAssistantMessage(next.question);
-          setNextQuestion(next);
-        }
-      } else {
-        appendAssistantMessage(
-          "当然，你想从哪里聊都可以。我先听你说，不会急着追问条件。",
-        );
-        setNextQuestion(null);
-      }
-    }
-  };
-
   const changeStyle = async (next: OnboardingStyle) => {
     if (sending || startingDirect || next === style) return;
     setError("");
@@ -1148,14 +1115,6 @@ export function ImmersiveFirstLogin() {
                 <Home className="h-5 w-5" />
               </button>
               <div className="flex min-w-0 items-center gap-2">
-                <Link
-                  href="/me"
-                  className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-ha2-line bg-ha2-surface px-3 text-[11px] text-ha2-text transition hover:border-ha2-line-hover"
-                  aria-label="我的画像"
-                  title="我的画像"
-                >
-                  我的画像
-                </Link>
                 <div className="flex shrink-0 rounded-full border border-ha2-line bg-ha2-surface p-0.5">
                 {ONBOARDING_STYLES.map((option) => (
                   <button
@@ -1193,42 +1152,6 @@ export function ImmersiveFirstLogin() {
                 </span>
               </div>
             )}
-
-            {style !== "direct" ? (
-            <div className="ha2-archive-topic-chips flex shrink-0 gap-2 overflow-x-auto px-5 pb-2 hp-no-scrollbar">
-              {topics.map((topic) => (
-                <button
-                  key={topic.id}
-                  type="button"
-                  onClick={() => switchTopic(topic)}
-                  disabled={sending}
-                  aria-pressed={activeTopicId === topic.id}
-                  className={cn(
-                    "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[11px] transition disabled:opacity-40",
-                    activeTopicId === topic.id
-                      ? "border-ha2-accent/60 bg-ha2-accent/15 text-ha2-accent"
-                      : "border-ha2-line bg-ha2-surface text-ha2-muted hover:border-ha2-line-hover hover:text-ha2-text",
-                  )}
-                >
-                  {topic.label}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => switchTopic(null)}
-                disabled={sending}
-                aria-pressed={activeTopicId === null}
-                className={cn(
-                  "shrink-0 whitespace-nowrap rounded-full border px-3 py-1.5 text-[11px] transition disabled:opacity-40",
-                  activeTopicId === null
-                    ? "border-ha2-accent/60 bg-ha2-accent/15 text-ha2-accent"
-                    : "border-dashed border-ha2-line-mid text-ha2-muted hover:border-ha2-line-strong hover:text-ha2-text",
-                )}
-              >
-                {ARCHIVE_FIRST_OTHER_SEND}
-              </button>
-            </div>
-            ) : null}
 
             <div
               ref={scrollRef}

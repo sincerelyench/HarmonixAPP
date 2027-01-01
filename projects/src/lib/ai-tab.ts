@@ -56,7 +56,7 @@ export type AiBotDef = {
 export const AI_BOT_CATALOG: AiBotDef[] = [
   {
     id: "archive",
-    title: "自我发现",
+    title: "VIA",
     subtitle: "",
     visibility: "always",
   },
@@ -207,7 +207,7 @@ export function idealPartnerCopy(gender: string | null | undefined): {
 }
 
 export const AI_TAB_LABELS: Record<AITabMode, string> = {
-  archive: "自我发现",
+  archive: "VIA",
   companion: "日常生活记录",
   plan: "吸引力提升",
   ideal_girlfriend: "理想对象（画像）",
@@ -865,7 +865,7 @@ export function archiveOpeningMessage(nickname: string): string {
     // Basic info already known → invite topic choice; default nudge = 心动与审美.
     return `你好 ${name}。${ARCHIVE_OPENING_FRAME}很多人会从「心动与审美」聊起，你也可以选更想聊的话题，或说「我想聊别的」「暂时跳过」。`;
   }
-  return `欢迎你，我是你的 VIA——陪你做自我发现的 personal 社交 agent。
+  return `欢迎你，我是你的 VIA——陪你慢慢认识自己的 personal 社交 agent。
 
 在这里我们可以慢慢聊：你是谁、最近的生活、以及你想遇见怎样的人（恋爱只是找人场景之一）。不着急匹配，也不扮演咨询师。
 

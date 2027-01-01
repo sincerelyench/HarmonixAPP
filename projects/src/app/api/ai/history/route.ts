@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDbPool, ensureHa2Schema } from "@/lib/db";
 import { resolveHa2UserFromRequest } from "@/lib/ha2-auth";
 import { AI_TAB_MODES, type AITabMode } from "@/lib/ai-tab";
+import { refreshLegacyArchiveDisplayText } from "@/lib/archive-chat-style";
 import { isCustomBotId } from "@/lib/home-bots";
 
 export const runtime = "nodejs";
@@ -24,6 +25,14 @@ function asMessages(value: unknown): StoredMessage[] {
   return out;
 }
 
+function normalizeArchiveMessages(list: StoredMessage[]): StoredMessage[] {
+  return list.map((message) =>
+    message.role === "assistant"
+      ? { ...message, content: refreshLegacyArchiveDisplayText(message.content) }
+      : message,
+  );
+}
+
 function isMode(value: string): value is AITabMode | `custom_${string}` {
   return (AI_TAB_MODES as string[]).includes(value) || isCustomBotId(value);
 }
@@ -43,6 +52,9 @@ export async function GET(request: NextRequest) {
       if (!isMode(row.mode)) continue;
       threads[row.mode] = asMessages(row.messages);
     }
+    if (threads.archive) {
+      threads.archive = normalizeArchiveMessages(threads.archive);
+    }
     if (!threads.archive || threads.archive.length === 0) {
       const session = await pool.query<{ messages: unknown }>(
         `SELECT messages FROM ha2_onboarding_sessions
@@ -54,7 +66,9 @@ export async function GET(request: NextRequest) {
         [user.id],
       );
       const recovered = asMessages(session.rows[0]?.messages);
-      if (recovered.length > 0) threads.archive = recovered;
+      if (recovered.length > 0) {
+        threads.archive = normalizeArchiveMessages(recovered);
+      }
     }
     return NextResponse.json({ threads });
   } catch (error) {

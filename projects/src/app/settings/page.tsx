@@ -54,6 +54,24 @@ export default function SettingsPage() {
 
       <main className="flex-1 px-4 py-6">
         <section className="mb-8">
+          <button
+            type="button"
+            onClick={() => router.push("/me")}
+            className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#F5C9A8]/25 bg-gradient-to-br from-[#F5C9A8]/10 to-[#9B7FE8]/10 p-4 text-left transition-colors hover:border-[#F5C9A8]/40"
+          >
+            <div className="min-w-0">
+              <h3 className="text-sm font-medium text-[#F2EDE5]">我的画像</h3>
+              <p className="mt-1 text-xs text-[#9C95A8]">
+                查看、补充或修改 VIA 对你的了解
+              </p>
+            </div>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0 text-[#9C95A8]">
+              <path d="M9 18l6-6-6-6" />
+            </svg>
+          </button>
+        </section>
+
+        <section className="mb-8">
           <details className="group rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3" open>
             <summary className="cursor-pointer list-none text-sm font-medium text-[#F2EDE5]">
               <span className="flex items-center justify-between gap-2">

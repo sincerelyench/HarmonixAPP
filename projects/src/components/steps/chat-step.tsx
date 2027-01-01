@@ -21,7 +21,6 @@ import {
 } from "@/hooks/use-onboarding-state";
 import type { Message } from "@/components/message-list";
 import {
-  ARCHIVE_FIRST_TOPIC_CHIPS,
   archiveCanExtract,
   archiveDepthFromMessages,
   archiveExtractButtonLabel,
@@ -30,7 +29,6 @@ import {
   countUserArchiveMessages,
   dimensionsFromCovered,
   inferCoveredFromMessages,
-  shouldShowArchiveFirstTopicChips,
 } from "@/lib/ai-tab";
 import { growthFocusFromMessages } from "@/lib/plan-offer";
 
@@ -616,28 +614,6 @@ export function ChatStep({
             "calc(0.75rem + max(0px, var(--ha2-safe-bottom, 0px) - var(--ha2-keyboard-inset, 0px)))",
         }}
       >
-        {shouldShowArchiveFirstTopicChips(messages) ? (
-          <div className="ha2-archive-topic-chips mb-3 flex flex-wrap gap-2">
-            {ARCHIVE_FIRST_TOPIC_CHIPS.map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                disabled={finishing || aiState !== "idle"}
-                onClick={() => {
-                  interruptAssistant();
-                  void handleUserMessage(chip.sendText);
-                }}
-                className={`rounded-full px-3 py-1.5 text-[12px] transition-colors disabled:opacity-40 ${
-                  chip.kind === "topic"
-                    ? "bg-primary/15 text-primary hover:bg-primary/25"
-                    : "bg-white/5 text-muted-foreground hover:bg-white/10"
-                }`}
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
         <div className="relative flex w-full min-w-0 items-center justify-center gap-3">
           {inputMode === "voice" ? (
             <div className="flex flex-col items-center gap-1.5">

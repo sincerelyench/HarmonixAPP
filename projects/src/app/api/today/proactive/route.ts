@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ensureHa2Schema, getDbPool } from "@/lib/db";
 import { resolveHa2UserFromRequest } from "@/lib/ha2-auth";
 import { todayDateKey } from "@/lib/today";
+import { refreshLegacyArchiveDisplayText } from "@/lib/archive-chat-style";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,7 +40,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       message: {
         date: row.date_key,
-        content: row.content,
+        content:
+          botId === "archive"
+            ? refreshLegacyArchiveDisplayText(row.content)
+            : row.content,
         seen: Boolean(row.seen_at),
         createdAt:
           row.created_at instanceof Date

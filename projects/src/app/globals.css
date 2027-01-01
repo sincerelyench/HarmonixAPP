@@ -347,30 +347,6 @@ body {
   overscroll-behavior: contain;
 }
 
-/* Mobile web: hide onboarding/legacy archive topic chips so chat history stays readable.
-   Main-bot chips stay as one compact horizontal row. */
-@media (max-width: 767px) {
-  .ha2-archive-topic-chips:not(.ha2-archive-topic-chips-main) {
-    display: none !important;
-  }
-
-  .ha2-archive-topic-chips-main {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    max-height: 2rem;
-    margin-bottom: 0.35rem;
-    padding-bottom: 0;
-    gap: 0.35rem;
-  }
-
-  .ha2-archive-topic-chips-main button {
-    padding: 0.15rem 0.55rem;
-    font-size: 11px;
-    line-height: 1.2;
-  }
-}
-
 /* Companion Today card: keep the default brief around half the viewport. */
 .ha2-today-brief {
   max-height: 50dvh;
@@ -388,10 +364,6 @@ body {
 }
 
 [data-ha2-keyboard="open"] .ha2-keyboard-collapse {
-  display: none !important;
-}
-
-[data-ha2-keyboard="open"] .ha2-archive-topic-chips {
   display: none !important;
 }
 

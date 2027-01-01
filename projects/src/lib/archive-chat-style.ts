@@ -13,7 +13,7 @@ export const ARCHIVE_DIRECT_INDEX_KEY_PREFIX = "ha2_archive_direct_index_v1:";
 export const DIRECT_ARCHIVE_COMPLETE_MESSAGE =
   "这 8 个方面已经聊完了。有想补充或修改的随时告诉我。";
 
-export const DIRECT_ARCHIVE_OPENING_MESSAGE = `我们按这 8 个方面直接了解你：${DIRECT_ONBOARD_DIMENSIONS.join("、")}。你可以点上面的主题切换，或直接回答下面的问题。`;
+export const DIRECT_ARCHIVE_OPENING_MESSAGE = `我们按这 8 个方面直接了解你：${DIRECT_ONBOARD_DIMENSIONS.join("、")}。直接回答下面的问题就好。`;
 
 export function isGentleArchiveOpening(text: string): boolean {
   return (
@@ -24,6 +24,18 @@ export function isGentleArchiveOpening(text: string): boolean {
 
 export function isDirectArchiveOpening(text: string): boolean {
   return text === DIRECT_ARCHIVE_OPENING_MESSAGE;
+}
+
+/**
+ * Display-only normalization for persisted assistant copy composed before the
+ * VIA rename / chip removal. Stored transcripts are not rewritten by this.
+ */
+export function refreshLegacyArchiveDisplayText(text: string): string {
+  return text
+    .replace(/早上好，我是「自我发现」。/g, "早上好，我是 VIA。")
+    .replace(/档案进展：自我发现细节\s*/g, "了解进展：已聊 ")
+    .replace(/陪你做自我发现的 personal 社交 agent/g, "陪你慢慢认识自己的 personal 社交 agent")
+    .replace(/你可以点上面的主题切换，或直接回答下面的问题。/g, "直接回答下面的问题就好。");
 }
 
 export function withDirectArchiveOpening(

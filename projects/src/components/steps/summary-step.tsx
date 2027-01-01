@@ -399,7 +399,7 @@ export function SummaryStep({ profile, summary, onRestart, onConfirm }: SummaryS
           </button>
           <button
             type="button"
-            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary text-sm font-medium text-primary-foreground shadow-[0_4px_24px_rgba(245,201,168,0.25)] transition-all hover:shadow-[0_8px_32px_rgba(245,201,168,0.4)]"
+            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-primary text-sm font-medium text-primary-foreground shadow-[0_4px_24px_rgba(181,168,247,0.25)] transition-all hover:shadow-[0_8px_32px_rgba(181,168,247,0.4)]"
             onClick={() => {
               if (audioRef.current) {
                 audioRef.current.pause();

@@ -333,7 +333,7 @@ export function ImmersiveVoice({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#0E0B1A] text-[#F2EDE5]">
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#080b16] text-[#F5F7FF]">
       <div
         className="flex items-center justify-end px-5 pb-2"
         style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top, 0px))" }}
@@ -341,7 +341,7 @@ export function ImmersiveVoice({
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-[#F2EDE5]"
+          className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-[#F5F7FF]"
           aria-label="结束连续对话"
         >
           <X className="h-4 w-4" />

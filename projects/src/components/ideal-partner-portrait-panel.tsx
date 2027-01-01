@@ -89,7 +89,7 @@ export function IdealPartnerPortraitPanel({
   return (
     <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-3 py-2.5">
       <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 truncate text-xs text-[#F2EDE5]">
+        <p className="min-w-0 flex-1 truncate text-xs text-[#F5F7FF]">
           理想对象（画像）
           {ready ? ` · ${portraitSummaryLine(prefs)}` : " · 照片对比或文字举例"}
         </p>
@@ -110,8 +110,8 @@ export function IdealPartnerPortraitPanel({
               onClick={() => switchMode(tab.id)}
               className={`rounded-full px-3 py-1 text-[11px] transition-colors ${
                 on
-                  ? "bg-[#F5C9A8] font-semibold text-[#0E0B1A]"
-                  : "bg-white/10 text-[#9C95A8]"
+                  ? "bg-[#B5A8F7] font-semibold text-[#080b16]"
+                  : "bg-white/10 text-[#a5adc2]"
               }`}
               aria-pressed={on}
             >
@@ -124,7 +124,7 @@ export function IdealPartnerPortraitPanel({
       {prefs.workMode === "compare" ? (
         <div className="mt-2.5 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] text-[#C8BFD6]">
+            <p className="text-[11px] text-[#a5adc2]">
               {dim.title} · {dim.prompt}
             </p>
             <p className="shrink-0 text-[10px] text-[#6B6578]">
@@ -156,7 +156,7 @@ export function IdealPartnerPortraitPanel({
                     type="button"
                     onClick={() => pickOption(opt.id, opt.label)}
                     className={`overflow-hidden rounded-xl text-left transition ${
-                      selected ? "ring-2 ring-[#F5C9A8]" : "ring-1 ring-white/10"
+                      selected ? "ring-2 ring-[#B5A8F7]" : "ring-1 ring-white/10"
                     }`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -167,10 +167,10 @@ export function IdealPartnerPortraitPanel({
                       loading="lazy"
                     />
                     <div className="bg-black/25 px-2 py-1.5">
-                      <p className="text-[11px] font-medium text-[#F2EDE5]">
+                      <p className="text-[11px] font-medium text-[#F5F7FF]">
                         {opt.id}. {opt.label}
                       </p>
-                      <p className="text-[10px] leading-snug text-[#9C95A8]">{opt.hint}</p>
+                      <p className="text-[10px] leading-snug text-[#a5adc2]">{opt.hint}</p>
                     </div>
                   </button>
                 );
@@ -187,14 +187,14 @@ export function IdealPartnerPortraitPanel({
                     onClick={() => pickOption(opt.id, opt.label)}
                     className={`w-full rounded-xl px-3 py-2.5 text-left transition ${
                       selected
-                        ? "bg-[#F5C9A8]/20 ring-2 ring-[#F5C9A8]"
+                        ? "bg-[#B5A8F7]/20 ring-2 ring-[#B5A8F7]"
                         : "bg-white/5 ring-1 ring-white/10"
                     }`}
                   >
-                    <p className="text-[12px] font-medium text-[#F2EDE5]">
+                    <p className="text-[12px] font-medium text-[#F5F7FF]">
                       {opt.id}. {opt.label}
                     </p>
-                    <p className="mt-1 text-[11px] leading-relaxed text-[#C8BFD6]">
+                    <p className="mt-1 text-[11px] leading-relaxed text-[#a5adc2]">
                       {opt.hint}
                     </p>
                   </button>
@@ -230,12 +230,12 @@ export function IdealPartnerPortraitPanel({
                     className="h-10 w-10 rounded-lg object-cover"
                   />
                 ) : (
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 text-[10px] text-[#9C95A8]">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/10 text-[10px] text-[#a5adc2]">
                     上传
                   </div>
                 )}
                 <div>
-                  <p className="text-[11px] text-[#F5C9A8]">上传喜欢的人作参考</p>
+                  <p className="text-[11px] text-[#B5A8F7]">上传喜欢的人作参考</p>
                   <p className="text-[10px] text-[#6B6578]">
                     本机预览锚点 · 未接对象存储时仅本地（stub）
                   </p>
@@ -249,7 +249,7 @@ export function IdealPartnerPortraitPanel({
               type="button"
               disabled={dimIndex <= 0}
               onClick={() => setDimIndex((i) => Math.max(0, i - 1))}
-              className="rounded-full px-2.5 py-1 text-[11px] text-[#9C95A8] disabled:opacity-30"
+              className="rounded-full px-2.5 py-1 text-[11px] text-[#a5adc2] disabled:opacity-30"
             >
               上一组
             </button>
@@ -259,14 +259,14 @@ export function IdealPartnerPortraitPanel({
               onClick={() =>
                 setDimIndex((i) => Math.min(COMPARE_DIMENSIONS.length - 1, i + 1))
               }
-              className="rounded-full px-2.5 py-1 text-[11px] text-[#F5C9A8] disabled:opacity-30"
+              className="rounded-full px-2.5 py-1 text-[11px] text-[#B5A8F7] disabled:opacity-30"
             >
               下一组
             </button>
             <button
               type="button"
               onClick={() => switchMode("describe")}
-              className="ml-auto rounded-full px-2.5 py-1 text-[11px] text-[#9C95A8]"
+              className="ml-auto rounded-full px-2.5 py-1 text-[11px] text-[#a5adc2]"
             >
               改用文字描述
             </button>
@@ -274,7 +274,7 @@ export function IdealPartnerPortraitPanel({
         </div>
       ) : (
         <div className="mt-2.5 space-y-2">
-          <p className="text-[11px] text-[#C8BFD6]">
+          <p className="text-[11px] text-[#a5adc2]">
             用你自己的话描述喜欢的人。觉得难写时，可切回照片对比或文字举例。
           </p>
           <textarea
@@ -284,7 +284,7 @@ export function IdealPartnerPortraitPanel({
             rows={3}
             maxLength={1200}
             placeholder="外貌、身材、性格、生活节奏、价值观…"
-            className="w-full rounded-xl bg-white/5 px-3 py-2 text-sm text-[#F2EDE5] outline-none placeholder:text-[#6B6578] focus:ring-1 focus:ring-[#F5C9A8]/40"
+            className="w-full rounded-xl bg-white/5 px-3 py-2 text-sm text-[#F5F7FF] outline-none placeholder:text-[#6B6578] focus:ring-1 focus:ring-[#B5A8F7]/40"
           />
           <div className="flex items-center gap-2">
             <button
@@ -296,14 +296,14 @@ export function IdealPartnerPortraitPanel({
                   onSeedChat?.(`我想找的人大致是：${prefs.freeText.trim().slice(0, 200)}`);
                 }
               }}
-              className="rounded-full bg-[#F5C9A8] px-3 py-1 text-[11px] font-semibold text-[#0E0B1A]"
+              className="rounded-full bg-[#B5A8F7] px-3 py-1 text-[11px] font-semibold text-[#080b16]"
             >
               保存描述
             </button>
             <button
               type="button"
               onClick={() => switchMode("compare")}
-              className="rounded-full px-2.5 py-1 text-[11px] text-[#F5C9A8]"
+              className="rounded-full px-2.5 py-1 text-[11px] text-[#B5A8F7]"
             >
               说不清？去对比
             </button>
@@ -316,7 +316,7 @@ export function IdealPartnerPortraitPanel({
           {prefs.preferenceTags.slice(0, 8).map((tag) => (
             <span
               key={tag}
-              className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-[#C8BFD6]"
+              className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-[#a5adc2]"
             >
               {tag}
             </span>
@@ -324,7 +324,7 @@ export function IdealPartnerPortraitPanel({
         </div>
       ) : null}
 
-      {hint ? <p className="mt-1.5 text-[11px] text-[#f0b27a]">{hint}</p> : null}
+      {hint ? <p className="mt-1.5 text-[11px] text-[#B5A8F7]">{hint}</p> : null}
     </div>
   );
 }

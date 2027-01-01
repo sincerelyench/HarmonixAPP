@@ -74,7 +74,7 @@ function CognitiveItem({
       className={cn(
         "group hp-glass rounded-2xl border bg-gradient-to-br p-4 transition-all duration-300 ease-out",
         DIMENSION_COLORS[card.dimension],
-        highlighted ? "hp-rise-in shadow-[0_12px_40px_rgba(245,201,168,0.18)]" : "opacity-0 -translate-y-2 pointer-events-none"
+        highlighted ? "hp-rise-in shadow-[0_12px_40px_rgba(181,168,247,0.18)]" : "opacity-0 -translate-y-2 pointer-events-none"
       )}
     >
       <div className="flex items-start justify-between gap-2">

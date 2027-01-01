@@ -35,8 +35,8 @@ function cardFromAccount(account: AppUser | null | undefined): UserProfile | nul
     occupation,
     avatarColor:
       gender === "female"
-        ? "from-[#F5C9A8] to-[#9B7FE8]"
-        : "from-[#7DD3C0] to-[#9B7FE8]",
+        ? "from-[#B5A8F7] to-[#B5A8F7]"
+        : "from-[#7DD3C0] to-[#B5A8F7]",
   };
 }
 
@@ -161,25 +161,25 @@ export default function ProfilePage() {
   ];
 
   return (
-    <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#0E0B1A] to-[#1A1430] pb-8">
+    <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#080b16] to-[#0d1020] pb-8">
       {/* Header — 档案建设（含原「我的」全部内容与真实性验证） */}
-      <header className="sticky top-0 z-40 border-b border-white/5 bg-[#0E0B1A]/80 px-4 py-3 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 border-b border-white/5 bg-[#080b16]/80 px-4 py-3 backdrop-blur-xl">
         <div className="flex items-center gap-3">
           <BackToHome />
-          <h1 className="text-lg font-medium text-[#F2EDE5]">档案建设</h1>
+          <h1 className="text-lg font-medium text-[#F5F7FF]">档案建设</h1>
         </div>
       </header>
 
       <main className="flex-1 px-4 py-6">
         {user?.isGuest ? (
-          <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-[#F5C9A8]/25 bg-[#F5C9A8]/10 px-4 py-3">
-            <span className="text-xs leading-5 text-[#E4DFD6]">
+          <div className="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-[#B5A8F7]/25 bg-[#B5A8F7]/10 px-4 py-3">
+            <span className="text-xs leading-5 text-[#F5F7FF]">
               当前为体验模式，注册后保存你的记录
             </span>
             <button
               type="button"
               onClick={() => router.push("/register")}
-              className="shrink-0 rounded-full bg-[#F5C9A8] px-3 py-1.5 text-xs font-medium text-[#0E0B1A]"
+              className="shrink-0 rounded-full bg-[#B5A8F7] px-3 py-1.5 text-xs font-medium text-[#080b16]"
             >
               注册保存
             </button>
@@ -197,24 +197,24 @@ export default function ProfilePage() {
                   {profile.nickname[0]}
                 </div>
                 <div>
-                  <h2 className="text-lg font-medium text-[#F2EDE5]">
+                  <h2 className="text-lg font-medium text-[#F5F7FF]">
                     {profile.nickname}
                   </h2>
-                  <p className="mt-1 text-sm text-[#9C95A8]">
+                  <p className="mt-1 text-sm text-[#a5adc2]">
                     {profile.age}岁 · {profile.city || "未设置城市"}
                   </p>
                 </div>
               </>
             ) : (
               <>
-                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/10 text-xl text-[#9C95A8]">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-white/10 text-xl text-[#a5adc2]">
                   ?
                 </div>
                 <div>
-                  <h2 className="text-lg font-medium text-[#F2EDE5]">
+                  <h2 className="text-lg font-medium text-[#F5F7FF]">
                     尚未建立档案
                   </h2>
-                  <p className="mt-1 text-sm text-[#9C95A8]">
+                  <p className="mt-1 text-sm text-[#a5adc2]">
                     完成引导后展示你的信息
                   </p>
                 </div>
@@ -226,10 +226,10 @@ export default function ProfilePage() {
         <button
           type="button"
           onClick={() => router.push("/me")}
-          className="mb-6 flex w-full items-center justify-between gap-3 rounded-2xl border border-[#F5C9A8]/25 bg-gradient-to-br from-[#F5C9A8]/10 to-[#9B7FE8]/10 p-4 text-left transition-all hover:border-[#F5C9A8]/40"
+          className="mb-6 flex w-full items-center justify-between gap-3 rounded-2xl border border-[#B5A8F7]/25 bg-gradient-to-br from-[#B5A8F7]/10 to-[#B5A8F7]/10 p-4 text-left transition-all hover:border-[#B5A8F7]/40"
         >
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5C9A8]/15 text-[#F5C9A8]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#B5A8F7]/15 text-[#B5A8F7]">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
                 <path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2" />
                 <circle cx="9" cy="7" r="4" />
@@ -237,13 +237,13 @@ export default function ProfilePage() {
               </svg>
             </span>
             <div className="min-w-0">
-              <h3 className="text-sm font-medium text-[#F2EDE5]">我的画像</h3>
-              <p className="mt-0.5 text-xs text-[#9C95A8]">
+              <h3 className="text-sm font-medium text-[#F5F7FF]">我的画像</h3>
+              <p className="mt-0.5 text-xs text-[#a5adc2]">
                 查看、补充或修改 VIA 了解到的你
               </p>
             </div>
           </div>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0 text-[#9C95A8]">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0 text-[#a5adc2]">
             <path d="M9 18l6-6-6-6" />
           </svg>
         </button>
@@ -253,19 +253,19 @@ export default function ProfilePage() {
           <button
             type="button"
             onClick={() => void saveCity()}
-            className="mt-3 rounded-xl bg-[#F5C9A8] px-4 py-2 text-sm text-[#0E0B1A]"
+            className="mt-3 rounded-xl bg-[#B5A8F7] px-4 py-2 text-sm text-[#080b16]"
           >
             保存城市
           </button>
-          {cityMessage && <p className="mt-2 text-xs text-[#9C95A8]">{cityMessage}</p>}
+          {cityMessage && <p className="mt-2 text-xs text-[#a5adc2]">{cityMessage}</p>}
         </div>
 
         <div className="mb-6 overflow-hidden rounded-2xl border border-white/5 bg-white/[0.03]">
           <div className="p-4">
-            <h3 className="text-sm font-medium text-[#F2EDE5]">人格画像</h3>
+            <h3 className="text-sm font-medium text-[#F5F7FF]">人格画像</h3>
           </div>
           <div className="border-t border-white/5 px-4 py-3">
-            <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#F2EDE5]">
+            <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#F5F7FF]">
               {portrait || "还没有足够的原话。多聊聊，这里会写出你的人格画像。"}
             </p>
           </div>
@@ -274,13 +274,13 @@ export default function ProfilePage() {
         <button
           type="button"
           onClick={() => router.push("/profile/verification")}
-          className="mb-6 flex w-full items-center justify-between rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-left transition-all hover:border-[#F5C9A8]/20 hover:bg-white/[0.05]"
+          className="mb-6 flex w-full items-center justify-between rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-left transition-all hover:border-[#B5A8F7]/20 hover:bg-white/[0.05]"
         >
           <div>
-            <h3 className="text-sm font-medium text-[#F2EDE5]">真实性资料</h3>
-            <p className="mt-0.5 text-xs text-[#9C95A8]">提交材料，等待人工审核</p>
+            <h3 className="text-sm font-medium text-[#F5F7FF]">真实性资料</h3>
+            <p className="mt-0.5 text-xs text-[#a5adc2]">提交材料，等待人工审核</p>
           </div>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 text-[#9C95A8]">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 text-[#a5adc2]">
             <path d="M9 18l6-6-6-6" />
           </svg>
         </button>
@@ -291,18 +291,18 @@ export default function ProfilePage() {
             <button
               key={item.label}
               onClick={item.onClick}
-              className="flex w-full items-center gap-4 rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-left transition-all hover:border-[#F5C9A8]/20 hover:bg-white/[0.05]"
+              className="flex w-full items-center gap-4 rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-left transition-all hover:border-[#B5A8F7]/20 hover:bg-white/[0.05]"
             >
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/5 text-[#F5C9A8]">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/5 text-[#B5A8F7]">
                 {item.icon}
               </div>
               <div className="flex-1">
-                <h3 className="text-sm font-medium text-[#F2EDE5]">
+                <h3 className="text-sm font-medium text-[#F5F7FF]">
                   {item.label}
                 </h3>
-                <p className="mt-0.5 text-xs text-[#9C95A8]">{item.desc}</p>
+                <p className="mt-0.5 text-xs text-[#a5adc2]">{item.desc}</p>
               </div>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 text-[#9C95A8]">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 text-[#a5adc2]">
                 <path d="M9 18l6-6-6-6" />
               </svg>
             </button>
@@ -315,15 +315,15 @@ export default function ProfilePage() {
       {/* Sign Out Confirmation */}
       {showSignOutConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="mx-4 w-full max-w-sm rounded-2xl border border-white/10 bg-[#1A1430] p-6">
-            <h3 className="text-lg font-medium text-[#F2EDE5]">确认退出</h3>
-            <p className="mt-2 text-sm text-[#9C95A8]">
+          <div className="mx-4 w-full max-w-sm rounded-2xl border border-white/10 bg-[#0d1020] p-6">
+            <h3 className="text-lg font-medium text-[#F5F7FF]">确认退出</h3>
+            <p className="mt-2 text-sm text-[#a5adc2]">
               退出后需重新登录。
             </p>
             <div className="mt-6 flex gap-3">
               <button
                 onClick={() => setShowSignOutConfirm(false)}
-                className="flex-1 rounded-xl border border-white/10 py-3 text-sm text-[#F2EDE5] hover:bg-white/5"
+                className="flex-1 rounded-xl border border-white/10 py-3 text-sm text-[#F5F7FF] hover:bg-white/5"
               >
                 取消
               </button>
@@ -332,7 +332,7 @@ export default function ProfilePage() {
                   await signOut();
                   router.push("/login");
                 }}
-                className="flex-1 rounded-xl bg-[#F5C9A8] py-3 text-sm font-medium text-[#0E0B1A] hover:bg-[#F5C9A8]/90"
+                className="flex-1 rounded-xl bg-[#B5A8F7] py-3 text-sm font-medium text-[#080b16] hover:bg-[#B5A8F7]/90"
               >
                 确认退出
               </button>
@@ -344,15 +344,15 @@ export default function ProfilePage() {
       {/* Restart 引导 Confirmation */}
       {showRestartConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-          <div className="mx-4 w-full max-w-sm rounded-2xl border border-white/10 bg-[#1A1430] p-6">
-            <h3 className="text-lg font-medium text-[#F2EDE5]">重新体验引导</h3>
-            <p className="mt-2 text-sm text-[#9C95A8]">
+          <div className="mx-4 w-full max-w-sm rounded-2xl border border-white/10 bg-[#0d1020] p-6">
+            <h3 className="text-lg font-medium text-[#F5F7FF]">重新体验引导</h3>
+            <p className="mt-2 text-sm text-[#a5adc2]">
               将重新进入引导流程，已有的画像和偏好会保留。
             </p>
             <div className="mt-6 flex gap-3">
               <button
                 onClick={() => setShowRestartConfirm(false)}
-                className="flex-1 rounded-xl border border-white/10 py-3 text-sm text-[#F2EDE5] hover:bg-white/5"
+                className="flex-1 rounded-xl border border-white/10 py-3 text-sm text-[#F5F7FF] hover:bg-white/5"
               >
                 取消
               </button>
@@ -361,7 +361,7 @@ export default function ProfilePage() {
                   setShowRestartConfirm(false);
                   router.push("/onboarding?redo=1");
                 }}
-                className="flex-1 rounded-xl bg-[#F5C9A8] py-3 text-sm font-medium text-[#0E0B1A] hover:bg-[#F5C9A8]/90"
+                className="flex-1 rounded-xl bg-[#B5A8F7] py-3 text-sm font-medium text-[#080b16] hover:bg-[#B5A8F7]/90"
               >
                 确认重新开始
               </button>

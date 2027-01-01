@@ -39,7 +39,7 @@ export function AIAura({ size = 200, state = "idle", className }: AIAuraProps) {
         className="absolute inset-0 rounded-full opacity-60"
         style={{
           background:
-            "radial-gradient(circle, rgba(155,127,232,0.35) 0%, rgba(155,127,232,0) 70%)",
+            "radial-gradient(circle, rgba(181,168,247,0.35) 0%, rgba(181,168,247,0) 70%)",
           filter: "blur(20px)",
         }}
       />
@@ -53,7 +53,7 @@ export function AIAura({ size = 200, state = "idle", className }: AIAuraProps) {
           width: size * 0.78,
           height: size * 0.78,
           background:
-            "radial-gradient(circle, rgba(245,201,168,0.55) 0%, rgba(155,127,232,0.35) 50%, rgba(14,11,26,0) 75%)",
+            "radial-gradient(circle, rgba(181,168,247,0.55) 0%, rgba(181,168,247,0.35) 50%, rgba(8,11,22,0) 75%)",
           filter: "blur(8px)",
         }}
       />
@@ -64,10 +64,10 @@ export function AIAura({ size = 200, state = "idle", className }: AIAuraProps) {
           width: size * 0.42,
           height: size * 0.42,
           background:
-            "radial-gradient(circle at 35% 35%, #FBE2C7 0%, #F5C9A8 40%, #C99B6E 100%)",
+            "radial-gradient(circle at 35% 35%, #E4E0FF 0%, #B5A8F7 40%, #7C6BD8 100%)",
           boxShadow: isActive
-            ? "0 0 40px rgba(245,201,168,0.6), inset 0 0 24px rgba(255,240,220,0.5)"
-            : "0 0 32px rgba(245,201,168,0.4), inset 0 0 20px rgba(255,240,220,0.4)",
+            ? "0 0 40px rgba(181,168,247,0.6), inset 0 0 24px rgba(255,240,220,0.5)"
+            : "0 0 32px rgba(181,168,247,0.4), inset 0 0 20px rgba(255,240,220,0.4)",
         }}
       />
       {/* 围绕的粒子点 */}
@@ -83,8 +83,8 @@ export function AIAura({ size = 200, state = "idle", className }: AIAuraProps) {
             style={{
               left: `calc(50% + ${x}px)`,
               top: `calc(50% + ${y}px)`,
-              background: "rgba(245,201,168,0.7)",
-              boxShadow: "0 0 8px rgba(245,201,168,0.8)",
+              background: "rgba(181,168,247,0.7)",
+              boxShadow: "0 0 8px rgba(181,168,247,0.8)",
               animation: state === "idle" ? `hp-breathe ${2 + i * 0.3}s ease-in-out infinite` : undefined,
               animationDelay: state === "idle" ? `${i * 0.2}s` : undefined,
             }}

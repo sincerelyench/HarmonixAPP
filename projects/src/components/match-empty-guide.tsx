@@ -98,7 +98,7 @@ export function MatchEmptyGuide({
             ))}
           </ul>
           {shallow ? (
-            <p className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-100/90">
+            <p className="rounded-xl border border-[#B5A8F7]/20 bg-[#B5A8F7]/10 px-3 py-2 text-xs text-[#F5F7FF]/90">
               系统对你的了解还不够透，多聊聊会让判断更准。
             </p>
           ) : null}

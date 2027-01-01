@@ -30,7 +30,7 @@ function SavedFiles({ files }: { files: AuthSlotView["files"] }) {
           href={apiPath(`/api/profile/authenticity/file/${file.id}`)}
           target="_blank"
           rel="noreferrer"
-          className="text-[11px] text-[#F5C9A8] underline"
+          className="text-[11px] text-[#B5A8F7] underline"
         >
           {file.mime.startsWith("image/") ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -111,8 +111,8 @@ export function AuthenticityPanel() {
   return (
     <div id="authenticity" className="mb-6 space-y-3">
       <div className="px-1">
-        <h3 className="text-sm font-medium text-[#F2EDE5]">真实性资料</h3>
-        <p className="mt-1 text-xs leading-relaxed text-[#9C95A8]">
+        <h3 className="text-sm font-medium text-[#F5F7FF]">真实性资料</h3>
+        <p className="mt-1 text-xs leading-relaxed text-[#a5adc2]">
           提交后为待审状态，不自动通过。
         </p>
       </div>
@@ -120,27 +120,27 @@ export function AuthenticityPanel() {
       {sections.map((section) => (
         <section key={section.id} className="rounded-2xl border border-white/5 bg-white/[0.03] p-4">
           <div className="flex items-start justify-between gap-3">
-            <h4 className="text-sm font-medium text-[#F2EDE5]">{section.title}</h4>
-            <span className="shrink-0 text-xs text-[#F5C9A8]">{section.status}</span>
+            <h4 className="text-sm font-medium text-[#F5F7FF]">{section.title}</h4>
+            <span className="shrink-0 text-xs text-[#B5A8F7]">{section.status}</span>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-[#9C95A8]">{section.summary}</p>
+          <p className="mt-2 text-xs leading-relaxed text-[#a5adc2]">{section.summary}</p>
           <details className="mt-2">
-            <summary className="cursor-pointer text-xs text-[#F5C9A8]">查看要求</summary>
+            <summary className="cursor-pointer text-xs text-[#B5A8F7]">查看要求</summary>
             <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs leading-relaxed text-[#C9C3D4]">
               {section.steps.map((step) => <li key={step}>{step}</li>)}
             </ol>
             {section.submit.length > 0 && (
-              <ul className="mt-2 space-y-1 text-xs text-[#F2EDE5]">
+              <ul className="mt-2 space-y-1 text-xs text-[#F5F7FF]">
                 {section.submit.map((item) => <li key={item}>提交：{item}</li>)}
               </ul>
             )}
             {section.exampleLines.length > 0 && (
               <div className="mt-2 rounded-xl border border-dashed border-white/10 bg-black/20 p-3">
-                {section.exampleTitle && <p className="text-xs text-[#F5C9A8]">{section.exampleTitle}</p>}
+                {section.exampleTitle && <p className="text-xs text-[#B5A8F7]">{section.exampleTitle}</p>}
                 {section.exampleLines.map((line) => (
-                  <p key={line} className="mt-1 font-mono text-xs text-[#F2EDE5]">{line}</p>
+                  <p key={line} className="mt-1 font-mono text-xs text-[#F5F7FF]">{line}</p>
                 ))}
-                {section.exampleNote && <p className="mt-2 text-[11px] text-[#9C95A8]">{section.exampleNote}</p>}
+                {section.exampleNote && <p className="mt-2 text-[11px] text-[#a5adc2]">{section.exampleNote}</p>}
               </div>
             )}
           </details>
@@ -193,13 +193,13 @@ function SlotControl({
             onChange={(event) => setCode(event.target.value)}
             placeholder="备案表上的在线验证码"
             maxLength={40}
-            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-[#F2EDE5] outline-none"
+            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-[#F5F7FF] outline-none"
           />
           <button
             type="button"
             disabled={busy}
             onClick={() => void onRun({ op: "set-education-code", code })}
-            className="rounded-lg bg-[#F5C9A8] px-3 py-2 text-xs text-[#0E0B1A] disabled:opacity-50"
+            className="rounded-lg bg-[#B5A8F7] px-3 py-2 text-xs text-[#080b16] disabled:opacity-50"
           >
             {busy ? "提交中" : slot.action}
           </button>
@@ -278,17 +278,17 @@ function SlotControl({
 
   if (slot.accept === "video" || slot.accept === "camera") {
     return (
-      <div className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#F2EDE5]">
+      <div className="rounded-lg border border-white/10 px-3 py-2 text-xs text-[#F5F7FF]">
         <p className="leading-relaxed text-[#C9C3D4]">{slot.guide}</p>
         <button
           type="button"
           disabled={busy}
           onClick={() => void (slot.accept === "camera" ? captureFace() : recordFromCamera())}
-          className="mt-2 rounded-md bg-[#F5C9A8] px-2 py-1 text-[11px] text-[#0E0B1A] disabled:opacity-50"
+          className="mt-2 rounded-md bg-[#B5A8F7] px-2 py-1 text-[11px] text-[#080b16] disabled:opacity-50"
         >
           {busy ? "提交中" : slot.action}
         </button>
-        <p className="mt-1 text-[11px] text-[#9C95A8]">
+        <p className="mt-1 text-[11px] text-[#a5adc2]">
           {slot.present ? "已保存" : "未提交"}
         </p>
         <SavedFiles files={slot.files} />
@@ -297,7 +297,7 @@ function SlotControl({
   }
 
   return (
-    <label className="block rounded-lg border border-white/10 px-3 py-2 text-xs text-[#F2EDE5]">
+    <label className="block rounded-lg border border-white/10 px-3 py-2 text-xs text-[#F5F7FF]">
       <p className="leading-relaxed text-[#C9C3D4]">{slot.guide}</p>
       <span className="mt-2 flex items-center justify-between gap-3">
         <span>

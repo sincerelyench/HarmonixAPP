@@ -61,8 +61,8 @@ export function SupabaseConfigProvider({ children }: SupabaseConfigProviderProps
   // 配置加载完成前不渲染子组件，避免 AuthProvider 提前初始化
   if (isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0E0B1A]">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#F5C9A8] border-t-transparent" />
+      <div className="flex min-h-screen items-center justify-center bg-[#080b16]">
+        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[#B5A8F7] border-t-transparent" />
       </div>
     );
   }

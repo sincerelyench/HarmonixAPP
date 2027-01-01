@@ -104,8 +104,8 @@ interface TurnResponse {
 }
 
 const STATUS_STYLES: Record<string, string> = {
-  unknown: "bg-white/5 text-[#9C95A8]",
-  candidate: "bg-amber-500/15 text-amber-300",
+  unknown: "bg-white/5 text-[#a5adc2]",
+  candidate: "bg-[#B5A8F7]/15 text-[#B5A8F7]",
   confirmed: "bg-emerald-500/15 text-emerald-300",
   disputed: "bg-red-500/15 text-red-300",
   skipped: "bg-slate-500/20 text-slate-300",
@@ -488,15 +488,15 @@ export function ProfileFieldsExperience() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#0E0B1A] to-[#1A1430] pb-16">
-      <header className="sticky top-0 z-40 border-b border-white/5 bg-[#0E0B1A]/80 px-4 py-3 backdrop-blur-xl">
+    <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#080b16] to-[#0d1020] pb-16">
+      <header className="sticky top-0 z-40 border-b border-white/5 bg-[#080b16]/80 px-4 py-3 backdrop-blur-xl">
         <div className="mx-auto flex max-w-5xl items-center gap-3">
           <BackToHome />
           <div>
-            <h1 className="text-lg font-medium text-[#F2EDE5]">
+            <h1 className="text-lg font-medium text-[#F5F7FF]">
               画像覆盖 V1.1 体验
             </h1>
-            <p className="text-xs text-[#9C95A8]">
+            <p className="text-xs text-[#a5adc2]">
               入口话题 · 字段覆盖 · 授权
             </p>
           </div>
@@ -505,7 +505,7 @@ export function ProfileFieldsExperience() {
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5">
         {error && (
-          <div className="mb-4 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+          <div className="mb-4 rounded-xl border border-[#B5A8F7]/20 bg-[#B5A8F7]/10 px-3 py-2 text-sm text-[#F5F7FF]">
             {error}
           </div>
         )}
@@ -525,8 +525,8 @@ export function ProfileFieldsExperience() {
               className={cn(
                 "rounded-xl py-2 text-xs font-medium transition",
                 tab === key
-                  ? "bg-[#7DD3C0] text-[#0E0B1A]"
-                  : "text-[#9C95A8]",
+                  ? "bg-[#7DD3C0] text-[#080b16]"
+                  : "text-[#a5adc2]",
               )}
             >
               {label}
@@ -538,9 +538,9 @@ export function ProfileFieldsExperience() {
         <div className="space-y-5">
         <section className="mb-5">
           <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-medium text-[#9C95A8]">入口话题</h2>
+            <h2 className="text-sm font-medium text-[#a5adc2]">入口话题</h2>
             {matrix && (
-              <span className="text-xs text-[#9C95A8]">
+              <span className="text-xs text-[#a5adc2]">
                 已确认 {matrix.counts.confirmed ?? 0} / {matrix.total_fields} 字段
               </span>
             )}
@@ -573,7 +573,7 @@ export function ProfileFieldsExperience() {
             ))}
           </div>
           {currentEntry && (
-            <p className="mt-2 text-xs leading-5 text-[#9C95A8]">
+            <p className="mt-2 text-xs leading-5 text-[#a5adc2]">
               开场：{currentEntry.opening_question}
               {currentEntry.followup_strategy ? ` · ${currentEntry.followup_strategy}` : ""}
             </p>
@@ -581,7 +581,7 @@ export function ProfileFieldsExperience() {
         </section>
 
         <details className="rounded-2xl border border-white/5 bg-white/[0.02] px-3 py-2">
-          <summary className="cursor-pointer text-xs font-medium text-[#9C95A8]">
+          <summary className="cursor-pointer text-xs font-medium text-[#a5adc2]">
             验收体验脚本（一键发送）
           </summary>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -670,16 +670,16 @@ export function ProfileFieldsExperience() {
 
           <section className="flex min-h-[420px] flex-col rounded-2xl border border-white/5 bg-white/[0.02]">
             <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">
-              <h2 className="text-sm font-medium text-[#F2EDE5]">建档对话</h2>
+              <h2 className="text-sm font-medium text-[#F5F7FF]">建档对话</h2>
               {matrix && (
-                <span className="text-xs text-[#9C95A8]">
+                <span className="text-xs text-[#a5adc2]">
                   会话 {sessionId || "-"}
                 </span>
               )}
             </div>
             <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3">
               {messages.length === 0 && (
-                <p className="text-sm text-[#9C95A8]">
+                <p className="text-sm text-[#a5adc2]">
                   选择一个入口话题开始，或直接输入你想说的内容。
                 </p>
               )}
@@ -701,7 +701,7 @@ export function ProfileFieldsExperience() {
             {nextQuestion && (
               <div className="border-t border-white/5 px-4 py-3">
                 <div className="mb-2 flex items-start justify-between gap-2">
-                  <div className="text-xs leading-5 text-[#9C95A8]">
+                  <div className="text-xs leading-5 text-[#a5adc2]">
                     <span className="text-[#C9C2D6]">下一问：</span>
                     {nextQuestion.question}
                     {nextQuestion.field_key ? (
@@ -745,25 +745,25 @@ export function ProfileFieldsExperience() {
                   }}
                   rows={2}
                   placeholder="说说你的经历、例子或纠正……"
-                  className="min-h-[44px] flex-1 resize-none rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-[#F2EDE5] outline-none placeholder:text-[#6F6880] focus:border-[#7DD3C0]/40"
+                  className="min-h-[44px] flex-1 resize-none rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-sm text-[#F5F7FF] outline-none placeholder:text-[#6f7890] focus:border-[#7DD3C0]/40"
                 />
                 <button
                   onClick={() => void sendMessage()}
                   disabled={sending || !input.trim()}
-                  className="rounded-xl bg-[#7DD3C0] px-4 text-sm font-medium text-[#0E0B1A] disabled:opacity-40"
+                  className="rounded-xl bg-[#7DD3C0] px-4 text-sm font-medium text-[#080b16] disabled:opacity-40"
                 >
                   {sending ? "…" : "发送"}
                 </button>
               </div>
               {lastTurn && (
-                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#9C95A8]">
+                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[#a5adc2]">
                   <span>next_action: {lastTurn.next_action}</span>
                   <span>applied: {String(lastTurn.applied)}</span>
                   {lastTurn.safety_flag && (
                     <span className="text-red-300">safety_flag</span>
                   )}
                   {lastTurn.validation_error && (
-                    <span className="text-amber-300">校验失败未写库</span>
+                    <span className="text-[#B5A8F7]">校验失败未写库</span>
                   )}
                   {lastTurn.discarded_reason && (
                     <span>discarded: {lastTurn.discarded_reason}</span>
@@ -780,7 +780,7 @@ export function ProfileFieldsExperience() {
             {matrix && (
               <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-4">
                 <div className="mb-3 flex items-center justify-between">
-                  <h2 className="text-sm font-medium text-[#F2EDE5]">
+                  <h2 className="text-sm font-medium text-[#F5F7FF]">
                     字段覆盖矩阵
                   </h2>
                   <button
@@ -805,7 +805,7 @@ export function ProfileFieldsExperience() {
                 </div>
                 <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
                   {visibleFields.length === 0 && (
-                    <p className="text-xs text-[#9C95A8]">
+                    <p className="text-xs text-[#a5adc2]">
                       还没有触达任何字段，先聊一轮试试。
                     </p>
                   )}
@@ -816,7 +816,7 @@ export function ProfileFieldsExperience() {
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <div className="text-sm text-[#F2EDE5]">
+                          <div className="text-sm text-[#F5F7FF]">
                             {field.label}
                             <span className="ml-1 text-[11px] text-[#7F7890]">
                               {field.field_key}
@@ -831,7 +831,7 @@ export function ProfileFieldsExperience() {
                             <span>授权 {field.consent_scope.join("/") || "—"}</span>
                             <span>证据 {field.evidence_turn_ids.length}</span>
                             {field.sensitive && (
-                              <span className="text-amber-300">敏感</span>
+                              <span className="text-[#B5A8F7]">敏感</span>
                             )}
                           </div>
                         </div>
@@ -862,7 +862,7 @@ export function ProfileFieldsExperience() {
                             <button
                               disabled={busyAction === field.field_key}
                               onClick={() => void patchField(field, "correct")}
-                              className="rounded-md border border-amber-500/30 px-2 py-0.5 text-[11px] text-amber-300 disabled:opacity-40"
+                              className="rounded-md border border-[#B5A8F7]/30 px-2 py-0.5 text-[11px] text-[#B5A8F7] disabled:opacity-40"
                             >
                               纠正
                             </button>
@@ -873,7 +873,7 @@ export function ProfileFieldsExperience() {
                               <button
                                 disabled={busyAction === field.field_key}
                                 onClick={() => void patchField(field, "skip")}
-                                className="rounded-md border border-white/10 px-2 py-0.5 text-[11px] text-[#9C95A8] disabled:opacity-40"
+                                className="rounded-md border border-white/10 px-2 py-0.5 text-[11px] text-[#a5adc2] disabled:opacity-40"
                               >
                                 跳过
                               </button>
@@ -898,7 +898,7 @@ export function ProfileFieldsExperience() {
         {tab === "privacy" && (
           <section className="space-y-5">
             <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-4">
-              <h2 className="mb-3 text-sm font-medium text-[#F2EDE5]">
+              <h2 className="mb-3 text-sm font-medium text-[#F5F7FF]">
                 隐私与授权
               </h2>
               {consent ? (
@@ -915,7 +915,7 @@ export function ProfileFieldsExperience() {
                             "rounded-full border px-2.5 py-1 text-xs disabled:opacity-40",
                             active
                               ? "border-[#7DD3C0]/40 bg-[#7DD3C0]/15 text-[#C9F5EC]"
-                              : "border-white/10 text-[#9C95A8]",
+                              : "border-white/10 text-[#a5adc2]",
                           )}
                         >
                           {SCOPE_LABELS[scope]}：{active ? "已授权" : "未授权"}
@@ -934,7 +934,7 @@ export function ProfileFieldsExperience() {
                     <button
                       disabled={busyAction === "revoke"}
                       onClick={() => void revokeMatching()}
-                      className="rounded-lg border border-amber-500/30 px-2.5 py-1 text-xs text-amber-300 disabled:opacity-40"
+                      className="rounded-lg border border-[#B5A8F7]/30 px-2.5 py-1 text-xs text-[#B5A8F7] disabled:opacity-40"
                     >
                       撤回 matching 授权
                     </button>
@@ -948,14 +948,14 @@ export function ProfileFieldsExperience() {
                   </div>
                 </>
               ) : (
-                <p className="text-xs text-[#9C95A8]">授权加载中…</p>
+                <p className="text-xs text-[#a5adc2]">授权加载中…</p>
               )}
               {matchable && (
                 <div className="mt-3 rounded-xl border border-white/5 bg-white/[0.02] p-3">
                   <div className="mb-1 text-xs text-[#C9C2D6]">
                     匹配可用字段：{matchable.usable_fields.length} 个（仅 confirmed + matching 授权 + 非 private）
                   </div>
-                  <div className="space-y-1 text-[11px] text-[#9C95A8]">
+                  <div className="space-y-1 text-[11px] text-[#a5adc2]">
                     {matchable.usable_fields.slice(0, 8).map((item) => (
                       <div key={item.field_key}>
                         {item.label}：{displayValue(item.value)}（{item.visibility}）
@@ -973,20 +973,20 @@ export function ProfileFieldsExperience() {
             </div>
 
             <div className="rounded-2xl border border-white/5 bg-white/[0.02] p-4">
-              <h2 className="mb-2 text-sm font-medium text-[#F2EDE5]">
+              <h2 className="mb-2 text-sm font-medium text-[#F5F7FF]">
                 最近字段事件
               </h2>
               {events.length === 0 ? (
-                <p className="text-xs text-[#9C95A8]">暂无事件</p>
+                <p className="text-xs text-[#a5adc2]">暂无事件</p>
               ) : (
-                <div className="max-h-[200px] space-y-1.5 overflow-y-auto text-[11px] text-[#9C95A8]">
+                <div className="max-h-[200px] space-y-1.5 overflow-y-auto text-[11px] text-[#a5adc2]">
                   {events.map((event) => (
                     <div key={event.id} className="flex justify-between gap-2">
                       <span>
                         {event.field_key} · {event.event_type}
                         {event.source_type ? ` · ${event.source_type}` : ""}
                       </span>
-                      <span className="shrink-0 text-[#6F6880]">
+                      <span className="shrink-0 text-[#6f7890]">
                         {event.actor}
                       </span>
                     </div>

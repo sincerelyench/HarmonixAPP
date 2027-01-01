@@ -119,16 +119,16 @@ export default function ProfileEditPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#0E0B1A] to-[#1A1430]">
+    <div className="flex min-h-screen flex-col bg-gradient-to-b from-[#080b16] to-[#0d1020]">
       {/* Header */}
-      <header className="sticky top-0 z-40 flex items-center gap-3 border-b border-white/5 bg-[#0E0B1A]/80 px-4 py-3 backdrop-blur-xl">
+      <header className="sticky top-0 z-40 flex items-center gap-3 border-b border-white/5 bg-[#080b16]/80 px-4 py-3 backdrop-blur-xl">
         <button
           onClick={() => router.back()}
-          className="flex h-8 w-8 items-center justify-center rounded-full bg-white/5 text-[#F2EDE5] transition-all hover:bg-white/10"
+          className="flex h-8 w-8 items-center justify-center rounded-full bg-white/5 text-[#F5F7FF] transition-all hover:bg-white/10"
         >
           <ArrowLeft className="h-4 w-4" />
         </button>
-        <h1 className="text-lg font-medium text-[#F2EDE5]">编辑档案</h1>
+        <h1 className="text-lg font-medium text-[#F5F7FF]">编辑档案</h1>
         {error ? <p className="ml-auto text-xs text-[#f0b27a]">{error}</p> : null}
       </header>
 
@@ -136,33 +136,33 @@ export default function ProfileEditPage() {
         <div className="space-y-6">
           {/* Basic Info */}
           <section className="rounded-2xl border border-white/5 bg-white/[0.03] p-5">
-            <h2 className="mb-4 text-sm font-medium text-[#9C95A8]">基本信息</h2>
+            <h2 className="mb-4 text-sm font-medium text-[#a5adc2]">基本信息</h2>
             
             <div className="space-y-4">
               <div>
-                <label className="mb-1.5 block text-sm text-[#F2EDE5]">昵称</label>
+                <label className="mb-1.5 block text-sm text-[#F5F7FF]">昵称</label>
                 <input
                   type="text"
                   value={profile.nickname}
                   onChange={(e) => updateField("nickname", e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-[#F2EDE5] placeholder:text-[#9C95A8] focus:border-[#F5C9A8]/50 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-[#F5F7FF] placeholder:text-[#a5adc2] focus:border-[#B5A8F7]/50 focus:outline-none"
                   placeholder="请输入昵称"
                 />
               </div>
 
               <div>
-                <label className="mb-1.5 block text-sm text-[#F2EDE5]">年龄</label>
+                <label className="mb-1.5 block text-sm text-[#F5F7FF]">年龄</label>
                 <input
                   type="number"
                   value={profile.age || ""}
                   onChange={(e) => updateField("age", parseInt(e.target.value) || 0)}
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-[#F2EDE5] placeholder:text-[#9C95A8] focus:border-[#F5C9A8]/50 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-[#F5F7FF] placeholder:text-[#a5adc2] focus:border-[#B5A8F7]/50 focus:outline-none"
                   placeholder="请输入年龄"
                 />
               </div>
 
               <div>
-                <label className="mb-1.5 block text-sm text-[#F2EDE5]">性别</label>
+                <label className="mb-1.5 block text-sm text-[#F5F7FF]">性别</label>
                 <div className="flex gap-3">
                   {[
                     { value: "male", label: "男" },
@@ -175,8 +175,8 @@ export default function ProfileEditPage() {
                       className={cn(
                         "flex-1 rounded-xl border py-2.5 text-sm transition-all",
                         profile.gender === option.value
-                          ? "border-[#F5C9A8]/50 bg-[#F5C9A8]/10 text-[#F5C9A8]"
-                          : "border-white/10 bg-white/5 text-[#9C95A8] hover:border-white/20"
+                          ? "border-[#B5A8F7]/50 bg-[#B5A8F7]/10 text-[#B5A8F7]"
+                          : "border-white/10 bg-white/5 text-[#a5adc2] hover:border-white/20"
                       )}
                     >
                       {option.label}
@@ -189,7 +189,7 @@ export default function ProfileEditPage() {
 
           {/* Location & Occupation */}
           <section className="rounded-2xl border border-white/5 bg-white/[0.03] p-5">
-            <h2 className="mb-4 text-sm font-medium text-[#9C95A8]">位置与职业</h2>
+            <h2 className="mb-4 text-sm font-medium text-[#a5adc2]">位置与职业</h2>
             
             <div className="space-y-4">
               <div>
@@ -202,12 +202,12 @@ export default function ProfileEditPage() {
               </div>
 
               <div>
-                <label className="mb-1.5 block text-sm text-[#F2EDE5]">职业</label>
+                <label className="mb-1.5 block text-sm text-[#F5F7FF]">职业</label>
                 <input
                   type="text"
                   value={profile.occupation}
                   onChange={(e) => updateField("occupation", e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-[#F2EDE5] placeholder:text-[#9C95A8] focus:border-[#F5C9A8]/50 focus:outline-none"
+                  className="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-[#F5F7FF] placeholder:text-[#a5adc2] focus:border-[#B5A8F7]/50 focus:outline-none"
                   placeholder="如：产品经理"
                 />
               </div>
@@ -216,12 +216,12 @@ export default function ProfileEditPage() {
 
           {/* Bio */}
           <section className="rounded-2xl border border-white/5 bg-white/[0.03] p-5">
-            <h2 className="mb-4 text-sm font-medium text-[#9C95A8]">自我介绍</h2>
+            <h2 className="mb-4 text-sm font-medium text-[#a5adc2]">自我介绍</h2>
             <textarea
               value={profile.bio}
               onChange={(e) => updateField("bio", e.target.value)}
               rows={4}
-              className="w-full resize-none rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-[#F2EDE5] placeholder:text-[#9C95A8] focus:border-[#F5C9A8]/50 focus:outline-none"
+              className="w-full resize-none rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-[#F5F7FF] placeholder:text-[#a5adc2] focus:border-[#B5A8F7]/50 focus:outline-none"
               placeholder="简单介绍一下自己..."
             />
           </section>
@@ -229,15 +229,15 @@ export default function ProfileEditPage() {
       </main>
 
       {/* Save Button */}
-      <div className="sticky bottom-0 border-t border-white/5 bg-[#0E0B1A]/80 px-4 py-4 backdrop-blur-xl">
+      <div className="sticky bottom-0 border-t border-white/5 bg-[#080b16]/80 px-4 py-4 backdrop-blur-xl">
         <button
           onClick={handleSave}
           disabled={saving}
           className={cn(
             "w-full rounded-xl py-3 font-medium transition-all",
             saving
-              ? "bg-white/10 text-[#9C95A8]"
-              : "bg-gradient-to-r from-[#F5C9A8] to-[#F5C9A8]/80 text-[#0E0B1A] hover:opacity-90"
+              ? "bg-white/10 text-[#a5adc2]"
+              : "bg-gradient-to-r from-[#B5A8F7] to-[#B5A8F7]/80 text-[#080b16] hover:opacity-90"
           )}
         >
           {saving ? "保存中..." : "保存"}

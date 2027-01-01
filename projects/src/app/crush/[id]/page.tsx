@@ -264,7 +264,7 @@ export default function CrushChatPage() {
 
   return (
     <div
-      className="flex flex-col overflow-hidden bg-gradient-to-b from-[#0E0B1A] to-[#1A1430]"
+      className="flex flex-col overflow-hidden bg-gradient-to-b from-[#080b16] to-[#0d1020]"
       style={{
         ...visualViewportShellStyle(viewport),
         ["--ha2-safe-top" as string]: `${viewport.safeTop}px`,
@@ -273,29 +273,29 @@ export default function CrushChatPage() {
       }}
       data-ha2-keyboard={viewport.keyboardOpen ? "open" : "closed"}
     >
-      <header className="flex shrink-0 items-center gap-3 border-b border-white/5 bg-[#0E0B1A]/80 px-4 py-3 backdrop-blur-xl">
+      <header className="flex shrink-0 items-center gap-3 border-b border-white/5 bg-[#080b16]/80 px-4 py-3 backdrop-blur-xl">
         <button
           type="button"
           onClick={() => router.push("/crush")}
-          className="rounded-lg p-2 text-[#9C95A8] hover:text-[#F2EDE5]"
+          className="rounded-lg p-2 text-[#a5adc2] hover:text-[#F5F7FF]"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-5 w-5">
             <path d="M19 12H5M12 19l-7-7 7-7" />
           </svg>
         </button>
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] text-sm font-medium text-white">
+        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-[#B5A8F7] to-[#B5A8F7] text-sm font-medium text-white">
           {peerName[0] || "心"}
         </div>
         <div className="flex-1 min-w-0">
-          <h1 className="truncate text-base font-medium text-[#F2EDE5]">{peerName}</h1>
-          <p className="text-xs text-[#F5C9A8]">心动中 · 专属对话</p>
+          <h1 className="truncate text-base font-medium text-[#F5F7FF]">{peerName}</h1>
+          <p className="text-xs text-[#B5A8F7]">心动中 · 专属对话</p>
         </div>
         <button
           type="button"
           onClick={() => setShowAITools(!showAITools)}
           className={cn(
             "rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors",
-            showAITools ? "bg-[#F5C9A8]/20 text-[#F5C9A8]" : "text-[#9C95A8] hover:text-[#F2EDE5]",
+            showAITools ? "bg-[#B5A8F7]/20 text-[#B5A8F7]" : "text-[#a5adc2] hover:text-[#F5F7FF]",
           )}
         >
           工具箱
@@ -305,12 +305,12 @@ export default function CrushChatPage() {
       {/* Status strip + next-step chips */}
       <div className="ha2-keyboard-collapse mx-4 mt-3 shrink-0 rounded-2xl border border-white/5 bg-white/[0.03] px-4 py-3">
         <div className="flex items-center justify-between gap-2">
-          <p className="truncate text-sm font-semibold text-[#F2EDE5]">{peerName}</p>
-          <span className="rounded-full bg-[#F5C9A8]/15 px-2 py-0.5 text-[10px] font-bold text-[#F5C9A8]">
+          <p className="truncate text-sm font-semibold text-[#F5F7FF]">{peerName}</p>
+          <span className="rounded-full bg-[#B5A8F7]/15 px-2 py-0.5 text-[10px] font-bold text-[#B5A8F7]">
             心动中
           </span>
         </div>
-        <p className="mt-1 text-xs leading-relaxed text-[#9C95A8]">
+        <p className="mt-1 text-xs leading-relaxed text-[#a5adc2]">
           {lastPartner
             ? `最近：${lastPartner.content.slice(0, 48)}${lastPartner.content.length > 48 ? "…" : ""}`
             : "还没有消息"}
@@ -325,7 +325,7 @@ export default function CrushChatPage() {
                 type="button"
                 disabled={suggesting}
                 onClick={() => void handleAITool(id)}
-                className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-[#F2EDE5] disabled:opacity-50"
+                className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-[11px] font-semibold text-[#F5F7FF] disabled:opacity-50"
               >
                 {tool.label}
               </button>
@@ -335,8 +335,8 @@ export default function CrushChatPage() {
       </div>
 
       {showAITools && (
-        <div className="ha2-keyboard-collapse shrink-0 border-b border-white/5 bg-[#0E0B1A]/90 px-4 py-3">
-          <p className="mb-2 text-xs text-[#9C95A8]">
+        <div className="ha2-keyboard-collapse shrink-0 border-b border-white/5 bg-[#080b16]/90 px-4 py-3">
+          <p className="mb-2 text-xs text-[#a5adc2]">
             只写入草稿，不会自动发送
           </p>
           <div className="flex flex-wrap gap-2">
@@ -346,7 +346,7 @@ export default function CrushChatPage() {
                 type="button"
                 disabled={suggesting}
                 onClick={() => void handleAITool(tool.id)}
-                className="rounded-full bg-white/5 px-3 py-1.5 text-xs text-[#F5C9A8] disabled:opacity-50"
+                className="rounded-full bg-white/5 px-3 py-1.5 text-xs text-[#B5A8F7] disabled:opacity-50"
               >
                 {activeTool === tool.id && suggesting ? "生成中…" : tool.label}
               </button>
@@ -359,9 +359,9 @@ export default function CrushChatPage() {
         ref={messagesScrollRef}
         className="ha2-chat-transcript min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain hp-scroll-touch px-4 py-4"
       >
-        {loading && <p className="py-8 text-center text-sm text-[#9C95A8]">加载消息中…</p>}
+        {loading && <p className="py-8 text-center text-sm text-[#a5adc2]">加载消息中…</p>}
         {!loading && messages.length === 0 && (
-          <p className="py-8 text-center text-sm text-[#9C95A8]">
+          <p className="py-8 text-center text-sm text-[#a5adc2]">
             还没有消息。
           </p>
         )}
@@ -374,14 +374,14 @@ export default function CrushChatPage() {
               className={cn(
                 "max-w-[75%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed",
                 msg.role === "user"
-                  ? "bg-[#F5C9A8] text-[#0E0B1A]"
+                  ? "bg-[#B5A8F7] text-[#080b16]"
                   : msg.role === "ai_tool"
-                    ? "bg-white/5 text-[#9C95A8] italic"
-                    : "bg-white/10 text-[#F2EDE5]",
+                    ? "bg-white/5 text-[#a5adc2] italic"
+                    : "bg-white/10 text-[#F5F7FF]",
               )}
             >
               {msg.role === "partner" && (
-                <p className="mb-1 text-[10px] font-semibold text-[#F5C9A8]/80">{peerName}</p>
+                <p className="mb-1 text-[10px] font-semibold text-[#B5A8F7]/80">{peerName}</p>
               )}
               {msg.content}
               {msg.timestamp && (
@@ -401,7 +401,7 @@ export default function CrushChatPage() {
         }}
       >
         <input
-          className="min-w-0 flex-1 rounded-xl bg-white/5 px-3 py-2.5 text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8]"
+          className="min-w-0 flex-1 rounded-xl bg-white/5 px-3 py-2.5 text-sm text-[#F5F7FF] outline-none placeholder:text-[#a5adc2]"
           onFocus={() => {
             if (typeof window !== "undefined") window.scrollTo(0, 0);
           }}
@@ -419,7 +419,7 @@ export default function CrushChatPage() {
           type="button"
           disabled={!input.trim() || sending}
           onClick={() => void handleSend()}
-          className="rounded-xl bg-[#F5C9A8] px-4 py-2.5 text-sm font-medium text-[#0E0B1A] disabled:opacity-50"
+          className="rounded-xl bg-[#B5A8F7] px-4 py-2.5 text-sm font-medium text-[#080b16] disabled:opacity-50"
         >
           发送
         </button>

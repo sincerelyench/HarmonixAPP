@@ -14,7 +14,7 @@ export function BackToHome({
   return (
     <Link
       href="/ai"
-      className={`inline-flex items-center gap-0.5 text-sm text-[#F5C9A8] hover:text-[#F2EDE5] ${className}`}
+      className={`inline-flex items-center gap-0.5 text-sm text-[#B5A8F7] hover:text-[#F5F7FF] ${className}`}
       aria-label={`返回${label}`}
     >
       <ChevronLeft className="h-5 w-5" aria-hidden />

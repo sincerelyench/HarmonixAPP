@@ -134,7 +134,7 @@ export default function CrushPage() {
         <BackToHome className="mb-3" />
         <div className="flex items-baseline gap-3">
           <h1 className="font-serif text-2xl font-medium text-[--text-main]">心动</h1>
-          <span className="rounded-full bg-[#F5C9A8]/15 px-2 py-0.5 text-[10px] font-semibold text-[#F5C9A8]">
+          <span className="rounded-full bg-[#B5A8F7]/15 px-2 py-0.5 text-[10px] font-semibold text-[#B5A8F7]">
             专属空间
           </span>
         </div>
@@ -170,7 +170,7 @@ export default function CrushPage() {
               />
               <button
                 type="button"
-                className="rounded-xl bg-[#F5C9A8] px-3 text-xs font-semibold text-[#0E0B1A]"
+                className="rounded-xl bg-[#B5A8F7] px-3 text-xs font-semibold text-[#080b16]"
                 onClick={() => {
                   const next = vibeDraft.trim() || "今天想认真聊聊";
                   setStatusMood(next);
@@ -189,7 +189,7 @@ export default function CrushPage() {
             <p className="mt-2 font-serif text-base text-[--text-main]">{statusMood}</p>
           )}
           {primary?.candidate && (
-            <p className="mt-2 text-[11px] text-[#9C95A8]">
+            <p className="mt-2 text-[11px] text-[#a5adc2]">
               与 {primary.candidate.nickname} · 状态：心动中
             </p>
           )}
@@ -234,17 +234,17 @@ export default function CrushPage() {
               <button
                 type="button"
                 onClick={() => router.push(`/crush/${primary.id}`)}
-                className="w-full rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-left transition hover:border-[#F5C9A8]/40"
+                className="w-full rounded-2xl border border-white/5 bg-white/[0.03] p-4 text-left transition hover:border-[#B5A8F7]/40"
               >
                 <div className="mb-2 flex items-center gap-3">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-[#F5C9A8]/30 to-[#9B7FE8]/30 text-sm text-[#F5C9A8]">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-[#B5A8F7]/30 to-[#B5A8F7]/30 text-sm text-[#B5A8F7]">
                     {primary.candidate?.nickname?.charAt(0) || "?"}
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-base font-semibold text-[--text-main]">
                       {primary.candidate?.nickname || "未知"}
                     </p>
-                    <p className="text-[11px] text-[#F5C9A8]">心动中</p>
+                    <p className="text-[11px] text-[#B5A8F7]">心动中</p>
                   </div>
                 </div>
                 <p className="line-clamp-2 text-[12px] leading-snug text-[--text-muted]">
@@ -267,7 +267,7 @@ export default function CrushPage() {
                   }}
                   className="flex w-full cursor-pointer items-center gap-4 rounded-2xl border border-white/5 bg-white/[0.02] p-4 text-left transition hover:border-white/10 hover:bg-white/[0.04]"
                 >
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-lg text-[#F5C9A8]">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-lg text-[#B5A8F7]">
                     {tool.icon}
                   </div>
                   <div className="flex-1">

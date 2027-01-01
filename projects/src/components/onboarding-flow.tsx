@@ -298,9 +298,9 @@ export function OnboardingFlow() {
   // on localStorage hydration — that produced a permanent dark empty frame.
   if ((authLoading && !user) || (!hydrated && !user)) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-[#0E0B1A]">
-        <Loader2 className="h-5 w-5 animate-spin text-[#F5C9A8]" />
-        <p className="text-sm text-[#9C95A8]">正在准备…</p>
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-[#080b16]">
+        <Loader2 className="h-5 w-5 animate-spin text-[#B5A8F7]" />
+        <p className="text-sm text-[#a5adc2]">正在准备…</p>
       </div>
     );
   }
@@ -317,9 +317,9 @@ export function OnboardingFlow() {
     !reviewingSummaryRef.current
   ) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-[#0E0B1A]">
-        <Loader2 className="h-5 w-5 animate-spin text-[#F5C9A8]" />
-        <p className="text-sm text-[#9C95A8]">正在打开你的档案…</p>
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-[#080b16]">
+        <Loader2 className="h-5 w-5 animate-spin text-[#B5A8F7]" />
+        <p className="text-sm text-[#a5adc2]">正在打开你的档案…</p>
       </div>
     );
   }
@@ -333,7 +333,7 @@ export function OnboardingFlow() {
     "flex h-full min-h-0 max-h-full flex-col overflow-hidden";
 
   return (
-    <div className={`relative bg-[#0E0B1A] ${shellClass}`}>
+    <div className={`relative bg-[#080b16] ${shellClass}`}>
       <div
         className={`${shellClass} transition-opacity duration-300 ${
           transitioning ? "opacity-0" : "opacity-100"

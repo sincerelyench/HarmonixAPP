@@ -104,7 +104,7 @@ export default function HarmonyChatPage() {
             {messages.map((msg) => (
               <div
                 key={msg.id}
-                className="ml-auto max-w-[80%] rounded-2xl bg-[#F5C9A8]/15 px-4 py-2 text-sm text-[--text-main]"
+                className="ml-auto max-w-[80%] rounded-2xl bg-[#B5A8F7]/15 px-4 py-2 text-sm text-[--text-main]"
               >
                 {msg.content}
               </div>
@@ -127,7 +127,7 @@ export default function HarmonyChatPage() {
           type="button"
           disabled={sending}
           onClick={() => void send()}
-          className="rounded-xl bg-[#F5C9A8] px-4 text-sm font-semibold text-[#0E0B1A] disabled:opacity-60"
+          className="rounded-xl bg-[#B5A8F7] px-4 text-sm font-semibold text-[#080b16] disabled:opacity-60"
         >
           发送
         </button>

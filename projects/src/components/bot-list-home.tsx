@@ -235,8 +235,8 @@ export function BotListHome({
   const avatarLetter = nickname[0] || "我";
   const avatarColor =
     user?.gender === "female"
-      ? "from-[#F5C9A8] to-[#9B7FE8]"
-      : "from-[#7DD3C0] to-[#9B7FE8]";
+      ? "from-[#B5A8F7] to-[#B5A8F7]"
+      : "from-[#7DD3C0] to-[#B5A8F7]";
 
   function commitPrefs(next: HomeBotPrefs) {
     writeHomeBotPrefs(next);
@@ -339,21 +339,21 @@ export function BotListHome({
             className="group flex flex-col items-center gap-2 text-center"
             aria-label={title}
           >
-            <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-[#F5C9A8]/25 to-[#9B7FE8]/20 text-[#F5C9A8] ring-1 ring-[#F5C9A8]/25 transition group-hover:ring-[#F5C9A8]/50">
+            <span className="relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-[#B5A8F7]/25 to-[#B5A8F7]/20 text-[#B5A8F7] ring-1 ring-[#B5A8F7]/25 transition group-hover:ring-[#B5A8F7]/50">
               <Icon className="h-5 w-5" aria-hidden />
               {statusDot === "red" ? (
                 <span
-                  className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-[#E85D5D] ring-2 ring-[#0E0B1A]"
+                  className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-[#E85D5D] ring-2 ring-[#080b16]"
                   aria-label="未读主动消息"
                 />
               ) : statusDot === "yellow" ? (
                 <span
-                  className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-[#E8C15D] ring-2 ring-[#0E0B1A]"
+                  className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-[#B5A8F7] ring-2 ring-[#080b16]"
                   aria-label="已读待回复"
                 />
               ) : null}
             </span>
-            <span className="max-w-[180px] truncate text-[14px] font-semibold tracking-tight text-[#F2EDE5]">
+            <span className="max-w-[180px] truncate text-[14px] font-semibold tracking-tight text-[#F5F7FF]">
               {title}
             </span>
           </button>
@@ -370,7 +370,7 @@ export function BotListHome({
                 primaryBotName: name.trim().slice(0, 24),
               });
             }}
-            className="absolute right-[-1.75rem] top-0 inline-flex h-7 w-7 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/10 hover:text-[#F2EDE5]"
+            className="absolute right-[-1.75rem] top-0 inline-flex h-7 w-7 items-center justify-center rounded-full text-[#a5adc2] hover:bg-white/10 hover:text-[#F5F7FF]"
             aria-label="给 VIA 起名字"
             title="给 VIA 起名字"
           >
@@ -403,23 +403,23 @@ export function BotListHome({
           className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-left transition hover:bg-white/[0.04] active:bg-white/[0.06]"
           aria-label={title}
         >
-          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/5 text-[#C8BFD6]">
+          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/5 text-[#a5adc2]">
             <Icon className="h-4 w-4" aria-hidden />
             {statusDot === "red" ? (
               <span
-                className="absolute right-0 top-0 h-2 w-2 rounded-full bg-[#E85D5D] ring-2 ring-[#0E0B1A]"
+                className="absolute right-0 top-0 h-2 w-2 rounded-full bg-[#E85D5D] ring-2 ring-[#080b16]"
                 aria-label="未读主动消息"
               />
             ) : statusDot === "yellow" ? (
               <span
-                className="absolute right-0 top-0 h-2 w-2 rounded-full bg-[#E8C15D] ring-2 ring-[#0E0B1A]"
+                className="absolute right-0 top-0 h-2 w-2 rounded-full bg-[#B5A8F7] ring-2 ring-[#080b16]"
                 aria-label="已读待回复"
               />
             ) : null}
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline justify-between gap-2">
-              <span className="truncate text-[14px] font-medium text-[#E4DFD6]">
+              <span className="truncate text-[14px] font-medium text-[#F5F7FF]">
                 {title}
               </span>
               {timeLabel ? (
@@ -437,7 +437,7 @@ export function BotListHome({
               e.stopPropagation();
               removeBot(bot.id);
             }}
-            className="absolute right-2 top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/10 hover:text-[#F2EDE5] group-hover:inline-flex"
+            className="absolute right-2 top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[#a5adc2] hover:bg-white/10 hover:text-[#F5F7FF] group-hover:inline-flex"
             aria-label={`删除 ${title}`}
             title="删除助手"
           >
@@ -468,13 +468,13 @@ export function BotListHome({
         <div className="min-w-0 flex-1">
           {searchOpen ? (
             <div className="flex items-center gap-2 rounded-full bg-white/[0.06] px-3 py-2">
-              <Search className="h-4 w-4 shrink-0 text-[#9C95A8]" aria-hidden />
+              <Search className="h-4 w-4 shrink-0 text-[#a5adc2]" aria-hidden />
               <input
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="搜索助手…"
-                className="min-w-0 flex-1 bg-transparent text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8]"
+                className="min-w-0 flex-1 bg-transparent text-sm text-[#F5F7FF] outline-none placeholder:text-[#a5adc2]"
                 aria-label="搜索助手"
               />
               <button
@@ -483,7 +483,7 @@ export function BotListHome({
                   setQuery("");
                   setSearchOpen(false);
                 }}
-                className="text-[#9C95A8] hover:text-[#F2EDE5]"
+                className="text-[#a5adc2] hover:text-[#F5F7FF]"
                 aria-label="关闭搜索"
               >
                 <X className="h-4 w-4" />
@@ -491,14 +491,14 @@ export function BotListHome({
             </div>
           ) : (
             <div>
-              <p className="truncate text-base font-medium text-[#F2EDE5]">VIA</p>
+              <p className="truncate text-base font-medium text-[#F5F7FF]">VIA</p>
             </div>
           )}
         </div>
         <div className="relative flex shrink-0 items-center gap-1">
           <Link
             href="/"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/5 hover:text-[#F2EDE5]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#a5adc2] hover:bg-white/5 hover:text-[#F5F7FF]"
             aria-label="返回首页"
             title="返回首页"
           >
@@ -508,7 +508,7 @@ export function BotListHome({
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/5 hover:text-[#F2EDE5]"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#a5adc2] hover:bg-white/5 hover:text-[#F5F7FF]"
               aria-label="搜索"
             >
               <Search className="h-5 w-5" />
@@ -517,7 +517,7 @@ export function BotListHome({
           <button
             type="button"
             onClick={() => openPlusWithIntent()}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-full text-[#F5C9A8] hover:bg-white/5 ${
+            className={`inline-flex h-9 w-9 items-center justify-center rounded-full text-[#B5A8F7] hover:bg-white/5 ${
               plusHint ? "hp-pulse-soft" : ""
             }`}
             aria-label="新建助手"
@@ -528,13 +528,13 @@ export function BotListHome({
       </header>
 
       {user?.isGuest ? (
-        <div className="mx-4 mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[#F5C9A8]/25 bg-[#F5C9A8]/10 px-3 py-2">
-          <span className="text-[11px] leading-4 text-[#E4DFD6]">
+        <div className="mx-4 mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[#B5A8F7]/25 bg-[#B5A8F7]/10 px-3 py-2">
+          <span className="text-[11px] leading-4 text-[#F5F7FF]">
             体验模式 · 注册后保存你的记录
           </span>
           <Link
             href="/register"
-            className="shrink-0 rounded-full bg-[#F5C9A8] px-2.5 py-1 text-[11px] font-medium text-[#0E0B1A]"
+            className="shrink-0 rounded-full bg-[#B5A8F7] px-2.5 py-1 text-[11px] font-medium text-[#080b16]"
           >
             注册保存
           </Link>
@@ -543,8 +543,8 @@ export function BotListHome({
 
       {plusHint && !plusOpen ? (
         <div className="flex shrink-0 justify-end px-4 pb-1">
-          <div className="hp-rise-in rounded-full border border-[#F5C9A8]/25 bg-[#F5C9A8]/10 px-2.5 py-1 text-[10px] leading-none text-[#E4DFD6]">
-            点 <span className="font-medium text-[#F5C9A8]">+</span> 可新建任意 bot · 如婚恋优先级、理想对象
+          <div className="hp-rise-in rounded-full border border-[#B5A8F7]/25 bg-[#B5A8F7]/10 px-2.5 py-1 text-[10px] leading-none text-[#F5F7FF]">
+            点 <span className="font-medium text-[#B5A8F7]">+</span> 可新建任意 bot · 如婚恋优先级、理想对象
           </div>
         </div>
       ) : null}
@@ -573,7 +573,7 @@ export function BotListHome({
         aria-label="助手列表"
       >
         {bots.length === 0 ? (
-          <p className="px-3 py-8 text-center text-sm text-[#9C95A8]">
+          <p className="px-3 py-8 text-center text-sm text-[#a5adc2]">
             {searching ? "没有匹配的助手" : "暂无可用助手"}
           </p>
         ) : (
@@ -608,21 +608,21 @@ export function BotListHome({
           onClick={() => !creating && setPlusOpen(false)}
         >
           <div
-            className="w-full max-w-md rounded-t-2xl border border-white/10 bg-[#1A1430] p-5 sm:rounded-2xl"
+            className="w-full max-w-md rounded-t-2xl border border-white/10 bg-[#0d1020] p-5 sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-base font-medium text-[#F2EDE5]">新建助手</h2>
+              <h2 className="text-base font-medium text-[#F5F7FF]">新建助手</h2>
               <button
                 type="button"
                 onClick={() => !creating && setPlusOpen(false)}
-                className="text-[#9C95A8] hover:text-[#F2EDE5]"
+                className="text-[#a5adc2] hover:text-[#F5F7FF]"
                 aria-label="关闭"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <p className="mb-3 text-[12px] leading-relaxed text-[#9C95A8]">
+            <p className="mb-3 text-[12px] leading-relaxed text-[#a5adc2]">
               描述你需要的帮助，或从下方添加目录助手。
             </p>
             <textarea
@@ -631,18 +631,18 @@ export function BotListHome({
               rows={4}
               maxLength={500}
               placeholder="例如：帮我练习委婉拒绝约会邀请"
-              className="w-full resize-none rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm text-[#F2EDE5] outline-none placeholder:text-[#6B6578] focus:border-[#F5C9A8]/40"
+              className="w-full resize-none rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 text-sm text-[#F5F7FF] outline-none placeholder:text-[#6B6578] focus:border-[#B5A8F7]/40"
               disabled={creating}
               aria-label="助手需求描述"
             />
             {createError ? (
-              <p className="mt-2 text-[12px] text-[#E8A0A0]">{createError}</p>
+              <p className="mt-2 text-[12px] text-[#f0a8a8]">{createError}</p>
             ) : null}
             <button
               type="button"
               disabled={requirement.trim().length < 2 || creating}
               onClick={() => void createFromRequirement()}
-              className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#F5C9A8] to-[#E8B88A] px-4 py-2.5 text-sm font-medium text-[#0E0B1A] disabled:opacity-40"
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#B5A8F7] to-[#B5A8F7] px-4 py-2.5 text-sm font-medium text-[#080b16] disabled:opacity-40"
             >
               {creating ? (
                 <>
@@ -659,7 +659,7 @@ export function BotListHome({
 
             {restorable.length > 0 ? (
               <div className="mt-5 border-t border-white/10 pt-4">
-                <p className="mb-2 text-[11px] text-[#9C95A8]">添加目录助手</p>
+                <p className="mb-2 text-[11px] text-[#a5adc2]">添加目录助手</p>
                 <ul className="space-y-1">
                   {restorable.map((bot) => {
                     const Icon = iconFor(bot.id);
@@ -673,16 +673,16 @@ export function BotListHome({
                           onClick={() => restoreBot(bot.id)}
                           className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-white/[0.05]"
                         >
-                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/5 text-[#F5C9A8]">
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/5 text-[#B5A8F7]">
                             <Icon className="h-4 w-4" />
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block text-sm text-[#F2EDE5]">{title}</span>
-                            <span className="block truncate text-[11px] text-[#9C95A8]">
+                            <span className="block text-sm text-[#F5F7FF]">{title}</span>
+                            <span className="block truncate text-[11px] text-[#a5adc2]">
                               {sub}
                             </span>
                           </span>
-                          <Plus className="h-4 w-4 shrink-0 text-[#F5C9A8]" />
+                          <Plus className="h-4 w-4 shrink-0 text-[#B5A8F7]" />
                         </button>
                       </li>
                     );

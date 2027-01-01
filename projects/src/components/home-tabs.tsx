@@ -12,7 +12,7 @@ export function HomeTabs({ active }: { active: "bots" | "match" }) {
   return (
     <nav
       aria-label="主导航"
-      className="shrink-0 border-t border-white/[0.08] bg-[#0E0B1A]/95 px-4 pt-1.5"
+      className="shrink-0 border-t border-white/[0.08] bg-[#080b16]/95 px-4 pt-1.5"
       style={{
         paddingBottom:
           "calc(0.4rem + var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)))",
@@ -28,8 +28,8 @@ export function HomeTabs({ active }: { active: "bots" | "match" }) {
                 aria-current={on ? "page" : undefined}
                 className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] transition ${
                   on
-                    ? "text-[#F5C9A8]"
-                    : "text-[#9C95A8] hover:text-[#E4DFD6]"
+                    ? "text-[#B5A8F7]"
+                    : "text-[#a5adc2] hover:text-[#F5F7FF]"
                 }`}
               >
                 <Icon className="h-[18px] w-[18px]" aria-hidden />

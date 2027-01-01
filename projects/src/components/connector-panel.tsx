@@ -26,7 +26,7 @@ import {
 
 const STATUS_STYLE: Record<ConnectorScopeState["status"], string> = {
   granted: "text-emerald-300",
-  pending: "text-amber-300",
+  pending: "text-[#B5A8F7]",
   denied: "text-red-300",
   revoked: "text-[var(--muted-foreground)]",
   not_requested: "text-[var(--muted-foreground)]",
@@ -34,7 +34,7 @@ const STATUS_STYLE: Record<ConnectorScopeState["status"], string> = {
 
 const SOURCE_STYLE: Record<MemorySource, string> = {
   connector: "text-[var(--accent)]",
-  conversation: "text-amber-300",
+  conversation: "text-[#B5A8F7]",
   manual: "text-sky-300",
 };
 
@@ -69,7 +69,7 @@ function ScopeRow({
             {scope.description}
           </p>
           {scope.status === "pending" && scope.reason ? (
-            <p className="mt-1 text-[11px] text-amber-300/90">请求原因：{scope.reason}</p>
+            <p className="mt-1 text-[11px] text-[#B5A8F7]/90">请求原因：{scope.reason}</p>
           ) : null}
         </div>
         <span className={`shrink-0 text-[11px] ${STATUS_STYLE[scope.status]}`}>
@@ -312,7 +312,7 @@ export function ConnectorPanel() {
                 </span>
               </div>
               {!c.configured ? (
-                <p className="mt-1 text-[11px] text-amber-300/80">
+                <p className="mt-1 text-[11px] text-[#B5A8F7]/80">
                   服务端未配置该连接器 OAuth 凭证：授权只记录你的选择，不会读取或同步任何真实数据。
                 </p>
               ) : null}

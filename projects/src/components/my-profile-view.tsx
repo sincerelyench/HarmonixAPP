@@ -63,11 +63,11 @@ const LAYERS = [
 ] as const;
 
 const STATUS_META: Record<string, { label: string; className: string }> = {
-  candidate: { label: "待确认", className: "bg-amber-500/15 text-amber-300" },
+  candidate: { label: "待确认", className: "bg-[#B5A8F7]/15 text-[#B5A8F7]" },
   confirmed: { label: "已确认", className: "bg-emerald-500/15 text-emerald-300" },
   disputed: { label: "有争议", className: "bg-red-500/15 text-red-300" },
   skipped: { label: "已跳过", className: "bg-slate-500/20 text-slate-300" },
-  not_applicable: { label: "不适用", className: "bg-purple-500/15 text-purple-300" },
+  not_applicable: { label: "不适用", className: "bg-white/10 text-[#a5adc2]" },
 };
 
 function valueTypeOf(fieldKey: string): ValueType {
@@ -426,10 +426,10 @@ export function MyProfileView() {
     : "";
 
   return (
-    <div className="min-h-[100dvh] bg-[#0E0B1A] text-[#F2EDE5]">
+    <div className="min-h-[100dvh] bg-[#080b16] text-[#F5F7FF]">
       <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col">
         <header
-          className="sticky top-0 z-30 flex shrink-0 items-center gap-2 border-b border-white/5 bg-[#0E0B1A]/90 px-4 pb-3 backdrop-blur-xl"
+          className="sticky top-0 z-30 flex shrink-0 items-center gap-2 border-b border-white/5 bg-[#080b16]/90 px-4 pb-3 backdrop-blur-xl"
           style={{
             paddingTop:
               "calc(0.9rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))",
@@ -437,16 +437,16 @@ export function MyProfileView() {
         >
           <Link
             href="/"
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/5 hover:text-[#F2EDE5]"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#a5adc2] hover:bg-white/5 hover:text-[#F5F7FF]"
             aria-label="返回首页"
             title="返回首页"
           >
             <Home className="h-5 w-5" />
           </Link>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-base font-medium text-[#F2EDE5]">我的画像</h1>
+            <h1 className="truncate text-base font-medium text-[#F5F7FF]">我的画像</h1>
             {matrix ? (
-              <p className="truncate text-[11px] text-[#9C95A8]">
+              <p className="truncate text-[11px] text-[#a5adc2]">
                 已记录 {totalFilled} 项 · 随时可以补充或修改
               </p>
             ) : null}
@@ -460,11 +460,11 @@ export function MyProfileView() {
               "calc(2rem + env(safe-area-inset-bottom, 0px))",
           }}
         >
-          <div className="mb-5 rounded-2xl border border-[#F5C9A8]/20 bg-gradient-to-br from-[#F5C9A8]/10 to-[#9B7FE8]/10 px-4 py-3.5">
-            <p className="text-[13px] leading-relaxed text-[#F2EDE5]">
+          <div className="mb-5 rounded-2xl border border-[#B5A8F7]/20 bg-gradient-to-br from-[#B5A8F7]/10 to-[#B5A8F7]/10 px-4 py-3.5">
+            <p className="text-[13px] leading-relaxed text-[#F5F7FF]">
               画像由 AI 在聊天中慢慢整理，你可以在这里补充或修改任意一项。
             </p>
-            <p className="mt-1 text-[12px] leading-relaxed text-[#9C95A8]">
+            <p className="mt-1 text-[12px] leading-relaxed text-[#a5adc2]">
               保存后以你写的内容为准，AI 之后不会再覆盖你改过的条目。
             </p>
           </div>
@@ -480,24 +480,24 @@ export function MyProfileView() {
             </div>
           ) : needSession ? (
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-8 text-center">
-              <p className="text-sm text-[#F2EDE5]">还没有开始聊天</p>
-              <p className="mt-2 text-xs leading-5 text-[#9C95A8]">
+              <p className="text-sm text-[#F5F7FF]">还没有开始聊天</p>
+              <p className="mt-2 text-xs leading-5 text-[#a5adc2]">
                 先在首页和 VIA 聊一聊，画像才会慢慢建立起来。
               </p>
               <Link
                 href="/"
-                className="mt-4 inline-flex h-10 items-center justify-center rounded-full bg-[#F5C9A8] px-5 text-[13px] font-medium text-[#0E0B1A]"
+                className="mt-4 inline-flex h-10 items-center justify-center rounded-full bg-[#B5A8F7] px-5 text-[13px] font-medium text-[#080b16]"
               >
                 去首页开始
               </Link>
             </div>
           ) : error ? (
             <div className="rounded-2xl border border-red-400/20 bg-red-500/10 px-5 py-6 text-center">
-              <p className="text-sm text-[#F2EDE5]">{error}</p>
+              <p className="text-sm text-[#F5F7FF]">{error}</p>
               <button
                 type="button"
                 onClick={() => void load()}
-                className="mt-3 inline-flex h-9 items-center justify-center rounded-full border border-white/10 bg-white/5 px-4 text-[12px] text-[#F2EDE5] hover:bg-white/10"
+                className="mt-3 inline-flex h-9 items-center justify-center rounded-full border border-white/10 bg-white/5 px-4 text-[12px] text-[#F5F7FF] hover:bg-white/10"
               >
                 重新加载
               </button>
@@ -510,20 +510,20 @@ export function MyProfileView() {
                   <section key={layer.key} className="mb-6">
                     <div className="mb-2.5 flex items-end justify-between gap-2 px-1">
                       <div className="min-w-0">
-                        <h2 className="text-[14px] font-medium text-[#F2EDE5]">{layer.label}</h2>
-                        <p className="mt-0.5 text-[11px] text-[#9C95A8]">{layer.desc}</p>
+                        <h2 className="text-[14px] font-medium text-[#F5F7FF]">{layer.label}</h2>
+                        <p className="mt-0.5 text-[11px] text-[#a5adc2]">{layer.desc}</p>
                       </div>
                       <button
                         type="button"
                         onClick={() => openPicker(layer.key)}
-                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 text-[12px] text-[#F5C9A8] transition hover:bg-white/10"
+                        className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 text-[12px] text-[#B5A8F7] transition hover:bg-white/10"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         添加
                       </button>
                     </div>
                     {fields.length === 0 ? (
-                      <p className="rounded-2xl border border-dashed border-white/10 px-4 py-4 text-[12px] text-[#9C95A8]">
+                      <p className="rounded-2xl border border-dashed border-white/10 px-4 py-4 text-[12px] text-[#a5adc2]">
                         这一部分还没有内容，聊过之后会出现在这里，也可以点右上角「添加」自己写。
                       </p>
                     ) : (
@@ -537,12 +537,12 @@ export function MyProfileView() {
                               className="rounded-2xl border border-white/[0.07] bg-white/[0.035] px-4 py-3.5"
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <p className="min-w-0 truncate text-[12px] text-[#9C95A8]">
+                                <p className="min-w-0 truncate text-[12px] text-[#a5adc2]">
                                   {field.label}
                                 </p>
                                 <div className="flex shrink-0 items-center gap-1.5">
                                   {isUserSet ? (
-                                    <span className="inline-flex items-center rounded-full bg-[#F5C9A8]/15 px-2 py-0.5 text-[10px] text-[#F5C9A8]">
+                                    <span className="inline-flex items-center rounded-full bg-[#B5A8F7]/15 px-2 py-0.5 text-[10px] text-[#B5A8F7]">
                                       以你为准
                                     </span>
                                   ) : null}
@@ -555,7 +555,7 @@ export function MyProfileView() {
                                   ) : null}
                                 </div>
                               </div>
-                              <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#F2EDE5]">
+                              <p className="mt-1.5 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-[#F5F7FF]">
                                 {displayValue(field.value)}
                               </p>
                               <div className="mt-2.5 flex items-center justify-end gap-2">
@@ -573,7 +573,7 @@ export function MyProfileView() {
                                 <button
                                   type="button"
                                   onClick={() => openEditor(field, "edit")}
-                                  className="inline-flex h-8 items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 text-[12px] text-[#E4DFD6] transition hover:bg-white/10"
+                                  className="inline-flex h-8 items-center gap-1 rounded-full border border-white/10 bg-white/5 px-3 text-[12px] text-[#F5F7FF] transition hover:bg-white/10"
                                 >
                                   <Pencil className="h-3.5 w-3.5" />
                                   修改
@@ -589,9 +589,9 @@ export function MyProfileView() {
               })}
 
               <section className="mt-2">
-                <h2 className="mb-2.5 px-1 text-[14px] font-medium text-[#F2EDE5]">修改记录</h2>
+                <h2 className="mb-2.5 px-1 text-[14px] font-medium text-[#F5F7FF]">修改记录</h2>
                 {userEvents.length === 0 ? (
-                  <p className="rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4 py-4 text-[12px] leading-relaxed text-[#9C95A8]">
+                  <p className="rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4 py-4 text-[12px] leading-relaxed text-[#a5adc2]">
                     你确认或修改的每一项都会记在这里，方便随时回看。
                   </p>
                 ) : (
@@ -605,13 +605,13 @@ export function MyProfileView() {
                           className="rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4 py-3"
                         >
                           <div className="flex items-start justify-between gap-3">
-                            <p className="min-w-0 break-words text-[13px] text-[#F2EDE5]">{title}</p>
-                            <time className="shrink-0 text-[11px] text-[#9C95A8]">
+                            <p className="min-w-0 break-words text-[13px] text-[#F5F7FF]">{title}</p>
+                            <time className="shrink-0 text-[11px] text-[#a5adc2]">
                               {formatTime(event.created_at)}
                             </time>
                           </div>
                           {detail ? (
-                            <p className="mt-1 line-clamp-2 break-words text-[12px] leading-relaxed text-[#9C95A8]">
+                            <p className="mt-1 line-clamp-2 break-words text-[12px] leading-relaxed text-[#a5adc2]">
                               {detail}
                             </p>
                           ) : null}
@@ -640,15 +640,15 @@ export function MyProfileView() {
           >
             <div className="flex shrink-0 items-center justify-between gap-2 px-5 pb-2 pt-4">
               <div className="min-w-0">
-                <h3 className="text-[15px] font-medium text-[#F2EDE5]">
+                <h3 className="text-[15px] font-medium text-[#F5F7FF]">
                   {LAYERS.find((layer) => layer.key === pickerLayer)?.label || "添加一项"}
                 </h3>
-                <p className="mt-0.5 text-[11px] text-[#9C95A8]">选择要添加到画像里的内容</p>
+                <p className="mt-0.5 text-[11px] text-[#a5adc2]">选择要添加到画像里的内容</p>
               </div>
               <button
                 type="button"
                 onClick={() => setPickerLayer(null)}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/5 hover:text-[#F2EDE5]"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#a5adc2] hover:bg-white/5 hover:text-[#F5F7FF]"
                 aria-label="关闭"
               >
                 <X className="h-4 w-4" />
@@ -656,13 +656,13 @@ export function MyProfileView() {
             </div>
             <div className="shrink-0 px-5 pb-3">
               <div className="flex h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3">
-                <Search className="h-4 w-4 shrink-0 text-[#9C95A8]" />
+                <Search className="h-4 w-4 shrink-0 text-[#a5adc2]" />
                 <input
                   value={pickerQuery}
                   onChange={(event) => setPickerQuery(event.target.value)}
                   placeholder="搜索"
                   aria-label="搜索要添加的内容"
-                  className="min-w-0 flex-1 bg-transparent text-[13px] text-[#F2EDE5] outline-none placeholder:text-[#9C95A8]"
+                  className="min-w-0 flex-1 bg-transparent text-[13px] text-[#F5F7FF] outline-none placeholder:text-[#a5adc2]"
                 />
               </div>
             </div>
@@ -671,7 +671,7 @@ export function MyProfileView() {
               style={{ WebkitOverflowScrolling: "touch" }}
             >
               {missingFields.length === 0 ? (
-                <p className="px-2 py-6 text-center text-[12px] text-[#9C95A8]">
+                <p className="px-2 py-6 text-center text-[12px] text-[#a5adc2]">
                   {pickerQuery.trim() ? "没有找到匹配的内容" : "这一部分已经填满了"}
                 </p>
               ) : (
@@ -684,14 +684,14 @@ export function MyProfileView() {
                       className="flex w-full items-center justify-between gap-3 rounded-xl px-3 py-3 text-left transition hover:bg-white/5"
                     >
                       <span className="min-w-0">
-                        <span className="block truncate text-[13px] text-[#F2EDE5]">
+                        <span className="block truncate text-[13px] text-[#F5F7FF]">
                           {field.label}
                         </span>
-                        <span className="mt-0.5 block truncate text-[11px] text-[#9C95A8]">
+                        <span className="mt-0.5 block truncate text-[11px] text-[#a5adc2]">
                           {field.required ? "常被问到" : "选填"}
                         </span>
                       </span>
-                      <Plus className="h-4 w-4 shrink-0 text-[#F5C9A8]" />
+                      <Plus className="h-4 w-4 shrink-0 text-[#B5A8F7]" />
                     </button>
                   ))}
                 </div>
@@ -714,13 +714,13 @@ export function MyProfileView() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex shrink-0 items-center justify-between gap-2 px-5 pb-2 pt-4">
-              <h3 className="min-w-0 truncate text-[15px] font-medium text-[#F2EDE5]">
+              <h3 className="min-w-0 truncate text-[15px] font-medium text-[#F5F7FF]">
                 {editorTitle}
               </h3>
               <button
                 type="button"
                 onClick={closeEditor}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/5 hover:text-[#F2EDE5]"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#a5adc2] hover:bg-white/5 hover:text-[#F5F7FF]"
                 aria-label="关闭"
               >
                 <X className="h-4 w-4" />
@@ -740,8 +740,8 @@ export function MyProfileView() {
                       aria-pressed={editor.draft === option.value}
                       className={`h-10 flex-1 rounded-xl border text-[13px] transition ${
                         editor.draft === option.value
-                          ? "border-[#F5C9A8] bg-[#F5C9A8]/15 text-[#F5C9A8]"
-                          : "border-white/10 bg-white/5 text-[#9C95A8] hover:bg-white/10"
+                          ? "border-[#B5A8F7] bg-[#B5A8F7]/15 text-[#B5A8F7]"
+                          : "border-white/10 bg-white/5 text-[#a5adc2] hover:bg-white/10"
                       }`}
                     >
                       {option.label}
@@ -761,10 +761,10 @@ export function MyProfileView() {
                         : "请输入数字"
                     }
                     aria-label={editor.label}
-                    className="h-11 w-full rounded-xl border border-white/10 bg-white/5 px-3 text-[14px] text-[#F2EDE5] outline-none placeholder:text-[#9C95A8] focus:border-[#F5C9A8]/50"
+                    className="h-11 w-full rounded-xl border border-white/10 bg-white/5 px-3 text-[14px] text-[#F5F7FF] outline-none placeholder:text-[#a5adc2] focus:border-[#B5A8F7]/50"
                   />
                   {typeof editor.min === "number" || typeof editor.max === "number" ? (
-                    <p className="mt-2 text-[11px] text-[#9C95A8]">
+                    <p className="mt-2 text-[11px] text-[#a5adc2]">
                       范围：{editor.min ?? "不限"} - {editor.max ?? "不限"}
                     </p>
                   ) : null}
@@ -782,11 +782,11 @@ export function MyProfileView() {
                         : "写你想让 VIA 记住的内容"
                   }
                   aria-label={editor.label}
-                  className="w-full resize-y rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-[14px] leading-relaxed text-[#F2EDE5] outline-none placeholder:text-[#9C95A8] focus:border-[#F5C9A8]/50"
+                  className="w-full resize-y rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-[14px] leading-relaxed text-[#F5F7FF] outline-none placeholder:text-[#a5adc2] focus:border-[#B5A8F7]/50"
                 />
               )}
               {editor.valueType === "string_list" ? (
-                <p className="mt-2 text-[11px] text-[#9C95A8]">多项用逗号或换行分隔</p>
+                <p className="mt-2 text-[11px] text-[#a5adc2]">多项用逗号或换行分隔</p>
               ) : null}
               {saveError ? (
                 <p className="mt-3 rounded-xl border border-red-400/20 bg-red-500/10 px-3 py-2 text-[12px] text-red-300">
@@ -799,7 +799,7 @@ export function MyProfileView() {
                 type="button"
                 onClick={closeEditor}
                 disabled={saving}
-                className="inline-flex h-10 items-center justify-center rounded-full border border-white/10 bg-white/5 px-5 text-[13px] text-[#E4DFD6] transition hover:bg-white/10 disabled:opacity-50"
+                className="inline-flex h-10 items-center justify-center rounded-full border border-white/10 bg-white/5 px-5 text-[13px] text-[#F5F7FF] transition hover:bg-white/10 disabled:opacity-50"
               >
                 取消
               </button>
@@ -807,7 +807,7 @@ export function MyProfileView() {
                 type="button"
                 onClick={() => void saveEditor()}
                 disabled={saving}
-                className="inline-flex h-10 items-center justify-center rounded-full bg-[#F5C9A8] px-6 text-[13px] font-medium text-[#0E0B1A] transition hover:bg-[#f7d4b8] disabled:opacity-60"
+                className="inline-flex h-10 items-center justify-center rounded-full bg-[#B5A8F7] px-6 text-[13px] font-medium text-[#080b16] transition hover:bg-[#c6bdfa] disabled:opacity-60"
               >
                 {saving ? "保存中…" : "保存"}
               </button>
@@ -822,7 +822,7 @@ export function MyProfileView() {
           className={`fixed bottom-6 left-1/2 z-40 -translate-x-1/2 whitespace-nowrap rounded-full px-4 py-2 text-[13px] font-medium shadow-lg ${
             notice.tone === "error"
               ? "bg-red-400 text-[#1a0b0b]"
-              : "bg-[#F5C9A8] text-[#0E0B1A]"
+              : "bg-[#B5A8F7] text-[#080b16]"
           }`}
         >
           {notice.text}

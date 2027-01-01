@@ -1645,8 +1645,8 @@ export default function AITabPage() {
 
   if (authLoading || !user || !historyReady) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0E0B1A]">
-        <Loader2 className="h-6 w-6 animate-spin text-[#F5C9A8]" />
+      <div className="flex min-h-screen items-center justify-center bg-[#080b16]">
+        <Loader2 className="h-6 w-6 animate-spin text-[#B5A8F7]" />
       </div>
     );
   }
@@ -1718,7 +1718,7 @@ export default function AITabPage() {
 
   return (
     <div
-      className="flex flex-col overflow-hidden bg-gradient-to-b from-[#0E0B1A] to-[#1A1430]"
+      className="flex flex-col overflow-hidden bg-gradient-to-b from-[#080b16] to-[#0d1020]"
       style={{
         ...visualViewportShellStyle(viewport),
         ["--ha2-safe-top" as string]: `${viewport.safeTop}px`,
@@ -1762,21 +1762,21 @@ export default function AITabPage() {
               setOnboardState(arrived);
               setRevealTier(resolveRevealTier(arrived));
             }}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#F5C9A8] hover:bg-white/5"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#B5A8F7] hover:bg-white/5"
             aria-label="返回助手列表"
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
           {aiMode !== "archive" ? (
             <>
-              <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
-                <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
+              <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-br from-[#B5A8F7] to-[#B5A8F7] flex items-center justify-center">
+                <Sparkles className="h-4 w-4 text-[#080b16]" />
               </div>
               <div className="min-w-0">
                 {headerTitle ? (
-                  <h1 className="truncate text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
+                  <h1 className="truncate text-base font-medium text-[#F5F7FF]">{headerTitle}</h1>
                 ) : null}
-                <p className="truncate text-[11px] text-[#9C95A8]">{headerSub}</p>
+                <p className="truncate text-[11px] text-[#a5adc2]">{headerSub}</p>
               </div>
             </>
           ) : null}
@@ -1785,7 +1785,7 @@ export default function AITabPage() {
           {aiMode !== "archive" ? (
             <Link
               href="/"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/5 hover:text-[#F2EDE5]"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#a5adc2] hover:bg-white/5 hover:text-[#F5F7FF]"
               aria-label="返回首页"
               title="返回首页"
             >
@@ -1895,8 +1895,8 @@ export default function AITabPage() {
                   }}
                   className={`rounded-full px-2.5 py-1 text-[11px] transition disabled:opacity-40 ${
                     archiveChatStyle === option.id
-                      ? "bg-[#F5C9A8] text-[#0E0B1A]"
-                      : "text-[#9C95A8] hover:text-[#F2EDE5]"
+                      ? "bg-[#B5A8F7] text-[#080b16]"
+                      : "text-[#a5adc2] hover:text-[#F5F7FF]"
                   }`}
                 >
                   {option.label}
@@ -1911,7 +1911,7 @@ export default function AITabPage() {
                 interruptAssistant();
                 finishArchiveOnboardToHome();
               }}
-              className="shrink-0 rounded-full border border-white/15 px-3 py-1.5 text-[11px] text-[#F5C9A8] hover:bg-white/5"
+              className="shrink-0 rounded-full border border-white/15 px-3 py-1.5 text-[11px] text-[#B5A8F7] hover:bg-white/5"
             >
               先去主页
             </button>
@@ -1920,13 +1920,13 @@ export default function AITabPage() {
       </header>
 
       {user.isGuest ? (
-        <div className="ha2-keyboard-collapse mx-4 mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[#F5C9A8]/25 bg-[#F5C9A8]/10 px-3 py-2">
-          <span className="text-[11px] leading-4 text-[#E4DFD6]">
+        <div className="ha2-keyboard-collapse mx-4 mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-[#B5A8F7]/25 bg-[#B5A8F7]/10 px-3 py-2">
+          <span className="text-[11px] leading-4 text-[#F5F7FF]">
             体验模式 · 注册后保存你的记录
           </span>
           <Link
             href="/register"
-            className="shrink-0 rounded-full bg-[#F5C9A8] px-2.5 py-1 text-[11px] font-medium text-[#0E0B1A]"
+            className="shrink-0 rounded-full bg-[#B5A8F7] px-2.5 py-1 text-[11px] font-medium text-[#080b16]"
           >
             注册保存
           </Link>
@@ -1954,7 +1954,7 @@ export default function AITabPage() {
 
       {aiMode === "archive" && (
         <div className="ha2-keyboard-collapse mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3">
-          <div className="flex items-center justify-between text-[10px] text-[#9C95A8]">
+          <div className="flex items-center justify-between text-[10px] text-[#a5adc2]">
             <span>对话进度</span>
             <span>
               {archiveProgress}% · {archiveDetailLabel}
@@ -1962,7 +1962,7 @@ export default function AITabPage() {
           </div>
           <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/5">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#F5C9A8] to-[#9B7FE8] transition-all duration-500"
+              className="h-full rounded-full bg-gradient-to-r from-[#B5A8F7] to-[#B5A8F7] transition-all duration-500"
               style={{ width: `${archiveProgress}%` }}
             />
           </div>
@@ -1982,44 +1982,44 @@ export default function AITabPage() {
 
       {aiMode === "plan" && (
         <div className="ha2-keyboard-collapse mx-5 mb-2 max-h-[28vh] shrink-0 overflow-y-auto rounded-2xl bg-white/5 px-4 py-3">
-          <p className="text-sm font-medium text-[#F2EDE5]">{PLAN_PAGE_TITLE}</p>
-          <p className="mt-1 text-[11px] text-[#9C95A8]">
+          <p className="text-sm font-medium text-[#F5F7FF]">{PLAN_PAGE_TITLE}</p>
+          <p className="mt-1 text-[11px] text-[#a5adc2]">
             围绕你的情况给出练习计划，不改匹配状态。
           </p>
           <div className="mt-3 rounded-xl bg-white/5 px-3 py-2">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold text-[#F2EDE5]">计划导读</p>
+              <p className="text-[11px] font-semibold text-[#F5F7FF]">计划导读</p>
               <button
                 type="button"
-                className="text-[11px] font-semibold text-[#F5C9A8]"
+                className="text-[11px] font-semibold text-[#B5A8F7]"
                 onClick={() => setPlanIntroCollapsed((v) => !v)}
               >
                 {planIntroCollapsed ? "展开" : "收起"}
               </button>
             </div>
             {planIntroCollapsed ? (
-              <p className="mt-1 text-[11px] text-[#9C95A8]">
+              <p className="mt-1 text-[11px] text-[#a5adc2]">
                 为何选这份计划 · 怎么执行 · 完成后有什么好处
               </p>
             ) : (
               <div className="mt-2 space-y-2">
                 <div>
-                  <p className="text-[11px] font-semibold text-[#F2EDE5]">为何给你这份计划</p>
-                  <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-[#9C95A8]">
+                  <p className="text-[11px] font-semibold text-[#F5F7FF]">为何给你这份计划</p>
+                  <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-[#a5adc2]">
                     {planIntro.why}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] font-semibold text-[#F2EDE5]">怎么执行</p>
-                  <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-[#9C95A8]">
+                  <p className="text-[11px] font-semibold text-[#F5F7FF]">怎么执行</p>
+                  <p className="mt-1 whitespace-pre-wrap text-[11px] leading-relaxed text-[#a5adc2]">
                     {planIntro.how}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] font-semibold text-[#F2EDE5]">完成后有什么好处</p>
+                  <p className="text-[11px] font-semibold text-[#F5F7FF]">完成后有什么好处</p>
                   <ul className="mt-1 space-y-1">
                     {planIntro.benefits.map((item, i) => (
-                      <li key={i} className="text-[11px] text-[#9C95A8]">
+                      <li key={i} className="text-[11px] text-[#a5adc2]">
                         · {item}
                       </li>
                     ))}
@@ -2027,7 +2027,7 @@ export default function AITabPage() {
                 </div>
                 <button
                   type="button"
-                  className="w-full rounded-lg border border-white/10 py-1.5 text-[11px] font-semibold text-[#F5C9A8]"
+                  className="w-full rounded-lg border border-white/10 py-1.5 text-[11px] font-semibold text-[#B5A8F7]"
                   onClick={() => setPlanIntroCollapsed(true)}
                 >
                   知道了
@@ -2038,7 +2038,7 @@ export default function AITabPage() {
           {growthPlan.length > 0 && (
             <ul className="mt-2 space-y-1">
               {growthPlan.slice(0, 5).map((item, i) => (
-                <li key={i} className="text-xs text-[#F2EDE5]">{`${i + 1}. ${item}`}</li>
+                <li key={i} className="text-xs text-[#F5F7FF]">{`${i + 1}. ${item}`}</li>
               ))}
             </ul>
           )}
@@ -2067,21 +2067,21 @@ export default function AITabPage() {
                   ],
                 }));
               }}
-              className="mt-3 w-full rounded-xl bg-[#F5C9A8] py-2 text-xs font-semibold text-[#0E0B1A]"
+              className="mt-3 w-full rounded-xl bg-[#B5A8F7] py-2 text-xs font-semibold text-[#080b16]"
             >
               确认提升计划
             </button>
           )}
           {planConfirmed && planTasks.length > 0 && (
             <ul className="mt-3 space-y-2">
-              <li className="text-[11px] text-[#9C95A8]">
+              <li className="text-[11px] text-[#a5adc2]">
                 进度 {planTasks.filter((t) => t.status === "done").length}/{planTasks.length}
               </li>
               {planTasks.map((task) => (
                 <li key={task.id}>
                   <button
                     type="button"
-                    className="text-left text-xs text-[#F2EDE5]"
+                    className="text-left text-xs text-[#F5F7FF]"
                     onClick={() =>
                       setPlanTasks((prev) =>
                         prev.map((t) =>
@@ -2133,16 +2133,16 @@ export default function AITabPage() {
                         className="mr-2 mt-1 h-7 w-7 shrink-0 rounded-full object-cover"
                       />
                     ) : (
-                      <div className="mr-2 mt-1 h-7 w-7 shrink-0 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
-                        <Sparkles className="h-3.5 w-3.5 text-[#0E0B1A]" />
+                      <div className="mr-2 mt-1 h-7 w-7 shrink-0 rounded-full bg-gradient-to-br from-[#B5A8F7] to-[#B5A8F7] flex items-center justify-center">
+                        <Sparkles className="h-3.5 w-3.5 text-[#080b16]" />
                       </div>
                     )
                   )}
                   <div
                     className={`max-w-[75%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
                       msg.role === "user"
-                        ? "bg-[#F5C9A8] text-[#0E0B1A]"
-                        : "bg-white/[0.06] text-[#F2EDE5] backdrop-blur-md"
+                        ? "bg-[#B5A8F7] text-[#080b16]"
+                        : "bg-white/[0.06] text-[#F5F7FF] backdrop-blur-md"
                     } ${msg.streaming ? "opacity-80" : ""}`}
                   >
                     {msg.content || (msg.streaming ? "…" : "")}
@@ -2152,7 +2152,7 @@ export default function AITabPage() {
               {loading && (
                 <div className="flex justify-start">
                   <div className="rounded-2xl bg-white/[0.06] px-4 py-3">
-                    <Loader2 className="h-4 w-4 animate-spin text-[#F5C9A8]" />
+                    <Loader2 className="h-4 w-4 animate-spin text-[#B5A8F7]" />
                   </div>
                 </div>
               )}
@@ -2168,11 +2168,11 @@ export default function AITabPage() {
             }}
           >
             {connectorNote ? (
-              <div className="mb-2 flex items-start justify-between gap-2 rounded-xl bg-white/[0.06] px-3 py-2 text-[11px] text-[#F2EDE5]">
+              <div className="mb-2 flex items-start justify-between gap-2 rounded-xl bg-white/[0.06] px-3 py-2 text-[11px] text-[#F5F7FF]">
                 <span className="min-w-0 flex-1 leading-relaxed">{connectorNote}</span>
                 <button
                   type="button"
-                  className="shrink-0 text-[#9C95A8]"
+                  className="shrink-0 text-[#a5adc2]"
                   onClick={() => setConnectorNote(null)}
                 >
                   知道了
@@ -2180,17 +2180,17 @@ export default function AITabPage() {
               </div>
             ) : null}
             {connectorRequest ? (
-              <div className="mb-2 rounded-2xl border border-[#F5C9A8]/30 bg-[#F5C9A8]/10 px-3 py-2 text-xs">
-                <p className="leading-relaxed text-[#F2EDE5]">
+              <div className="mb-2 rounded-2xl border border-[#B5A8F7]/30 bg-[#B5A8F7]/10 px-3 py-2 text-xs">
+                <p className="leading-relaxed text-[#F5F7FF]">
                   「{connectorRequest.connectorLabel}」需要读取「{connectorRequest.scopeLabel}」——
                   {connectorRequest.scopeDescription}
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#9C95A8]">{connectorRequest.reason}</p>
+                <p className="mt-0.5 text-[11px] text-[#a5adc2]">{connectorRequest.reason}</p>
                 <div className="mt-1.5 flex flex-wrap gap-3 text-[11px]">
                   <button
                     type="button"
                     disabled={connectorBusy}
-                    className="text-[#F5C9A8] disabled:opacity-40"
+                    className="text-[#B5A8F7] disabled:opacity-40"
                     onClick={() => {
                       if (connectorBusy) return;
                       const req = connectorRequest;
@@ -2213,7 +2213,7 @@ export default function AITabPage() {
                   <button
                     type="button"
                     disabled={connectorBusy}
-                    className="text-[#9C95A8] disabled:opacity-40"
+                    className="text-[#a5adc2] disabled:opacity-40"
                     onClick={() => {
                       if (connectorBusy) return;
                       const req = connectorRequest;
@@ -2233,13 +2233,13 @@ export default function AITabPage() {
                   </button>
                   <button
                     type="button"
-                    className="text-[#9C95A8]"
+                    className="text-[#a5adc2]"
                     onClick={() => setConnectorRequest(null)}
                   >
                     关闭
                   </button>
                 </div>
-                <p className="mt-1 text-[10px] leading-relaxed text-[#9C95A8]">
+                <p className="mt-1 text-[10px] leading-relaxed text-[#a5adc2]">
                   {connectorRequest.configured
                     ? "只读取该范围摘要，可随时在设置中撤回。"
                     : "服务端未配置该渠道 OAuth：仅记录授权，不会读取或同步真实数据。"}
@@ -2259,10 +2259,10 @@ export default function AITabPage() {
               <>
                 {aiMode === "companion" ? (
                   <div className="mb-2 flex items-center justify-between">
-                    <p className="text-[11px] text-[#9C95A8]">记好了 · 也可以继续聊聊</p>
+                    <p className="text-[11px] text-[#a5adc2]">记好了 · 也可以继续聊聊</p>
                     <button
                       type="button"
-                      className="text-[11px] text-[#F5C9A8]"
+                      className="text-[11px] text-[#B5A8F7]"
                       disabled={loading}
                       onClick={() => setDiaryPhase("structured")}
                     >
@@ -2296,7 +2296,7 @@ export default function AITabPage() {
                                     : "输入消息..."
                     }
                     aria-label="输入消息"
-                    className="h-10 min-w-0 flex-1 rounded-full bg-white/[0.06] px-4 text-sm text-[#F2EDE5] outline-none placeholder:text-[#9C95A8] focus:ring-1 focus:ring-[#F5C9A8]/50"
+                    className="h-10 min-w-0 flex-1 rounded-full bg-white/[0.06] px-4 text-sm text-[#F5F7FF] outline-none placeholder:text-[#a5adc2] focus:ring-1 focus:ring-[#B5A8F7]/50"
                     onChange={(e) => setDraft(e.target.value.slice(0, 500))}
                     onFocus={() => {
                       if (typeof window !== "undefined") window.scrollTo(0, 0);
@@ -2316,7 +2316,7 @@ export default function AITabPage() {
                       interruptAssistant();
                       setImmersive(true);
                     }}
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5C9A8]/15 text-[#F5C9A8] disabled:opacity-40"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#B5A8F7]/15 text-[#B5A8F7] disabled:opacity-40"
                     aria-label="进入连续对话"
                   >
                     <Mic className="h-5 w-5" />
@@ -2325,7 +2325,7 @@ export default function AITabPage() {
                     type="button"
                     disabled={loading || draft.trim().length === 0}
                     onClick={submitDraft}
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#F5C9A8] text-[#0E0B1A] disabled:bg-white/[0.06] disabled:text-[#9C95A8]"
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#B5A8F7] text-[#080b16] disabled:bg-white/[0.06] disabled:text-[#a5adc2]"
                     aria-label="发送"
                   >
                     <Send className="h-4 w-4" />
@@ -2344,7 +2344,7 @@ export default function AITabPage() {
             top: "calc(0.75rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)) + 3.25rem)",
           }}
         >
-          <div className="rounded-2xl bg-[#F5C9A8] px-4 py-3 text-center text-sm font-semibold text-[#0E0B1A] shadow-lg">
+          <div className="rounded-2xl bg-[#B5A8F7] px-4 py-3 text-center text-sm font-semibold text-[#080b16] shadow-lg">
             ✧ {coverageTip}
           </div>
         </div>

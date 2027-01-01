@@ -136,7 +136,7 @@ export function BasicInfoStep({ initial, onBack, onNext }: BasicInfoStepProps) {
                   className={cn(
                     "hp-glass flex h-12 items-center justify-center rounded-2xl border text-sm transition-all",
                     gender === g.value
-                      ? "border-primary/60 bg-primary/10 text-foreground shadow-[0_0_20px_rgba(245,201,168,0.2)]"
+                      ? "border-primary/60 bg-primary/10 text-foreground shadow-[0_0_20px_rgba(181,168,247,0.2)]"
                       : "border-border text-muted-foreground hover:border-primary/30 hover:text-foreground"
                   )}
                 >
@@ -149,7 +149,7 @@ export function BasicInfoStep({ initial, onBack, onNext }: BasicInfoStepProps) {
       </div>
 
       <div
-        className="shrink-0 border-t border-white/5 bg-[#0E0B1A]/95 px-6 pt-3 backdrop-blur-sm"
+        className="shrink-0 border-t border-white/5 bg-[#080b16]/95 px-6 pt-3 backdrop-blur-sm"
         style={{
           paddingBottom: "calc(0.75rem + env(safe-area-inset-bottom, 0px))",
         }}
@@ -161,7 +161,7 @@ export function BasicInfoStep({ initial, onBack, onNext }: BasicInfoStepProps) {
           className={cn(
             "group inline-flex h-12 w-full items-center justify-center gap-2 rounded-full font-medium transition-all",
             valid
-              ? "bg-primary text-primary-foreground shadow-[0_4px_24px_rgba(245,201,168,0.25)] hover:shadow-[0_8px_32px_rgba(245,201,168,0.4)]"
+              ? "bg-primary text-primary-foreground shadow-[0_4px_24px_rgba(181,168,247,0.25)] hover:shadow-[0_8px_32px_rgba(181,168,247,0.4)]"
               : "bg-muted text-muted-foreground"
           )}
         >

@@ -98,9 +98,9 @@ export function AiBotSidebar({
       >
         {showLabels ? (
           <div className="min-w-0">
-            <p className="text-[11px] font-medium tracking-wide text-[#9C95A8]">助手</p>
+            <p className="text-[11px] font-medium tracking-wide text-[#a5adc2]">助手</p>
             {isPicker ? (
-              <p className="mt-0.5 text-[12px] text-[#F2EDE5]/80">点选一位，开始对话</p>
+              <p className="mt-0.5 text-[12px] text-[#F5F7FF]/80">点选一位，开始对话</p>
             ) : null}
           </div>
         ) : null}
@@ -108,7 +108,7 @@ export function AiBotSidebar({
           <button
             type="button"
             onClick={() => onExpandedChange(!expanded)}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/5 hover:text-[#F2EDE5]"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#a5adc2] hover:bg-white/5 hover:text-[#F5F7FF]"
             aria-label={expanded ? "收起助手栏" : "展开助手栏"}
             aria-expanded={expanded}
           >
@@ -181,8 +181,8 @@ function BotAvatar({
       onClick={onSelect}
       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
         selected
-          ? "bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] text-[#0E0B1A] ring-2 ring-[#F5C9A8]/70 ring-offset-1 ring-offset-[#0E0B1A]"
-          : "bg-white/5 text-[#F5C9A8] hover:bg-white/10"
+          ? "bg-gradient-to-br from-[#B5A8F7] to-[#B5A8F7] text-[#080b16] ring-2 ring-[#B5A8F7]/70 ring-offset-1 ring-offset-[#080b16]"
+          : "bg-white/5 text-[#B5A8F7] hover:bg-white/10"
       }`}
       aria-pressed={selected}
       aria-label={title}
@@ -221,8 +221,8 @@ function BotRow({
       <span
         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
           selected
-            ? "bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] text-[#0E0B1A] ring-2 ring-[#F5C9A8]/70 ring-offset-1 ring-offset-[#0E0B1A]"
-            : "bg-white/5 text-[#F5C9A8]"
+            ? "bg-gradient-to-br from-[#B5A8F7] to-[#B5A8F7] text-[#080b16] ring-2 ring-[#B5A8F7]/70 ring-offset-1 ring-offset-[#080b16]"
+            : "bg-white/5 text-[#B5A8F7]"
         }`}
       >
         <Icon className="h-4 w-4" aria-hidden />
@@ -230,12 +230,12 @@ function BotRow({
       <span className="min-w-0 flex-1">
         <span
           className={`block truncate text-[13px] leading-tight ${
-            selected ? "font-medium text-[#F2EDE5]" : "text-[#F2EDE5]/90"
+            selected ? "font-medium text-[#F5F7FF]" : "text-[#F5F7FF]/90"
           }`}
         >
           {title}
         </span>
-        <span className="mt-0.5 block truncate text-[10px] leading-tight text-[#9C95A8]">
+        <span className="mt-0.5 block truncate text-[10px] leading-tight text-[#a5adc2]">
           {subtitle}
         </span>
       </span>

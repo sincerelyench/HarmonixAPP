@@ -555,7 +555,7 @@ export default function MatchPage() {
           </div>
         </div>
         {matchAttention === "yellow" ? (
-          <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#E8C15D]/35 bg-[#E8C15D]/10 px-3 py-2 text-sm text-[--text-main]">
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#B5A8F7]/35 bg-[#B5A8F7]/10 px-3 py-2 text-sm text-[--text-main]">
             <span>查看「收到的心动」后黄点消失。</span>
             <button
               type="button"

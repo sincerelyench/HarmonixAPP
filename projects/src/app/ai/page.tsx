@@ -182,56 +182,9 @@ interface Message {
   streaming?: boolean;
 }
 
-function ArchiveProactiveMeter({
-  label,
-  done,
-  total,
-}: {
-  label: string;
-  done: number;
-  total: number;
-}) {
-  const percent =
-    total > 0 ? Math.max(0, Math.min(100, Math.round((done / total) * 100))) : 0;
-  return (
-    <div>
-      <div className="flex items-center justify-between gap-3 text-[11px] leading-none">
-        <span className="text-[#a5adc2]">{label}</span>
-        <span className="tabular-nums text-[#F5F7FF]">
-          {done}
-          <span className="text-[#a5adc2]">/{total}</span>
-        </span>
-      </div>
-      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
-        <div
-          className="h-full rounded-full bg-[#B5A8F7] transition-all duration-500"
-          style={{ width: `${percent}%` }}
-        />
-      </div>
-    </div>
-  );
-}
-
 function ArchiveProactiveCard({ data }: { data: ArchiveProactiveDisplay }) {
   return (
     <div className="min-w-0 max-w-[78%] rounded-2xl bg-white/[0.06] px-4 py-3 text-sm leading-relaxed text-[#F5F7FF] backdrop-blur-md">
-      <div className="space-y-2.5">
-        <ArchiveProactiveMeter
-          label="了解进展"
-          done={data.probesDone}
-          total={data.probesTotal}
-        />
-        {data.totalFields != null &&
-        data.totalFields > 0 &&
-        data.settledFields != null ? (
-          <ArchiveProactiveMeter
-            label="已确认档案字段"
-            done={data.settledFields}
-            total={data.totalFields}
-          />
-        ) : null}
-      </div>
-      <div className="my-3 h-px bg-white/10" />
       {data.topicLabel ? (
         <p className="text-[11px] text-[#a5adc2]">今天想聊 · {data.topicLabel}</p>
       ) : null}

@@ -9,6 +9,17 @@ export type ArchiveChatStyle = "flexible" | "direct";
 
 export const ARCHIVE_CHAT_STYLE_KEY_PREFIX = "ha2_archive_chat_style_v1:";
 export const ARCHIVE_DIRECT_INDEX_KEY_PREFIX = "ha2_archive_direct_index_v1:";
+export const ARCHIVE_STYLE_THREADS_KEY_PREFIX = "ha2_archive_style_threads_v1:";
+
+export interface ArchiveStyleMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface ArchiveStyleThreads {
+  flexible: ArchiveStyleMessage[];
+  direct: ArchiveStyleMessage[];
+}
 
 export const DIRECT_ARCHIVE_COMPLETE_MESSAGE =
   "这 8 个方面已经聊完了。有想补充或修改的随时告诉我。";
@@ -224,6 +235,208 @@ export function directAssistantPrompt(index: number): string {
 export function isDirectArchiveAssistantText(text: string): boolean {
   if (text === DIRECT_ARCHIVE_COMPLETE_MESSAGE) return true;
   return DIRECT_ONBOARD_QUESTIONS.some((item) => text.includes(item.question));
+}
+
+/** Direct-style (高效) assistant copy: the 8-theme opening, checklist questions, and completion line. */
+export function isDirectArchiveStyleAssistantText(text: string): boolean {
+  return isDirectArchiveOpening(text) || isDirectArchiveAssistantText(text);
+}
+
+/** Make sure a 高效 thread opens with the 8-theme direct opening. */
+export function ensureDirectArchiveOpening(
+  messages: ArchiveStyleMessage[],
+): ArchiveStyleMessage[] {
+  if (messages.length === 0) return [];
+  const first = messages[0];
+  if (first.role === "assistant" && isDirectArchiveOpening(first.content)) {
+    return messages;
+  }
+  return [
+    { role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE },
+    ...messages,
+  ];
+}
+
+/**
+ * Display-side split of a legacy shared archive transcript into the 柔和 and
+ * 高效 threads. Direct assistant questions always go to 高效; a user reply
+ * belongs to whichever style asked right before it.
+ */
+export function splitArchiveThreadByStyle(
+  messages: ReadonlyArray<{ role: string; content: string }>,
+): ArchiveStyleThreads {
+  const cleaned: ArchiveStyleMessage[] = [];
+  for (const message of messages) {
+    if (!message) continue;
+    if (message.role !== "user" && message.role !== "assistant") continue;
+    const content =
+      typeof message.content === "string" ? message.content.trim() : "";
+    if (!content) continue;
+    cleaned.push({ role: message.role, content });
+  }
+  const styleOfAssistant = (content: string): ArchiveChatStyle =>
+    isDirectArchiveStyleAssistantText(content) ? "direct" : "flexible";
+  const flexible: ArchiveStyleMessage[] = [];
+  const direct: ArchiveStyleMessage[] = [];
+  let lastAssistantStyle: ArchiveChatStyle = "flexible";
+  for (let i = 0; i < cleaned.length; i += 1) {
+    const message = cleaned[i];
+    if (message.role === "assistant") {
+      lastAssistantStyle = styleOfAssistant(message.content);
+      (lastAssistantStyle === "direct" ? direct : flexible).push(message);
+      continue;
+    }
+    // A user reply belongs to the style that asked / answered around it: look
+    // at the next assistant turn first, then fall back to the previous one.
+    let nextStyle: ArchiveChatStyle | null = null;
+    for (let j = i + 1; j < cleaned.length; j += 1) {
+      const next = cleaned[j];
+      if (next.role === "assistant") {
+        nextStyle = styleOfAssistant(next.content);
+        break;
+      }
+    }
+    ((nextStyle ?? lastAssistantStyle) === "direct" ? direct : flexible).push(
+      message,
+    );
+  }
+  return { flexible, direct };
+}
+
+function appendMissingStyleMessages(
+  base: ArchiveStyleMessage[],
+  extra: ArchiveStyleMessage[],
+): ArchiveStyleMessage[] {
+  if (extra.length === 0) return base;
+  const seen = new Set(base.map((m) => `${m.role}\u0000${m.content}`));
+  const out = [...base];
+  for (const message of extra) {
+    const key = `${message.role}\u0000${message.content}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ role: message.role, content: message.content });
+  }
+  return out;
+}
+
+/**
+ * Combine the server archive thread (single slot, whichever style was active
+ * last) with the browser-cached per-style threads so 柔和 and 高效 never mix.
+ */
+export function mergeArchiveStyleThreads(args: {
+  serverThread: ReadonlyArray<{ role: string; content: string }>;
+  stored?: Partial<ArchiveStyleThreads> | null;
+}): ArchiveStyleThreads {
+  const split = splitArchiveThreadByStyle(args.serverThread);
+  const storedFlexible = args.stored?.flexible ?? [];
+  const storedDirect = args.stored?.direct ?? [];
+  const serverIsDirect = split.direct.some((m) => m.role === "assistant");
+  if (serverIsDirect) {
+    const flexible = storedFlexible.length
+      ? appendMissingStyleMessages(storedFlexible, split.flexible)
+      : split.flexible;
+    return {
+      flexible,
+      direct: ensureDirectArchiveOpening(split.direct),
+    };
+  }
+  const flexible = split.flexible.length ? split.flexible : storedFlexible;
+  return {
+    flexible,
+    direct: ensureDirectArchiveOpening(storedDirect),
+  };
+}
+
+function cleanStyleMessages(value: unknown): ArchiveStyleMessage[] {
+  if (!Array.isArray(value)) return [];
+  const out: ArchiveStyleMessage[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const role = (item as { role?: unknown }).role;
+    const content = (item as { content?: unknown }).content;
+    if ((role !== "user" && role !== "assistant") || typeof content !== "string") {
+      continue;
+    }
+    const text = content.trim();
+    if (!text) continue;
+    out.push({ role, content: text });
+  }
+  return out;
+}
+
+export function archiveStyleThreadsStorageKey(userId: string): string {
+  return `${ARCHIVE_STYLE_THREADS_KEY_PREFIX}${userId}`;
+}
+
+function readRawStoredArchiveStyleThreads(
+  userId: string,
+): Partial<ArchiveStyleThreads> {
+  if (typeof window === "undefined" || !userId) return {};
+  try {
+    const raw = window.localStorage.getItem(archiveStyleThreadsStorageKey(userId));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as {
+      flexible?: unknown;
+      direct?: unknown;
+    } | null;
+    return {
+      flexible: cleanStyleMessages(parsed?.flexible),
+      direct: cleanStyleMessages(parsed?.direct),
+    };
+  } catch {
+    return {};
+  }
+}
+
+export function readStoredArchiveStyleThreads(
+  userId: string,
+): ArchiveStyleThreads {
+  const raw = readRawStoredArchiveStyleThreads(userId);
+  return {
+    flexible: raw.flexible ?? [],
+    direct: raw.direct ?? [],
+  };
+}
+
+export function readStoredArchiveStyleThread(
+  userId: string,
+  style: ArchiveChatStyle,
+): ArchiveStyleMessage[] {
+  return readStoredArchiveStyleThreads(userId)[style];
+}
+
+export function writeStoredArchiveStyleThreads(
+  userId: string,
+  threads: {
+    flexible?: ReadonlyArray<{ role: string; content: string }>;
+    direct?: ReadonlyArray<{ role: string; content: string }>;
+  },
+): void {
+  if (typeof window === "undefined" || !userId) return;
+  try {
+    window.localStorage.setItem(
+      archiveStyleThreadsStorageKey(userId),
+      JSON.stringify({
+        flexible: cleanStyleMessages(threads.flexible ?? []),
+        direct: cleanStyleMessages(threads.direct ?? []),
+      }),
+    );
+  } catch {
+    /* ignore */
+  }
+}
+
+export function writeStoredArchiveStyleThread(
+  userId: string,
+  style: ArchiveChatStyle,
+  messages: ReadonlyArray<{ role: string; content: string }>,
+): void {
+  if (typeof window === "undefined" || !userId) return;
+  const current = readRawStoredArchiveStyleThreads(userId);
+  writeStoredArchiveStyleThreads(userId, {
+    flexible: style === "flexible" ? messages : current.flexible ?? [],
+    direct: style === "direct" ? messages : current.direct ?? [],
+  });
 }
 
 /** First question of a theme that has not been asked yet; otherwise the theme's first question. */

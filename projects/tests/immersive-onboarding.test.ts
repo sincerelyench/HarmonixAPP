@@ -19,14 +19,19 @@ import {
 import {
   directAssistantPrompt,
   DIRECT_ARCHIVE_OPENING_MESSAGE,
+  ensureDirectArchiveOpening,
   firstDirectIndexForGroup,
   isDirectArchiveAssistantText,
   isGentleArchiveOpening,
+  mergeArchiveStyleThreads,
   nextDirectQuestionIndex,
   parseArchiveChatStyle,
   parseArchiveProactiveDisplay,
+  readStoredArchiveStyleThread,
   refreshLegacyArchiveDisplayText,
+  splitArchiveThreadByStyle,
   withDirectArchiveOpening,
+  writeStoredArchiveStyleThread,
 } from "../src/lib/archive-chat-style";
 import { sanitizeAssistantDisplayText } from "../src/lib/chat-display";
 
@@ -344,4 +349,131 @@ test("leaked profile block and markdown emphasis are stripped for friendly text"
     sanitizeAssistantDisplayText("## 标题\n**加粗**正文"),
     "标题\n加粗正文",
   );
+});
+
+test("legacy mixed archive thread splits so direct questions never stay in 柔和", () => {
+  const gentleOpening =
+    "你好 阿宁。比起你的条件，我们更想知道你是谁。不如从一个你愿意聊的话题开始。很多人会从「心动与审美」聊起，你也可以选更想聊的话题，或说「我想聊别的」「暂时跳过」。";
+  const gentleReply = "我听到一个很清晰的画面：你希望那个人成熟而温和。";
+  const workQuestion = DIRECT_ONBOARD_QUESTIONS[1].question;
+  assert.match(workQuestion, /工作/);
+  assert.match(workQuestion, /收入/);
+  const mixed = [
+    { role: "assistant", content: gentleOpening },
+    { role: "user", content: "我喜欢电影里沉稳睿智的人。" },
+    { role: "assistant", content: gentleReply },
+    { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[0].question },
+    { role: "user", content: "我 28 岁，在杭州，本科。" },
+    { role: "assistant", content: workQuestion },
+  ];
+  const split = splitArchiveThreadByStyle(mixed);
+  assert.deepEqual(
+    split.flexible.map((m) => m.role),
+    ["assistant", "user", "assistant"],
+  );
+  assert.equal(
+    split.flexible.some((m) => m.content === workQuestion),
+    false,
+  );
+  assert.equal(
+    split.flexible.some((m) => m.content.includes("你目前从事什么工作")),
+    false,
+  );
+  assert.deepEqual(
+    split.direct.map((m) => m.role),
+    ["assistant", "user", "assistant"],
+  );
+  const direct = ensureDirectArchiveOpening(split.direct);
+  assert.equal(direct[0].content, DIRECT_ARCHIVE_OPENING_MESSAGE);
+  assert.equal(direct[1].content, DIRECT_ONBOARD_QUESTIONS[0].question);
+  assert.equal(direct[3].content, workQuestion);
+});
+
+test("柔和 and 高效 keep separate threads when switching styles", () => {
+  const gentle = [
+    { role: "assistant" as const, content: "你好 阿宁。比起你的条件，我们更想知道你是谁。" },
+    { role: "user" as const, content: "柔和里聊过的电影。" },
+    { role: "assistant" as const, content: "我听见了那个心动的瞬间。" },
+  ];
+  const direct = [
+    { role: "assistant" as const, content: DIRECT_ARCHIVE_OPENING_MESSAGE },
+    { role: "assistant" as const, content: DIRECT_ONBOARD_QUESTIONS[0].question },
+    { role: "user" as const, content: "我 28 岁，在杭州。" },
+    { role: "assistant" as const, content: DIRECT_ONBOARD_QUESTIONS[1].question },
+  ];
+
+  // Server archive currently holds 柔和; 高效 comes from the browser cache.
+  const mergedFromFlexible = mergeArchiveStyleThreads({
+    serverThread: gentle,
+    stored: { flexible: gentle.slice(0, 1), direct },
+  });
+  assert.deepEqual(mergedFromFlexible.flexible, gentle);
+  assert.deepEqual(mergedFromFlexible.direct, direct);
+
+  // Server archive currently holds 高效; 柔和 comes from the browser cache.
+  const mergedFromDirect = mergeArchiveStyleThreads({
+    serverThread: direct,
+    stored: { flexible: gentle, direct: [] },
+  });
+  assert.deepEqual(mergedFromDirect.flexible, gentle);
+  assert.equal(mergedFromDirect.direct[0].content, DIRECT_ARCHIVE_OPENING_MESSAGE);
+  assert.equal(
+    mergedFromDirect.flexible.some((m) => m.content === DIRECT_ONBOARD_QUESTIONS[1].question),
+    false,
+  );
+
+  // Legacy direct thread without the 8-theme opening gets it back.
+  const legacyDirect = mergeArchiveStyleThreads({
+    serverThread: [{ role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[1].question }],
+    stored: null,
+  });
+  assert.equal(legacyDirect.flexible.length, 0);
+  assert.deepEqual(legacyDirect.direct, [
+    { role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE },
+    { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[1].question },
+  ]);
+});
+
+test("browser cache stores 柔和 and 高效 threads under separate style slots", () => {
+  const store = new Map<string, string>();
+  const globalWithWindow = globalThis as { window?: unknown };
+  const previousWindow = globalWithWindow.window;
+  globalWithWindow.window = {
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+    },
+  };
+  try {
+    writeStoredArchiveStyleThread("u1", "flexible", [
+      { role: "assistant", content: "柔和开场" },
+      { role: "user", content: "柔和回答" },
+    ]);
+    writeStoredArchiveStyleThread("u1", "direct", [
+      { role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE },
+      { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[0].question },
+    ]);
+    assert.deepEqual(readStoredArchiveStyleThread("u1", "flexible"), [
+      { role: "assistant", content: "柔和开场" },
+      { role: "user", content: "柔和回答" },
+    ]);
+    assert.deepEqual(readStoredArchiveStyleThread("u1", "direct"), [
+      { role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE },
+      { role: "assistant", content: DIRECT_ONBOARD_QUESTIONS[0].question },
+    ]);
+
+    writeStoredArchiveStyleThread("u1", "flexible", [
+      { role: "assistant", content: "柔和开场" },
+    ]);
+    // Updating one style must not erase the other style's cached thread.
+    assert.equal(readStoredArchiveStyleThread("u1", "direct").length, 2);
+  } finally {
+    if (previousWindow === undefined) {
+      delete globalWithWindow.window;
+    } else {
+      globalWithWindow.window = previousWindow;
+    }
+  }
 });

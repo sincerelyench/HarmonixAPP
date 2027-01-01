@@ -56,14 +56,19 @@ import {
 import {
   DIRECT_ARCHIVE_OPENING_MESSAGE,
   directAssistantPrompt,
+  ensureDirectArchiveOpening,
   isDirectArchiveAssistantText,
-  isDirectArchiveOpening,
+  mergeArchiveStyleThreads,
+  readStoredArchiveStyleThread,
+  readStoredArchiveStyleThreads,
   withDirectArchiveOpening,
   nextDirectQuestionIndex,
   parseArchiveProactiveDisplay,
   resolveArchiveChatStyle,
   writeStoredArchiveChatStyle,
   writeStoredArchiveDirectIndex,
+  writeStoredArchiveStyleThread,
+  writeStoredArchiveStyleThreads,
   readStoredArchiveDirectIndex,
   type ArchiveChatStyle,
   type ArchiveProactiveDisplay,
@@ -503,6 +508,55 @@ export default function AITabPage() {
         }
         const data = (await res.json()) as { threads?: Record<string, Message[]> };
         const saved = data.threads ?? {};
+        const cleanLoadedMessages = (list: Message[] | undefined): Message[] =>
+          (Array.isArray(list) ? list : [])
+            .filter(
+              (m) =>
+                (m.role === "user" || m.role === "assistant") &&
+                typeof m.content === "string" &&
+                m.content.trim().length > 0,
+            )
+            .map((m) =>
+              m.role === "assistant"
+                ? {
+                    role: m.role,
+                    content:
+                      sanitizeAssistantDisplayText(m.content) ||
+                      "抱歉，我暂时无法回复，请稍后再试。",
+                  }
+                : { role: m.role, content: m.content },
+            );
+        // 柔和 / 高效 each keep their own thread: split any legacy mixed server
+        // thread by style, then merge with the browser-cached per-style threads.
+        const activeStyle = resolveArchiveChatStyle({
+          userId: user.id,
+          profileStyle: user.profile?.onboarding_v11_style,
+        });
+        const mergedThreads = mergeArchiveStyleThreads({
+          serverThread: cleanLoadedMessages(saved.archive),
+          stored: readStoredArchiveStyleThreads(user.id),
+        });
+        let flexibleThread = mergedThreads.flexible;
+        let directThread = mergedThreads.direct;
+        if (activeStyle === "flexible" && flexibleThread.length === 0) {
+          flexibleThread = [
+            {
+              role: "assistant",
+              content: archiveOpeningMessage((user.nickname || "").trim()),
+            },
+          ];
+        }
+        if (activeStyle === "direct" && directThread.length === 0) {
+          directThread = [
+            { role: "assistant", content: DIRECT_ARCHIVE_OPENING_MESSAGE },
+          ];
+        }
+        writeStoredArchiveStyleThreads(user.id, {
+          flexible: flexibleThread,
+          direct: directThread,
+        });
+        const activeArchiveThread: Message[] =
+          activeStyle === "direct" ? directThread : flexibleThread;
         setMessagesByMode((prev) => {
           const next = { ...prev };
           const modeKeys = new Set([
@@ -511,26 +565,12 @@ export default function AITabPage() {
             ...botPrefsRef.current.customBots.map((b) => b.id),
           ]);
           for (const mode of modeKeys) {
-            const list = saved[mode];
-            if (!Array.isArray(list) || list.length === 0) continue;
-            next[mode] = list
-              .filter(
-                (m) =>
-                  (m.role === "user" || m.role === "assistant") &&
-                  typeof m.content === "string" &&
-                  m.content.trim().length > 0,
-              )
-              .map((m) =>
-                m.role === "assistant"
-                  ? {
-                      role: m.role,
-                      content:
-                        sanitizeAssistantDisplayText(m.content) ||
-                        "抱歉，我暂时无法回复，请稍后再试。",
-                    }
-                  : { role: m.role, content: m.content },
-              );
+            if (mode === "archive") continue;
+            const list = cleanLoadedMessages(saved[mode]);
+            if (list.length === 0) continue;
+            next[mode] = list;
           }
+          next.archive = activeArchiveThread;
           messagesByModeRef.current = next;
           return next;
         });
@@ -683,6 +723,14 @@ export default function AITabPage() {
   useEffect(() => {
     if (!user || !historyReady || !allowPersistRef.current) return;
     const timer = window.setTimeout(() => {
+      // Keep the per-style browser cache in step with the active archive thread.
+      if (user.id) {
+        writeStoredArchiveStyleThread(
+          user.id,
+          archiveChatStyleRef.current,
+          messagesByModeRef.current.archive ?? [],
+        );
+      }
       const threads: Record<string, { role: string; content: string }[]> = {};
       const modeKeys = new Set([
         ...AI_TAB_MODES,
@@ -760,6 +808,33 @@ export default function AITabPage() {
     [user?.id],
   );
 
+  /**
+   * 高效 mode only shows its direct-question thread. Gentle-only assistant
+   * notices (daily proactive / archive sync) are parked in the 柔和 thread
+   * cache instead, so they appear after switching back to 柔和.
+   */
+  const appendArchiveFlexibleNotice = useCallback(
+    (texts: string[]) => {
+      const uid = user?.id;
+      if (!uid) return;
+      const trimmed = texts.map((t) => t.trim()).filter(Boolean);
+      if (!trimmed.length) return;
+      const prev = readStoredArchiveStyleThread(uid, "flexible");
+      const base: Message[] = prev.length
+        ? [...prev]
+        : [
+            {
+              role: "assistant",
+              content: archiveOpeningMessage((user?.nickname || "").trim()),
+            },
+          ];
+      const next = appendArchiveSyncMessages(base, trimmed);
+      if (next === base) return;
+      writeStoredArchiveStyleThread(uid, "flexible", next);
+    },
+    [user?.id, user?.nickname],
+  );
+
   const loadProactiveForBot = useCallback(
     async (botId: "companion" | "archive") => {
       if (!user?.id) return;
@@ -776,25 +851,29 @@ export default function AITabPage() {
         if (!msg || !msg.content.trim()) return;
         if (botId === "companion") setTodayProactive(msg);
         else setArchiveProactive(msg);
-        setMessagesByMode((prev) => {
-          const list = prev[botId] ?? [];
-          if (
-            list.some(
-              (m) => m.role === "assistant" && m.content === msg.content,
-            )
-          ) {
-            return prev;
-          }
-          const next = {
-            ...prev,
-            [botId]: [
-              ...list,
-              { role: "assistant" as const, content: msg.content },
-            ],
-          };
-          messagesByModeRef.current = next;
-          return next;
-        });
+        if (botId === "archive" && archiveChatStyleRef.current === "direct") {
+          appendArchiveFlexibleNotice([msg.content]);
+        } else {
+          setMessagesByMode((prev) => {
+            const list = prev[botId] ?? [];
+            if (
+              list.some(
+                (m) => m.role === "assistant" && m.content === msg.content,
+              )
+            ) {
+              return prev;
+            }
+            const next = {
+              ...prev,
+              [botId]: [
+                ...list,
+                { role: "assistant" as const, content: msg.content },
+              ],
+            };
+            messagesByModeRef.current = next;
+            return next;
+          });
+        }
         if (!msg.seen) {
           const pushKey = `ha2_proactive_pushed:${user.id}:${botId}`;
           let pushedDate = "";
@@ -825,7 +904,7 @@ export default function AITabPage() {
         /* proactive fetch is best-effort */
       }
     },
-    [user?.id],
+    [appendArchiveFlexibleNotice, user?.id],
   );
 
   useEffect(() => {
@@ -1085,6 +1164,10 @@ export default function AITabPage() {
 
   const deliverArchiveSyncToChat = useCallback((message: string) => {
     const text = message.trim() || ARCHIVE_SYNC_MESSAGE;
+    if (archiveChatStyleRef.current === "direct") {
+      appendArchiveFlexibleNotice([text]);
+      return;
+    }
     setMessagesByMode((prev) => {
       const archive = appendArchiveSyncMessages(prev.archive ?? [], [text]);
       if (archive === prev.archive) return prev;
@@ -1092,11 +1175,15 @@ export default function AITabPage() {
       messagesByModeRef.current = next;
       return next;
     });
-  }, []);
+  }, [appendArchiveFlexibleNotice]);
 
   const maybeInjectArchiveSync = useCallback(() => {
     const due = consumeDueArchiveSyncMessages({ forceAll: true });
     if (!due.length) return;
+    if (archiveChatStyleRef.current === "direct") {
+      appendArchiveFlexibleNotice(due);
+      return;
+    }
     setMessagesByMode((prev) => {
       const archive = appendArchiveSyncMessages(prev.archive ?? [], due);
       if (archive === prev.archive) return prev;
@@ -1104,7 +1191,7 @@ export default function AITabPage() {
       messagesByModeRef.current = next;
       return next;
     });
-  }, []);
+  }, [appendArchiveFlexibleNotice]);
 
   const persistPortraitPrefs = useCallback(
     (next: IdealPartnerPortraitPrefs) => {
@@ -1237,8 +1324,14 @@ export default function AITabPage() {
       return;
     }
     if (last?.role === "user") {
-      messagesByModeRef.current = { ...messagesByModeRef.current, archive: history };
-      setMessagesByMode((prev) => ({ ...prev, archive: history }));
+      const withPrompt = [
+        ...history,
+        { role: "assistant" as const, content: prompt },
+      ];
+      messagesByModeRef.current = { ...messagesByModeRef.current, archive: withPrompt };
+      setMessagesByMode((prev) => ({ ...prev, archive: withPrompt }));
+      setArchiveDirectIndex(nextIndex);
+      if (user?.id) writeStoredArchiveDirectIndex(user.id, nextIndex);
       return;
     }
     const withPrompt = [...history, { role: "assistant" as const, content: prompt }];
@@ -1866,90 +1959,68 @@ export default function AITabPage() {
                   onClick={() => {
                     if (option.id === archiveChatStyle) return;
                     interruptAssistant();
-                    setArchiveChatStyle(option.id);
-                    if (user?.id) writeStoredArchiveChatStyle(user.id, option.id);
+                    const nextStyle = option.id;
+                    const uid = user?.id;
+                    // Park the current thread under its own style before switching.
+                    if (uid) {
+                      writeStoredArchiveStyleThread(
+                        uid,
+                        archiveChatStyleRef.current,
+                        messagesByModeRef.current.archive ?? [],
+                      );
+                    }
+                    // 柔和 / 高效 are two separate threads: show only the target
+                    // style's own transcript so direct questions never leak into 柔和.
+                    let nextArchive: Message[];
+                    if (nextStyle === "direct") {
+                      const cached = uid
+                        ? readStoredArchiveStyleThread(uid, "direct")
+                        : [];
+                      nextArchive = ensureDirectArchiveOpening(cached);
+                      if (nextArchive.length === 0) {
+                        nextArchive = [
+                          {
+                            role: "assistant",
+                            content: DIRECT_ARCHIVE_OPENING_MESSAGE,
+                          },
+                        ];
+                      }
+                    } else {
+                      const cached = uid
+                        ? readStoredArchiveStyleThread(uid, "flexible")
+                        : [];
+                      nextArchive = cached.length
+                        ? cached
+                        : [
+                            {
+                              role: "assistant",
+                              content: archiveOpeningMessage(
+                                (user?.nickname || "").trim(),
+                              ),
+                            },
+                          ];
+                    }
+                    messagesByModeRef.current = {
+                      ...messagesByModeRef.current,
+                      archive: nextArchive,
+                    };
+                    setMessagesByMode((prev) => ({
+                      ...prev,
+                      archive: nextArchive,
+                    }));
+                    setArchiveChatStyle(nextStyle);
+                    if (uid) {
+                      writeStoredArchiveChatStyle(uid, nextStyle);
+                      writeStoredArchiveStyleThread(uid, nextStyle, nextArchive);
+                    }
                     void fetch(apiPath("/api/profile"), {
                       method: "POST",
                       credentials: "include",
                       headers: { "Content-Type": "application/json" },
                       body: JSON.stringify({
-                        profile: { onboarding_v11_style: option.id },
+                        profile: { onboarding_v11_style: nextStyle },
                       }),
                     }).catch(() => undefined);
-                    if (option.id !== "direct") {
-                      const history = messagesByModeRef.current.archive ?? [];
-                      const first = history[0];
-                      const hasUser = history.some((item) => item.role === "user");
-                      if (
-                        first?.role === "assistant" &&
-                        isDirectArchiveOpening(first.content)
-                      ) {
-                        const nick = (user?.nickname || "").trim();
-                        const rest = hasUser
-                          ? history.slice(1)
-                          : history.slice(1).filter(
-                              (item) =>
-                                !(
-                                  item.role === "assistant" &&
-                                  isDirectArchiveAssistantText(item.content)
-                                ),
-                            );
-                        const restored = [
-                          {
-                            role: "assistant" as const,
-                            content: archiveOpeningMessage(nick),
-                          },
-                          ...rest,
-                        ];
-                        messagesByModeRef.current = {
-                          ...messagesByModeRef.current,
-                          archive: restored,
-                        };
-                        setMessagesByMode((prev) => ({ ...prev, archive: restored }));
-                      }
-                      return;
-                    }
-                    const history = withDirectArchiveOpening(
-                      messagesByModeRef.current.archive ?? [],
-                    ) as Array<{ role: "assistant" | "user"; content: string }>;
-                    const nextIndex = nextDirectQuestionIndex(
-                      history,
-                      user?.id ? readStoredArchiveDirectIndex(user.id) : archiveDirectIndex,
-                    );
-                    const prompt = directAssistantPrompt(nextIndex);
-                    const last = history[history.length - 1];
-                    if (last?.role === "assistant" && last.content === prompt) {
-                      messagesByModeRef.current = {
-                        ...messagesByModeRef.current,
-                        archive: history,
-                      };
-                      setMessagesByMode((prev) => ({ ...prev, archive: history }));
-                      setArchiveDirectIndex(nextIndex);
-                      return;
-                    }
-                    if (last?.role === "assistant" && isDirectArchiveAssistantText(last.content)) {
-                      const askedIndex = DIRECT_ONBOARD_QUESTIONS.findIndex((item) =>
-                        last.content.includes(item.question),
-                      );
-                      messagesByModeRef.current = {
-                        ...messagesByModeRef.current,
-                        archive: history,
-                      };
-                      setMessagesByMode((prev) => ({ ...prev, archive: history }));
-                      setArchiveDirectIndex(askedIndex >= 0 ? askedIndex : nextIndex);
-                      return;
-                    }
-                    const withPrompt = [
-                      ...history,
-                      { role: "assistant" as const, content: prompt },
-                    ];
-                    messagesByModeRef.current = {
-                      ...messagesByModeRef.current,
-                      archive: withPrompt,
-                    };
-                    setMessagesByMode((prev) => ({ ...prev, archive: withPrompt }));
-                    setArchiveDirectIndex(nextIndex);
-                    if (user?.id) writeStoredArchiveDirectIndex(user.id, nextIndex);
                   }}
                   className={`rounded-full px-2.5 py-1 text-[11px] transition disabled:opacity-40 ${
                     archiveChatStyle === option.id

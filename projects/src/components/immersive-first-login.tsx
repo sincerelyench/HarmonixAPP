@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Lock, Send, Sparkles } from "lucide-react";
-import { BrandMark } from "@/components/brand-mark";
 import { useAuth } from "@/lib/auth-context";
 import { resolveGenderTheme } from "@/lib/gender-theme";
 import { ensureGuestSession } from "@/lib/guest-client";
@@ -21,11 +20,13 @@ import { captureGlobalFocus } from "@/lib/global-focus";
 import {
   ARCHIVE_FIRST_ENTRIES,
   ARCHIVE_FIRST_OTHER_SEND,
-  ARCHIVE_OPENING_FRAME,
   type ArchiveFirstEntryId,
 } from "@/lib/ai-tab";
 import { DIRECT_ONBOARD_QUESTIONS } from "@/lib/direct-onboard-questions";
-import { writeStoredArchiveChatStyle } from "@/lib/archive-chat-style";
+import {
+  resolveArchiveChatStyle,
+  writeStoredArchiveChatStyle,
+} from "@/lib/archive-chat-style";
 
 interface OnboardTopic {
   id: ArchiveFirstEntryId;
@@ -108,7 +109,7 @@ const ONBOARDING_STYLES: Array<{
   {
     id: "flexible",
     label: "柔和",
-    description: "自然聊聊",
+    description: "自然聊天",
   },
   {
     id: "direct",
@@ -240,6 +241,176 @@ function readSavedState(userId: string): SavedState | null {
   }
 }
 
+type ViaTheme = "light" | "dark";
+
+function readStoredViaTheme(): ViaTheme | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const attr =
+      document.documentElement.getAttribute("data-theme") ||
+      document.documentElement.getAttribute("data-color-scheme") ||
+      "";
+    const stored =
+      attr ||
+      window.localStorage.getItem("theme") ||
+      window.localStorage.getItem("ha2_theme") ||
+      "";
+    const value = stored.trim().toLowerCase();
+    if (value === "light" || value === "dark") return value;
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
+function resolveViaTheme(): ViaTheme {
+  const stored = readStoredViaTheme();
+  if (stored) return stored;
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    return window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  }
+  return "light";
+}
+
+/** 跟随现有主题设置，无设置时跟随系统。 */
+function useViaTheme(): ViaTheme {
+  const [theme, setTheme] = useState<ViaTheme>("light");
+  useEffect(() => {
+    const sync = () => setTheme(resolveViaTheme());
+    sync();
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    mq.addEventListener?.("change", sync);
+    window.addEventListener("storage", sync);
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "data-color-scheme", "class"],
+    });
+    return () => {
+      mq.removeEventListener?.("change", sync);
+      window.removeEventListener("storage", sync);
+      observer.disconnect();
+    };
+  }, []);
+  return theme;
+}
+
+const VIA_LOGO_SMALL: Record<ViaTheme, string> = {
+  light: "/via/via-light-small.png",
+  dark: "/via/via-dark-small.png",
+};
+
+const VIA_TRACK_PATH =
+  "M700 620 C700 312 497 172 408 172 C183 161 219 393 420 526 C505 582 602 620 700 620";
+
+/** 中央蝴蝶 Logo + 光点交汇动效（仅播放一次，不阻塞操作）。 */
+function ViaButterfly({ theme }: { theme: ViaTheme }) {
+  const trackRef = useRef<SVGPathElement | null>(null);
+  const lightsRef = useRef<SVGGElement | null>(null);
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const track = trackRef.current;
+    const lights = lightsRef.current;
+    if (!track || !lights) return;
+    const len = track.getTotalLength();
+    const dot = (x: number, y: number, r: number, color: string, a: number) =>
+      `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" opacity="${a}"/>`;
+
+    const draw = (t: number) => {
+      const dark = themeRef.current === "dark";
+      let svg = "";
+      const u = Math.min(1, t / 1.95);
+      const v = u + 0.105 * Math.sin(Math.PI * u);
+      const a = Math.min(1, t * 6, Math.max(0, (2.04 - t) * 9));
+      if (a > 0) {
+        for (const k of [1, -1]) {
+          const color =
+            k > 0
+              ? dark
+                ? "#78ffeb"
+                : "#008f87"
+              : dark
+                ? "#c2aeff"
+                : "#7156e4";
+          for (let i = 18; i >= 0; i -= 1) {
+            const p = track.getPointAtLength(Math.max(0, v - i * 0.004) * len);
+            const x = 700 + k * (p.x - 700);
+            const y = 620 + k * (p.y - 620);
+            if (i > 0) {
+              svg += dot(x, y, 28 - i, color, a * (1 - i / 19) * 0.28);
+            } else {
+              svg += dot(x, y, 130, color, a * 0.09);
+              svg += dot(x, y, 85, color, a * 0.22);
+              svg += dot(x, y, 53, color, a);
+              svg += dot(x, y, 28, "#fff", a * 0.9);
+            }
+          }
+        }
+      }
+      const b = Math.min(
+        1,
+        Math.max(0, (t - 1.82) * 8),
+        Math.max(0, (3.22 - t) / 0.88),
+      );
+      const r = 1 + 0.32 * Math.exp(-((t - 2.08) ** 2) / 0.025);
+      const gold = dark ? "#ffd480" : "#df9c24";
+      if (b > 0) {
+        for (let i = 12; i > 0; i -= 1) {
+          svg += dot(700, 620, i * 18 * r, gold, b * 0.058);
+        }
+        svg += dot(700, 620, 62 * r, gold, b);
+        svg += dot(700, 620, 34 * r, "#fff6cf", b);
+      }
+      lights.innerHTML = svg;
+    };
+
+    let frame = 0;
+    const start = performance.now();
+    const tick = (now: number) => {
+      const t = (now - start) / 1000;
+      draw(t);
+      if (t < 3.3) {
+        frame = requestAnimationFrame(tick);
+      } else {
+        lights.innerHTML = "";
+      }
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      lights.innerHTML = "";
+    };
+  }, []);
+
+  return (
+    <span className="relative inline-block shrink-0" style={{ width: 39 }}>
+      <img
+        src={withBasePath(VIA_LOGO_SMALL[theme])}
+        alt=""
+        draggable={false}
+        className="block h-auto w-[39px] select-none"
+        style={{ mixBlendMode: theme === "dark" ? "lighten" : "multiply" }}
+      />
+      <svg
+        aria-hidden
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute left-0 top-0 h-full w-full overflow-visible"
+        viewBox="0 0 1362 1155"
+        fill="none"
+      >
+        <path ref={trackRef} d={VIA_TRACK_PATH} fill="none" stroke="none" />
+        <g ref={lightsRef} pointerEvents="none" />
+      </svg>
+    </span>
+  );
+}
+
 export function ImmersiveFirstLogin() {
   const { user, isLoading, refreshSession } = useAuth();
   const profileGender =
@@ -251,6 +422,11 @@ export function ImmersiveFirstLogin() {
     resolveGenderTheme(user?.gender || profileGender) === "spotify"
       ? "ha2-theme-spotify"
       : "ha2-theme-violet";
+  const viaTheme = useViaTheme();
+  const viaThemeClass = cn(
+    "ha2-via-theme",
+    viaTheme === "dark" ? "ha2-via-dark" : "ha2-via-light",
+  );
   const viewport = useVisualViewportLock();
   const [phase, setPhase] = useState<"boot" | "intro" | "chat">("boot");
   const [style, setStyle] = useState<OnboardingStyle>("flexible");
@@ -364,6 +540,13 @@ export function ImmersiveFirstLogin() {
       setDirectIndex(saved.directIndex);
     } else {
       setPhase("intro");
+      // 首次默认柔和，有历史选择则保留。
+      setStyle(
+        resolveArchiveChatStyle({
+          userId: user.id,
+          profileStyle: user.profile?.onboarding_v11_style,
+        }),
+      );
       setMessages([]);
     }
 
@@ -759,19 +942,24 @@ export function ImmersiveFirstLogin() {
     return (
       <div
         className={cn(
-          "flex min-h-screen flex-col items-center justify-center gap-3 bg-ha2-bg",
-          genderThemeClass,
+          "flex min-h-screen flex-col items-center justify-center gap-3 bg-[var(--via-bg)]",
+          viaThemeClass,
         )}
       >
-        <div className="h-10 w-10 animate-pulse rounded-full bg-ha2-accent/50" />
-        <p className="text-sm text-ha2-muted">正在准备…</p>
+        <div className="h-10 w-10 animate-pulse rounded-full bg-[var(--via-avatar-bg)]" />
+        <p className="text-sm text-[var(--via-sub)]">正在准备…</p>
       </div>
     );
   }
 
   return (
     <div
-      className={cn("flex flex-col overflow-hidden bg-ha2-bg", genderThemeClass)}
+      className={cn(
+        "flex flex-col overflow-hidden",
+        phase === "intro"
+          ? cn("bg-[var(--via-bg)]", viaThemeClass)
+          : cn("bg-ha2-bg", genderThemeClass),
+      )}
       style={{
         ...visualViewportShellStyle(viewport),
         ["--ha2-safe-top" as string]: `${viewport.safeTop}px`,
@@ -781,99 +969,117 @@ export function ImmersiveFirstLogin() {
       data-ha2-keyboard={viewport.keyboardOpen ? "open" : "closed"}
     >
       <div className="relative mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col overflow-hidden">
-        <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-          <div className="absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-ha2-accent/10 blur-3xl" />
-        </div>
-
-        <header
-          className="relative z-10 flex shrink-0 items-center justify-between px-5 pb-3"
-          style={{ paddingTop: "calc(0.9rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))" }}
-        >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ha2-accent/15 text-ha2-accent">
-              <Sparkles className="h-4 w-4" />
-            </span>
-            <div className="min-w-0">
-              <h1 className="truncate text-sm font-medium text-ha2-text">自我发现</h1>
-              <p className="truncate text-[11px] text-ha2-muted">
-                {phase === "chat" && style === "direct"
-                  ? DIRECT_ONBOARD_QUESTIONS[directIndex]?.group
-                    ? `高效 · ${DIRECT_ONBOARD_QUESTIONS[directIndex].group}`
-                    : "高效"
-                  : "你的自我发现同伴"}
-              </p>
-            </div>
-          </div>
-          {phase === "chat" ? (
-            <div className="flex shrink-0 rounded-full border border-ha2-line bg-ha2-surface p-0.5">
-              {ONBOARDING_STYLES.map((option) => (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => void changeStyle(option.id)}
-                  disabled={sending || startingDirect}
-                  aria-pressed={style === option.id}
-                  title={option.description}
-                  className={cn(
-                    "rounded-full px-2.5 py-1 text-[11px] transition disabled:opacity-40",
-                    style === option.id
-                      ? "bg-ha2-accent text-ha2-ink"
-                      : "text-ha2-muted hover:text-ha2-text",
-                  )}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </header>
-
         {phase === "intro" ? (
-          <div className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto px-6 pb-8 pt-1 hp-no-scrollbar hp-scroll-touch">
-            <div className="flex flex-1 flex-col items-center justify-center text-center">
-              <BrandMark className="mb-8" />
-              <h2 className="hp-rise-in font-serif text-2xl font-medium tracking-wide text-ha2-text">
-                先认识你
-              </h2>
-              <p className="hp-rise-in mt-3 max-w-[18rem] text-sm leading-6 text-ha2-muted">
-                {ARCHIVE_OPENING_FRAME}
-              </p>
-            </div>
+          <div className="hp-no-scrollbar hp-scroll-touch min-h-0 flex-1 overflow-y-auto">
+            <div className="flex min-h-full flex-col">
+              <header
+                className="flex shrink-0 items-center gap-2 px-[14px]"
+                style={{
+                  paddingTop:
+                    "calc(13px + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))",
+                }}
+              >
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--via-avatar-bg)]">
+                  <img
+                    src={withBasePath(VIA_LOGO_SMALL[viaTheme])}
+                    alt=""
+                    draggable={false}
+                    className="block h-auto w-[21px] select-none"
+                    style={{
+                      mixBlendMode: viaTheme === "dark" ? "lighten" : "multiply",
+                    }}
+                  />
+                </span>
+                <div className="flex min-w-0 flex-col justify-center">
+                  <h1 className="truncate text-[12px] leading-4 font-normal text-[var(--via-title)]">
+                    自我发现
+                  </h1>
+                  <p className="truncate text-[10px] leading-[14px] text-[var(--via-sub)]">
+                    你的自我发现同伴
+                  </p>
+                </div>
+              </header>
 
-            <div className="mt-7 shrink-0">
-              <p className="mb-2 text-center text-xs text-ha2-muted">
-                选择 AI 的交流方式
-              </p>
-              <div className="grid grid-cols-2 gap-2">
-                {ONBOARDING_STYLES.map((option) => (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => setStyle(option.id)}
-                    aria-pressed={style === option.id}
-                    className={cn(
-                      "rounded-xl border px-3 py-2.5 text-center transition",
-                      style === option.id
-                        ? "border-ha2-accent/60 bg-ha2-accent/10"
-                        : "border-ha2-line bg-ha2-surface hover:border-ha2-line-hover",
-                    )}
+              <div className="flex flex-1 flex-col items-center justify-center px-[22px] pb-[8px] text-center">
+                <div
+                  className="flex items-center justify-center gap-[11px]"
+                  style={{ transform: "translateX(-2.75px)" }}
+                >
+                  <ViaButterfly theme={viaTheme} />
+                  <span
+                    className="font-normal text-[var(--via-wordmark)]"
+                    style={{
+                      fontSize: 14,
+                      lineHeight: 1,
+                      letterSpacing: 5,
+                      paddingLeft: 5,
+                    }}
                   >
-                    <span
-                      className={cn(
-                        "block text-xs font-medium",
-                        style === option.id ? "text-ha2-accent" : "text-ha2-text",
-                      )}
-                    >
-                      {option.label}
-                    </span>
-                    <span className="mt-1 block text-[10px] leading-4 text-ha2-muted">
-                      {option.description}
-                    </span>
-                  </button>
-                ))}
+                    VIA
+                  </span>
+                </div>
+                <p
+                  className="mt-[25px] font-normal text-[var(--via-copy)]"
+                  style={{ fontSize: 16, lineHeight: "28px" }}
+                >
+                  在通往彼此的路上，
+                  <br />
+                  我们想先慢慢了解你。
+                </p>
               </div>
 
-              <div className="mt-4 text-center">
+              <div
+                className="shrink-0 px-[22px]"
+                style={{
+                  paddingBottom:
+                    "calc(59px + var(--ha2-safe-bottom, env(safe-area-inset-bottom, 0px)))",
+                }}
+              >
+                <p className="mb-4 text-center text-[11px] leading-4 font-normal text-[var(--via-hint)]">
+                  选择 AI 的交流方式
+                </p>
+                <div className="grid grid-cols-2 gap-[9px]">
+                  {ONBOARDING_STYLES.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      onClick={() => setStyle(option.id)}
+                      aria-pressed={style === option.id}
+                      className={cn(
+                        "relative h-[58px] rounded-[14px] text-center transition",
+                        style === option.id
+                          ? "border-[0.8px] border-[var(--via-sel-border)] bg-[var(--via-sel-bg)]"
+                          : "border-[0.7px] border-[var(--via-unsel-border)] bg-[var(--via-unsel-bg)]",
+                      )}
+                    >
+                      <span className="block text-center text-[13px] leading-[17px] font-normal text-[var(--via-card-title)]">
+                        {option.label}
+                      </span>
+                      <span className="mt-[2px] block text-center text-[11px] leading-[15px] text-[var(--via-card-desc)]">
+                        {option.description}
+                      </span>
+                      {style === option.id ? (
+                        <svg
+                          aria-hidden
+                          className="pointer-events-none absolute top-[11px] right-[13px] overflow-visible"
+                          width="11"
+                          height="8"
+                          viewBox="-0.75 -0.75 10.5 7.5"
+                          fill="none"
+                        >
+                          <path
+                            d="M0 3l3 3 6-6"
+                            stroke="var(--via-check)"
+                            strokeWidth="1.5"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -887,30 +1093,97 @@ export function ImmersiveFirstLogin() {
                     void startDirectChat();
                   }}
                   disabled={startingDirect || finishing}
-                  className="w-full rounded-full bg-ha2-accent py-3 text-sm font-medium text-ha2-ink transition hover:shadow-[0_4px_20px_var(--ha2-accent-glow)] disabled:opacity-50"
+                  className="mt-[17px] flex h-[44px] w-full items-center justify-center gap-[9px] rounded-[22px] bg-[var(--via-btn-bg)] text-[14px] leading-none font-normal text-[var(--via-btn-fg)] transition active:opacity-85 disabled:opacity-50"
                 >
-                  {startingDirect
-                    ? "正在准备…"
-                    : style === "flexible"
-                      ? "开始柔和"
-                      : "开始高效"}
+                  <span>
+                    {startingDirect
+                      ? "正在准备…"
+                      : style === "flexible"
+                        ? "开始柔和"
+                        : "开始高效"}
+                  </span>
+                  <svg aria-hidden width="15" height="12" viewBox="0 0 15 12" fill="none">
+                    <path
+                      d="M1 6h13m-5-5 5 5-5 5"
+                      stroke="var(--via-btn-fg)"
+                      strokeWidth="1.2"
+                    />
+                  </svg>
                 </button>
+
+                <div className="mt-[18px] flex items-center justify-center gap-[6px]">
+                  <svg
+                    aria-hidden
+                    width="8"
+                    height="10"
+                    viewBox="0 0 8 10"
+                    fill="none"
+                    className="overflow-visible"
+                  >
+                    <path
+                      d="M1 4v-3a3 3 0 0 1 6 0v3 M0 4h8v6h-8z"
+                      stroke="var(--via-lock)"
+                      strokeWidth="1.2"
+                    />
+                  </svg>
+                  <span className="text-[10px] leading-[14px] text-[var(--via-privacy)]">
+                    仅你可见
+                  </span>
+                </div>
               </div>
-              <p className="mt-4 text-center text-[11px] text-ha2-muted/70">
-                仅你可见
-              </p>
-              {user?.isGuest ? (
-                <p className="mt-2 text-center text-[11px] text-ha2-muted">
-                  体验模式 ·{" "}
-                  <Link href="/register" className="text-ha2-accent hover:underline">
-                    注册后保存记录
-                  </Link>
-                </p>
-              ) : null}
             </div>
           </div>
         ) : (
-          <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+          <>
+            <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+              <div className="absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-ha2-accent/10 blur-3xl" />
+            </div>
+
+            <header
+              className="relative z-10 flex shrink-0 items-center justify-between px-5 pb-3"
+              style={{
+                paddingTop:
+                  "calc(0.9rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))",
+              }}
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ha2-accent/15 text-ha2-accent">
+                  <Sparkles className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <h1 className="truncate text-sm font-medium text-ha2-text">自我发现</h1>
+                  <p className="truncate text-[11px] text-ha2-muted">
+                    {style === "direct"
+                      ? DIRECT_ONBOARD_QUESTIONS[directIndex]?.group
+                        ? `高效 · ${DIRECT_ONBOARD_QUESTIONS[directIndex].group}`
+                        : "高效"
+                      : "你的自我发现同伴"}
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 rounded-full border border-ha2-line bg-ha2-surface p-0.5">
+                {ONBOARDING_STYLES.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => void changeStyle(option.id)}
+                    disabled={sending || startingDirect}
+                    aria-pressed={style === option.id}
+                    title={option.description}
+                    className={cn(
+                      "rounded-full px-2.5 py-1 text-[11px] transition disabled:opacity-40",
+                      style === option.id
+                        ? "bg-ha2-accent text-ha2-ink"
+                        : "text-ha2-muted hover:text-ha2-text",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </header>
+
+            <div className="relative z-10 flex min-h-0 flex-1 flex-col">
             {learnedCount > 0 && (
               <div className="ha2-keyboard-collapse mx-5 mb-2 flex shrink-0 items-center gap-3">
                 <div className="h-1 flex-1 overflow-hidden rounded-full bg-ha2-surface">
@@ -1085,6 +1358,7 @@ export function ImmersiveFirstLogin() {
               ) : null}
             </div>
           </div>
+          </>
         )}
       </div>
     </div>

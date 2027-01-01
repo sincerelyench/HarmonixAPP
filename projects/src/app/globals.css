@@ -181,6 +181,52 @@
   --ha2-brand-glow: rgba(29, 185, 84, 0.25);
 }
 
+/* VIA 首页（/onboarding intro）主题：亮/暗两套，随 .ha2-via-theme.ha2-via-dark 切换 */
+.ha2-via-theme {
+  --via-bg: #ffffff;
+  --via-avatar-bg: #f3f3f3;
+  --via-title: #404040;
+  --via-sub: #777777;
+  --via-wordmark: #262626;
+  --via-copy: #404040;
+  --via-hint: #707070;
+  --via-sel-bg: #f3f3f3;
+  --via-sel-border: #696969;
+  --via-unsel-bg: #ffffff;
+  --via-unsel-border: #dddddd;
+  --via-card-title: #262626;
+  --via-card-desc: #707070;
+  --via-btn-bg: #262626;
+  --via-btn-fg: #f5f5f5;
+  --via-privacy: #777777;
+  --via-lock: #808080;
+  --via-check: #262626;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Noto Sans CJK SC',
+    'Noto Sans SC', system-ui, sans-serif;
+}
+
+.ha2-via-theme.ha2-via-dark {
+  --via-bg: #141414;
+  --via-avatar-bg: #262626;
+  --via-title: #cccccc;
+  --via-sub: #999999;
+  --via-wordmark: #dcdcdc;
+  --via-copy: #d0d0d0;
+  --via-hint: #a8a8a8;
+  --via-sel-bg: #292929;
+  --via-sel-border: #a0a0a0;
+  --via-unsel-bg: #1c1c1c;
+  --via-unsel-border: #404040;
+  --via-card-title: #dcdcdc;
+  --via-card-desc: #aaaaaa;
+  --via-btn-bg: #dcdcdc;
+  --via-btn-fg: #252525;
+  --via-privacy: #999999;
+  --via-lock: #999999;
+  --via-check: #dcdcdc;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

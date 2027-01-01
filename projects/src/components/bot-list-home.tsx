@@ -7,6 +7,7 @@ import {
   Bot,
   HeartHandshake,
   HeartPulse,
+  Home,
   ListOrdered,
   Loader2,
   MessageSquare,
@@ -495,6 +496,14 @@ export function BotListHome({
           )}
         </div>
         <div className="relative flex shrink-0 items-center gap-1">
+          <Link
+            href="/"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/5 hover:text-[#F2EDE5]"
+            aria-label="返回首页"
+            title="返回首页"
+          >
+            <Home className="h-5 w-5" />
+          </Link>
           {!searchOpen ? (
             <button
               type="button"

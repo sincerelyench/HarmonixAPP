@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, Home, Pencil, Plus, Search, X } from "lucide-react";
+import { Check, Home, Pencil, Plus, Search, Settings, X } from "lucide-react";
 import { apiPath } from "@/lib/base-path";
 import { ensureGuestSession } from "@/lib/guest-client";
 import { getFieldMeta } from "@/lib/profile-fields";
@@ -451,6 +451,14 @@ export function MyProfileView() {
               </p>
             ) : null}
           </div>
+          <Link
+            href="/profile"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#a5adc2] hover:bg-white/5 hover:text-[#F5F7FF]"
+            aria-label="档案建设与设置"
+            title="档案建设与设置"
+          >
+            <Settings className="h-5 w-5" />
+          </Link>
         </header>
 
         <main

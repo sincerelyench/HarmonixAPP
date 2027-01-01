@@ -458,10 +458,10 @@ export function BotListHome({
         }}
       >
         <Link
-          href="/profile"
+          href="/me"
           className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-sm font-medium text-white ring-1 ring-white/10 ${avatarColor}`}
-          aria-label="档案建设"
-          title="档案建设"
+          aria-label="我的画像"
+          title="AI 对我的总结"
         >
           {avatarLetter}
         </Link>

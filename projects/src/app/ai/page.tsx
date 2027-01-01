@@ -169,7 +169,7 @@ import {
   readLocalGlobalFocus,
   type GlobalFocus,
 } from "@/lib/global-focus";
-import { ChevronLeft, Home, Sparkles, Loader2, Mic, Send } from "lucide-react";
+import { ChevronLeft, Home, Sparkles, Loader2, Mic, Send, UserRound } from "lucide-react";
 import {
   useVisualViewportLock,
   visualViewportShellStyle,
@@ -1842,6 +1842,14 @@ export default function AITabPage() {
               <Home className="h-5 w-5" />
             </Link>
           ) : null}
+          <Link
+            href="/me"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#B5A8F7] hover:bg-white/5"
+            aria-label="我的画像"
+            title="AI 对我的总结"
+          >
+            <UserRound className="h-5 w-5" />
+          </Link>
           {aiMode === "archive" ? (
             <div className="flex shrink-0 rounded-full border border-white/10 bg-white/5 p-0.5">
               {(

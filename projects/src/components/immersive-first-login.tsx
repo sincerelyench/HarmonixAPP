@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Lock, Send, Sparkles } from "lucide-react";
+import { Home, Lock, Send, Sparkles } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { resolveGenderTheme } from "@/lib/gender-theme";
 import { ensureGuestSession } from "@/lib/guest-client";
@@ -526,7 +526,7 @@ export function ImmersiveFirstLogin() {
     }
     sessionIdRef.current = sid;
 
-    const saved = completed ? null : readSavedState(user.id);
+    const saved = completed || redo ? null : readSavedState(user.id);
     if (saved) {
       setPhase("chat");
       setStyle(saved.style);
@@ -987,34 +987,6 @@ export function ImmersiveFirstLogin() {
         {phase === "intro" ? (
           <div className="hp-no-scrollbar hp-scroll-touch min-h-0 flex-1 overflow-y-auto">
             <div className="flex min-h-full flex-col">
-              <header
-                className="flex shrink-0 items-center gap-2 px-[14px]"
-                style={{
-                  paddingTop:
-                    "calc(13px + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))",
-                }}
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[var(--via-avatar-bg)]">
-                  <img
-                    src={withBasePath(VIA_LOGO_SMALL[viaTheme])}
-                    alt=""
-                    draggable={false}
-                    className="block h-auto w-[21px] select-none"
-                    style={{
-                      mixBlendMode: viaTheme === "dark" ? "lighten" : "multiply",
-                    }}
-                  />
-                </span>
-                <div className="flex min-w-0 flex-col justify-center">
-                  <h1 className="truncate text-[12px] leading-4 font-normal text-[var(--via-title)]">
-                    自我发现
-                  </h1>
-                  <p className="truncate text-[10px] leading-[14px] text-[var(--via-sub)]">
-                    你的自我发现同伴
-                  </p>
-                </div>
-              </header>
-
               <div className="flex flex-1 flex-col items-center justify-center px-[22px] pb-[8px] text-center">
                 <div
                   className="flex items-center justify-center gap-[11px]"
@@ -1160,28 +1132,31 @@ export function ImmersiveFirstLogin() {
             </div>
 
             <header
-              className="relative z-10 flex shrink-0 items-center justify-between px-5 pb-3"
+              className="relative z-10 flex shrink-0 items-center justify-between gap-2 px-4 pb-3"
               style={{
                 paddingTop:
                   "calc(0.9rem + var(--ha2-safe-top, env(safe-area-inset-top, 0px)))",
               }}
             >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ha2-accent/15 text-ha2-accent">
-                  <Sparkles className="h-4 w-4" />
-                </span>
-                <div className="min-w-0">
-                  <h1 className="truncate text-sm font-medium text-ha2-text">自我发现</h1>
-                  <p className="truncate text-[11px] text-ha2-muted">
-                    {style === "direct"
-                      ? DIRECT_ONBOARD_QUESTIONS[directIndex]?.group
-                        ? `高效 · ${DIRECT_ONBOARD_QUESTIONS[directIndex].group}`
-                        : "高效"
-                      : "你的自我发现同伴"}
-                  </p>
-                </div>
-              </div>
-              <div className="flex shrink-0 rounded-full border border-ha2-line bg-ha2-surface p-0.5">
+              <button
+                type="button"
+                onClick={() => window.location.replace(withBasePath("/?redo=1"))}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ha2-muted transition hover:bg-white/5 hover:text-ha2-text"
+                aria-label="返回首页"
+                title="返回首页"
+              >
+                <Home className="h-5 w-5" />
+              </button>
+              <div className="flex min-w-0 items-center gap-2">
+                <Link
+                  href="/me"
+                  className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-ha2-line bg-ha2-surface px-3 text-[11px] text-ha2-text transition hover:border-ha2-line-hover"
+                  aria-label="我的画像"
+                  title="我的画像"
+                >
+                  我的画像
+                </Link>
+                <div className="flex shrink-0 rounded-full border border-ha2-line bg-ha2-surface p-0.5">
                 {ONBOARDING_STYLES.map((option) => (
                   <button
                     key={option.id}
@@ -1200,6 +1175,7 @@ export function ImmersiveFirstLogin() {
                     {option.label}
                   </button>
                 ))}
+                </div>
               </div>
             </header>
 

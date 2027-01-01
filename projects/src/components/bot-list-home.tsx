@@ -325,7 +325,7 @@ export function BotListHome({
 
   function renderPrimaryBot(bot: HomeBotDef) {
     const Icon = iconFor(bot.id);
-    const title = prefs.primaryBotName.trim() || "自我发现";
+    const title = prefs.primaryBotName.trim() || "VIA";
     const meta = previewMap.get(bot.id);
     const statusDot =
       meta?.statusDot ?? (meta?.unread ? ("red" as const) : null);
@@ -361,7 +361,7 @@ export function BotListHome({
             type="button"
             onClick={() => {
               const name = window.prompt(
-                "给自我发现起个名字（留空则显示「自我发现」）",
+                "给 VIA 起个名字（留空则显示「VIA」）",
                 prefs.primaryBotName || "",
               );
               if (name == null) return;
@@ -371,8 +371,8 @@ export function BotListHome({
               });
             }}
             className="absolute right-[-1.75rem] top-0 inline-flex h-7 w-7 items-center justify-center rounded-full text-[#9C95A8] hover:bg-white/10 hover:text-[#F2EDE5]"
-            aria-label="给自我发现起名字"
-            title="给自我发现起名字"
+            aria-label="给 VIA 起名字"
+            title="给 VIA 起名字"
           >
             <Pencil className="h-3.5 w-3.5" />
           </button>

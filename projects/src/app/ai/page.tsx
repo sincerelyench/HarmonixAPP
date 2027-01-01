@@ -986,7 +986,7 @@ export default function AITabPage() {
     const key = `ha2_today_notified:${user.id}:archive`;
     try {
       if (window.localStorage.getItem(key) === date) return;
-      new window.Notification("自我发现来消息了", {
+      new window.Notification("VIA 来消息了", {
         body: archiveProactive.content.slice(0, 120),
       });
       window.localStorage.setItem(key, date);
@@ -1773,21 +1773,19 @@ export default function AITabPage() {
           >
             <ChevronLeft className="h-5 w-5" />
           </button>
-          <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
-            <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
-          </div>
-          <div className="min-w-0">
-            {headerTitle ? (
-              <h1 className="truncate text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
-            ) : null}
-            <p className="truncate text-[11px] text-[#9C95A8]">
-              {aiMode === "archive" && archiveChatStyle === "direct"
-                ? DIRECT_ONBOARD_QUESTIONS[archiveDirectIndex]?.group
-                  ? `高效 · ${DIRECT_ONBOARD_QUESTIONS[archiveDirectIndex].group}`
-                  : "高效"
-                : headerSub}
-            </p>
-          </div>
+          {aiMode !== "archive" ? (
+            <>
+              <div className="h-8 w-8 shrink-0 rounded-full bg-gradient-to-br from-[#F5C9A8] to-[#9B7FE8] flex items-center justify-center">
+                <Sparkles className="h-4 w-4 text-[#0E0B1A]" />
+              </div>
+              <div className="min-w-0">
+                {headerTitle ? (
+                  <h1 className="truncate text-base font-medium text-[#F2EDE5]">{headerTitle}</h1>
+                ) : null}
+                <p className="truncate text-[11px] text-[#9C95A8]">{headerSub}</p>
+              </div>
+            </>
+          ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Link
@@ -1797,6 +1795,14 @@ export default function AITabPage() {
             title="返回首页"
           >
             <Home className="h-5 w-5" />
+          </Link>
+          <Link
+            href="/me"
+            className="inline-flex h-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 px-3 text-[11px] text-[#E4DFD6] hover:bg-white/10"
+            aria-label="我的画像"
+            title="我的画像"
+          >
+            我的画像
           </Link>
           {aiMode === "archive" ? (
             <div className="flex shrink-0 rounded-full border border-white/10 bg-white/5 p-0.5">

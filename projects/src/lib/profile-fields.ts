@@ -197,6 +197,76 @@ export function getFieldMeta(fieldKey: string): FieldMeta {
   return meta;
 }
 
+export function hasFieldMeta(fieldKey: string): boolean {
+  return fieldsByKeyMap.has(fieldKey);
+}
+
+const CN_DIGIT: Record<string, number> = {
+  零: 0,
+  一: 1,
+  二: 2,
+  两: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+};
+
+function parseChineseNumberToken(token: string): number | null {
+  if (!token) return null;
+  if (token === "十") return 10;
+  if (token.startsWith("十")) {
+    const ones = CN_DIGIT[token.slice(1)];
+    return ones == null ? null : 10 + ones;
+  }
+  const tenAt = token.indexOf("十");
+  if (tenAt >= 0) {
+    const tens = CN_DIGIT[token.slice(0, tenAt)];
+    if (tens == null) return null;
+    const rest = token.slice(tenAt + 1);
+    if (!rest) return tens * 10;
+    const ones = CN_DIGIT[rest];
+    return ones == null ? null : tens * 10 + ones;
+  }
+  if (token.length === 1 && CN_DIGIT[token] != null) return CN_DIGIT[token];
+  return null;
+}
+
+function extractNumberFromAnswer(text: string): number | null {
+  const arabic = text.match(/(\d+(?:\.\d+)?)/);
+  if (arabic) {
+    const num = Number(arabic[1]);
+    return Number.isFinite(num) ? num : null;
+  }
+  const chinese = text.match(/[零一二两三四五六七八九十]{1,3}/);
+  if (!chinese) return null;
+  return parseChineseNumberToken(chinese[0]);
+}
+
+/** Best-effort value from the user's own sentence for the field just asked. */
+export function salvageFieldValue(fieldKey: string, message: string): unknown | undefined {
+  if (!hasFieldMeta(fieldKey)) return undefined;
+  const text = message.trim();
+  if (!text) return undefined;
+  const meta = getFieldMeta(fieldKey);
+  try {
+    if (meta.value_type === "number") {
+      const num = extractNumberFromAnswer(text);
+      if (num == null) return undefined;
+      return normalizeFieldValue(fieldKey, num);
+    }
+    if (meta.value_type === "boolean") {
+      return undefined;
+    }
+    return normalizeFieldValue(fieldKey, text.slice(0, 2000));
+  } catch {
+    return undefined;
+  }
+}
+
 export function isFieldStatus(value: unknown): value is FieldStatus {
   return typeof value === "string" && (STATUSES as string[]).includes(value);
 }
@@ -440,7 +510,8 @@ export function validateTurnOutput(
     "inferred_from",
     "reason",
   ];
-  const candidateSignals: CandidateSignal[] = obj.candidate_signals.map((item, idx) => {
+  const candidateSignals: CandidateSignal[] = [];
+  obj.candidate_signals.forEach((item, idx) => {
     const sig = requirePlainObject(item, `candidate_signals[${idx}]`);
     checkAllowedKeys(sig, signalKeys, `candidate_signals[${idx}]`);
     const fieldKey = sig.field_key;
@@ -467,7 +538,13 @@ export function validateTurnOutput(
     if (sig.value === undefined || sig.value === null) {
       throw new ProfileFieldValidationError(`${fieldKey} 缺少 value`, fieldKey);
     }
-    const value = normalizeFieldValue(fieldKey, sig.value);
+    let value: unknown;
+    try {
+      value = normalizeFieldValue(fieldKey, sig.value);
+    } catch (error) {
+      if (error instanceof ProfileFieldValidationError) return;
+      throw error;
+    }
     const inferredFrom = Array.isArray(sig.inferred_from)
       ? sig.inferred_from.map(String)
       : [];
@@ -485,7 +562,7 @@ export function validateTurnOutput(
         throw new ProfileFieldValidationError("confidence 必须在 0 到 1 之间", fieldKey);
       }
     }
-    return {
+    candidateSignals.push({
       field_key: fieldKey,
       value,
       source_type: sourceType,
@@ -494,7 +571,7 @@ export function validateTurnOutput(
       confidence,
       inferred_from: inferredFrom,
       reason: sig.reason == null ? null : String(sig.reason),
-    };
+    });
   });
 
   const updateKeys = [
@@ -509,7 +586,8 @@ export function validateTurnOutput(
     "evidence_text",
     "note",
   ];
-  const coverageUpdates: CoverageUpdate[] = obj.coverage_updates.map((item, idx) => {
+  const coverageUpdates: CoverageUpdate[] = [];
+  obj.coverage_updates.forEach((item, idx) => {
     const upd = requirePlainObject(item, `coverage_updates[${idx}]`);
     checkAllowedKeys(upd, updateKeys, `coverage_updates[${idx}]`);
     const fieldKey = upd.field_key;
@@ -541,7 +619,12 @@ export function validateTurnOutput(
       if (value === null || value === undefined) {
         throw new ProfileFieldValidationError(`状态 ${upd.status} 必须提供 value`, fieldKey);
       }
-      value = normalizeFieldValue(fieldKey, value);
+      try {
+        value = normalizeFieldValue(fieldKey, value);
+      } catch (error) {
+        if (error instanceof ProfileFieldValidationError) return;
+        throw error;
+      }
     } else if (["skipped", "not_applicable", "unknown"].includes(upd.status)) {
       value = null;
     }
@@ -563,7 +646,7 @@ export function validateTurnOutput(
     if (upd.visibility != null) {
       visibility = validateVisibility(upd.visibility);
     }
-    return {
+    coverageUpdates.push({
       field_key: fieldKey,
       value,
       status: upd.status,
@@ -574,7 +657,7 @@ export function validateTurnOutput(
       inferred_from: inferredFrom,
       evidence_text: evidenceText,
       note: upd.note == null ? null : String(upd.note),
-    };
+    });
   });
 
   const confirmationItems: ConfirmationItem[] = obj.confirmation_items.map((item, idx) => {
@@ -1202,6 +1285,36 @@ export function applyConversationalRules(
         result,
         "好的，这个可以跳过，之后不会自动补全，也不会再主动追问。",
       );
+    }
+  }
+
+  if (
+    opts.currentFieldKey &&
+    text &&
+    !SKIP_PATTERN.test(text) &&
+    !protectedKeys.has(opts.currentFieldKey) &&
+    !updates.some((item) => item.field_key === opts.currentFieldKey) &&
+    !signals.some((item) => item.field_key === opts.currentFieldKey)
+  ) {
+    const salvaged = salvageFieldValue(opts.currentFieldKey, text);
+    if (salvaged !== undefined) {
+      updates.push(
+        makeUpdate(opts.currentFieldKey, "confirmed", salvaged, {
+          turnId,
+          evidenceText: text,
+          note: "按用户本轮原话写入当前问题对应字段",
+        }),
+      );
+    } else if (getFieldMeta(opts.currentFieldKey).value_type === "string") {
+      updates.push(
+        makeUpdate(opts.currentFieldKey, "candidate", text.slice(0, 2000), {
+          turnId,
+          evidenceText: text,
+          note: "模型未抽出字段时保留用户原话",
+        }),
+      );
+    } else {
+      // Number/boolean fields keep the raw answer as evidence on a nearby string field only via memory.
     }
   }
 

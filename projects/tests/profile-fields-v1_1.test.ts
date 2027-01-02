@@ -752,14 +752,31 @@ test("validation failure retries once, then returns natural dialogue with no pro
   };
   const failed = await processProfileTurn(
     "u1",
-    { message: "我住在杭州", turn_id: "t-fail" },
+    { message: "我住在杭州", turn_id: "t-fail", current_field_key: "city" },
     { store: failingStore, structuredCall: failCall },
   );
   assert.equal(failCalls, 2);
-  assert.equal(failed.applied, false);
-  assert.equal(failed.discarded_reason, "validation_failed_no_profile_write");
+  assert.equal(failed.applied, true);
   assert.ok(failed.validation_error);
-  assert.equal(failingStates.size, 0);
+  assert.equal(failingStates.get("city")?.value, "我住在杭州");
+});
+
+test("invalid numeric extraction does not discard the rest of the turn", () => {
+  const output = validateTurnOutput(
+    baseOutput({
+      coverage_updates: [
+        update("occupation", "产品经理", "confirmed", {
+          evidence_text: "我现在做产品经理，收入还可以",
+        }),
+        update("personal_income", "还可以", "candidate", {
+          evidence_text: "收入还可以",
+        }),
+      ],
+    }),
+    { currentTurnId: "t-income" },
+  );
+  assert.equal(output.coverage_updates.length, 1);
+  assert.equal(output.coverage_updates[0].field_key, "occupation");
 });
 
 test("ai processing disabled skips LLM and writes nothing", async () => {

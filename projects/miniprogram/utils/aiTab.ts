@@ -350,7 +350,22 @@ export const ARCHIVE_PROBES: ArchiveProbe[] = [
 ];
 
 /** Replies shorter than this do not move the detail bar. */
-export const ARCHIVE_PROBE_MIN_CHARS = 8;
+export const ARCHIVE_PROBE_MIN_CHARS = 2;
+
+const ARCHIVE_ACK_REPLIES = new Set([
+  "嗯",
+  "哦",
+  "啊",
+  "好",
+  "好的",
+  "是",
+  "是的",
+  "对",
+  "对的",
+  "行",
+  "嗯嗯",
+  "哈哈",
+]);
 
 export type DimensionView = { key: string; label: string; covered: boolean };
 
@@ -409,6 +424,7 @@ export function inferCoveredProbes(
     if (!isUserArchiveUtterance(message)) continue;
     const text = (message.content || "").trim();
     if (text.length < ARCHIVE_PROBE_MIN_CHARS) continue;
+    if (ARCHIVE_ACK_REPLIES.has(text)) continue;
     const keywordHit = ARCHIVE_PROBES.find(
       (probe) => !seen.has(probe.id) && probe.keywords.some((word) => text.includes(word)),
     );

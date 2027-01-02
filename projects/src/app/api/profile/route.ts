@@ -6,6 +6,10 @@ import {
   type Ha2User,
 } from "@/lib/ha2-auth";
 import { composePersonalityPortrait, type PortraitMessage, type PortraitSummary } from "@/lib/personality-portrait";
+import { composeUnderstandingParagraph } from "@/lib/understanding-paragraph";
+import { getStoredProfileFields } from "@/lib/profile-field-db";
+import type { FieldState } from "@/lib/profile-fields";
+import { loadMemoryItems } from "@/lib/connector-server";
 import { normalizeCityName } from "@/lib/city";
 
 function asPortraitSummary(raw: unknown): PortraitSummary | null {
@@ -190,20 +194,51 @@ export async function GET(request: NextRequest) {
       mergePortraitSummary(row?.profile, user.profile),
       companionMessages,
     );
-    if (portrait) {
-      const profile =
-        user.profile && typeof user.profile === "object" && !Array.isArray(user.profile)
-          ? { ...(user.profile as Record<string, unknown>), personalityPortrait: portrait }
-          : { personalityPortrait: portrait };
-      user.profile = profile;
-      await pool.query(
-        `UPDATE ha2_users
-         SET profile = COALESCE(profile, '{}'::jsonb) || jsonb_build_object('personalityPortrait', $2::text),
-             updated_at = NOW()
-         WHERE id = $1`,
-        [user.id, portrait],
-      );
-    }
+    const fields: Record<string, FieldState> = await getStoredProfileFields(user.id).catch(
+      () => ({}),
+    );
+    const memories = await loadMemoryItems(pool, user.id, 40).catch(() => []);
+    const userLines = [...archiveMessages, ...companionMessages]
+      .filter((message) => (message.role ?? "").toLowerCase() === "user")
+      .map((message) => (message.content ?? "").trim())
+      .filter(Boolean);
+    const extra =
+      user.profile && typeof user.profile === "object" && !Array.isArray(user.profile)
+        ? (user.profile as Record<string, unknown>)
+        : {};
+    const fieldAge = fields.age?.value;
+    const understandingParagraph = composeUnderstandingParagraph({
+      nickname: typeof user.nickname === "string" ? user.nickname : null,
+      age:
+        typeof user.age === "number" && user.age > 0
+          ? user.age
+          : typeof fieldAge === "number"
+            ? fieldAge
+            : null,
+      city: typeof extra.city === "string" ? extra.city : typeof fields.city?.value === "string" ? fields.city.value : null,
+      fields,
+      memories,
+      userLines,
+    });
+    const nextProfile = {
+      ...extra,
+      ...(portrait ? { personalityPortrait: portrait } : {}),
+      understandingParagraph,
+    };
+    user.profile = nextProfile;
+    await pool.query(
+      `UPDATE ha2_users
+       SET profile = COALESCE(profile, '{}'::jsonb) || $2::jsonb,
+           updated_at = NOW()
+       WHERE id = $1`,
+      [
+        user.id,
+        JSON.stringify({
+          ...(portrait ? { personalityPortrait: portrait } : {}),
+          understandingParagraph,
+        }),
+      ],
+    );
 
     return NextResponse.json({ user });
   } catch (error) {

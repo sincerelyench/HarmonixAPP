@@ -644,7 +644,11 @@ export function ImmersiveFirstLogin() {
     setError("");
     if (textOverride === undefined) setInput("");
     const userMessage: ChatMessage = { role: "user", content: text };
-    setMessages((prev) => [...prev, userMessage]);
+    setMessages((prev) => {
+      const next = [...prev, userMessage];
+      messagesRef.current = next;
+      return next;
+    });
     if (user?.id) {
       void captureGlobalFocus({ userId: user.id, text, mode: "onboarding" });
     }
@@ -696,18 +700,23 @@ export function ImmersiveFirstLogin() {
           }
         }
       }
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content:
-            directReply ?? (data.assistant_message || "我在听，继续说就好。"),
-        },
-      ]);
+      setMessages((prev) => {
+        const next = [
+          ...prev,
+          {
+            role: "assistant" as const,
+            content:
+              directReply ?? (data.assistant_message || "我在听，继续说就好。"),
+          },
+        ];
+        messagesRef.current = next;
+        return next;
+      });
       if (style !== "direct" && data.next_question) {
         setNextQuestion(data.next_question);
       }
       if (data.coverage_counts) setCounts(data.coverage_counts);
+      void syncOnboardingToArchive();
     } catch {
       setError("网络有点不稳定，请稍后再试。");
       setMessages((prev) => [
@@ -736,8 +745,14 @@ export function ImmersiveFirstLogin() {
         const existing = Array.isArray(data.threads?.archive)
           ? data.threads!.archive!
           : [];
-        if (existing.some((m) => m.role === "user" && m.content.trim())) {
-          // 主 bot 已有真实对话时不覆盖；避免 redo 重放冲掉后续聊天。
+        const existingUsers = existing.filter(
+          (m) => m.role === "user" && m.content.trim(),
+        ).length;
+        const currentUsers = clean.filter(
+          (m) => m.role === "user" && m.content.trim(),
+        ).length;
+        if (existingUsers > currentUsers) {
+          // 主 bot 已有更长的真实对话时不覆盖；避免 redo 重放冲掉后续聊天。
           return;
         }
       }
@@ -964,7 +979,7 @@ export function ImmersiveFirstLogin() {
           </div>
         ) : (
           <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-            <div className="ha2-keyboard-collapse mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3">
+            <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3">
               <div className="flex items-center justify-between text-[10px] text-[#a5adc2]">
                 <span>对话进度</span>
                 <span>

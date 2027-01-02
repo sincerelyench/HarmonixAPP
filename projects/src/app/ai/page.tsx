@@ -1326,6 +1326,20 @@ export default function AITabPage() {
         setRevealTier(resolveRevealTier(nextOnboard));
         // After some understanding, drop the forced-gate chrome but stay in chat until they leave.
         if (nextOnboard.done) setArchiveOnboardGate(false);
+        if (archiveChatStyleRef.current !== "direct") {
+          void fetch(apiPath("/api/profile-fields/turn"), {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              message: text,
+              recent_messages: history.slice(-12).map((m) => ({
+                role: m.role,
+                content: m.content,
+              })),
+            }),
+          }).catch(() => undefined);
+        }
       }
 
       setLoading(true);
@@ -1334,7 +1348,7 @@ export default function AITabPage() {
 
       if (mode === "archive" && archiveChatStyleRef.current === "direct") {
         try {
-          void fetch(apiPath("/api/profile-fields/turn"), {
+          await fetch(apiPath("/api/profile-fields/turn"), {
             method: "POST",
             credentials: "include",
             headers: { "Content-Type": "application/json" },
@@ -1951,7 +1965,7 @@ export default function AITabPage() {
       )}
 
       {aiMode === "archive" && (
-        <div className="ha2-keyboard-collapse mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3">
+        <div className="mx-5 mb-2 shrink-0 rounded-2xl bg-white/5 px-4 py-3">
           <div className="flex items-center justify-between text-[10px] text-[#9C95A8]">
             <span>对话进度</span>
             <span>
